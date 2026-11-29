@@ -1,0 +1,31 @@
+package ir
+
+import "github.com/rowland/tuppence/tup/source"
+
+// DiagnosticReport carries structured diagnostics alongside their rendered form.
+type DiagnosticReport struct {
+	Diagnostics []Diagnostic
+	Formatted   []string
+}
+
+// NewDiagnosticReport builds an ordered report without discarding structured data.
+func NewDiagnosticReport(diagnostics []Diagnostic, sources map[FileID]*source.Source) DiagnosticReport {
+	structured := append([]Diagnostic(nil), diagnostics...)
+	return DiagnosticReport{
+		Diagnostics: structured,
+		Formatted:   FormatDiagnostics(structured, sources),
+	}
+}
+
+// Valid reports whether the report retains matching ordered diagnostic entries.
+func (r DiagnosticReport) Valid() bool {
+	if len(r.Diagnostics) != len(r.Formatted) {
+		return false
+	}
+	for i, diagnostic := range r.Diagnostics {
+		if !diagnostic.Valid() || r.Formatted[i] == "" {
+			return false
+		}
+	}
+	return true
+}

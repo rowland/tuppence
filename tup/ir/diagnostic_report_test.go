@@ -1,0 +1,29 @@
+package ir
+
+import (
+	"testing"
+
+	"github.com/rowland/tuppence/tup/source"
+)
+
+func TestNewDiagnosticReportRetainsStructuredAndFormattedDiagnostics(t *testing.T) {
+	diagnostics := []Diagnostic{{Severity: SeverityError, Code: "TYPE_BODY_INVALID", Message: "bad nested union", Origin: testOrigin()}}
+	report := NewDiagnosticReport(diagnostics, map[FileID]*source.Source{testOrigin().Primary.File: source.NewSource([]byte("bad"), "nested.tup")})
+	if !report.Valid() || len(report.Diagnostics) != 1 || len(report.Formatted) != 1 {
+		t.Fatalf("invalid diagnostic report: %#v", report)
+	}
+	if report.Diagnostics[0].Code != diagnostics[0].Code || report.Formatted[0] == "" {
+		t.Fatalf("report lost diagnostic data: %#v", report)
+	}
+	diagnostics[0].Code = "CHANGED"
+	if report.Diagnostics[0].Code == "CHANGED" {
+		t.Fatal("diagnostic report must copy its structured slice")
+	}
+}
+
+func TestDiagnosticReportRejectsMismatchedEntries(t *testing.T) {
+	report := DiagnosticReport{Diagnostics: []Diagnostic{{Severity: SeverityError, Code: "IR001", Message: "bad", Origin: testOrigin()}}, Formatted: nil}
+	if report.Valid() {
+		t.Fatal("diagnostic report must reject mismatched structured and formatted entries")
+	}
+}
