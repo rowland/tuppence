@@ -42,6 +42,37 @@ func TestCollectTypeDeclarationsRecursivelyCollectsStructuredMembers(t *testing.
 	if got := collected.Structured[5].ElementOrder; len(got) != 2 || got[0].Type != collected.Structured[4].ID || got[1].Reference == 0 {
 		t.Fatalf("root tuple members must preserve source order: %#v", got)
 	}
+	program := IndexedProgram{
+		Scopes: ScopeTable{
+			{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()},
+			{ID: ScopeID(1), Parent: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()},
+			{ID: ScopeID(2), Module: ModuleID(2), Kind: ScopeModule, Origin: testOrigin()},
+		},
+		ImportAliases: ImportAliasTable{
+			{Scope: ScopeID(1), LocalName: "Int", Module: ModuleID(2), Declaration: DeclID(20), Origin: testOrigin()},
+			{Scope: ScopeID(1), LocalName: "Bool", Module: ModuleID(2), Declaration: DeclID(21), Origin: testOrigin()},
+			{Scope: ScopeID(1), LocalName: "String", Module: ModuleID(2), Declaration: DeclID(22), Origin: testOrigin()},
+			{Scope: ScopeID(1), LocalName: "Float", Module: ModuleID(2), Declaration: DeclID(23), Origin: testOrigin()},
+		},
+		Declarations: DeclarationTable{
+			{ID: DeclID(20), Scope: ScopeID(2), Name: "Int", Kind: DeclType, Exported: true, Origin: testOrigin()},
+			{ID: DeclID(21), Scope: ScopeID(2), Name: "Bool", Kind: DeclType, Exported: true, Origin: testOrigin()},
+			{ID: DeclID(22), Scope: ScopeID(2), Name: "String", Kind: DeclType, Exported: true, Origin: testOrigin()},
+			{ID: DeclID(23), Scope: ScopeID(2), Name: "Float", Kind: DeclType, Exported: true, Origin: testOrigin()},
+		},
+		Types: TypeTable{
+			{ID: TypeID(20), Name: "Int", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(2), Origin: testOrigin()},
+			{ID: TypeID(21), Name: "Bool", Kind: TypeNominal, Declaration: DeclID(21), HomeModule: ModuleID(2), Origin: testOrigin()},
+			{ID: TypeID(22), Name: "String", Kind: TypeNominal, Declaration: DeclID(22), HomeModule: ModuleID(2), Origin: testOrigin()},
+			{ID: TypeID(23), Name: "Float", Kind: TypeNominal, Declaration: DeclID(23), HomeModule: ModuleID(2), Origin: testOrigin()},
+		},
+	}
+	if !program.InstallCollectedTypeDeclarations(ModuleID(1), collected) {
+		t.Fatalf("recursive structured declarations must install: diagnostics=%#v", program.Diagnostics)
+	}
+	if len(program.Types) != 10 || len(program.Aliases) != 1 || program.Aliases[0].Target != TypeID(11) {
+		t.Fatalf("recursive installation must materialize child types without child aliases: types=%d aliases=%#v", len(program.Types), program.Aliases)
+	}
 }
 
 func TestInstallCollectedTypeDeclarationsCreatesAliases(t *testing.T) {

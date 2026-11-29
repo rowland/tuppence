@@ -150,7 +150,9 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 			typ.Elements = elements
 		}
 		structuredTypes = append(structuredTypes, typ)
-		aliases = append(aliases, TypeAlias{Declaration: structured.Declaration, Target: structured.ID, Origin: structured.Origin})
+		if structured.ID == TypeID(structured.Declaration) {
+			aliases = append(aliases, TypeAlias{Declaration: structured.Declaration, Target: structured.ID, Origin: structured.Origin})
+		}
 	}
 	for _, typ := range collected.Types {
 		if typ.Declaration == 0 || typ.HomeModule != module || !typ.Valid() {
