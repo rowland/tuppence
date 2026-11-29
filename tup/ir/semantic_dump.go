@@ -110,7 +110,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("diagnostics:\n")
 	for _, diagnostic := range p.Diagnostics {
-		fmt.Fprintf(&out, "  severity=%d code=%s message=%s canonical_module=%d canonical_declaration=%d import_path=%s import_candidates=%v import_search_roots=%v import_resolved_path=%s\n", diagnostic.Severity, diagnostic.Code, diagnostic.Message, diagnostic.CanonicalModule, diagnostic.CanonicalDeclaration, diagnostic.ImportPath, diagnostic.ImportCandidates, diagnostic.ImportSearchRoots, diagnostic.ImportResolvedPath)
+		fmt.Fprintf(&out, "  severity=%d code=%s message=%s origin_file=%d origin_start=%d origin_end=%d canonical_module=%d canonical_declaration=%d import_path=%s import_candidates=%v import_search_roots=%v import_resolved_path=%s\n", diagnostic.Severity, diagnostic.Code, diagnostic.Message, diagnostic.Origin.Primary.File, diagnostic.Origin.Primary.Start, diagnostic.Origin.Primary.End, diagnostic.CanonicalModule, diagnostic.CanonicalDeclaration, diagnostic.ImportPath, diagnostic.ImportCandidates, diagnostic.ImportSearchRoots, diagnostic.ImportResolvedPath)
 	}
 
 	return out.String()

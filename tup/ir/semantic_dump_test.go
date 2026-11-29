@@ -1,6 +1,17 @@
 package ir
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestDiagnosticDumpIncludesSourceContext(t *testing.T) {
+	program := IndexedProgram{Diagnostics: []Diagnostic{{Severity: SeverityError, Code: "TYPE_BODY_INVALID", Message: "bad nested union", Origin: Origin{Primary: Span{File: FileID(12), Start: 20, End: 25}}}}}
+	want := "diagnostics:\n  severity=3 code=TYPE_BODY_INVALID message=bad nested union origin_file=12 origin_start=20 origin_end=25 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=\n"
+	if got := program.Dump(); !strings.Contains(got, want) {
+		t.Fatalf("diagnostic dump lost source context: %q", got)
+	}
+}
 
 func TestIndexedProgramDumpIsDeterministic(t *testing.T) {
 	program := IndexedProgram{
