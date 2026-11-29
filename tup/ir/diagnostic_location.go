@@ -56,3 +56,12 @@ func (s DiagnosticSeverity) String() string {
 func FormatDiagnostic(diagnostic Diagnostic, sources map[FileID]*source.Source) string {
 	return fmt.Sprintf("%s: %s[%s]: %s", FormatDiagnosticLocation(diagnostic, sources), diagnostic.Severity.String(), diagnostic.Code, diagnostic.Message)
 }
+
+// FormatDiagnostics renders diagnostics in their supplied order.
+func FormatDiagnostics(diagnostics []Diagnostic, sources map[FileID]*source.Source) []string {
+	formatted := make([]string, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		formatted = append(formatted, FormatDiagnostic(diagnostic, sources))
+	}
+	return formatted
+}

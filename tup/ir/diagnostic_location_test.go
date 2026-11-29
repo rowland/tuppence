@@ -24,6 +24,18 @@ func TestLocateDiagnosticUsesSourceLineAndColumn(t *testing.T) {
 	}
 }
 
+func TestFormatDiagnosticsPreservesOrder(t *testing.T) {
+	sources := map[FileID]*source.Source{FileID(7): source.NewSource([]byte("one"), "nested.tup")}
+	diagnostics := []Diagnostic{
+		{Severity: SeverityWarning, Code: "FIRST", Message: "first", Origin: Origin{Primary: Span{File: FileID(7), Start: 0}}},
+		{Severity: SeverityError, Code: "SECOND", Message: "second", Origin: Origin{Primary: Span{File: FileID(7), Start: 1}}},
+	}
+	got := FormatDiagnostics(diagnostics, sources)
+	if len(got) != 2 || got[0] != "nested.tup:1:1: warning[FIRST]: first" || got[1] != "nested.tup:1:2: error[SECOND]: second" {
+		t.Fatalf("batch diagnostic formatting changed order: %#v", got)
+	}
+}
+
 func TestLocateDiagnosticHandlesMissingSource(t *testing.T) {
 	diagnostic := Diagnostic{Origin: Origin{Primary: Span{File: FileID(7), Start: 5}}}
 	if got := FormatDiagnosticLocation(diagnostic, nil); got != "file:7:5" {
