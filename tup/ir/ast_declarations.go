@@ -86,7 +86,15 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 		}
 	}
 	structuredTypes := make(TypeTable, 0, len(collected.Structured))
+	seenStructuredIDs := make(map[TypeID]struct{}, len(collected.Structured))
 	for _, structured := range collected.Structured {
+		if structured.ID == 0 {
+			return false
+		}
+		if _, exists := seenStructuredIDs[structured.ID]; exists {
+			return false
+		}
+		seenStructuredIDs[structured.ID] = struct{}{}
 		elements := make([]TypeID, 0, len(structured.ElementOrder))
 		if len(structured.ElementOrder) > 0 {
 			for _, member := range structured.ElementOrder {

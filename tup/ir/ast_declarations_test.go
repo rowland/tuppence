@@ -106,6 +106,17 @@ func TestInstallCollectedTypeDeclarationsCreatesAliases(t *testing.T) {
 	if !program.InstallCollectedTypeDeclarations(ModuleID(1), arrayCollected) || len(program.Aliases) != 2 || len(program.Types) != 2 || program.Aliases[1].Target != TypeID(31) || program.Types[1].Element != TypeID(20) {
 		t.Fatalf("dynamic array declaration must resolve its element and create an alias: %#v", program)
 	}
+	collision := CollectedTypeDeclarations{
+		Declarations: DeclarationTable{{ID: DeclID(100), Scope: ScopeID(1), Name: "Collision", Kind: DeclType, Origin: testOrigin()}},
+		Entries:      []ScopeEntry{{Name: "Collision", Declaration: DeclID(100)}},
+		Structured: []CollectedStructuredType{
+			{ID: TypeID(101), Declaration: DeclID(100), Kind: TypeArray, Origin: testOrigin()},
+			{ID: TypeID(101), Declaration: DeclID(100), Kind: TypeTuple, Origin: testOrigin()},
+		},
+	}
+	if program.InstallCollectedTypeDeclarations(ModuleID(1), collision) {
+		t.Fatal("structured type installation must reject duplicate child type IDs")
+	}
 }
 
 func TestCollectTypeDeclarationsBuildsScopeEntries(t *testing.T) {
@@ -179,6 +190,13 @@ func TestCollectTypeDeclarationsBuildsScopeEntries(t *testing.T) {
 	nestedTupleCollected := CollectTypeDeclarations(ModuleID(1), ScopeID(1), FileID(11), DeclID(54), []*ast.TypeDeclaration{ast.NewTypeDeclaration(second, nestedTupleDecl)})
 	if len(nestedTupleCollected.Diagnostics) != 0 || len(nestedTupleCollected.Structured) != 2 || nestedTupleCollected.Structured[0].Kind != TypeTuple || nestedTupleCollected.Structured[1].Kind != TypeTuple {
 		t.Fatalf("tuple declarations must retain nested tuples: %#v", nestedTupleCollected)
+	}
+	malformed := ast.NewTypeTuple(ast.NewTupleType([]ast.TupleTypeMemberNode{
+		ast.NewTupleTypeMember(nil, ast.NewUnionType(nil)),
+	}))
+	malformedCollected := CollectTypeDeclarations(ModuleID(1), ScopeID(1), FileID(12), DeclID(55), []*ast.TypeDeclaration{ast.NewTypeDeclaration(second, malformed)})
+	if len(malformedCollected.Diagnostics) != 1 || malformedCollected.Diagnostics[0].Code != "TYPE_BODY_INVALID" {
+		t.Fatalf("malformed nested unions must produce deterministic diagnostics: %#v", malformedCollected.Diagnostics)
 	}
 	program := IndexedProgram{Scopes: ScopeTable{
 		{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()},
