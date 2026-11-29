@@ -21,6 +21,15 @@ func TestNewDiagnosticReportRetainsStructuredAndFormattedDiagnostics(t *testing.
 	}
 }
 
+func TestIndexedProgramBuildsDiagnosticReport(t *testing.T) {
+	diagnostic := Diagnostic{Severity: SeverityError, Code: "IR001", Message: "bad", Origin: testOrigin()}
+	program := IndexedProgram{Diagnostics: []Diagnostic{diagnostic}}
+	report := program.DiagnosticReport(nil)
+	if !report.Valid() || len(report.Diagnostics) != 1 || len(report.Formatted) != 1 || report.Diagnostics[0].Code != "IR001" {
+		t.Fatalf("indexed program diagnostic report is incomplete: %#v", report)
+	}
+}
+
 func TestDiagnosticReportRejectsMismatchedEntries(t *testing.T) {
 	report := DiagnosticReport{Diagnostics: []Diagnostic{{Severity: SeverityError, Code: "IR001", Message: "bad", Origin: testOrigin()}}, Formatted: nil}
 	if report.Valid() {

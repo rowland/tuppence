@@ -2,6 +2,11 @@ package ir
 
 import "github.com/rowland/tuppence/tup/source"
 
+// DiagnosticReport returns the snapshot's diagnostics in structured and formatted forms.
+func (p IndexedProgram) DiagnosticReport(sources map[FileID]*source.Source) DiagnosticReport {
+	return NewDiagnosticReport(p.Diagnostics, sources)
+}
+
 // DiagnosticReport carries structured diagnostics alongside their rendered form.
 type DiagnosticReport struct {
 	Diagnostics []Diagnostic
