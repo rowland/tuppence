@@ -37,3 +37,22 @@ func FormatDiagnosticLocation(diagnostic Diagnostic, sources map[FileID]*source.
 	}
 	return fmt.Sprintf("%s:%d:%d", location.Path, location.Line, location.Column)
 }
+
+// String returns the stable human-readable severity label.
+func (s DiagnosticSeverity) String() string {
+	switch s {
+	case SeverityInfo:
+		return "info"
+	case SeverityWarning:
+		return "warning"
+	case SeverityError:
+		return "error"
+	default:
+		return "unknown"
+	}
+}
+
+// FormatDiagnostic renders a compiler-facing diagnostic with its source location.
+func FormatDiagnostic(diagnostic Diagnostic, sources map[FileID]*source.Source) string {
+	return fmt.Sprintf("%s: %s[%s]: %s", FormatDiagnosticLocation(diagnostic, sources), diagnostic.Severity.String(), diagnostic.Code, diagnostic.Message)
+}

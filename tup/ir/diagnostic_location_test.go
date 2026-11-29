@@ -18,6 +18,10 @@ func TestLocateDiagnosticUsesSourceLineAndColumn(t *testing.T) {
 	if got := FormatDiagnosticLocation(diagnostic, sources); got != "nested.tup:2:2" {
 		t.Fatalf("unexpected formatted diagnostic location: %s", got)
 	}
+	formatted := Diagnostic{Severity: SeverityError, Code: "TYPE_BODY_INVALID", Message: "bad nested union", Origin: diagnostic.Origin}
+	if got := FormatDiagnostic(formatted, sources); got != "nested.tup:2:2: error[TYPE_BODY_INVALID]: bad nested union" {
+		t.Fatalf("unexpected formatted diagnostic: %s", got)
+	}
 }
 
 func TestLocateDiagnosticHandlesMissingSource(t *testing.T) {
