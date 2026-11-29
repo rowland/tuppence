@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/source"
 )
 
 func TestCollectTypeDeclarationsRecursivelyCollectsStructuredMembers(t *testing.T) {
@@ -191,11 +192,13 @@ func TestCollectTypeDeclarationsBuildsScopeEntries(t *testing.T) {
 	if len(nestedTupleCollected.Diagnostics) != 0 || len(nestedTupleCollected.Structured) != 2 || nestedTupleCollected.Structured[0].Kind != TypeTuple || nestedTupleCollected.Structured[1].Kind != TypeTuple {
 		t.Fatalf("tuple declarations must retain nested tuples: %#v", nestedTupleCollected)
 	}
+	malformedUnion := ast.NewUnionType(nil)
+	malformedUnion.SetPos(source.NewSource(nil, "nested.tup"), 20, 5)
 	malformed := ast.NewTypeTuple(ast.NewTupleType([]ast.TupleTypeMemberNode{
-		ast.NewTupleTypeMember(nil, ast.NewUnionType(nil)),
+		ast.NewTupleTypeMember(nil, malformedUnion),
 	}))
 	malformedCollected := CollectTypeDeclarations(ModuleID(1), ScopeID(1), FileID(12), DeclID(55), []*ast.TypeDeclaration{ast.NewTypeDeclaration(second, malformed)})
-	if len(malformedCollected.Diagnostics) != 1 || malformedCollected.Diagnostics[0].Code != "TYPE_BODY_INVALID" {
+	if len(malformedCollected.Diagnostics) != 1 || malformedCollected.Diagnostics[0].Code != "TYPE_BODY_INVALID" || malformedCollected.Diagnostics[0].Origin.Primary.Start != 20 || malformedCollected.Diagnostics[0].Origin.Primary.End != 25 {
 		t.Fatalf("malformed nested unions must produce deterministic diagnostics: %#v", malformedCollected.Diagnostics)
 	}
 	program := IndexedProgram{Scopes: ScopeTable{

@@ -255,6 +255,10 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 	}
 	var collect func(interface{}, TypeKind, int, int, DeclID, Origin) (CollectedStructuredElement, bool)
 	collect = func(node interface{}, parent TypeKind, depth, index int, declaration DeclID, origin Origin) (CollectedStructuredElement, bool) {
+		if astNode, ok := node.(ast.Node); ok && astNode != nil {
+			pos, end := astNode.Pos(), astNode.End()
+			origin = Origin{Primary: Span{File: file, Start: uint32(pos.Offset), End: uint32(end.Offset)}}
+		}
 		if reference, ok := node.(*ast.TypeReference); ok && reference != nil {
 			id := refID(parent, depth, index, declaration)
 			addReference(id, reference)
