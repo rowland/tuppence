@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -72,6 +73,13 @@ func TestCollectTypeDeclarationsRecursivelyCollectsStructuredMembers(t *testing.
 	}
 	if len(program.Types) != 10 || len(program.Aliases) != 1 || program.Aliases[0].Target != TypeID(11) {
 		t.Fatalf("recursive installation must materialize child types without child aliases: types=%d aliases=%#v", len(program.Types), program.Aliases)
+	}
+	dump := program.Dump()
+	if dump != program.Dump() {
+		t.Fatal("recursive semantic dump must be deterministic")
+	}
+	if !strings.Contains(dump, "aliases:\n  declaration=11 target=11\n") || !strings.Contains(dump, "fixed_length=false length=0") || strings.Index(dump, "types:\n") > strings.Index(dump, "aliases:\n") {
+		t.Fatalf("recursive semantic dump must include stable child types and aliases: %q", dump)
 	}
 }
 
