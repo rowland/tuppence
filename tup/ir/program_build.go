@@ -1,5 +1,19 @@
 package ir
 
+import "github.com/rowland/tuppence/tup/source"
+
+// BuildIndexedProgramReport builds a snapshot and returns its diagnostic report.
+func BuildIndexedProgramReport(filenames []string, target CompilationTarget, prolog PrologConfig, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
+	program, invalid := BuildIndexedProgram(filenames, target, prolog)
+	return program, program.DiagnosticReport(sources), invalid
+}
+
+// BuildIndexedProgramWithTypeReferencesReport builds a snapshot, resolves type references, and returns its diagnostic report.
+func BuildIndexedProgramWithTypeReferencesReport(filenames []string, target CompilationTarget, prolog PrologConfig, references []TypeReference, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
+	program, invalid := BuildIndexedProgramWithTypeReferences(filenames, target, prolog, references)
+	return program, program.DiagnosticReport(sources), invalid
+}
+
 // BuildInitialScopes creates a synthetic prolog scope and an initial module
 // scope for each module. The module scope remains the stable module-derived ID.
 func BuildInitialScopes(modules ModuleTable) ScopeTable {

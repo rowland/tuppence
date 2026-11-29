@@ -1,6 +1,20 @@
 package ir
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rowland/tuppence/tup/source"
+)
+
+func TestBuildIndexedProgramReturnsDiagnosticReport(t *testing.T) {
+	target := CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "app/main"}
+	references := []TypeReference{{ID: TypeReferenceID(1), Scope: ScopeID(1), Name: "Missing", Origin: Origin{Primary: Span{File: FileID(1), Start: 0, End: 7}}}}
+	sources := map[FileID]*source.Source{FileID(1): source.NewSource([]byte("Missing"), "app/main.tup")}
+	program, report, invalid := BuildIndexedProgramWithTypeReferencesReport([]string{"app/main.tup"}, target, PrologConfig{}, references, sources)
+	if len(invalid) != 0 || len(program.Diagnostics) != 1 || !report.Valid() || len(report.Formatted) != 1 || report.Formatted[0] != "app/main.tup:1:1: error[TYPE_NOT_FOUND]: type \"Missing\" was not found" {
+		t.Fatalf("builder diagnostic report is incomplete: program=%#v report=%#v invalid=%v", program, report, invalid)
+	}
+}
 
 func TestBuildIndexedProgramRecordsTypeReferenceDiagnostics(t *testing.T) {
 	target := CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "app/main"}
