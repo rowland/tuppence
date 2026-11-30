@@ -25,6 +25,8 @@ func BuildIndexedProgramWithParsedModulesReport(filenames []string, target Compi
 		if parsedModule != nil {
 			_, _ = CompileParsedModuleTypeDeclarations(&program, parsedModule, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclaration, sources)
 			nextDeclaration = nextDeclarationID(program.Declarations)
+			_, _ = CompileParsedModuleFunctionDeclarations(&program, parsedModule, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclaration)
+			nextDeclaration = nextDeclarationID(program.Declarations)
 		}
 	}
 	return program, program.DiagnosticReport(sources), invalid
