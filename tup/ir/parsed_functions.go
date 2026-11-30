@@ -11,12 +11,25 @@ type pendingFunction struct {
 	entry       ScopeEntry
 	function    Function
 	parameters  []pendingFunctionParameter
-	result      *TypeReference
+	result      *pendingFunctionType
 }
 
 type pendingFunctionParameter struct {
 	name string
-	ref  TypeReference
+	spec pendingFunctionType
+}
+
+type pendingFunctionType struct {
+	ref        *TypeReference
+	structured *pendingFunctionStructured
+}
+
+type pendingFunctionStructured struct {
+	id      TypeID
+	element TypeReference
+	fixed   bool
+	length  uint64
+	origin  Origin
 }
 
 // CompileParsedModuleFunctionDeclarations installs parsed functions with
@@ -47,20 +60,20 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			for index, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter, index)
-				ref, ok := parsedFunctionTypeReference(node, TypeReferenceID(0x60000000)|TypeReferenceID(nextDecl)<<8|TypeReferenceID(index+1), scope, files)
+				spec, ok := parsedFunctionTypeSpec(node, TypeID(0x73000000)|TypeID(nextFunction)<<8|TypeID(index+1), TypeReferenceID(0x60000000)|TypeReferenceID(nextDecl)<<8|TypeReferenceID(index+1), scope, files)
 				if !ok {
-					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameters require type references", Origin: parsedFunctionOriginNode(node, files)})
+					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
 					continue
 				}
-				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, ref: ref})
+				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, spec: spec})
 			}
 			if declaration.Type.ReturnType != nil {
-				ref, ok := parsedFunctionTypeReference(declaration.Type.ReturnType, TypeReferenceID(0x61000000)|TypeReferenceID(nextDecl), scope, files)
+				spec, ok := parsedFunctionTypeSpec(declaration.Type.ReturnType, TypeID(0x74000000)|TypeID(nextFunction), TypeReferenceID(0x61000000)|TypeReferenceID(nextDecl), scope, files)
 				if !ok && !declaration.Type.InferredReturn {
-					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function results require type references", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
+					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function result type is not representable", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
 				}
 				if ok {
-					candidate.result = &ref
+					candidate.result = &spec
 				}
 			}
 		}
@@ -78,10 +91,20 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	var references []TypeReference
 	for _, candidate := range pending {
 		for _, parameter := range candidate.parameters {
-			references = append(references, parameter.ref)
+			if parameter.spec.ref != nil {
+				references = append(references, *parameter.spec.ref)
+			}
+			if parameter.spec.structured != nil {
+				references = append(references, parameter.spec.structured.element)
+			}
 		}
 		if candidate.result != nil {
-			references = append(references, *candidate.result)
+			if candidate.result.ref != nil {
+				references = append(references, *candidate.result.ref)
+			}
+			if candidate.result.structured != nil {
+				references = append(references, candidate.result.structured.element)
+			}
 		}
 	}
 	resolved, resolutionDiagnostics := program.ResolveTypeReferences(references)
@@ -95,10 +118,17 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	for i := range pending {
 		for _, parameter := range pending[i].parameters {
-			pending[i].function.Parameters = append(pending[i].function.Parameters, FunctionParameter{Name: parameter.name, Type: resolvedByID[parameter.ref.ID]})
+			typeID := functionPendingTypeID(parameter.spec, resolvedByID)
+			pending[i].function.Parameters = append(pending[i].function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
+			if parameter.spec.structured != nil {
+				program.Types = append(program.Types, Type{ID: parameter.spec.structured.id, Kind: TypeArray, Element: resolvedByID[parameter.spec.structured.element.ID], FixedLength: parameter.spec.structured.fixed, Length: parameter.spec.structured.length, Origin: parameter.spec.structured.origin})
+			}
 		}
 		if pending[i].result != nil {
-			pending[i].function.Result = resolvedByID[pending[i].result.ID]
+			pending[i].function.Result = functionPendingTypeID(*pending[i].result, resolvedByID)
+			if pending[i].result.structured != nil {
+				program.Types = append(program.Types, Type{ID: pending[i].result.structured.id, Kind: TypeArray, Element: resolvedByID[pending[i].result.structured.element.ID], FixedLength: pending[i].result.structured.fixed, Length: pending[i].result.structured.length, Origin: pending[i].result.structured.origin})
+			}
 		}
 	}
 	for _, candidate := range pending {
@@ -126,6 +156,47 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	return false, nil
 }
 
+func functionPendingTypeID(spec pendingFunctionType, resolved map[TypeReferenceID]TypeID) TypeID {
+	if spec.ref != nil {
+		return resolved[spec.ref.ID]
+	}
+	if spec.structured != nil {
+		return spec.structured.id
+	}
+	return 0
+}
+
+func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
+	if ref, ok := parsedFunctionTypeReference(node, refID, scope, files); ok {
+		return pendingFunctionType{ref: &ref}, true
+	}
+	var element ast.ArrayElementType
+	fixed := false
+	length := uint64(0)
+	switch array := node.(type) {
+	case *ast.DynamicArrayType:
+		element = array.ElementType
+	case *ast.FixedSizeArrayType:
+		element = array.ElementType
+		fixed = true
+		literal, ok := array.Size.(*ast.IntegerLiteral)
+		if !ok || literal.IntegerValue < 0 {
+			return pendingFunctionType{}, false
+		}
+		length = uint64(literal.IntegerValue)
+	default:
+		return pendingFunctionType{}, false
+	}
+	elementNode, ok := element.(ast.Node)
+	if !ok {
+		return pendingFunctionType{}, false
+	}
+	elementRef, ok := parsedFunctionTypeReference(elementNode, refID^TypeReferenceID(0x01000000), scope, files)
+	if !ok {
+		return pendingFunctionType{}, false
+	}
+	return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: elementRef, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
+}
 func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {
 	switch parameter := parameter.(type) {
 	case *ast.Parameter:
