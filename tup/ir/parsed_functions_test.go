@@ -7,6 +7,26 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+func TestCompileParsedModuleFunctionDeclarationsRejectsUnsupportedStructuredParameter(t *testing.T) {
+	src := source.NewSource([]byte("run = fn([]Int) Int {}"), "main.tup")
+	name := ast.NewFunctionIdentifier("run", src, 0, 3)
+	lhs := ast.NewFunctionDeclarationLHS(name, nil)
+	element := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 10, 3), src, 10, 3)
+	array := ast.NewDynamicArrayType(element)
+	parameter := ast.NewParameter(nil, array)
+	result := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 15, 3), src, 15, 3)
+	functionType := ast.NewFunctionDeclarationType(false, []ast.FunctionTypeParameter{parameter}, result, false)
+	declaration := ast.NewFunctionDeclaration(nil, lhs, functionType, nil)
+	declaration.SetPos(src, 0, 24)
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(declaration)
+	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
+	if installed || len(diagnostics) != 1 || diagnostics[0].Code != "FUNCTION_TYPE_UNSUPPORTED" || len(program.Functions) != 0 {
+		t.Fatalf("unsupported structured parameter was partially installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+	}
+}
+
 func TestCompileParsedModuleFunctionDeclarationsInstallsIdentity(t *testing.T) {
 	src := source.NewSource([]byte("run = fn() _ {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
