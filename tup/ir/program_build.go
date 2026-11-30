@@ -1,6 +1,9 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/source"
+import (
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/source"
+)
 
 // BuildIndexedProgramReport builds a snapshot and returns its diagnostic report.
 func BuildIndexedProgramReport(filenames []string, target CompilationTarget, prolog PrologConfig, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
@@ -8,7 +11,20 @@ func BuildIndexedProgramReport(filenames []string, target CompilationTarget, pro
 	return program, program.DiagnosticReport(sources), invalid
 }
 
-// BuildIndexedProgramWithTypeReferencesReport builds a snapshot, resolves type references, and returns its diagnostic report.
+// BuildIndexedProgramWithParsedModules builds the initial snapshot and
+// materializes imports found in parsed module ASTs.
+func BuildIndexedProgramWithParsedModules(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module) (IndexedProgram, []string) {
+	program, invalid := BuildIndexedProgram(filenames, target, prolog)
+	for i := range program.Modules {
+		module := &program.Modules[i]
+		parsedModule := parsed[module.ID]
+		bindings, diagnostics := CollectModuleImports(parsedModule, module.ID, program.Modules, program.ModuleResolution, program.SourceFiles)
+		module.Imports = bindings
+		program.Diagnostics = append(program.Diagnostics, diagnostics...)
+	}
+	return program, invalid
+}
+
 func BuildIndexedProgramWithTypeReferencesReport(filenames []string, target CompilationTarget, prolog PrologConfig, references []TypeReference, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
 	program, invalid := BuildIndexedProgramWithTypeReferences(filenames, target, prolog, references)
 	return program, program.DiagnosticReport(sources), invalid
