@@ -36,7 +36,11 @@ type CollectedStructuredElement struct {
 // InstallCollectedTypeDeclarations adds collected declarations to a module's
 // initial scope atomically.
 func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, collected CollectedTypeDeclarations) bool {
-	if p == nil || !module.Valid() || len(collected.Diagnostics) != 0 {
+	if p == nil || !module.Valid() {
+		return false
+	}
+	if len(collected.Diagnostics) != 0 {
+		p.Diagnostics = append(p.Diagnostics, collected.Diagnostics...)
 		return false
 	}
 	var scope *Scope

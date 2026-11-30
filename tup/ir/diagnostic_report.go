@@ -2,6 +2,12 @@ package ir
 
 import "github.com/rowland/tuppence/tup/source"
 
+// InstallCollectedTypeDeclarationsReport installs collected declarations and returns the resulting report.
+func (p *IndexedProgram) InstallCollectedTypeDeclarationsReport(module ModuleID, collected CollectedTypeDeclarations, sources map[FileID]*source.Source) (bool, DiagnosticReport) {
+	installed := p.InstallCollectedTypeDeclarations(module, collected)
+	return installed, p.DiagnosticReport(sources)
+}
+
 // DiagnosticReport returns the snapshot's diagnostics in structured and formatted forms.
 func (p IndexedProgram) DiagnosticReport(sources map[FileID]*source.Source) DiagnosticReport {
 	return NewDiagnosticReport(p.Diagnostics, sources)

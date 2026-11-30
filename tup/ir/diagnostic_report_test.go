@@ -21,6 +21,15 @@ func TestNewDiagnosticReportRetainsStructuredAndFormattedDiagnostics(t *testing.
 	}
 }
 
+func TestInstallCollectedTypeDeclarationsReportRetainsCollectionDiagnostics(t *testing.T) {
+	program := IndexedProgram{}
+	collected := CollectedTypeDeclarations{Diagnostics: []Diagnostic{{Severity: SeverityError, Code: "TYPE_BODY_INVALID", Message: "bad nested union", Origin: testOrigin()}}}
+	installed, report := program.InstallCollectedTypeDeclarationsReport(ModuleID(1), collected, nil)
+	if installed || !report.Valid() || len(program.Diagnostics) != 1 || report.Diagnostics[0].Code != "TYPE_BODY_INVALID" {
+		t.Fatalf("collection diagnostics must be retained in the report: installed=%t report=%#v program=%#v", installed, report, program)
+	}
+}
+
 func TestIndexedProgramBuildsDiagnosticReport(t *testing.T) {
 	diagnostic := Diagnostic{Severity: SeverityError, Code: "IR001", Message: "bad", Origin: testOrigin()}
 	program := IndexedProgram{Diagnostics: []Diagnostic{diagnostic}}
