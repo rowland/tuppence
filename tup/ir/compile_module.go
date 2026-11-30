@@ -53,6 +53,9 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 		file := fallback
 		if item != nil {
 			filename := item.Pos().Filename
+			if filename == "" {
+				filename = declaration.Pos().Filename
+			}
 			for _, candidate := range files {
 				if candidate.Path == filename {
 					file = candidate.ID

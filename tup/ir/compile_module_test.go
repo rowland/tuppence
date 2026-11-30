@@ -21,6 +21,19 @@ func TestCompileParsedModuleTypeDeclarationsUsesNodeSourceFile(t *testing.T) {
 	}
 }
 
+func TestCompileParsedModuleTypeDeclarationsUsesUnderlyingExportSource(t *testing.T) {
+	src := source.NewSource([]byte("Bad"), "exported.tup")
+	bad := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Bad", nil, 0, 3), nil), ast.NewFixedSizeArrayType(nil, nil))
+	bad.SetPos(src, 0, 3)
+	exported := ast.NewExportTypeDeclaration(*bad)
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(exported)
+	installed, report := CompileParsedModuleTypeDeclarations(&IndexedProgram{}, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(8), Path: "exported.tup"}}, DeclID(0), map[FileID]*source.Source{FileID(8): src})
+	if installed || !report.Valid() || len(report.Diagnostics) != 1 || report.Diagnostics[0].Origin.Primary.File != FileID(8) || report.Formatted[0] != "exported.tup:1:1: error[TYPE_BODY_INVALID]: fixed array requires a non-negative integer size" {
+		t.Fatalf("export wrapper lost underlying source identity: installed=%t report=%#v", installed, report)
+	}
+}
+
 func TestCompileParsedModuleTypeDeclarationsAssignsMultiFileIdentity(t *testing.T) {
 	sourceOne := source.NewSource([]byte("A = Int"), "one.tup")
 	sourceTwo := source.NewSource([]byte("B = Int"), "two.tup")
