@@ -25,11 +25,13 @@ type pendingFunctionType struct {
 }
 
 type pendingFunctionStructured struct {
-	id      TypeID
-	element TypeReference
-	fixed   bool
-	length  uint64
-	origin  Origin
+	id       TypeID
+	element  TypeReference
+	elements []TypeReference
+	kind     TypeKind
+	fixed    bool
+	length   uint64
+	origin   Origin
 }
 
 // CompileParsedModuleFunctionDeclarations installs parsed functions with
@@ -95,7 +97,11 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				references = append(references, *parameter.spec.ref)
 			}
 			if parameter.spec.structured != nil {
-				references = append(references, parameter.spec.structured.element)
+				if len(parameter.spec.structured.elements) > 0 {
+					references = append(references, parameter.spec.structured.elements...)
+				} else {
+					references = append(references, parameter.spec.structured.element)
+				}
 			}
 		}
 		if candidate.result != nil {
@@ -103,7 +109,11 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				references = append(references, *candidate.result.ref)
 			}
 			if candidate.result.structured != nil {
-				references = append(references, candidate.result.structured.element)
+				if len(candidate.result.structured.elements) > 0 {
+					references = append(references, candidate.result.structured.elements...)
+				} else {
+					references = append(references, candidate.result.structured.element)
+				}
 			}
 		}
 	}
@@ -121,13 +131,13 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			typeID := functionPendingTypeID(parameter.spec, resolvedByID)
 			pending[i].function.Parameters = append(pending[i].function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
 			if parameter.spec.structured != nil {
-				program.Types = append(program.Types, Type{ID: parameter.spec.structured.id, Kind: TypeArray, Element: resolvedByID[parameter.spec.structured.element.ID], FixedLength: parameter.spec.structured.fixed, Length: parameter.spec.structured.length, Origin: parameter.spec.structured.origin})
+				program.Types = append(program.Types, materializeFunctionStructured(parameter.spec.structured, resolvedByID))
 			}
 		}
 		if pending[i].result != nil {
 			pending[i].function.Result = functionPendingTypeID(*pending[i].result, resolvedByID)
 			if pending[i].result.structured != nil {
-				program.Types = append(program.Types, Type{ID: pending[i].result.structured.id, Kind: TypeArray, Element: resolvedByID[pending[i].result.structured.element.ID], FixedLength: pending[i].result.structured.fixed, Length: pending[i].result.structured.length, Origin: pending[i].result.structured.origin})
+				program.Types = append(program.Types, materializeFunctionStructured(pending[i].result.structured, resolvedByID))
 			}
 		}
 	}
@@ -156,6 +166,17 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	return false, nil
 }
 
+func materializeFunctionStructured(structured *pendingFunctionStructured, resolved map[TypeReferenceID]TypeID) Type {
+	typ := Type{ID: structured.id, Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, Origin: structured.origin}
+	if len(structured.elements) > 0 {
+		for _, element := range structured.elements {
+			typ.Elements = append(typ.Elements, resolved[element.ID])
+		}
+	} else {
+		typ.Element = resolved[structured.element.ID]
+	}
+	return typ
+}
 func functionPendingTypeID(spec pendingFunctionType, resolved map[TypeReferenceID]TypeID) TypeID {
 	if spec.ref != nil {
 		return resolved[spec.ref.ID]
@@ -169,6 +190,35 @@ func functionPendingTypeID(spec pendingFunctionType, resolved map[TypeReferenceI
 func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
 	if ref, ok := parsedFunctionTypeReference(node, refID, scope, files); ok {
 		return pendingFunctionType{ref: &ref}, true
+	}
+	if tuple, ok := node.(*ast.TupleType); ok {
+		var elements []TypeReference
+		for index, member := range tuple.Members {
+			var memberNode ast.Node
+			switch member := member.(type) {
+			case *ast.TupleTypeMember:
+				memberNode = member.Type
+			case *ast.LabeledTupleTypeMember:
+				memberNode = member.Type
+			}
+			ref, ok := parsedFunctionTypeReference(memberNode, refID+TypeReferenceID(index+1), scope, files)
+			if !ok {
+				return pendingFunctionType{}, false
+			}
+			elements = append(elements, ref)
+		}
+		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, elements: elements, kind: TypeTuple, origin: parsedFunctionOriginNode(node, files)}}, true
+	}
+	if union, ok := node.(*ast.UnionType); ok {
+		var elements []TypeReference
+		for index, member := range union.Members {
+			ref, ok := parsedFunctionTypeReference(member, refID+TypeReferenceID(index+1), scope, files)
+			if !ok {
+				return pendingFunctionType{}, false
+			}
+			elements = append(elements, ref)
+		}
+		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, elements: elements, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 	var element ast.ArrayElementType
 	fixed := false
@@ -195,7 +245,7 @@ func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID,
 	if !ok {
 		return pendingFunctionType{}, false
 	}
-	return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: elementRef, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
+	return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: elementRef, kind: TypeArray, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
 }
 func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {
 	switch parameter := parameter.(type) {

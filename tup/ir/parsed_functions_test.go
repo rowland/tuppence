@@ -7,7 +7,27 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
-func TestCompileParsedModuleFunctionDeclarationsRejectsUnsupportedStructuredParameter(t *testing.T) {
+func TestCompileParsedModuleFunctionDeclarationsLowersTupleParameter(t *testing.T) {
+	src := source.NewSource([]byte("run = fn((Int, Int)) Int {}"), "main.tup")
+	name := ast.NewFunctionIdentifier("run", src, 0, 3)
+	lhs := ast.NewFunctionDeclarationLHS(name, nil)
+	first := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 10, 3), src, 10, 3)
+	second := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 15, 3), src, 15, 3)
+	tuple := ast.NewTupleType([]ast.TupleTypeMemberNode{ast.NewTupleTypeMember(nil, first), ast.NewTupleTypeMember(nil, second)})
+	parameter := ast.NewParameter(nil, tuple)
+	result := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 21, 3), src, 21, 3)
+	declaration := ast.NewFunctionDeclaration(nil, lhs, ast.NewFunctionDeclarationType(false, []ast.FunctionTypeParameter{parameter}, result, false), nil)
+	declaration.SetPos(src, 0, 29)
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(declaration)
+	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}, Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}}, Types: TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}}}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
+	if !installed || len(diagnostics) != 0 || len(program.Types) != 2 || program.Types[1].Kind != TypeTuple || len(program.Types[1].Elements) != 2 || program.Types[1].Elements[0] != TypeID(10) || program.Functions[0].Parameters[0].Type != program.Types[1].ID {
+		t.Fatalf("tuple parameter was not lowered: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+	}
+}
+
+func TestCompileParsedModuleFunctionDeclarationsLowersDynamicArrayParameter(t *testing.T) {
 	src := source.NewSource([]byte("run = fn([]Int) Int {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
 	lhs := ast.NewFunctionDeclarationLHS(name, nil)
