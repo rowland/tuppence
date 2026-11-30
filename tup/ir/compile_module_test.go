@@ -21,6 +21,36 @@ func TestCompileParsedModuleTypeDeclarationsUsesNodeSourceFile(t *testing.T) {
 	}
 }
 
+func TestCompileParsedModuleTypeDeclarationsAssignsMultiFileIdentity(t *testing.T) {
+	sourceOne := source.NewSource([]byte("A = Int"), "one.tup")
+	sourceTwo := source.NewSource([]byte("B = Int"), "two.tup")
+	first := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("A", nil, 0, 1), nil), ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", nil, 4, 3), nil, 4, 3))
+	second := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("B", nil, 0, 1), nil), ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", nil, 4, 3), nil, 4, 3))
+	first.SetPos(sourceOne, 0, 7)
+	second.SetPos(sourceTwo, 0, 7)
+	module := ast.NewModule("main")
+	module.AddSource(sourceOne)
+	module.AddSource(sourceTwo)
+	module.AddTopLevelItem(first)
+	module.AddTopLevelItem(second)
+	prolog := ScopeID(0x80000001)
+	program := &IndexedProgram{
+		Scopes: ScopeTable{
+			{ID: prolog, Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()},
+			{ID: ScopeID(1), Parent: prolog, Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()},
+			{ID: ScopeID(2), Module: ModuleID(2), Kind: ScopeModule, Origin: testOrigin()},
+		},
+		ImportAliases: ImportAliasTable{{Scope: ScopeID(1), LocalName: "Int", Module: ModuleID(2), Declaration: DeclID(20), Origin: testOrigin()}},
+		Declarations:  DeclarationTable{{ID: DeclID(20), Scope: ScopeID(2), Name: "Int", Kind: DeclType, Exported: true, Origin: testOrigin()}},
+		Types:         TypeTable{{ID: TypeID(20), Name: "Int", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(2), Origin: testOrigin()}},
+	}
+	files := SourceFileTable{{ID: FileID(1), Path: "one.tup"}, {ID: FileID(2), Path: "two.tup"}}
+	installed, report := CompileParsedModuleTypeDeclarations(program, module, ModuleID(1), ScopeID(1), files, DeclID(0), map[FileID]*source.Source{FileID(1): sourceOne, FileID(2): sourceTwo})
+	if !installed || !report.Valid() || len(program.Declarations) != 3 || program.Declarations[1].ID != DeclID(1) || program.Declarations[2].ID != DeclID(2) || program.Declarations[1].Origin.Primary.File != FileID(1) || program.Declarations[2].Origin.Primary.File != FileID(2) {
+		t.Fatalf("multi-file compilation lost deterministic identity: installed=%t report=%#v declarations=%#v", installed, report, program.Declarations)
+	}
+}
+
 func TestCollectModuleTypeDeclarationsExtractsExportedAndOrdinaryTypes(t *testing.T) {
 	ordinary := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Ordinary", nil, 0, 8), nil), ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", nil, 11, 3), nil, 11, 3))
 	exported := ast.NewExportTypeDeclaration(*ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Exported", nil, 15, 8), nil), ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", nil, 26, 3), nil, 26, 3)))
