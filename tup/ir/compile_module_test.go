@@ -21,6 +21,24 @@ func TestCompileParsedModuleTypeDeclarationsUsesNodeSourceFile(t *testing.T) {
 	}
 }
 
+func TestCompileParsedModuleTypeDeclarationsPreservesNestedDiagnosticFiles(t *testing.T) {
+	firstSource := source.NewSource([]byte("BadOne"), "first.tup")
+	secondSource := source.NewSource([]byte("BadTwo"), "second.tup")
+	first := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("BadOne", nil, 0, 6), nil), ast.NewFixedSizeArrayType(nil, nil))
+	second := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("BadTwo", nil, 0, 6), nil), ast.NewFixedSizeArrayType(nil, nil))
+	first.SetPos(firstSource, 0, 6)
+	second.SetPos(secondSource, 0, 6)
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(first)
+	module.AddTopLevelItem(second)
+	files := SourceFileTable{{ID: FileID(1), Path: "first.tup"}, {ID: FileID(2), Path: "second.tup"}}
+	sources := map[FileID]*source.Source{FileID(1): firstSource, FileID(2): secondSource}
+	installed, report := CompileParsedModuleTypeDeclarations(&IndexedProgram{}, module, ModuleID(1), ScopeID(1), files, DeclID(0), sources)
+	if installed || !report.Valid() || len(report.Diagnostics) != 2 || report.Diagnostics[0].Origin.Primary.File != FileID(1) || report.Diagnostics[1].Origin.Primary.File != FileID(2) || report.Formatted[0][:len("first.tup:")] != "first.tup:" || report.Formatted[1][:len("second.tup:")] != "second.tup:" {
+		t.Fatalf("multi-file nested diagnostics lost source identity: installed=%t report=%#v", installed, report)
+	}
+}
+
 func TestCompileParsedModuleTypeDeclarationsUsesUnderlyingExportSource(t *testing.T) {
 	src := source.NewSource([]byte("Bad"), "exported.tup")
 	bad := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Bad", nil, 0, 3), nil), ast.NewFixedSizeArrayType(nil, nil))
