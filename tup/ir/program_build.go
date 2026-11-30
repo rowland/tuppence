@@ -11,8 +11,35 @@ func BuildIndexedProgramReport(filenames []string, target CompilationTarget, pro
 	return program, program.DiagnosticReport(sources), invalid
 }
 
-// BuildIndexedProgramWithParsedModules builds the initial snapshot and
-// materializes imports found in parsed module ASTs.
+// BuildIndexedProgramWithParsedModulesReport builds a snapshot, materializes
+// parsed imports and declarations, and returns one source-aware diagnostic report.
+func BuildIndexedProgramWithParsedModulesReport(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
+	program, invalid := BuildIndexedProgram(filenames, target, prolog)
+	nextDeclaration := nextDeclarationID(program.Declarations)
+	for i := range program.Modules {
+		module := &program.Modules[i]
+		parsedModule := parsed[module.ID]
+		bindings, diagnostics := CollectModuleImports(parsedModule, module.ID, program.Modules, program.ModuleResolution, program.SourceFiles)
+		module.Imports = bindings
+		program.Diagnostics = append(program.Diagnostics, diagnostics...)
+		if parsedModule != nil {
+			_, _ = CompileParsedModuleTypeDeclarations(&program, parsedModule, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclaration, sources)
+			nextDeclaration = nextDeclarationID(program.Declarations)
+		}
+	}
+	return program, program.DiagnosticReport(sources), invalid
+}
+
+func nextDeclarationID(declarations DeclarationTable) DeclID {
+	var next DeclID = 1
+	for _, declaration := range declarations {
+		if declaration.ID >= next {
+			next = declaration.ID + 1
+		}
+	}
+	return next
+}
+
 func BuildIndexedProgramWithParsedModules(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module) (IndexedProgram, []string) {
 	program, invalid := BuildIndexedProgram(filenames, target, prolog)
 	for i := range program.Modules {
