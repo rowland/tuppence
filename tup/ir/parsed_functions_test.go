@@ -7,6 +7,24 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+func TestCompileParsedModuleFunctionDeclarationsRejectsUnrepresentedOptionalForms(t *testing.T) {
+	src := source.NewSource([]byte("run = fn(?Int) !Int {}"), "main.tup")
+	name := ast.NewFunctionIdentifier("run", src, 0, 3)
+	lhs := ast.NewFunctionDeclarationLHS(name, nil)
+	inner := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 10, 3), src, 10, 3)
+	parameter := ast.NewParameter(nil, ast.NewNilableType(inner))
+	result := ast.NewFallibleType(inner)
+	declaration := ast.NewFunctionDeclaration(nil, lhs, ast.NewFunctionDeclarationType(false, []ast.FunctionTypeParameter{parameter}, result, false), nil)
+	declaration.SetPos(src, 0, 24)
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(declaration)
+	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
+	if installed || len(diagnostics) != 2 || diagnostics[0].Code != "FUNCTION_TYPE_UNSUPPORTED" || diagnostics[1].Code != "FUNCTION_TYPE_UNSUPPORTED" || len(program.Functions) != 0 {
+		t.Fatalf("optional forms were incorrectly materialized: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+	}
+}
+
 func TestCompileParsedModuleFunctionDeclarationsLowersTupleParameter(t *testing.T) {
 	src := source.NewSource([]byte("run = fn((Int, Int)) Int {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
