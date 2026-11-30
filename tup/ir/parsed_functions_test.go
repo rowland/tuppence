@@ -11,14 +11,17 @@ func TestCompileParsedModuleFunctionDeclarationsInstallsIdentity(t *testing.T) {
 	src := source.NewSource([]byte("run = fn() _ {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
 	lhs := ast.NewFunctionDeclarationLHS(name, nil)
-	functionType := ast.NewFunctionDeclarationType(false, nil, nil, true)
+	intType := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 7, 3), src, 7, 3)
+	parameter := ast.NewLabeledParameter(nil, ast.NewIdentifier("value", src, 11, 5), intType)
+	result := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 17, 3), src, 17, 3)
+	functionType := ast.NewFunctionDeclarationType(false, []ast.FunctionTypeParameter{parameter}, result, false)
 	declaration := ast.NewFunctionDeclaration(nil, lhs, functionType, nil)
 	declaration.SetPos(src, 0, 16)
 	module := ast.NewModule("main")
 	module.AddTopLevelItem(declaration)
-	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}}
+	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}, Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}}, Types: TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}}}
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
-	if !installed || len(diagnostics) != 0 || len(program.Declarations) != 1 || program.Declarations[0].Name != "run" || len(program.Functions) != 1 || program.Functions[0].Effect != EffectPure || program.Functions[0].Origin.Primary.File != FileID(1) {
+	if !installed || len(diagnostics) != 0 || len(program.Declarations) != 2 || program.Declarations[1].Name != "run" || len(program.Functions) != 1 || len(program.Functions[0].Parameters) != 1 || program.Functions[0].Parameters[0].Name != "value" || program.Functions[0].Parameters[0].Type != TypeID(10) || program.Functions[0].Result != TypeID(10) || program.Functions[0].Effect != EffectPure || program.Functions[0].Origin.Primary.File != FileID(1) {
 		t.Fatalf("parsed function identity was not installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 	}
 }
