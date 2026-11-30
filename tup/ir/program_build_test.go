@@ -56,15 +56,15 @@ func TestBuildIndexedProgramSelectsConfiguredPrologModules(t *testing.T) {
 
 func TestBuildIndexedProgramWithParsedModulesReportCombinesPipelineDiagnostics(t *testing.T) {
 	target := CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "app/main"}
-	src := source.NewSource([]byte("Bad = []"), "app/main.tup")
-	bad := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Bad", src, 0, 3), nil), ast.NewFixedSizeArrayType(nil, nil))
-	bad.SetPos(src, 0, 8)
+	src := source.NewSource([]byte("Bad = Missing"), "app/main.tup")
+	bad := ast.NewTypeDeclaration(ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Bad", src, 0, 3), nil), ast.NewTypeReference(nil, ast.NewTypeIdentifier("Missing", src, 6, 7), src, 6, 7))
+	bad.SetPos(src, 0, 13)
 	module := ast.NewModule("main")
 	module.AddSource(src)
 	module.AddTopLevelItem(bad)
 	sources := map[FileID]*source.Source{FileID(1): src}
 	program, report, invalid := BuildIndexedProgramWithParsedModulesReport([]string{"app/main.tup"}, target, PrologConfig{}, map[ModuleID]*ast.Module{ModuleID(1): module}, sources)
-	if len(invalid) != 0 || len(program.Diagnostics) != 1 || !report.Valid() || len(report.Formatted) != 1 || report.Formatted[0] != "app/main.tup:1:1: error[TYPE_BODY_INVALID]: fixed array requires a non-negative integer size" {
+	if len(invalid) != 0 || len(program.Diagnostics) != 1 || !report.Valid() || len(report.Formatted) != 1 || report.Formatted[0] != "app/main.tup:1:7: error[TYPE_NOT_FOUND]: type \"Missing\" was not found" {
 		t.Fatalf("parsed pipeline report is incomplete: program=%#v report=%#v invalid=%v", program, report, invalid)
 	}
 }
