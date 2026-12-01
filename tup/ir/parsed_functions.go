@@ -220,6 +220,21 @@ func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID,
 		}
 		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, elements: elements, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
+	if optional, ok := node.(*ast.NilableType); ok {
+		inner, ok := parsedFunctionTypeReference(optional.InnerType, refID^TypeReferenceID(0x01000000), scope, files)
+		if !ok {
+			return pendingFunctionType{}, false
+		}
+		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: inner, kind: TypeNilable, origin: parsedFunctionOriginNode(node, files)}}, true
+	}
+	if fallible, ok := node.(*ast.FallibleType); ok {
+		inner, ok := parsedFunctionTypeReference(fallible.InnerType, refID^TypeReferenceID(0x01000000), scope, files)
+		if !ok {
+			return pendingFunctionType{}, false
+		}
+		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: inner, kind: TypeFallible, origin: parsedFunctionOriginNode(node, files)}}, true
+	}
+
 	var element ast.ArrayElementType
 	fixed := false
 	length := uint64(0)

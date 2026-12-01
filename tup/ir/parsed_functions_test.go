@@ -18,10 +18,10 @@ func TestCompileParsedModuleFunctionDeclarationsRejectsUnrepresentedOptionalForm
 	declaration.SetPos(src, 0, 24)
 	module := ast.NewModule("main")
 	module.AddTopLevelItem(declaration)
-	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}}
+	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}, Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}}, Types: TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}}}
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
-	if installed || len(diagnostics) != 2 || diagnostics[0].Code != "FUNCTION_TYPE_UNSUPPORTED" || diagnostics[1].Code != "FUNCTION_TYPE_UNSUPPORTED" || len(program.Functions) != 0 {
-		t.Fatalf("optional forms were incorrectly materialized: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 3 || program.Types[1].Kind != TypeNilable || program.Types[2].Kind != TypeFallible || program.Types[1].Element != TypeID(10) || program.Types[2].Element != TypeID(10) {
+		t.Fatalf("optional forms were not materialized: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 	}
 }
 

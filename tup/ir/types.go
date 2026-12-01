@@ -11,6 +11,8 @@ const (
 	TypeArray
 	TypeTuple
 	TypeUnion
+	TypeNilable
+	TypeFallible
 )
 
 // Valid reports whether the type kind is recognized.
@@ -83,6 +85,9 @@ func (t Type) Valid() bool {
 	}
 	if t.Kind == TypeUnion {
 		return strings.TrimSpace(t.Name) == "" && len(t.Elements) > 0 && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+	}
+	if t.Kind == TypeNilable || t.Kind == TypeFallible {
+		return strings.TrimSpace(t.Name) == "" && t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
 	return strings.TrimSpace(t.Name) != "" && t.Element == 0 && t.Elements == nil && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() && t.HomeModule.Valid()
 }
