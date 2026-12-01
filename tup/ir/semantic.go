@@ -115,7 +115,7 @@ func (p IndexedProgram) Valid() bool {
 		return false
 	}
 	for _, typ := range p.Types {
-		if typ.Kind == TypeArray || typ.Kind == TypeNilable || typ.Kind == TypeFallible {
+		if typ.Kind == TypeArray || typ.Kind == TypeNilable {
 			if _, ok := p.Types.Find(typ.Element); !ok {
 				return false
 			}

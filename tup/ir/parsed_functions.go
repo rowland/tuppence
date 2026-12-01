@@ -71,6 +71,9 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			if declaration.Type.ReturnType != nil {
 				spec, ok := parsedFunctionTypeSpec(declaration.Type.ReturnType, TypeID(0x74000000)|TypeID(nextFunction), TypeReferenceID(0x61000000)|TypeReferenceID(nextDecl), scope, files)
+				if _, fallible := declaration.Type.ReturnType.(*ast.FallibleType); fallible {
+					ok = false
+				}
 				if !ok && !declaration.Type.InferredReturn {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function result type is not representable", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
 				}
@@ -226,13 +229,6 @@ func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID,
 			return pendingFunctionType{}, false
 		}
 		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: inner, kind: TypeNilable, origin: parsedFunctionOriginNode(node, files)}}, true
-	}
-	if fallible, ok := node.(*ast.FallibleType); ok {
-		inner, ok := parsedFunctionTypeReference(fallible.InnerType, refID^TypeReferenceID(0x01000000), scope, files)
-		if !ok {
-			return pendingFunctionType{}, false
-		}
-		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: inner, kind: TypeFallible, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 
 	var element ast.ArrayElementType

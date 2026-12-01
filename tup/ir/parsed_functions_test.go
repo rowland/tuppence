@@ -7,20 +7,20 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
-func TestCompileParsedModuleFunctionDeclarationsRejectsUnrepresentedOptionalForms(t *testing.T) {
-	src := source.NewSource([]byte("run = fn(?Int) !Int {}"), "main.tup")
+func TestCompileParsedModuleFunctionDeclarationsLowersNilableForms(t *testing.T) {
+	src := source.NewSource([]byte("run = fn(?Int) ?Int {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
 	lhs := ast.NewFunctionDeclarationLHS(name, nil)
 	inner := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 10, 3), src, 10, 3)
 	parameter := ast.NewParameter(nil, ast.NewNilableType(inner))
-	result := ast.NewFallibleType(inner)
+	result := ast.NewNilableType(inner)
 	declaration := ast.NewFunctionDeclaration(nil, lhs, ast.NewFunctionDeclarationType(false, []ast.FunctionTypeParameter{parameter}, result, false), nil)
 	declaration.SetPos(src, 0, 24)
 	module := ast.NewModule("main")
 	module.AddTopLevelItem(declaration)
 	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}, Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}}, Types: TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}}}
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
-	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 3 || program.Types[1].Kind != TypeNilable || program.Types[2].Kind != TypeFallible || program.Types[1].Element != TypeID(10) || program.Types[2].Element != TypeID(10) {
+	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 3 || program.Types[1].Kind != TypeNilable || program.Types[2].Kind != TypeNilable || program.Types[1].Element != TypeID(10) || program.Types[2].Element != TypeID(10) {
 		t.Fatalf("optional forms were not materialized: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 	}
 }
