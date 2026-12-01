@@ -194,6 +194,12 @@ func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID,
 	if ref, ok := parsedFunctionTypeReference(node, refID, scope, files); ok {
 		return pendingFunctionType{ref: &ref}, true
 	}
+	if withError, ok := node.(*ast.UnionWithError); ok {
+		return parsedFunctionErrorUnion(withError.Members, withError, typeID, refID, scope, files)
+	}
+	if withError, ok := node.(*ast.UnionDeclarationWithError); ok {
+		return parsedFunctionErrorUnion(withError.Members, withError, typeID, refID, scope, files)
+	}
 	if tuple, ok := node.(*ast.TupleType); ok {
 		var elements []TypeReference
 		for index, member := range tuple.Members {
@@ -258,6 +264,39 @@ func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID,
 	}
 	return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, element: elementRef, kind: TypeArray, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
 }
+func parsedFunctionErrorUnion(members interface{}, node ast.Node, typeID TypeID, refID TypeReferenceID, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
+	var elements []TypeReference
+	appendMember := func(member ast.Node, index int) bool {
+		ref, ok := parsedFunctionTypeReference(member, refID+TypeReferenceID(index+1), scope, files)
+		if !ok {
+			return false
+		}
+		elements = append(elements, ref)
+		return true
+	}
+	switch members := members.(type) {
+	case []ast.UnionMemberType:
+		for index, member := range members {
+			if !appendMember(member, index) {
+				return pendingFunctionType{}, false
+			}
+		}
+	case ast.UnionMembers:
+		for index, member := range members {
+			if member == nil || !appendMember(member.Member, index) {
+				return pendingFunctionType{}, false
+			}
+		}
+	default:
+		return pendingFunctionType{}, false
+	}
+	errorRef := ast.NewTypeReference(nil, ast.NewTypeIdentifier("error", nil, 0, 5), nil, 0, 5)
+	if !appendMember(errorRef, len(elements)) {
+		return pendingFunctionType{}, false
+	}
+	return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, elements: elements, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
+}
+
 func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {
 	switch parameter := parameter.(type) {
 	case *ast.Parameter:
