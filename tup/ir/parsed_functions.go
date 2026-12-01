@@ -4,6 +4,7 @@ import (
 	"strconv"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/source"
 )
 
 type pendingFunction struct {
@@ -191,6 +192,18 @@ func functionPendingTypeID(spec pendingFunctionType, resolved map[TypeReferenceI
 }
 
 func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
+	if returnType, ok := node.(*ast.ReturnType); ok {
+		node = returnType.Type
+	}
+	if _, ok := node.(*ast.InferredErrorType); ok {
+		errorRef := parsedFunctionErrorReference(node, files)
+		ref, ok := parsedFunctionTypeReference(errorRef, refID, scope, files)
+		if !ok {
+			return pendingFunctionType{}, false
+		}
+		return pendingFunctionType{ref: &ref}, true
+	}
+
 	if ref, ok := parsedFunctionTypeReference(node, refID, scope, files); ok {
 		return pendingFunctionType{ref: &ref}, true
 	}
@@ -290,11 +303,23 @@ func parsedFunctionErrorUnion(members interface{}, node ast.Node, typeID TypeID,
 	default:
 		return pendingFunctionType{}, false
 	}
-	errorRef := ast.NewTypeReference(nil, ast.NewTypeIdentifier("error", nil, 0, 5), nil, 0, 5)
+	errorRef := parsedFunctionErrorReference(node, files)
 	if !appendMember(errorRef, len(elements)) {
 		return pendingFunctionType{}, false
 	}
 	return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, elements: elements, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
+}
+
+func parsedFunctionErrorReference(node ast.Node, files SourceFileTable) *ast.TypeReference {
+	filename := ""
+	if node != nil {
+		filename = node.Pos().Filename
+	}
+	if filename == "" && len(files) > 0 {
+		filename = files[0].Path
+	}
+	synthetic := source.NewSource([]byte("error"), filename)
+	return ast.NewTypeReference(nil, ast.NewTypeIdentifier("error", synthetic, 0, 5), synthetic, 0, 5)
 }
 
 func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {

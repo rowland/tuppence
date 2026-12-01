@@ -4,7 +4,9 @@ import (
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
 	"github.com/rowland/tuppence/tup/source"
+	"github.com/rowland/tuppence/tup/tok"
 )
 
 func TestCompileParsedModuleFunctionDeclarationsLowersNilableForms(t *testing.T) {
@@ -22,6 +24,61 @@ func TestCompileParsedModuleFunctionDeclarationsLowersNilableForms(t *testing.T)
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
 	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 3 || program.Types[1].Kind != TypeNilable || program.Types[2].Kind != TypeNilable || program.Types[1].Element != TypeID(10) || program.Types[2].Element != TypeID(10) {
 		t.Fatalf("optional forms were not materialized: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+	}
+}
+
+func TestCompileParsedModuleFunctionDeclarationsLowersFallibleResultsFromParser(t *testing.T) {
+	tests := []struct {
+		name      string
+		source    string
+		wantKind  TypeKind
+		wantTypes []TypeID
+	}{
+		{name: "shorthand", source: "run = fn() !Int { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(12)}},
+		{name: "inline union", source: "run = fn() Int | String | error { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(11), TypeID(12)}},
+		{name: "multiline union", source: "run = fn() union(\nInt\nString\nerror\n) { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(11), TypeID(12)}},
+		{name: "bare error", source: "run = fn() error { 0 }", wantKind: TypeNominal, wantTypes: nil},
+	}
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			src := source.NewSource([]byte(test.source), "main.tup")
+			tokens, err := tok.Tokenize(src.Contents, src.Filename)
+			if err != nil {
+				t.Fatalf("Tokenize() error = %v", err)
+			}
+			declaration, remainder, err := parse.FunctionDeclaration(tokens)
+			if err != nil || len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+				t.Fatalf("FunctionDeclaration() = declaration=%#v remainder=%v error=%v", declaration, remainder, err)
+			}
+			module := ast.NewModule("main")
+			module.AddTopLevelItem(declaration)
+			program := &IndexedProgram{
+				Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}},
+				Declarations: DeclarationTable{
+					{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()},
+					{ID: DeclID(11), Scope: ScopeID(1), Name: "String", Kind: DeclType, Origin: testOrigin()},
+					{ID: DeclID(12), Scope: ScopeID(1), Name: "error", Kind: DeclType, Origin: testOrigin()},
+				},
+				Types: TypeTable{
+					{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()},
+					{ID: TypeID(11), Declaration: DeclID(11), Name: "String", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()},
+					{ID: TypeID(12), Declaration: DeclID(12), Name: "error", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()},
+				},
+			}
+			installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(20))
+			if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) < 3 {
+				t.Fatalf("fallible result was not installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+			}
+			result, ok := program.Types.Find(program.Functions[0].Result)
+			if !ok || result.Kind != test.wantKind || len(result.Elements) != len(test.wantTypes) {
+				t.Fatalf("result type = %#v, want kind %v with %v", result, test.wantKind, test.wantTypes)
+			}
+			for index, want := range test.wantTypes {
+				if result.Elements[index] != want {
+					t.Fatalf("result member %d = %v, want %v", index, result.Elements[index], want)
+				}
+			}
+		})
 	}
 }
 
