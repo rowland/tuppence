@@ -32,7 +32,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("types:\n")
 	for _, typ := range p.Types {
-		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d element=%d elements=%v fixed_length=%t length=%d\n", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.Element, typ.Elements, typ.FixedLength, typ.Length)
+		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d\n", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.Element, typ.Elements, typ.ErrorPlaceholder, typ.FixedLength, typ.Length)
 	}
 
 	out.WriteString("type_references:\n")

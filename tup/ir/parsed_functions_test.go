@@ -34,10 +34,10 @@ func TestCompileParsedModuleFunctionDeclarationsLowersFallibleResultsFromParser(
 		wantKind  TypeKind
 		wantTypes []TypeID
 	}{
-		{name: "shorthand", source: "run = fn() !Int { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(12)}},
-		{name: "inline union", source: "run = fn() Int | String | error { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(11), TypeID(12)}},
-		{name: "multiline union", source: "run = fn() union(\nInt\nString\nerror\n) { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(11), TypeID(12)}},
-		{name: "bare error", source: "run = fn() error { 0 }", wantKind: TypeNominal, wantTypes: nil},
+		{name: "shorthand", source: "run = fn() !Int { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10)}},
+		{name: "inline union", source: "run = fn() Int | String | error { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(11)}},
+		{name: "multiline union", source: "run = fn() union(\nInt\nString\nerror\n) { 0 }", wantKind: TypeUnion, wantTypes: []TypeID{TypeID(10), TypeID(11)}},
+		{name: "bare error", source: "run = fn() error { 0 }", wantKind: TypeUnion, wantTypes: nil},
 	}
 	for _, test := range tests {
 		t.Run(test.name, func(t *testing.T) {
@@ -57,20 +57,18 @@ func TestCompileParsedModuleFunctionDeclarationsLowersFallibleResultsFromParser(
 				Declarations: DeclarationTable{
 					{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()},
 					{ID: DeclID(11), Scope: ScopeID(1), Name: "String", Kind: DeclType, Origin: testOrigin()},
-					{ID: DeclID(12), Scope: ScopeID(1), Name: "error", Kind: DeclType, Origin: testOrigin()},
 				},
 				Types: TypeTable{
 					{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()},
 					{ID: TypeID(11), Declaration: DeclID(11), Name: "String", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()},
-					{ID: TypeID(12), Declaration: DeclID(12), Name: "error", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()},
 				},
 			}
 			installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(20))
-			if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) < 3 {
+			if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) < 2 {
 				t.Fatalf("fallible result was not installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 			}
 			result, ok := program.Types.Find(program.Functions[0].Result)
-			if !ok || result.Kind != test.wantKind || len(result.Elements) != len(test.wantTypes) {
+			if !ok || result.Kind != test.wantKind || !result.ErrorPlaceholder || len(result.Elements) != len(test.wantTypes) {
 				t.Fatalf("result type = %#v, want kind %v with %v", result, test.wantKind, test.wantTypes)
 			}
 			for index, want := range test.wantTypes {

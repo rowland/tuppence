@@ -16,7 +16,7 @@ const (
 
 // Valid reports whether the type kind is recognized.
 func (k TypeKind) Valid() bool {
-	return k >= TypeNominal && k <= TypeUnion
+	return k >= TypeNominal && k <= TypeNilable
 }
 
 // StorageKind identifies backend-relevant representation characteristics, not
@@ -59,16 +59,17 @@ func (s StorageType) Valid() bool {
 // Type is the minimal semantic type record. A nominal type gets its identity
 // from a declaration and home module; structural types will be added later.
 type Type struct {
-	ID          TypeID
-	Name        string
-	Kind        TypeKind
-	Declaration DeclID
-	HomeModule  ModuleID
-	Element     TypeID
-	Elements    []TypeID
-	FixedLength bool
-	Length      uint64
-	Origin      Origin
+	ID               TypeID
+	Name             string
+	Kind             TypeKind
+	Declaration      DeclID
+	HomeModule       ModuleID
+	Element          TypeID
+	Elements         []TypeID
+	ErrorPlaceholder bool
+	FixedLength      bool
+	Length           uint64
+	Origin           Origin
 }
 
 // Valid reports whether the type has the required identity and source data.
@@ -83,7 +84,7 @@ func (t Type) Valid() bool {
 		return strings.TrimSpace(t.Name) == "" && t.Elements != nil && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
 	if t.Kind == TypeUnion {
-		return strings.TrimSpace(t.Name) == "" && len(t.Elements) > 0 && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+		return strings.TrimSpace(t.Name) == "" && (len(t.Elements) > 0 || t.ErrorPlaceholder) && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
 	if t.Kind == TypeNilable {
 		return strings.TrimSpace(t.Name) == "" && t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
