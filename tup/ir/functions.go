@@ -34,8 +34,8 @@ type Function struct {
 	Parameters  []FunctionParameter
 	Result      TypeID
 	Effect      EffectKind
-	Generic     bool
-	Any         bool
+	Generic     bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
+	Any         bool // Set when a parsed formal parameter has the open any type.
 	Cast        bool
 	Origin      Origin
 }
