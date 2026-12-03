@@ -69,6 +69,9 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					continue
 				}
 				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, spec: spec})
+				if spec.structured != nil && spec.structured.kind == TypeAny {
+					candidate.function.Any = true
+				}
 			}
 			if declaration.Type.ReturnType != nil {
 				spec, ok := parsedFunctionTypeSpec(declaration.Type.ReturnType, TypeID(0x74000000)|TypeID(nextFunction), TypeReferenceID(0x61000000)|TypeReferenceID(nextDecl), scope, files)
