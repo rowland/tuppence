@@ -98,7 +98,7 @@ func TestCompileParsedModuleFunctionDeclarationsLowersAnyParameter(t *testing.T)
 		Types:        TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}},
 	}
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(20))
-	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 2 {
+	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || !program.Functions[0].Any || len(program.Types) != 2 {
 		t.Fatalf("any parameter was not installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 	}
 	any, ok := program.Types.Find(program.Functions[0].Parameters[0].Type)
