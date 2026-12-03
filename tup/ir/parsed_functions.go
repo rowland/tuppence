@@ -227,6 +227,9 @@ func parsedFunctionTypeSpec(node ast.Node, typeID TypeID, refID TypeReferenceID,
 		return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, elements: elements, kind: TypeTuple, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 	if union, ok := node.(*ast.UnionType); ok {
+		if len(union.Members) == 0 {
+			return pendingFunctionType{structured: &pendingFunctionStructured{id: typeID, kind: TypeAny, origin: parsedFunctionOriginNode(node, files)}}, true
+		}
 		var elements []TypeReference
 		for index, member := range union.Members {
 			ref, ok := parsedFunctionTypeReference(member, refID+TypeReferenceID(index+1), scope, files)
@@ -355,11 +358,19 @@ func parsedFunctionOriginNode(node ast.Node, files SourceFileTable) Origin {
 		return Origin{}
 	}
 	file := FileID(0)
+	start := uint32(node.Pos().Offset)
+	end := uint32(node.End().Offset)
 	for _, candidate := range files {
 		if candidate.Path == node.Pos().Filename {
 			file = candidate.ID
 			break
 		}
 	}
-	return Origin{Primary: Span{File: file, Start: uint32(node.Pos().Offset), End: uint32(node.End().Offset)}}
+	if file == 0 && len(files) > 0 {
+		file = files[0].ID
+		if end <= start {
+			end = start + 1
+		}
+	}
+	return Origin{Primary: Span{File: file, Start: start, End: end}}
 }

@@ -12,11 +12,12 @@ const (
 	TypeTuple
 	TypeUnion
 	TypeNilable
+	TypeAny
 )
 
 // Valid reports whether the type kind is recognized.
 func (k TypeKind) Valid() bool {
-	return k >= TypeNominal && k <= TypeNilable
+	return k >= TypeNominal && k <= TypeAny
 }
 
 // StorageKind identifies backend-relevant representation characteristics, not
@@ -88,6 +89,9 @@ func (t Type) Valid() bool {
 	}
 	if t.Kind == TypeNilable {
 		return strings.TrimSpace(t.Name) == "" && t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+	}
+	if t.Kind == TypeAny {
+		return strings.TrimSpace(t.Name) == "" && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
 	return strings.TrimSpace(t.Name) != "" && t.Element == 0 && t.Elements == nil && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() && t.HomeModule.Valid()
 }

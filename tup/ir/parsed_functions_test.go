@@ -80,6 +80,33 @@ func TestCompileParsedModuleFunctionDeclarationsLowersFallibleResultsFromParser(
 	}
 }
 
+func TestCompileParsedModuleFunctionDeclarationsLowersAnyParameter(t *testing.T) {
+	src := source.NewSource([]byte("run = fn(value: any) Int { 0 }"), "main.tup")
+	tokens, err := tok.Tokenize(src.Contents, src.Filename)
+	if err != nil {
+		t.Fatal(err)
+	}
+	declaration, remainder, err := parse.FunctionDeclaration(tokens)
+	if err != nil || len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+		t.Fatalf("FunctionDeclaration() = declaration=%#v remainder=%v error=%v", declaration, remainder, err)
+	}
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(declaration)
+	program := &IndexedProgram{
+		Scopes:       ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}},
+		Types:        TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}},
+	}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(20))
+	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 2 {
+		t.Fatalf("any parameter was not installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
+	}
+	any, ok := program.Types.Find(program.Functions[0].Parameters[0].Type)
+	if !ok || any.Kind != TypeAny || !any.Valid() {
+		t.Fatalf("any parameter type = %#v", any)
+	}
+}
+
 func TestCompileParsedModuleFunctionDeclarationsLowersTupleParameter(t *testing.T) {
 	src := source.NewSource([]byte("run = fn((Int, Int)) Int {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
