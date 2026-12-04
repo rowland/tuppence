@@ -67,6 +67,10 @@ implementation, focused tests, and readable dumps or diagnostics are present.
       structural adaptation, and explicit conversions.
 - [ ] Represent explicit contract members and operations inferred from generic bodies as
       compile-time requirements with definition-site origins.
+- [ ] Lower overloadable operators to their corresponding function calls before inferring
+      operation requirements; retain the original operator expression spans.
+- [ ] Collect tuple-field projection requirements from fields accessed through generic
+      parameters; keep these separate from operation requirements.
 - [ ] Bind concrete arguments and check generic requirements before specialization;
       preserve successful resolutions and report unsatisfied requirements at unresolved calls.
 - [ ] Key specializations by generic declaration and canonical concrete type arguments.

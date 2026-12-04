@@ -228,7 +228,16 @@ func AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.
 			return nil, remainder, err
 		}
 
-		left = ast.NewAddSubExpression(left, op, right)
+		// Some operand parsers consume trailing trivia while looking ahead.
+		end := len(tokens) - len(remainder)
+		for tokens[end-1].Type == tok.TokComment || tokens[end-1].Type == tok.TokEOL {
+			end--
+		}
+		last := tokens[end-1]
+		first := skipTrivia(tokens)[0]
+		combined := ast.NewAddSubExpression(left, op, right)
+		combined.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		left = combined
 	}
 }
 

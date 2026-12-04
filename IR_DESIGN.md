@@ -490,6 +490,14 @@ constrains a type parameter rather than introducing an existential runtime
 type. For `double`, the implicit addition requirement and the explicit
 `Addable` form both require `add(T, T) -> T` for the selected concrete `T`.
 
+Infer operation requirements from the function calls that overloadable
+operators lower to. For example, lower `v + v` to a call to `add` before
+inferring its required signature, and retain the original expression span.
+Separately, collect the tuple fields accessed through generic parameters as
+field-projection requirements, retaining the receiver type term, field selector,
+projected type term, and access span. A projection is not a function call, and
+unused fields do not become requirements.
+
 Match arguments to bind the signature's type parameters, then substitute those
 types into the requirements and check them as part of candidate applicability,
 **before specialization**. Resolve the required operations using the generic's
