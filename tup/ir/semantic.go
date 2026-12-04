@@ -268,6 +268,18 @@ func (p IndexedProgram) Valid() bool {
 		if function.Result.Valid() && !p.validTypeForGenericOwner(function.Result, function.Declaration, seenTypes, false) {
 			return false
 		}
+		for _, requirement := range function.Requirements {
+			// A named contract can contribute an origin from another file.
+			if !fileOwners[requirement.Origin.Primary.File].Valid() ||
+				!p.validTypeForGenericOwner(requirement.Result, function.Declaration, seenTypes, false) {
+				return false
+			}
+			for _, parameter := range requirement.Parameters {
+				if !p.validTypeForGenericOwner(parameter, function.Declaration, seenTypes, false) {
+					return false
+				}
+			}
+		}
 		for _, other := range p.Functions[i+1:] {
 			otherDeclaration, ok := p.Declarations.Find(other.Declaration)
 			if !ok {
