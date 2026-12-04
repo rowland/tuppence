@@ -2,6 +2,8 @@ package ir
 
 import (
 	"strconv"
+	"unicode"
+	"unicode/utf8"
 
 	"github.com/rowland/tuppence/tup/ast"
 )
@@ -35,6 +37,30 @@ type pendingFunctionStructured struct {
 	origin           Origin
 }
 
+func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []string {
+	if lhs == nil || lhs.ParameterTypes == nil {
+		return nil
+	}
+	var parameters []string
+	seen := make(map[string]struct{})
+	for _, parameter := range lhs.ParameterTypes.Parameters {
+		identifier, ok := parameter.(*ast.Identifier)
+		if !ok || identifier.Name == "" {
+			continue
+		}
+		first, _ := utf8.DecodeRuneInString(identifier.Name)
+		if !unicode.IsLower(first) {
+			continue
+		}
+		if _, ok := seen[identifier.Name]; ok {
+			continue
+		}
+		seen[identifier.Name] = struct{}{}
+		parameters = append(parameters, identifier.Name)
+	}
+	return parameters
+}
+
 // CompileParsedModuleFunctionDeclarations installs parsed functions with
 // simple type-reference parameter and result signatures.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, scope ScopeID, files SourceFileTable, first DeclID) (bool, []Diagnostic) {
@@ -51,10 +77,11 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			continue
 		}
 		origin := parsedFunctionOrigin(item, files)
+		genericParameters := parsedFunctionGenericParameters(declaration.LHS)
 		candidate := pendingFunction{
 			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Origin: origin},
 			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
-			function:    Function{ID: nextFunction, Declaration: nextDecl, Effect: EffectPure, Origin: origin},
+			function:    Function{ID: nextFunction, Declaration: nextDecl, Effect: EffectPure, Origin: origin, Generic: len(genericParameters) != 0, GenericParameters: genericParameters},
 		}
 		if declaration.Type != nil {
 			candidate.function.Effect = EffectPure

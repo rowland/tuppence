@@ -29,15 +29,16 @@ func (p FunctionParameter) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
-	ID          FunctionID
-	Declaration DeclID
-	Parameters  []FunctionParameter
-	Result      TypeID
-	Effect      EffectKind
-	Generic     bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
-	Any         bool // Set when a parsed formal parameter has the open any type.
-	Cast        bool
-	Origin      Origin
+	ID                FunctionID
+	Declaration       DeclID
+	Parameters        []FunctionParameter
+	Result            TypeID
+	Effect            EffectKind
+	Generic           bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
+	GenericParameters []string
+	Any               bool // Set when a parsed formal parameter has the open any type.
+	Cast              bool
+	Origin            Origin
 }
 
 // Valid reports whether the function has the required identity and provenance.

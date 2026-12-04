@@ -9,6 +9,17 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+func TestParsedFunctionGenericParametersFromSelector(t *testing.T) {
+	src := source.NewSource([]byte("identity[t] = fn(value: t) t { value }"), "main.tup")
+	name := ast.NewFunctionIdentifier("identity", src, 0, 8)
+	selector := ast.NewIdentifier("t", src, 9, 1)
+	lhs := ast.NewFunctionDeclarationLHS(name, ast.NewFunctionParameterTypes([]ast.FunctionParameterType{selector}))
+	got := parsedFunctionGenericParameters(lhs)
+	if len(got) != 1 || got[0] != "t" {
+		t.Fatalf("parsedFunctionGenericParameters() = %#v, want [t]", got)
+	}
+}
+
 func TestCompileParsedModuleFunctionDeclarationsLowersNilableForms(t *testing.T) {
 	src := source.NewSource([]byte("run = fn(?Int) ?Int {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
