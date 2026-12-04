@@ -87,26 +87,24 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) []FunctionID {
 	bestDistance := int(^uint(0) >> 1)
 	for _, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
-		visible := false
-		if ok {
-			if call.Qualifier == "" {
-				var distance int
-				distance, visible = p.functionVisibilityDistance(call.Scope, declaration)
-				if visible && distance < bestDistance {
-					matches = matches[:0]
-					bestDistance = distance
-				}
-				visible = visible && distance == bestDistance
-			} else {
-				visible = p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
-			}
-		}
-		if !ok || !visible || declaration.Name != call.Name {
+		if !ok || declaration.Name != call.Name {
 			continue
 		}
-		if callMatchesFunction(p, call, function) {
-			matches = append(matches, function.ID)
+		var distance int
+		var visible bool
+		if call.Qualifier == "" {
+			distance, visible = p.functionVisibilityDistance(call.Scope, declaration)
+		} else {
+			visible = p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
 		}
+		if !visible || distance > bestDistance || !callMatchesFunction(p, call, function) {
+			continue
+		}
+		if distance < bestDistance {
+			matches = matches[:0]
+			bestDistance = distance
+		}
+		matches = append(matches, function.ID)
 	}
 	return matches
 }
@@ -229,19 +227,29 @@ func (p IndexedProgram) selectCandidateTier(candidates []FunctionID) []FunctionI
 }
 
 func callMatchesFunction(program IndexedProgram, call CallExpr, function Function) bool {
-	if !call.Curry && len(call.Arguments) != len(function.Parameters) {
+	if function.Generic && len(function.GenericParameters) != 0 {
+		_, ok := program.bindGenericCallArguments(call, function)
+		return ok
+	}
+	return matchCallArguments(call, function.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
+		return program.argumentMatchesParameter(argument, parameter, function, call.Scope)
+	})
+}
+
+func matchCallArguments(call CallExpr, parameters []FunctionParameter, match func(CallArgument, FunctionParameter) bool) bool {
+	if !call.Curry && len(call.Arguments) != len(parameters) {
 		return false
 	}
-	if len(call.Arguments) > len(function.Parameters) {
+	if len(call.Arguments) > len(parameters) {
 		return false
 	}
-	matched := make([]bool, len(function.Parameters))
+	matched := make([]bool, len(parameters))
 	positional := 0
 	for _, argument := range call.Arguments {
 		index := positional
 		if argument.Name != "" {
 			index = -1
-			for i, parameter := range function.Parameters {
+			for i, parameter := range parameters {
 				if parameter.Name == argument.Name {
 					index = i
 					break
@@ -250,7 +258,7 @@ func callMatchesFunction(program IndexedProgram, call CallExpr, function Functio
 		} else {
 			positional++
 		}
-		if index < 0 || index >= len(function.Parameters) || matched[index] || !program.argumentMatchesParameter(argument, function.Parameters[index], function, call.Scope) {
+		if index < 0 || index >= len(parameters) || matched[index] || !match(argument, parameters[index]) {
 			return false
 		}
 		matched[index] = true
