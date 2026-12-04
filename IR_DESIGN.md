@@ -1,6 +1,6 @@
 # Tuppence intermediate representation proposal
 
-Draft 1, revised 2026-09-08 for tuple-based parameters and construction. For discussion; this document does not authorize or implement
+Design draft, revised 2026-11-23 for ownership and storage lowering. For discussion; this document does not authorize or implement
 language, parser, runtime, or backend changes.
 
 This proposal records the design discussion and recommends an implementation
@@ -605,6 +605,18 @@ type FieldGet struct {
     LogicalSlot uint32
 }
 
+type TupleUpdate struct {
+    Result SSAValue             // Same tuple type and schema as the receiver.
+    Aggregate ValueID
+    Replacements []FieldReplacement
+}
+
+type FieldReplacement struct {
+    LogicalSlot uint32
+    Value ValueID
+    Origin OriginID
+}
+
 type UnionInject struct {
     Result SSAValue             // A resolved union type.
     Member ValueID              // A value of one accepted member type.
@@ -637,6 +649,15 @@ Values denote logical language values. They are not automatically registers,
 heap objects, stack slots, or owned references. A tuple is initially one logical
 value even if later split into fields. Field IDs/slots are logical; byte offsets
 appear only during storage lowering.
+
+Resolve named and decimal selectors against the same tuple schema for reads
+and updates. Check slot existence, replacement type and duplicate resolved
+slots, retaining the selector origin for diagnostics. For a generic tuple,
+discharge shape-dependent checks once the shape is known. Lower the receiver
+once and evaluate replacements in source order before emitting one
+`TupleUpdate`. For `p.(0: p.1, 1: p.0)`, both projections read the original
+SSA value. Logical slot numbers survive specialization and field reordering
+in the backend. Preserve field labels in the schema.
 
 ### Example: rebinding through a block result
 
@@ -711,6 +732,7 @@ Suggested operations (names are illustrative):
 | `OptimizeValues(ssa)` | New SSA program; invalidated analyses are recomputed. |
 | `PlanStorage(ssa, target)` | Escape/ownership summaries and representation descriptors. |
 | `LowerOwnershipAndStorage(plan)` | Explicit transfers, cleanup, layouts, and ABI operations. |
+| `VerifyStorage(program)` | Valid entry conventions, ownership on every edge, and evidence for each write that reuses storage. |
 | `EmitC(storageProgram)` | C source and runtime type metadata. |
 
 `RewriteFunction` must update operands, edge arguments, and origins consistently;
@@ -735,8 +757,78 @@ Verify SSA at construction and after transforming passes in tests/debug builds:
 - Pure functions do not invoke effectful operations.
 - Source provenance exists for diagnostics, including synthesized operations.
 
-Keep ownership verification separate and stronger after ownership lowering. A
-well-typed SSA value is not by itself proof of a valid retain/release schedule.
+### From value SSA to verified storage
+
+Compile each entry point with a fixed mode per logical parameter and an owned
+result. Record these modes in the storage plan alongside the physical ABI.
+Source overload resolution, function types and value SSA use the semantic tuple
+signature. Ordinary entries initially borrow their inputs. Update primitives
+can consume the aggregate they update. An indirect call needs a convention
+known at the call site and obeyed by every target, using adapters as needed.
+Modes require no runtime flags.
+
+After value optimization, compute liveness on CFG edges, including values
+needed by surviving captures and owners that protect live borrows. For each
+call, plan all argument occurrences together. Borrow from an owner that stays
+valid through return. For a consumed slot, move an available owner on its
+last use or share to deliver a new owner. A move transfers the cleanup duty
+without changing the count. For example, with one owned buffer and two
+consuming parameters, the last-use call lowers conceptually to:
+
+```text
+%second = share %x
+%result = call f(move %x, move %second)
+return move %result
+```
+
+Here `share` adds one strong reference. The callee receives two independent
+owners of the same buffer. A stack tuple containing such references uses its
+layout's field operations. A scalar with no managed fields needs no ARC code.
+
+Verify the lowered graph before emission and after ARC rewrites:
+
+- Track each owner from acquisition to a drop or transfer on every exit.
+  A moved value cannot be read through the old owner. At a join each incoming
+  edge supplies the obligations expected by the block. On a loop backedge
+  check the same contract as on first entry.
+- For each borrow, identify the owner protecting it and verify that it remains
+  valid with the required contents through the last read. Promote escaping
+  borrows to owners or transfer a suitable owner.
+- For each write, require compatible writable storage and proof of exclusive
+  access. A consumed parameter supplies an owner. A uniqueness check on its
+  backing allocation, or a static proof, establishes whether it can be reused.
+  On the shared path construct a fresh result. For a tuple update, secure the
+  replacement operands before overwriting fields and discharge displaced owners.
+- Preserve lifetime, uniqueness observations and ordered cleanup when removing
+  ARC traffic. Treat an unknown call or a uniqueness check between a retain and
+  a drop as a barrier unless the rewrite independently proves reuse safe.
+  For potentially effectful destruction, preserve the recorded cleanup site and
+  order until the language settles the timing policy.
+
+For a tuple update, storage lowering chooses a legal construction, relocation,
+or in-place update using ownership, liveness and target layout information.
+The storage plan identifies which destination fields acquire owners, which
+receive transferred owners, and which displaced owners require cleanup. A
+fresh tuple gets its own allocation header. For tagged fields, the active
+alternative determines which heap references the copy must retain.
+
+The backend can implement that plan with scalar stores or bulk payload copies
+over compatible layouts. For example, when cloning a tuple to change a scalar
+field, a bulk copy can carry an unchanged string pointer into the destination.
+The plan still requires one retain for the new string owner. If that pointer
+field is itself being replaced, copying its bytes incidentally establishes no
+owner and requires no drop before initialization. The destination can become
+observable only after its fields and ownership obligations are initialized.
+An initial backend can emit fieldwise code throughout. Add bulk-copy selection
+when target measurements justify it.
+
+For a series of array updates the storage IR can prepare a writable buffer once.
+Both successful preparation paths deliver an exclusive owner, whether storage
+was reused or copied. A specialized worker may carry this fact through block
+parameters and consuming calls whose bodies preserve exclusivity. After an
+escaping share the fact expires. Sequential quicksort exercises this contract
+across recursion: one preparation for the whole sort, zero backing-buffer
+clones for a transferred unique writable input, at most one for a shared input.
 
 Initial optimizations: constant folding with Tuppence arithmetic rules, dead pure
 value removal under the chosen divergence policy, CFG simplification, and local
@@ -783,20 +875,26 @@ compiler-owned runtime without establishing the public foreign interface.
 2. **A small checked subset.** Add primitive/nominal/structural types, literal
    constraints, direct pure/effectful calls, and explicit return constraints.
    Test literal instantiation, fixed mutable types, closure capture identities,
-   purity violations, and recursive inference diagnostics.
+   purity violations, and recursive inference diagnostics. Use reads and updates
+   of a concrete tuple as the first aggregate case. Check that name and ordinal
+   resolve to one slot and diagnose an update targeting that slot twice.
 3. **Resolution and elaboration.** Add overload location groups, generic
    requirements/specialization, UFCS, finite union dispatch, defaults, and partial
    application. Use curated fixtures for ambiguous and rejected calls as well as
    accepted ones. Resolve the relevant open ranking rules first.
 4. **SSA subset.** Add block parameters, effects, conditionals, loops, union
    operations, and early exits. Verify every fixture and include deliberately
-   invalid graphs to test dominance, type, effect, and edge checks.
+   invalid graphs to test dominance, type, effect, and edge checks. Lower a
+   two-field exchange to two projections followed by one tuple update. This
+   fixture can run through semantic checking and SSA before a heap ABI exists.
 5. **First C execution.** Select a small concrete runtime subset, fixed baseline
    layouts, and defined primitive semantics. Compile/run generated C and compare
    results/effect traces against expected behavior. Add closure and aggregate
    runtime support incrementally.
 6. **Ownership and reuse.** Validate the protocol in the companion document using
-   executable ownership traces before enabling reuse. Test aliases, nested heap
+   a copying baseline and executable ownership traces before enabling reuse.
+   Exercise the storage verifier with duplicate call arguments, a use after
+   move and a missing drop on one branch. Test aliases, nested heap
    members, stack containers, returns, loops, union boxing, and effectful cleanup.
 7. **Optimization and layout expansion.** Add ARC cancellation, reuse, richer
    escape analysis, and measured layout alternatives. SoA remains optional.
@@ -820,7 +918,8 @@ Review these in small rounds rather than deciding the entire queue at once.
 | Next | Expected-result overload selection and implicit conversions | Open; avoid automatic concrete conversions initially. |
 | Next | Tuple schemas and callable compatibility | Preserve names/defaults; define compatibility and default selection through function references. |
 | Next | Effect ordering, defaults, divergence, and panic | Effectful calls ordered; speculation details open. |
-| Runtime | Strong counts, borrowed/consumed calls, cleanup timing, cycles | Proposed baseline. Cleanup policy and cycle handling remain open. |
+| Runtime | Strong counts and borrowed/consumed entries | Baseline specified for single-threaded managed storage. Validate against copying, then enable reuse. |
+| Runtime | Observable destruction, cycles, foreign ownership and threading | Open. The managed storage baseline alone does not settle these policies. |
 | Runtime | Literal construction roles and C ABI annotations | Design required before corresponding backend support. |
 | Later | Tag width, layout heuristics, split tags, SoA | Keep abstract; measure after a baseline implementation. |
 
