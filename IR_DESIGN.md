@@ -483,11 +483,22 @@ open. Store expected-result information without making it a hidden ranking rule.
 
 ### Generic requirements and specialization
 
-Represent `a + b` in a generic body as a required operation with type terms and
-definition-site origin. At specialization, substitute concrete types and resolve
-the operation using the generic's captured lexical environment and applicable
-receiver-module priority. Never use the caller's local overloads as implicit
-dictionary entries.
+Represent each explicitly declared contract member and each operation required
+by a generic body (for example, `a + b`) as a compile-time requirement with type
+terms and a definition-site origin. An explicit contract in a signature
+constrains a type parameter rather than introducing an existential runtime
+type. For `double`, the implicit addition requirement and the explicit
+`Addable` form both require `add(T, T) -> T` for the selected concrete `T`.
+
+Match arguments to bind the signature's type parameters, then substitute those
+types into the requirements and check them as part of candidate applicability,
+**before specialization**. Resolve the required operations using the generic's
+captured lexical environment and applicable receiver-module priority. Never use
+the caller's local overloads as implicit dictionary entries. Keep rejected
+requirements with their origins so that, if no candidate applies, the primary
+diagnostic points to the call and related locations point to the unmet
+requirements. Preserve successful resolutions for the selected candidate so
+specialization can use the same declarations rather than making new choices.
 
 A specialization key is `(generic declaration, canonical type arguments)`;
 compile-time value arguments can be added if the language adopts them. Insert an

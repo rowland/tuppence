@@ -65,7 +65,11 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [ ] Preserve rejection reasons and distinguish preferred-location ambiguity from outer-scope fallback.
 - [ ] Implement tuple construction plans for labels, positional arguments, spreads, defaults, rest packing,
       structural adaptation, and explicit conversions.
-- [ ] Add generic requirements with definition-site origins and specialization keys.
+- [ ] Represent explicit contract members and operations inferred from generic bodies as
+      compile-time requirements with definition-site origins.
+- [ ] Bind concrete arguments and check generic requirements before specialization;
+      preserve successful resolutions and report unsatisfied requirements at unresolved calls.
+- [ ] Key specializations by generic declaration and canonical concrete type arguments.
 - [ ] Add recursive-specialization guards and useful diagnostics for unbounded specialization growth.
 - [ ] Add UFCS, operator, constructor, indirect-call, and callable-field resolution rules.
 - [ ] Add finite-union dispatch without treating `any` or `error` as finite unions.

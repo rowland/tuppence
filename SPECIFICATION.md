@@ -1136,6 +1136,39 @@ and fields:
         id: Int
     )
 
+### Contracts on generic calls
+
+A generic function can declare a contract explicitly or imply one by using
+operations on a type parameter. For example, `v + v` requires the addition
+function for `a`, with a result compatible with the declared return type:
+
+    double[a] = fn(v: a) a {
+      v + v
+    }
+
+The same requirement can be named and used in the signature:
+
+    Addable[a] = contract(
+      add[a] = fn(a, a) a
+    )
+
+    double[Addable] = fn(v: Addable) Addable {
+      v + v
+    }
+
+In the explicit form, `Addable` constrains the concrete type of `v`; it is not
+the runtime type of the argument or result. Both signatures return the same
+concrete type they accept. Required operations are functions, not methods;
+operator syntax and UFCS do not change that distinction.
+
+After matching the call's arguments to the signature, the compiler checks the
+explicit and inferred requirements for the resulting concrete types before
+specializing the generic function. An unsatisfied requirement makes that
+candidate inapplicable. If the call cannot resolve, report the failed
+requirement at the call site and point to the operation or declaration that
+introduced it. For example, an argument of type `T` without a suitable
+`add(T, T) -> T` should fail at the call to `double`, not inside its specialized body.
+
 ## For Loops
 
 A `for` loop may be a little unusual in a functional language, but consider this: In a functional language with tail call optimization, the recursive calls are transformed into a loop under the hood. The functional semantics of immutable values are preserved without creating a dangerous number of stack frames.
