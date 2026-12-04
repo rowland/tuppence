@@ -21,11 +21,9 @@ func (p *IndexedProgram) ApplyInferredErrorTypes(unionID TypeID, inferred []Type
 	for _, element := range p.Types[index].Elements {
 		seen[element] = struct{}{}
 	}
+	seenTypes := make(map[TypeID]bool)
 	for _, element := range inferred {
-		if !element.Valid() {
-			return false
-		}
-		if _, ok := p.Types.Find(element); !ok {
+		if !element.Valid() || !p.validTypeForGenericOwner(element, 0, seenTypes, false) {
 			return false
 		}
 		if _, ok := seen[element]; !ok {

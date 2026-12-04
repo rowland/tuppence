@@ -37,7 +37,7 @@ type ResolvedCallPlan struct {
 // overloads or synthesize cast functions.
 func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (ResolvedCallPlan, bool) {
 	function, ok := p.Functions.Find(functionID)
-	if !ok || call.Name == "" {
+	if !ok || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return ResolvedCallPlan{}, false
 	}
 	declaration, ok := p.Declarations.Find(function.Declaration)

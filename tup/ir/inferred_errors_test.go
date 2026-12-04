@@ -30,3 +30,31 @@ func TestApplyInferredErrorTypesIsAtomic(t *testing.T) {
 		t.Fatalf("union was modified after failed update: %#v", union)
 	}
 }
+
+func TestApplyInferredErrorTypesRejectsUnspecializedGenericTypes(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		typ  TypeID
+	}{
+		{"direct", 4},
+		{"nested", 6},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			program := IndexedProgram{Types: TypeTable{
+				{ID: 1, Kind: TypeNominal, Name: "Int", Declaration: 1, HomeModule: 1, Origin: testOrigin()},
+				{ID: 2, Kind: TypeNominal, Name: "IOError", Declaration: 2, HomeModule: 1, Origin: testOrigin()},
+				{ID: 3, Kind: TypeUnion, Elements: []TypeID{1}, ErrorPlaceholder: true, Origin: testOrigin()},
+				{ID: 4, Kind: TypeGenericParameter, Name: "t", Declaration: 3, Origin: testOrigin()},
+				{ID: 5, Kind: TypeNilable, Element: 4, Origin: testOrigin()},
+				{ID: 6, Kind: TypeUnion, Elements: []TypeID{1, 5}, Origin: testOrigin()},
+			}}
+			if program.ApplyInferredErrorTypes(3, []TypeID{2, test.typ}) {
+				t.Error("inference accepted an unspecialized generic error type")
+			}
+			union, _ := program.Types.Find(3)
+			if !union.ErrorPlaceholder || len(union.Elements) != 1 || union.Elements[0] != 1 {
+				t.Errorf("union was modified after failed update: %#v", union)
+			}
+		})
+	}
+}

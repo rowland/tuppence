@@ -1,5 +1,7 @@
 package ir
 
+import "slices"
+
 // IndexedProgram is the first semantic snapshot: source identities have been
 // collected into validated lexical tables, but expressions are not analyzed yet.
 type IndexedProgram struct {
@@ -35,6 +37,15 @@ func (p IndexedProgram) Valid() bool {
 		scope, scopeOK := p.Scopes.Find(reference.Reference.Scope)
 		typ, typeOK := p.Types.Find(reference.Type)
 		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, reference.Reference.Origin) || typ.Name != reference.Reference.Name {
+			return false
+		}
+		if typ.Kind == TypeGenericParameter {
+			owner, ok := p.Declarations.Find(reference.GenericDeclaration)
+			if !ok || typ.Declaration != owner.ID || owner.Scope != scope.ID ||
+				!owner.Origin.Primary.contains(reference.Reference.Origin.Primary) {
+				return false
+			}
+		} else if reference.GenericDeclaration.Valid() {
 			return false
 		}
 	}
@@ -114,7 +125,26 @@ func (p IndexedProgram) Valid() bool {
 	if !scopeParentsAcyclic(p.Scopes) {
 		return false
 	}
+	genericNames := make(map[DeclID]map[string]bool)
 	for _, typ := range p.Types {
+		if typ.Kind == TypeGenericParameter {
+			owner, ok := p.Declarations.Find(typ.Declaration)
+			if !ok || owner.Kind != DeclFunction {
+				return false
+			}
+			scope, ok := p.Scopes.Find(owner.Scope)
+			if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, typ.Origin) {
+				return false
+			}
+			if genericNames[owner.ID] == nil {
+				genericNames[owner.ID] = make(map[string]bool)
+			}
+			if genericNames[owner.ID][typ.Name] {
+				return false
+			}
+			genericNames[owner.ID][typ.Name] = true
+			continue
+		}
 		if typ.Kind == TypeArray || typ.Kind == TypeNilable {
 			if _, ok := p.Types.Find(typ.Element); !ok {
 				return false
@@ -128,6 +158,9 @@ func (p IndexedProgram) Valid() bool {
 				}
 			}
 			continue
+		}
+		if typ.Kind == TypeAny {
+			continue // Open domain with no declaration or member references.
 		}
 		declaration, ok := p.Declarations.Find(typ.Declaration)
 		if !ok || declaration.Kind != DeclType {
@@ -144,11 +177,10 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 	}
+	seenDefaults := make(map[TypeID]bool)
 	for _, defaultType := range []TypeID{p.LiteralDefaults.Int, p.LiteralDefaults.Float} {
-		if defaultType.Valid() {
-			if _, ok := p.Types.Find(defaultType); !ok {
-				return false
-			}
+		if defaultType.Valid() && !p.validTypeForGenericOwner(defaultType, 0, seenDefaults, false) {
+			return false
 		}
 	}
 	for _, alias := range p.ImportAliases {
@@ -209,6 +241,17 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, function.Origin) {
 			return false
 		}
+		bindings := genericNames[function.Declaration]
+		if len(bindings) != len(function.GenericParameters) {
+			return false
+		}
+		for name := range bindings {
+			if !function.Generic || !slices.Contains(function.GenericParameters, name) {
+				return false
+			}
+		}
+		delete(genericNames, function.Declaration)
+		seenTypes := make(map[TypeID]bool)
 		seenParameterNames := make(map[string]struct{}, len(function.Parameters))
 		for _, parameter := range function.Parameters {
 			if !parameter.Valid() {
@@ -218,24 +261,25 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			seenParameterNames[parameter.Name] = struct{}{}
-			if _, ok := p.Types.Find(parameter.Type); !ok {
+			if !p.validTypeForGenericOwner(parameter.Type, function.Declaration, seenTypes, false) {
 				return false
 			}
 		}
-		if function.Result.Valid() {
-			if _, ok := p.Types.Find(function.Result); !ok {
-				return false
-			}
+		if function.Result.Valid() && !p.validTypeForGenericOwner(function.Result, function.Declaration, seenTypes, false) {
+			return false
 		}
 		for _, other := range p.Functions[i+1:] {
 			otherDeclaration, ok := p.Declarations.Find(other.Declaration)
 			if !ok {
 				return false
 			}
-			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name && sameParameterTypes(function.Parameters, other.Parameters) {
+			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name && p.sameOverloadParameters(function, other) {
 				return false
 			}
 		}
+	}
+	if len(genericNames) != 0 {
+		return false
 	}
 	for _, expression := range p.Expressions {
 		declaration, ok := p.Declarations.Find(expression.Declaration)
@@ -270,8 +314,9 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 		}
+		seenTypes := make(map[TypeID]bool)
 		for _, argument := range call.Arguments {
-			if _, ok := p.Types.Find(argument.Type); !ok {
+			if !p.validTypeForGenericOwner(argument.Type, 0, seenTypes, false) {
 				return false
 			}
 		}
@@ -332,6 +377,32 @@ func (p IndexedProgram) Valid() bool {
 	return true
 }
 
+// Check generic ownership through structural members without revisiting
+// recursive edges. A zero owner disallows generic terms. Queries over partial
+// snapshots may treat unknown IDs as opaque types.
+func (p IndexedProgram) validTypeForGenericOwner(id TypeID, owner DeclID, seen map[TypeID]bool, allowOpaque bool) bool {
+	if seen[id] {
+		return true
+	}
+	seen[id] = true
+	typ, ok := p.Types.Find(id)
+	if !ok {
+		return allowOpaque
+	}
+	if typ.Kind == TypeGenericParameter && (!owner.Valid() || typ.Declaration != owner) {
+		return false
+	}
+	if typ.Element.Valid() && !p.validTypeForGenericOwner(typ.Element, owner, seen, allowOpaque) {
+		return false
+	}
+	for _, element := range typ.Elements {
+		if !p.validTypeForGenericOwner(element, owner, seen, allowOpaque) {
+			return false
+		}
+	}
+	return true
+}
+
 func sameParameterTypes(left, right []FunctionParameter) bool {
 	if len(left) != len(right) {
 		return false
@@ -342,6 +413,60 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 		}
 	}
 	return true
+}
+
+// Keep the existing identity comparison, but also recognize duplicate generic
+// signatures whose parameter terms differ only by declaration-local IDs.
+func (p IndexedProgram) sameOverloadParameters(left, right Function) bool {
+	if sameParameterTypes(left.Parameters, right.Parameters) {
+		return true
+	}
+	if !left.Generic || !right.Generic || len(left.Parameters) != len(right.Parameters) {
+		return false
+	}
+	seen := make(map[[2]TypeID]bool)
+	matchedBinder := false
+	var sameTerm func(TypeID, TypeID) bool
+	sameTerm = func(a, b TypeID) bool {
+		if a == b {
+			return true
+		}
+		pair := [2]TypeID{a, b}
+		if seen[pair] {
+			return true
+		}
+		seen[pair] = true
+		at, aOK := p.Types.Find(a)
+		bt, bOK := p.Types.Find(b)
+		if !aOK || !bOK || at.Kind != bt.Kind || at.Kind == TypeNominal {
+			return false
+		}
+		if at.Kind == TypeGenericParameter {
+			ordinal := slices.Index(left.GenericParameters, at.Name)
+			if at.Declaration != left.Declaration || bt.Declaration != right.Declaration ||
+				ordinal < 0 || ordinal != slices.Index(right.GenericParameters, bt.Name) {
+				return false
+			}
+			matchedBinder = true
+			return true
+		}
+		if at.FixedLength != bt.FixedLength || at.Length != bt.Length || at.ErrorPlaceholder != bt.ErrorPlaceholder ||
+			len(at.Elements) != len(bt.Elements) || !sameTerm(at.Element, bt.Element) {
+			return false
+		}
+		for i := range at.Elements {
+			if !sameTerm(at.Elements[i], bt.Elements[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	for i, parameter := range left.Parameters {
+		if !sameTerm(parameter.Type, right.Parameters[i].Type) {
+			return false
+		}
+	}
+	return matchedBinder
 }
 
 func sameTypeIDs(left, right []TypeID) bool {

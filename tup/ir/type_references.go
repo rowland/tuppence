@@ -17,8 +17,9 @@ func (r TypeReference) Valid() bool {
 
 // ResolvedTypeReference preserves the source reference and its resolved type.
 type ResolvedTypeReference struct {
-	Reference TypeReference
-	Type      TypeID
+	Reference          TypeReference
+	Type               TypeID
+	GenericDeclaration DeclID // Nonzero only for a function-local generic use.
 }
 
 // Valid reports whether the reference and resolved type are valid.
@@ -29,11 +30,19 @@ func (r ResolvedTypeReference) Valid() bool {
 // ResolveTypeReferences resolves references in input order and returns all
 // diagnostics rather than stopping at the first failure.
 func (p IndexedProgram) ResolveTypeReferences(references []TypeReference) ([]ResolvedTypeReference, []Diagnostic) {
+	return p.resolveTypeReferences(references, nil)
+}
+
+func (p IndexedProgram) resolveTypeReferences(references []TypeReference, genericBindings map[TypeReferenceID]Type) ([]ResolvedTypeReference, []Diagnostic) {
 	resolved := make([]ResolvedTypeReference, 0, len(references))
 	diagnostics := make([]Diagnostic, 0)
 	for _, reference := range references {
 		if !reference.Valid() {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_REFERENCE_INVALID", Message: "invalid type reference", Origin: reference.Origin})
+			continue
+		}
+		if binding, ok := genericBindings[reference.ID]; ok {
+			resolved = append(resolved, ResolvedTypeReference{Reference: reference, Type: binding.ID, GenericDeclaration: binding.Declaration})
 			continue
 		}
 		typeID, ok, diagnostic := p.ResolveTypeNameWithDiagnostic(reference.Scope, reference.Name, reference.Origin)

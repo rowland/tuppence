@@ -11,6 +11,10 @@ func (s Span) Valid() bool {
 	return s.File.Valid() && s.Start <= s.End
 }
 
+func (s Span) contains(other Span) bool {
+	return s.File == other.File && s.Start <= other.Start && other.End <= s.End
+}
+
 // Origin preserves the source location of an entity and, for synthesized
 // entities, the origins from which it was derived.
 type Origin struct {

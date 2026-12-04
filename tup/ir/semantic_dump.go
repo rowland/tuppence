@@ -37,7 +37,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("type_references:\n")
 	for _, reference := range p.TypeReferences {
-		fmt.Fprintf(&out, "  %d scope=%d name=%s type=%d origin_file=%d\n", reference.Reference.ID, reference.Reference.Scope, reference.Reference.Name, reference.Type, reference.Reference.Origin.Primary.File)
+		fmt.Fprintf(&out, "  %d scope=%d name=%s type=%d origin_file=%d generic_declaration=%d\n", reference.Reference.ID, reference.Reference.Scope, reference.Reference.Name, reference.Type, reference.Reference.Origin.Primary.File, reference.GenericDeclaration)
 	}
 
 	out.WriteString("constructors:\n")
@@ -69,7 +69,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
-		fmt.Fprintf(&out, "  %d declaration=%d parameters=%v result=%d effect=%d generic=%t any=%t cast=%t\n", function.ID, function.Declaration, function.Parameters, function.Result, function.Effect, function.Generic, function.Any, function.Cast)
+		fmt.Fprintf(&out, "  %d declaration=%d parameters=%v result=%d effect=%d generic=%t generic_parameters=%v any=%t cast=%t\n", function.ID, function.Declaration, function.Parameters, function.Result, function.Effect, function.Generic, function.GenericParameters, function.Any, function.Cast)
 	}
 
 	out.WriteString("aliases:\n")

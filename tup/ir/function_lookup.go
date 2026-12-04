@@ -80,7 +80,7 @@ func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
 }
 
 func (p IndexedProgram) findCallCandidates(call CallExpr) []FunctionID {
-	if call.Name == "" {
+	if call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return nil
 	}
 	var matches []FunctionID
@@ -109,6 +109,18 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) []FunctionID {
 		}
 	}
 	return matches
+}
+
+// Call queries allow opaque type IDs in partial snapshots but have no caller
+// function owner with which to interpret known generic terms.
+func (p IndexedProgram) callArgumentsHaveNoGenericTypes(arguments []CallArgument) bool {
+	seen := make(map[TypeID]bool)
+	for _, argument := range arguments {
+		if argument.Type.Valid() && !p.validTypeForGenericOwner(argument.Type, 0, seen, true) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bool {
@@ -262,7 +274,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	bestDistance := int(^uint(0) >> 1)
 	var matches []TypeID
 	for _, typ := range p.Types {
-		if typ.Name != name || !typ.Declaration.Valid() {
+		if typ.Kind != TypeNominal || typ.Name != name || !typ.Declaration.Valid() {
 			continue
 		}
 		declaration, ok := p.Declarations.Find(typ.Declaration)

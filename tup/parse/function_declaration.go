@@ -36,7 +36,11 @@ func FunctionDeclaration(tokens []tok.Token) (*ast.FunctionDeclaration, []tok.To
 		return nil, remainder, err
 	}
 
-	return ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body), remainder, nil
+	declaration := ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body)
+	first := skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return declaration, remainder, nil
 }
 
 // function_declaration_lhs = function_identifier [ function_parameter_types ] .

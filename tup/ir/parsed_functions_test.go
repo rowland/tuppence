@@ -15,8 +15,172 @@ func TestParsedFunctionGenericParametersFromSelector(t *testing.T) {
 	selector := ast.NewIdentifier("t", src, 9, 1)
 	lhs := ast.NewFunctionDeclarationLHS(name, ast.NewFunctionParameterTypes([]ast.FunctionParameterType{selector}))
 	got := parsedFunctionGenericParameters(lhs)
-	if len(got) != 1 || got[0] != "t" {
+	if len(got) != 1 || got[0].Name != "t" {
 		t.Fatalf("parsedFunctionGenericParameters() = %#v, want [t]", got)
+	}
+}
+
+func TestParsedGenericSignaturesBindDefinitionSiteParameters(t *testing.T) {
+	module := ast.NewModule("main")
+	for _, text := range []string{
+		"identity[t] = fn(value: t) t { value }",
+		"first[t, u] = fn(choice: t | u, other: u, fallback: t) t { fallback }",
+	} {
+		tokens, err := tok.Tokenize([]byte(text), "main.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		declaration, remainder, err := parse.FunctionDeclaration(tokens)
+		if err != nil || len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+			t.Fatalf("parse %q: remainder=%v error=%v", text, remainder, err)
+		}
+		module.AddTopLevelItem(declaration)
+	}
+	program, report, invalid := BuildIndexedProgramWithParsedModulesReport(
+		[]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{},
+		map[ModuleID]*ast.Module{1: module}, nil,
+	)
+	if len(invalid) != 0 || len(report.Diagnostics) != 0 || len(program.Functions) != 2 || !program.Valid() {
+		t.Fatalf("generic signatures did not produce a valid snapshot: invalid=%v diagnostics=%v\n%s", invalid, report.Formatted, program.Dump())
+	}
+	identity, first := program.Functions[0], program.Functions[1]
+	pair, ok := program.Types.Find(first.Parameters[0].Type)
+	if identity.Parameters[0].Type != identity.Result || identity.Result == first.Result ||
+		!ok || pair.Kind != TypeUnion || len(pair.Elements) != 2 ||
+		pair.Elements[0] != first.Result || pair.Elements[1] != first.Parameters[1].Type || pair.Elements[0] == pair.Elements[1] {
+		t.Fatalf("generic parameter identities were not preserved:\n%s", program.Dump())
+	}
+	if first.Parameters[2].Type != first.Result {
+		t.Fatalf("repeated type parameter was not reused:\n%s", program.Dump())
+	}
+	if _, visible := program.ResolveTypeName(1, "t"); visible {
+		t.Fatal("function-local generic parameter leaked into module lookup")
+	}
+	invalidProgram := program
+	invalidProgram.Functions = append(FunctionTable(nil), program.Functions...)
+	invalidProgram.Functions[1].Result = identity.Result
+	if invalidProgram.Valid() {
+		t.Fatal("snapshot accepted a generic parameter owned by another function")
+	}
+}
+
+func TestParsedGenericSignaturesRejectUndeclaredParameters(t *testing.T) {
+	module := ast.NewModule("main")
+	for _, text := range []string{
+		"identity[t] = fn(value: t) t { value }",
+		"other = fn(value: t) t { value }",
+	} {
+		tokens, err := tok.Tokenize([]byte(text), "main.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		declaration, remainder, err := parse.FunctionDeclaration(tokens)
+		if err != nil || len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+			t.Fatalf("parse %q: remainder=%v error=%v", text, remainder, err)
+		}
+		module.AddTopLevelItem(declaration)
+	}
+	program, report, invalid := BuildIndexedProgramWithParsedModulesReport(
+		[]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{},
+		map[ModuleID]*ast.Module{1: module}, nil,
+	)
+	if len(invalid) != 0 || len(report.Diagnostics) != 2 ||
+		report.Diagnostics[0].Code != "TYPE_NOT_FOUND" || report.Diagnostics[1].Code != "TYPE_NOT_FOUND" ||
+		len(program.Functions) != 0 || len(program.Types) != 0 || len(program.TypeReferences) != 0 || !program.Valid() {
+		t.Fatalf("failed signature batch should only publish the unresolved-name diagnostics:\n%s", program.Dump())
+	}
+}
+
+func buildParsedSignatureTestProgram(t *testing.T, text string) IndexedProgram {
+	t.Helper()
+	module, err := parse.Module(source.NewSource([]byte(text), "main.tup"), ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, report, invalid := BuildIndexedProgramWithParsedModulesReport(
+		[]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{},
+		map[ModuleID]*ast.Module{1: module}, nil,
+	)
+	if len(invalid) != 0 || len(report.Diagnostics) != 0 {
+		t.Fatalf("invalid files=%v diagnostics=%v\n%s", invalid, report.Formatted, program.Dump())
+	}
+	return program
+}
+
+func TestParsedGenericReferenceRejectsSiblingOwner(t *testing.T) {
+	program := buildParsedSignatureTestProgram(t, "first[t] = fn(value: t) t { value }\n\nsecond[t] = fn(value: t) t { value }\n")
+	if len(program.Functions) != 2 || len(program.TypeReferences) != 4 || !program.Valid() {
+		t.Fatalf("expected two valid generic declarations:\n%s", program.Dump())
+	}
+	first, second := &program.TypeReferences[0], program.TypeReferences[2]
+	if first.Reference.Origin.Primary.Start >= second.Reference.Origin.Primary.Start {
+		t.Fatal("fixture must have signature references at distinct source offsets")
+	}
+	first.Type, first.GenericDeclaration = second.Type, second.GenericDeclaration
+	if program.Valid() {
+		t.Fatal("snapshot accepted a generic occurrence redirected to the sibling binder")
+	}
+}
+
+func TestParsedGenericDuplicateSignatures(t *testing.T) {
+	for _, test := range []struct {
+		name, text string
+		valid      bool
+	}{
+		{"renamed binder", "pick[t] = fn(value: t) t { value }\npick[u] = fn(other: u) u { other }\n", false},
+		{"structural terms", "pick[t, u] = fn(value: t | u) t { value }\npick[x, y] = fn(other: x | y) x { other }\n", false},
+		{"different ordinals", "pick[t, u] = fn(value: t | u) t { value }\npick[x, y] = fn(other: y | x) x { other }\n", true},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			program := buildParsedSignatureTestProgram(t, test.text)
+			if len(program.Functions) != 2 {
+				t.Fatalf("expected two installed declarations:\n%s", program.Dump())
+			}
+			if got := program.Valid(); got != test.valid {
+				t.Fatalf("snapshot validity = %t, want %t:\n%s", got, test.valid, program.Dump())
+			}
+		})
+	}
+}
+
+func TestLiteralDefaultsRejectUnspecializedGenericTypes(t *testing.T) {
+	program := buildParsedSignatureTestProgram(t, "pick[t] = fn(value: t, optional: ?t) t { value }\n")
+	if len(program.Functions) != 1 || !program.Valid() {
+		t.Fatalf("expected a valid generic declaration:\n%s", program.Dump())
+	}
+	parameters := program.Functions[0].Parameters
+	for _, test := range []struct {
+		name     string
+		defaults LiteralDefaults
+	}{
+		{"direct", LiteralDefaults{Int: parameters[0].Type}},
+		{"through structural member", LiteralDefaults{Float: parameters[1].Type}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			candidate := program
+			candidate.LiteralDefaults = test.defaults
+			if candidate.Valid() {
+				t.Fatal("snapshot accepted an unspecialized generic literal default")
+			}
+		})
+	}
+}
+
+func TestParsedMixedGenericAndAnyUsesGenericTier(t *testing.T) {
+	program := buildParsedSignatureTestProgram(t, "pick = fn(value: any, other: any) _ { value }\npick[t] = fn(value: t, other: any) t { value }\n")
+	if len(program.Functions) != 2 || !program.Valid() {
+		t.Fatalf("expected a valid snapshot with both overloads:\n%s", program.Dump())
+	}
+	fallback, generic := program.Functions[0], program.Functions[1]
+	if !fallback.Any || !generic.Generic || generic.Any {
+		t.Fatalf("unexpected overload tiers: fallback=%+v generic=%+v", fallback, generic)
+	}
+	call := CallExpr{ID: 1, Scope: 1, Name: "pick", Arguments: []CallArgument{{Literal: LiteralInteger}, {Literal: LiteralInteger}}, Origin: testOrigin()}
+	if got := program.FindCallCandidates(call); len(got) != 2 {
+		t.Fatalf("expected both overloads to be applicable, got %v", got)
+	}
+	if got := program.FindCallCandidatesWithResolution(call).Functions; len(got) != 1 || got[0] != generic.ID {
+		t.Fatalf("selected overloads = %v, want generic overload %v", got, generic.ID)
 	}
 }
 
