@@ -50,6 +50,21 @@ func (r OperationRequirement) Valid() bool {
 	return true
 }
 
+// FieldProjectionRequirement is a compile-time constraint that Receiver have
+// a named tuple field of type Result. Origin points to the field access or
+// contract member. Ordinal selectors are not represented yet.
+type FieldProjectionRequirement struct {
+	Receiver TypeID
+	Name     string
+	Result   TypeID
+	Origin   Origin
+}
+
+// Valid reports whether the projection has both type terms, a name and an origin.
+func (r FieldProjectionRequirement) Valid() bool {
+	return r.Receiver.Valid() && strings.TrimSpace(r.Name) != "" && r.Result.Valid() && r.Origin.Valid()
+}
+
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
@@ -61,6 +76,7 @@ type Function struct {
 	Generic           bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
 	GenericParameters []string
 	Requirements      []OperationRequirement
+	FieldRequirements []FieldProjectionRequirement
 	Any               bool // Set when a parsed formal parameter has the open any type.
 	Cast              bool
 	Origin            Origin
@@ -69,10 +85,15 @@ type Function struct {
 // Valid reports whether the function and its requirements are locally valid.
 func (f Function) Valid() bool {
 	if !f.ID.Valid() || !f.Declaration.Valid() || !f.Effect.Valid() || !f.Origin.Valid() ||
-		f.Generic && f.Any || !f.Generic && len(f.Requirements) != 0 {
+		f.Generic && f.Any || !f.Generic && (len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
 		return false
 	}
 	for _, requirement := range f.Requirements {
+		if !requirement.Valid() {
+			return false
+		}
+	}
+	for _, requirement := range f.FieldRequirements {
 		if !requirement.Valid() {
 			return false
 		}

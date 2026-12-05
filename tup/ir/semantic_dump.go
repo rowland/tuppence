@@ -74,6 +74,10 @@ func (p IndexedProgram) Dump() string {
 			span := requirement.Origin.Primary
 			fmt.Fprintf(&out, "    requirement name=%s parameters=%v result=%d effect=%d origin_file=%d origin_start=%d origin_end=%d\n", requirement.Name, requirement.Parameters, requirement.Result, requirement.Effect, span.File, span.Start, span.End)
 		}
+		for _, requirement := range function.FieldRequirements {
+			span := requirement.Origin.Primary
+			fmt.Fprintf(&out, "    field_requirement receiver=%d name=%q result=%d origin_file=%d origin_start=%d origin_end=%d\n", requirement.Receiver, requirement.Name, requirement.Result, span.File, span.Start, span.End)
+		}
 	}
 
 	out.WriteString("aliases:\n")

@@ -280,6 +280,13 @@ func (p IndexedProgram) Valid() bool {
 				}
 			}
 		}
+		for _, requirement := range function.FieldRequirements {
+			if !fileOwners[requirement.Origin.Primary.File].Valid() ||
+				!p.validTypeForGenericOwner(requirement.Receiver, function.Declaration, seenTypes, false) ||
+				!p.validTypeForGenericOwner(requirement.Result, function.Declaration, seenTypes, false) {
+				return false
+			}
+		}
 		for _, other := range p.Functions[i+1:] {
 			otherDeclaration, ok := p.Declarations.Find(other.Declaration)
 			if !ok {
