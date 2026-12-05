@@ -1,5 +1,7 @@
 package ir
 
+import "slices"
+
 // FunctionKey identifies an overload by lexical scope, base name, and ordered parameter types.
 type FunctionKey struct {
 	Scope      ScopeID
@@ -54,14 +56,30 @@ func (p IndexedProgram) FindCastFunctions(scope ScopeID, source TypeID, target T
 // CallCandidateResult preserves the call with literal-resolution metadata and
 // the viable functions discovered for it.
 type CallCandidateResult struct {
-	Call      CallExpr
-	Functions []FunctionID
+	Call                CallExpr
+	Functions           []FunctionID
+	OperationEvidence   []GenericOperationEvidence
+	RequirementFailures []GenericRequirementFailure
+}
+
+// GenericOperationEvidence identifies the operation selected for a candidate.
+type GenericOperationEvidence struct {
+	Candidate FunctionID
+	Operation FunctionID
+}
+
+// GenericRequirementFailure pairs a call-site error with its definition origin.
+type GenericRequirementFailure struct {
+	Candidate  FunctionID
+	Diagnostic Diagnostic
+	RequiredAt Origin
 }
 
 // FindCallCandidatesWithResolution discovers candidates and marks literal
 // arguments ambiguous when more than one candidate remains.
 func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCandidateResult {
-	matches := p.selectCandidateTier(p.findCallCandidates(call))
+	result := p.findCallCandidates(call)
+	matches := p.selectCandidateTier(result.Functions)
 	if len(matches) > 1 {
 		call.Arguments = append([]CallArgument(nil), call.Arguments...)
 		for i := range call.Arguments {
@@ -70,20 +88,24 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 			}
 		}
 	}
-	return CallCandidateResult{Call: call, Functions: matches}
+	result.Call, result.Functions = call, matches
+	result.OperationEvidence = slices.DeleteFunc(result.OperationEvidence, func(e GenericOperationEvidence) bool {
+		return !slices.Contains(matches, e.Candidate)
+	})
+	return result
 }
 
 // FindCallCandidates returns exact-type overload candidates for a direct call.
 // It preserves function-table order and does not rank candidates.
 func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
-	return p.findCallCandidates(call)
+	return p.findCallCandidates(call).Functions
 }
 
-func (p IndexedProgram) findCallCandidates(call CallExpr) []FunctionID {
+func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
+	result := CallCandidateResult{Call: call}
 	if call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
-		return nil
+		return result
 	}
-	var matches []FunctionID
 	bestDistance := int(^uint(0) >> 1)
 	for _, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
@@ -100,13 +122,28 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) []FunctionID {
 		if !visible || distance > bestDistance || !callMatchesFunction(p, call, function) {
 			continue
 		}
+		operation, code, message := p.checkDirectOperation(call, function, declaration.Scope)
+		if code != "" {
+			result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
+				Candidate: function.ID, RequiredAt: function.Requirements[0].Origin,
+				Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: call.Origin},
+			})
+			continue
+		}
 		if distance < bestDistance {
-			matches = matches[:0]
+			result.Functions = result.Functions[:0]
+			result.OperationEvidence = result.OperationEvidence[:0]
 			bestDistance = distance
 		}
-		matches = append(matches, function.ID)
+		result.Functions = append(result.Functions, function.ID)
+		if operation.Valid() {
+			result.OperationEvidence = append(result.OperationEvidence, GenericOperationEvidence{Candidate: function.ID, Operation: operation})
+		}
 	}
-	return matches
+	if len(result.Functions) != 0 {
+		result.RequirementFailures = nil
+	}
+	return result
 }
 
 // Call queries allow opaque type IDs in partial snapshots but have no caller

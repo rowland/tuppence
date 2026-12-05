@@ -69,7 +69,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
-		fmt.Fprintf(&out, "  %d declaration=%d parameters=%v result=%d effect=%d generic=%t generic_parameters=%v any=%t cast=%t\n", function.ID, function.Declaration, function.Parameters, function.Result, function.Effect, function.Generic, function.GenericParameters, function.Any, function.Cast)
+		fmt.Fprintf(&out, "  %d declaration=%d parameters=%v result=%d result_pending=%t effect=%d generic=%t generic_parameters=%v any=%t cast=%t\n", function.ID, function.Declaration, function.Parameters, function.Result, function.ResultPending, function.Effect, function.Generic, function.GenericParameters, function.Any, function.Cast)
 		for _, requirement := range function.Requirements {
 			span := requirement.Origin.Primary
 			fmt.Fprintf(&out, "    requirement name=%s parameters=%v result=%d effect=%d origin_file=%d origin_start=%d origin_end=%d\n", requirement.Name, requirement.Parameters, requirement.Result, requirement.Effect, span.File, span.Start, span.End)

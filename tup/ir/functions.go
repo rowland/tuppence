@@ -72,6 +72,7 @@ type Function struct {
 	Declaration       DeclID
 	Parameters        []FunctionParameter
 	Result            TypeID
+	ResultPending     bool // The source requests result inference and no result type is known yet.
 	Effect            EffectKind
 	Generic           bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
 	GenericParameters []string
@@ -85,7 +86,7 @@ type Function struct {
 // Valid reports whether the function and its requirements are locally valid.
 func (f Function) Valid() bool {
 	if !f.ID.Valid() || !f.Declaration.Valid() || !f.Effect.Valid() || !f.Origin.Valid() ||
-		f.Generic && f.Any || !f.Generic && (len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
+		f.ResultPending && f.Result.Valid() || f.Generic && f.Any || !f.Generic && (len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
 		return false
 	}
 	for _, requirement := range f.Requirements {

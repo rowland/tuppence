@@ -91,6 +91,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		if declaration.Type != nil {
 			candidate.function.Effect = EffectPure
+			candidate.function.ResultPending = declaration.Type.InferredReturn
 			if declaration.Type.HasSideEffects {
 				candidate.function.Effect = Effectful
 			}
