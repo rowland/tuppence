@@ -133,6 +133,7 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 		return result
 	}
 	bestDistance := int(^uint(0) >> 1)
+candidates:
 	for _, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
 		if !ok || declaration.Name != call.Name {
@@ -157,10 +158,10 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 			}
 		} else if !callMatchesFunction(p, call, function) {
 			continue
-		} else if len(function.Requirements) == 1 || len(function.FieldRequirements) != 0 {
+		} else if len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 {
 			bindings, matched = p.matchGenericCallArguments(call, function)
 		}
-		var operation FunctionID
+		var operations []GenericOperationEvidence
 		var projections []FieldProjectionEvidence
 		if matched {
 			var failure *GenericRequirementFailure
@@ -169,14 +170,18 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 				result.RequirementFailures = append(result.RequirementFailures, *failure)
 				continue
 			}
-			var code, message string
-			operation, code, message = p.checkDirectOperation(function, declaration.Scope, bindings)
-			if code != "" {
-				result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
-					Candidate: function.ID, RequiredAt: function.Requirements[0].Origin,
-					Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: call.Origin},
-				})
-				continue
+			for _, requirement := range function.Requirements {
+				operation, code, message := p.checkDirectOperation(function, requirement, declaration.Scope, bindings)
+				if code != "" {
+					result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
+						Candidate: function.ID, RequiredAt: requirement.Origin,
+						Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: call.Origin},
+					})
+					continue candidates
+				}
+				if operation.Valid() {
+					operations = append(operations, GenericOperationEvidence{Candidate: function.ID, Operation: operation})
+				}
 			}
 		}
 		if distance < bestDistance {
@@ -187,9 +192,7 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 			bestDistance = distance
 		}
 		result.Functions = append(result.Functions, function.ID)
-		if operation.Valid() {
-			result.OperationEvidence = append(result.OperationEvidence, GenericOperationEvidence{Candidate: function.ID, Operation: operation})
-		}
+		result.OperationEvidence = append(result.OperationEvidence, operations...)
 		result.FieldEvidence = append(result.FieldEvidence, projections...)
 		if len(bindings.TypeArguments) != 0 {
 			result.GenericBindings = append(result.GenericBindings, GenericCandidateBindings{Candidate: function.ID, GenericCallBindings: bindings.bindings()})

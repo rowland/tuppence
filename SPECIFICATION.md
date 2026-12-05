@@ -1162,13 +1162,20 @@ concrete type they accept. Required operations are functions, not methods;
 operator syntax and UFCS do not change that distinction.
 
 Each top-level generic type parameter has at most one effective contract.
-That contract combines all explicit and inferred requirements on the parameter,
-including required functions and fields. A field's type may itself be constrained
-by a contract; that nested constraint is not another top-level contract on the
-original parameter. A parameter with no requirements needs no contract.
+Without an explicit bound, the effective contract comes from the function
+body. With an explicit bound, the declared contract is the effective contract:
+every call using the parameter (including an operator lowered to a function
+call) and every field access on it must be covered by that contract. Diagnose
+an uncovered use at its source location in the generic body, even if the
+function is never called. Do not silently add the missing requirement to the
+explicit contract. The implicit requirements must be a subset of the declared
+requirements; equality is allowed, and the declaration may require more than
+the body uses. A field's type may itself be constrained by a contract;
+that nested constraint is not another top-level contract on the original
+parameter. A parameter with no requirements needs no contract.
 
 After matching the call's arguments to the signature, the compiler checks the
-explicit and inferred requirements for the resulting concrete types before
+effective contracts for the resulting concrete types before
 specializing the generic function. An unsatisfied requirement makes that
 candidate inapplicable. If the call cannot resolve, report the failed
 requirement at the call site and point to the operation or declaration that

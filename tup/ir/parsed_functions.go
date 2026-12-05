@@ -13,6 +13,7 @@ type pendingFunction struct {
 	entry       ScopeEntry
 	function    Function
 	parsed      *ast.FunctionDeclaration
+	bound       *ast.TypeDeclaration
 	generics    []*ast.Identifier
 	parameters  []pendingFunctionParameter
 	result      *pendingFunctionType
@@ -70,6 +71,22 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	var pending []pendingFunction
 	var diagnostics []Diagnostic
+	contracts := make(map[string][]*ast.TypeDeclaration)
+	for _, item := range module.TopLevelItems {
+		var decl *ast.TypeDeclaration
+		switch item := item.(type) {
+		case *ast.TypeDeclaration:
+			decl = item
+		case *ast.ExportTypeDeclaration:
+			decl = &item.Type
+		}
+		if decl != nil && decl.LHS != nil && decl.LHS.Name != nil {
+			if _, contract := decl.RHS.(*ast.ContractDeclaration); contract {
+				name := decl.LHS.Name.Name
+				contracts[name] = append(contracts[name], decl)
+			}
+		}
+	}
 	nextDecl := first
 	nextFunction := nextFunctionID(program.Functions)
 	for _, item := range module.TopLevelItems {
@@ -79,11 +96,20 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		origin := parsedFunctionOrigin(item, files)
 		genericParameters := parsedFunctionGenericParameters(declaration.LHS)
+		bound, selector, explicit := localExplicitBound(declaration.LHS, contracts)
+		if explicit {
+			if bound == nil {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BOUND_UNSUPPORTED", Message: "expected one unambiguous local contract selector", Origin: parsedFunctionOriginNode(selector, files)})
+				continue
+			}
+			genericParameters = []*ast.Identifier{ast.NewIdentifier(selector.Name, selector.Source, selector.StartOffset, selector.Length)}
+		}
 		candidate := pendingFunction{
 			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Origin: origin},
 			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
 			function:    Function{ID: nextFunction, Declaration: nextDecl, Effect: EffectPure, Origin: origin, Generic: len(genericParameters) != 0},
 			parsed:      declaration,
+			bound:       bound,
 			generics:    genericParameters,
 		}
 		for _, parameter := range genericParameters {
@@ -207,6 +233,15 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		candidate := &pending[i]
 		candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
+		if candidate.bound != nil {
+			if diagnostic := applyExplicitOperationBound(candidate, files); diagnostic != nil {
+				diagnostics = append(diagnostics, *diagnostic)
+			}
+		}
+	}
+	if len(diagnostics) != 0 {
+		program.Diagnostics = append(program.Diagnostics, diagnostics...)
+		return false, diagnostics
 	}
 	for _, candidate := range pending {
 		for _, existing := range program.Declarations {

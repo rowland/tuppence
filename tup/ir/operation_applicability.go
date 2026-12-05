@@ -6,12 +6,9 @@ import (
 	"strings"
 )
 
-// checkDirectOperation handles one operation over known nominal types.
+// checkDirectOperation handles one exact operation over known concrete types.
 // Zero evidence and an empty code mean checking is deferred.
-func (p IndexedProgram) checkDirectOperation(function Function, scope ScopeID, bindings genericArgumentMatch) (FunctionID, string, string) {
-	if len(function.Requirements) != 1 {
-		return 0, "", ""
-	}
+func (p IndexedProgram) checkDirectOperation(function Function, requirement OperationRequirement, scope ScopeID, bindings genericArgumentMatch) (FunctionID, string, string) {
 	concrete := func(id TypeID) (Type, bool) {
 		term, ok := p.Types.Find(id)
 		if ok && term.Kind == TypeGenericParameter && term.Declaration == function.Declaration {
@@ -21,9 +18,14 @@ func (p IndexedProgram) checkDirectOperation(function Function, scope ScopeID, b
 			}
 			term, ok = p.Types.Find(bindings.TypeArguments[slot])
 		}
-		return term, ok && term.Kind == TypeNominal
+		return term, ok && p.concreteProjectionType(term.ID, make(map[TypeID]bool))
 	}
-	requirement := function.Requirements[0]
+	display := func(typ Type) string {
+		if typ.Name != "" {
+			return typ.Name
+		}
+		return fmt.Sprintf("type #%d", typ.ID)
+	}
 	result, ok := concrete(requirement.Result)
 	if !ok {
 		return 0, "", ""
@@ -36,7 +38,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, scope ScopeID, b
 			return 0, "", ""
 		}
 		operation.Arguments = append(operation.Arguments, CallArgument{Type: typ.ID})
-		names = append(names, typ.Name)
+		names = append(names, display(typ))
 	}
 	best := int(^uint(0) >> 1)
 	var selected FunctionID
@@ -97,7 +99,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, scope ScopeID, b
 	if selected.Valid() && !ambiguous {
 		return selected, "", ""
 	}
-	signature := fmt.Sprintf("%s(%s) -> %s", requirement.Name, strings.Join(names, ", "), result.Name)
+	signature := fmt.Sprintf("%s(%s) -> %s", requirement.Name, strings.Join(names, ", "), display(result))
 	if ambiguous {
 		return 0, "GENERIC_OPERATION_AMBIGUOUS", "ambiguous required operation " + signature
 	}

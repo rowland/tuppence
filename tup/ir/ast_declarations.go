@@ -365,6 +365,9 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
 			continue
 		}
+		if _, contract := declaration.RHS.(*ast.ContractDeclaration); contract {
+			continue // Contract selectors are handled separately from ordinary types.
+		}
 		next++
 		name := declaration.LHS.Name
 		origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
