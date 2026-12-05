@@ -59,6 +59,7 @@ type CallCandidateResult struct {
 	Call                CallExpr
 	Functions           []FunctionID
 	OperationEvidence   []GenericOperationEvidence
+	FieldEvidence       []FieldProjectionEvidence
 	RequirementFailures []GenericRequirementFailure
 }
 
@@ -66,6 +67,14 @@ type CallCandidateResult struct {
 type GenericOperationEvidence struct {
 	Candidate FunctionID
 	Operation FunctionID
+}
+
+// FieldProjectionEvidence records the selected field's logical slot and type.
+type FieldProjectionEvidence struct {
+	Candidate FunctionID
+	Receiver  TypeID
+	Slot      uint32
+	Type      TypeID
 }
 
 // GenericRequirementFailure pairs a call-site error with its definition origin.
@@ -90,6 +99,9 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 	}
 	result.Call, result.Functions = call, matches
 	result.OperationEvidence = slices.DeleteFunc(result.OperationEvidence, func(e GenericOperationEvidence) bool {
+		return !slices.Contains(matches, e.Candidate)
+	})
+	result.FieldEvidence = slices.DeleteFunc(result.FieldEvidence, func(e FieldProjectionEvidence) bool {
 		return !slices.Contains(matches, e.Candidate)
 	})
 	return result
@@ -130,14 +142,26 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 			})
 			continue
 		}
+		projection, code, message := p.checkDirectField(call, function)
+		if code != "" {
+			result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
+				Candidate: function.ID, RequiredAt: function.FieldRequirements[0].Origin,
+				Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: call.Origin},
+			})
+			continue
+		}
 		if distance < bestDistance {
 			result.Functions = result.Functions[:0]
 			result.OperationEvidence = result.OperationEvidence[:0]
+			result.FieldEvidence = result.FieldEvidence[:0]
 			bestDistance = distance
 		}
 		result.Functions = append(result.Functions, function.ID)
 		if operation.Valid() {
 			result.OperationEvidence = append(result.OperationEvidence, GenericOperationEvidence{Candidate: function.ID, Operation: operation})
+		}
+		if projection.Candidate.Valid() {
+			result.FieldEvidence = append(result.FieldEvidence, projection)
 		}
 	}
 	if len(result.Functions) != 0 {
