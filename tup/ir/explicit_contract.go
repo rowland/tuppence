@@ -125,7 +125,7 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	operands := []ast.Expression{expression}
 	operation, binary := lowerParsedAddSub(expression, files)
 	if !binary && nested != nil && f.ResultPending {
-		operation, binary = parsedDirectFieldBoundCall(expression, parameter.Identifier.Name, files)
+		operation, binary = parsedFieldBoundCall(expression, parameter.Identifier.Name, files)
 	}
 	binary = open && binary && f.Origin.Primary.contains(operation.Origin.Primary)
 	if binary {
@@ -187,15 +187,30 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	return nil
 }
 
-// Recognize an unqualified binary call, retaining operand evaluation order.
-func parsedDirectFieldBoundCall(expression ast.Expression, receiver string, files SourceFileTable) (ParsedOperatorCall, bool) {
+// Recognize a direct or UFCS binary call, retaining operand evaluation order.
+// The caller checks that both operands are projections of the bounded field.
+func parsedFieldBoundCall(expression ast.Expression, formal string, files SourceFileTable) (ParsedOperatorCall, bool) {
 	call, ok := expression.(*ast.FunctionCall)
 	if !ok || call == nil || call.Source == nil || call.Length <= 0 || call.ParameterTypes != nil || call.FunctionBlock != nil {
 		return ParsedOperatorCall{}, false
 	}
 	name := parsedBareName(call.Function)
+	operation := ParsedOperatorCall{}
+	firstExplicit := 0
+	// The parser represents UFCS as a call on a member-access expression.
+	if access, ok := call.Function.(*ast.MemberAccess); ok && access != nil {
+		receiver, ok := access.Object.(*ast.MemberAccess)
+		if !ok || receiver == nil {
+			return ParsedOperatorCall{}, false
+		}
+		name = parsedBareName(access.Member)
+		operation.Arguments[0] = receiver
+		firstExplicit = 1
+	} else if name == formal {
+		return ParsedOperatorCall{}, false
+	}
 	args := call.Arguments
-	if name == "" || name == "_" || name == receiver || args == nil || args.PartialApplication {
+	if name == "" || name == "_" || args == nil || args.PartialApplication {
 		return ParsedOperatorCall{}, false
 	}
 	var positional []*ast.Argument
@@ -206,21 +221,21 @@ func parsedDirectFieldBoundCall(expression ast.Expression, receiver string, file
 	if args.LabeledArgs != nil {
 		named = args.LabeledArgs.Args
 	}
-	if len(positional)+len(named) != 2 {
+	if firstExplicit+len(positional)+len(named) != len(operation.Arguments) {
 		return ParsedOperatorCall{}, false
 	}
-	operation := ParsedOperatorCall{Name: name}
+	operation.Name = name
 	for i, arg := range positional {
 		if arg == nil || arg.Spread {
 			return ParsedOperatorCall{}, false
 		}
-		operation.Arguments[i] = arg.Expr
+		operation.Arguments[firstExplicit+i] = arg.Expr
 	}
 	for i, arg := range named {
 		if arg == nil || arg.Identifier == nil || arg.Identifier.Name == "" || arg.Identifier.Name == "_" || arg.Argument == nil || arg.Argument.Spread {
 			return ParsedOperatorCall{}, false
 		}
-		slot := len(positional) + i
+		slot := firstExplicit + len(positional) + i
 		operation.Arguments[slot] = arg.Argument.Expr
 		operation.argumentNames[slot] = arg.Identifier.Name
 	}

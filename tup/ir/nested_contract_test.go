@@ -28,6 +28,14 @@ func TestNestedFieldContractCoversBodyOperation(t *testing.T) {
 		{"duplicate label", "add", "add(rhs: v.id, rhs: v.id)", `operation "add"`, "add(rhs: v.id, rhs: v.id)"},
 		{"duplicate positional slot", "add", "add(v.id, lhs: v.id)", `operation "add"`, "add(v.id, lhs: v.id)"},
 		{"named operands preserve source order", "add", "add(rhs: v.first, lhs: v.second)", `field "first"`, "v.first"},
+		{"covered UFCS", "add", "(v.id).add(v.id)", "", ""},
+		{"UFCS selector can share the formal name", "v", "v.id.v(v.id)", "", ""},
+		{"covered UFCS with named argument", "add", "v.id.add(rhs: v.id)", "", ""},
+		{"UFCS cannot name the receiver slot again", "add", "v.id.add(lhs: v.id)", `operation "add"`, "v.id.add(lhs: v.id)"},
+		{"uncovered UFCS operation", "add", "v.id.sub(v.id) # trailing\n", `operation "sub"`, "v.id.sub(v.id)"},
+		{"UFCS checks receiver before argument", "add", "v.first.add(v.second)", `field "first"`, "v.first"},
+		{"qualified call is not UFCS on the field", "add", "other.id.add(v.id)", "cannot check this body", ""},
+		{"UFCS partial application is not a binary call", "add", "v.id.add(v.id, *)", "cannot check this body", ""},
 		{"partial application is not a binary call", "add", "add(v.id, v.id, *)", "cannot check this body", ""},
 		{"receiver shadows member name", "v", "v(v.id, v.id)", "cannot check this body", ""},
 	} {
@@ -90,7 +98,7 @@ func TestDirectFieldContractCallStaysWithinSupportedScope(t *testing.T) {
 }
 
 func TestNestedFieldContractChecksProjectedOperation(t *testing.T) {
-	for _, body := range []string{"v.id", "v.id + v.id", "add(v.id, v.id)", "add(rhs: v.id, lhs: v.id)"} {
+	for _, body := range []string{"v.id", "v.id + v.id", "add(v.id, v.id)", "add(rhs: v.id, lhs: v.id)", "v.id.add(v.id)", "v.id.add(rhs: v.id)"} {
 		t.Run(body, func(t *testing.T) { checkNestedFieldContractCall(t, body) })
 	}
 }
