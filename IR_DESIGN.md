@@ -50,7 +50,7 @@ versions, and diagnostics; executable SSA follows once a small typed subset work
 | Literals | An immutable binding whose value is a literal remains a reusable literal template: each use may instantiate it under the same rules as the literal written at that use. Integer and float literals/templates begin with their category's admissible storage-type superset, including byte arrays. Mutable bindings, function-call results, and values with an established concrete type do not behave this way. |
 | Literal defaults | If one non-generic candidate remains applicable, literal/template storage types are tried in the specified priority order through the candidate's type constructors. If multiple candidates remain, the literal/template assumes the configured default, such as `Int` or `Float` when out of range. |
 | Conversions | A known concrete value is not implicitly converted merely because another parameter type would fit. If a suitable existing cast function is in scope, the compiler may insert a call to it; the compiler does not synthesize the cast function. Anonymous structures may adapt to an expected named type; the reverse is not implicit. |
-| Lookup | UFCS searches the receiver type's home module before lexical scopes. Ordinary calls search inward to outward. Within a location, candidates are considered in priority tiers: exact concrete matches, generic matches, then `any` matches. A lower tier cannot displace an applicable higher tier. |
+| Lookup | UFCS searches the receiver type's home module before lexical scopes. Unqualified calls, including those lowered from operators, search lexical scopes from the inside out. Within a location, candidates are considered in priority tiers: exact concrete matches, generic matches, then `any` matches. A lower tier cannot displace an applicable higher tier. |
 | Module resolution | A relative import path is resolved against the current module, then the program root, then configured module search paths. A leading `/` goes directly to the configured absolute module-path roots rather than applying current-module or program-root-relative lookup. The resolved module identity remains distinct for each path/version, including when local aliases reuse the same name. |
 | Core imports | Core standard-library types and functions are introduced through a compiler-provided prolog by default. The prolog is the language's controlled include-like exception: its selected exports and aliases occupy a synthetic lexical scope immediately outside the current module's initial scope. A compile option may suppress it, including when building the standard library itself; the selected core set is architecture-dependent. `Float` defaults to `Float64` unless the target does not support it, in which case the architecture-specific prolog selects a supported alternative. Ordinary module imports bind a module to a local symbol for qualified calls; type constructors and cast functions outside the prolog require explicit local aliases for unqualified implicit resolution. Core symbols therefore participate in an explicit, controlled prolog environment rather than blanket imports being generally available. |
 | Generic environment | Specializations retain the generic declaration's home module and lexical environment. Caller-local functions are not injected into that environment. |
@@ -460,7 +460,8 @@ Proposed resolution algorithm:
 
 1. Identify the call form and candidate location groups. UFCS starts with the
    concrete receiver's home module, followed by the declaration's lexical scopes.
-   Ordinary calls use lexical scopes. Explicit qualification restricts discovery.
+   Unqualified calls and overloaded operators use lexical scopes, without a
+   receiver-module search. Explicit qualification restricts discovery.
 2. Within one location, check arity, labels, selectors, literal/storage-type
    constraints, generic substitutions, contract requirements, and cast-function
    availability. A known concrete argument matches an exact parameter when its
@@ -487,8 +488,7 @@ structural adaptations, default/rest preferences, and mixed-specificity signatur
 such as `f(Int, any)` versus `f(any, Int)`. Do not rank these by declaration order.
 Ordinary-scope hiding by a same-name but inapplicable declaration also needs final
 confirmation. Type-qualified members and callable-valued fields need an explicit
-precedence relative to UFCS. Operator lookup is provisionally receiver-first,
-consistent with the specification examples, but should be confirmed.
+precedence relative to UFCS.
 
 Multiple finite union arguments may yield a Cartesian product of cases. A compiler
 limit must produce a useful diagnostic or retain a correct compact dispatch tree;

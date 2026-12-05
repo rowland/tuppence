@@ -953,7 +953,9 @@ Using a combination of ordinal and named arguments is convenient when some param
 
 ## Scope Resolution
 
-As per usual, identifiers are resolved from the inside out, from the current scope up to the module scope.
+Unqualified names are looked up in the current lexical scope, then in
+enclosing scopes. An overloadable operator follows the same
+lookup rules as an unqualified call to its corresponding function name.
 
     foo = fn() String { "foo 1" }
     bar = fn() String {
@@ -979,11 +981,15 @@ With UFCS:
     Int = import("int").Int
     2.add(2).mul(3).div(2) # still 6
 
-Note that the operators in `(2 + 2) * 3 / 2` map to the function calls above, so user-defined types
-may use familiar syntax by implementing those functions.
+The operators in `(2 + 2) * 3 / 2` use the function names `add`, `mul`, and
+`div` from the ordinary calls above. For example, `a + b` looks up `add`
+exactly as `add(a, b)` does. If both a lexical overload and an overload from
+the home module of `a`'s type match, `a + b` and `add(a, b)` use lexical lookup;
+`a.add(b)` gives the receiver's home module precedence. Using an operator does
+not bring a function into scope just because of an operand's type.
 
-If the module where a type is declared does not implement a function, or at least a particular
-overloaded version of a function, then a function in the local scope can still apply.
+In a UFCS call, if no overload from the receiver's home module applies, lookup
+falls back to lexical scopes.
 
 For example, the "string" module may export a type `String` without a `mul` function, but one
 could implement:
@@ -1321,7 +1327,8 @@ These forms also distribute through chained expressions such as member access an
 
 ## Operator Details
 
-Operators in Tuppence are syntactic sugar for function calls, allowing overloading and customization.
+Overloadable operators are syntactic sugar for unqualified function calls,
+with the same lexical lookup as the corresponding spelled-out call, not UFCS.
 Most operators delegate to functions that can be redefined, except for certain core operators that must
 be handled by the compiler (e.g., `=`, `.` for dereferencing, and logical short-circuiting operators `&&` and `||`).
 
