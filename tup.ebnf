@@ -193,9 +193,12 @@ function_declaration = annotations function_declaration_lhs "=" function_declara
 
 function_declaration_lhs = function_identifier [ bounded_type_parameter_list | function_parameter_types ] .
 
-bounded_type_parameter_list = "[" bounded_type_parameter "]" .
+bounded_type_parameter_list = "[" { overload_selector "," } bounded_type_parameter { "," overload_selector } "]" .
 
 bounded_type_parameter = lowercase_letter { letter | decimal_digit | "_" } ":" type_identifier .
+
+overload_selector = type_reference | nilable_type | fallible_type | dynamic_array | fixed_size_array .
+(* In mixed lists, selectors must be concrete and cannot reference the constrained binder. *)
 
 function_declaration_type = ( "fn" "(" [ labeled_parameters | parameters ] ")" ( return_type | "_" ) )
                           | ( "fx" "(" [ labeled_parameters | parameters ] ")" [ return_type | "_" ] ) .

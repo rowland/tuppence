@@ -99,8 +99,18 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 	}
 	for _, item := range module.TopLevelItems {
-		declaration, ok := item.(*ast.FunctionDeclaration)
-		if !ok || declaration.LHS == nil || declaration.LHS.Name == nil {
+		declaration, _ := item.(*ast.FunctionDeclaration)
+		mixed := false
+		// Preflight every item before collecting signatures, even when the item
+		// itself is not lowered (e.g. a contract or wrapped declaration).
+		for _, lhs := range mixedBoundedDeclarationLHS(item) {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
+				Message: "overload selectors on a constrained generic declaration are not checked yet", Origin: parsedFunctionOriginNode(lhs.BoundedTypeParameter.Name, files)})
+			if declaration != nil && lhs == declaration.LHS {
+				mixed = true
+			}
+		}
+		if mixed || declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
 			continue
 		}
 		origin := parsedFunctionOrigin(item, files)

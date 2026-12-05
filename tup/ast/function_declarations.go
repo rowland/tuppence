@@ -1,6 +1,9 @@
 package ast
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
 type GenericTypeParam struct {
 	BaseNode
@@ -25,8 +28,9 @@ func (t *GenericTypeParam) String() string {
 
 // BoundedTypeParameter is a declaration-only binder and its named contract.
 type BoundedTypeParameter struct {
-	Name     *Identifier
-	Contract *TypeIdentifier
+	Name           *Identifier
+	Contract       *TypeIdentifier
+	SelectorOffset int // Number of selector entries before the binder in source.
 }
 
 type FunctionDeclarationLHS struct {
@@ -47,11 +51,17 @@ func NewFunctionDeclarationLHS(name *FunctionIdentifier, parameterTypes *Functio
 func (f *FunctionDeclarationLHS) String() string {
 	var result strings.Builder
 	result.WriteString(f.Name.String())
-	if f.ParameterTypes != nil {
-		result.WriteString(f.ParameterTypes.String())
-	}
 	if bound := f.BoundedTypeParameter; bound != nil {
-		result.WriteString("[" + bound.Name.Name + ": " + bound.Contract.Name + "]")
+		var entries []string
+		if f.ParameterTypes != nil {
+			for _, selector := range f.ParameterTypes.Parameters {
+				entries = append(entries, selector.String())
+			}
+		}
+		entries = slices.Insert(entries, bound.SelectorOffset, bound.Name.Name+": "+bound.Contract.Name)
+		result.WriteString("[" + strings.Join(entries, ", ") + "]")
+	} else if f.ParameterTypes != nil {
+		result.WriteString(f.ParameterTypes.String())
 	}
 	return result.String()
 }

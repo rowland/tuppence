@@ -32,3 +32,10 @@ sum[t: Addable] = fn(x: t, y: t) t { x + y }
 sum[t: Addable] = fn(x: t, y: t) t {
     x + y
 }
+
+# return and parameter selectors with a contract-bound type parameter between them
+count[Int, t: Addable, Bytes] = fn(data: Bytes, value: t) Int { 0 }
+
+count[Int, t: Addable, Bytes] = fn(data: Bytes, value: t) Int {
+    0
+}

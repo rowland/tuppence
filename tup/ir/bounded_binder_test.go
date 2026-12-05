@@ -10,6 +10,88 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+func TestMixedBoundedDeclarationDoesNotIgnoreSelectors(t *testing.T) {
+	for _, tc := range []struct {
+		name, head string
+		kind       ast.NodeType
+	}{
+		{"plain", "sum[Int, t: Addable] =", ast.NodeFunctionDeclaration},
+		{"exported", "sum[Int, t: Addable]:", ast.NodeExportFunctionDeclaration},
+		{"type-qualified", "Int.sum[Int, t: Addable] =", ast.NodeTypeQualifiedFunctionDeclaration},
+		{"exported-type-qualified", "Int.sum[Int, t: Addable]:", ast.NodeExportTypeQualifiedFunctionDeclaration},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			text := "Addable[a] = contract(\n add[a] = fn(a, a) a\n)\n" + tc.head + " fn(x: t, y: t) t { x + y }\n"
+			mod, err := parse.Module(source.NewSource([]byte(text), "main.tup"), ast.NewModule("main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			if len(mod.TopLevelItems) != 2 || mod.TopLevelItems[1].NodeType() != tc.kind {
+				t.Fatalf("expected a contract followed by %v, got %v", tc.kind, mod.TopLevelItems)
+			}
+			p, report, invalid := BuildIndexedProgramWithParsedModulesReport([]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{}, map[ModuleID]*ast.Module{1: mod}, nil)
+			if len(invalid) != 0 || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BOUNDED_SELECTOR_UNSUPPORTED" || len(p.Functions) != 0 || len(p.TypeReferences) != 0 || !p.Valid() {
+				t.Fatalf("mixed declarations parse but must not lower until their selectors are checked:\n%s", p.Dump())
+			}
+			start := uint32(strings.Index(text, "t: Addable"))
+			if got, want := report.Diagnostics[0].Origin.Primary, (Span{File: 1, Start: start, End: start + 1}); got != want {
+				t.Errorf("diagnostic span = %+v, want binder span %+v", got, want)
+			}
+		})
+	}
+}
+
+func TestMixedBoundedDeclarationPreflightAtAnyDepth(t *testing.T) {
+	for _, tc := range []struct {
+		name, text string
+	}{
+		{"local function", `outer = fn() _ {
+    inner[Int, t: Addable] = fn(x: t) t { x }
+    1
+}
+`},
+		{"nested block expression", `outer = fn() _ {
+    value = {
+        inner[t: Addable, Int] = fn(x: t) t { x }
+        1
+    }
+    value
+}
+`},
+		{"contract member", `Addable[a] = contract(
+    add[Int, t: Other] = fn(t, t) t
+)
+`},
+		{"inline contract selector member", `outer[!contract(
+    add[Int, t: Other] = fn(t, t) t
+)] = fn() _ { 1 }
+`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			const path = "main-b.tup"
+			text := tc.text + "healthy = fn() _ { 1 }\n"
+			mod, err := parse.Module(source.NewSource([]byte(text), path), ast.NewModule("main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, report, invalid := BuildIndexedProgramWithParsedModulesReport([]string{"main-a.tup", path}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{}, map[ModuleID]*ast.Module{1: mod}, nil)
+			if len(invalid) != 0 || len(report.Diagnostics) != 1 || len(p.Functions) != 0 || len(p.TypeReferences) != 0 || !p.Valid() {
+				t.Fatalf("expected one diagnostic and no published function signatures:\n%s", p.Dump())
+			}
+			for _, decl := range p.Declarations {
+				if decl.Kind == DeclFunction {
+					t.Errorf("published a function declaration from the rejected batch: %+v", decl)
+				}
+			}
+			start := uint32(strings.Index(text, "t: "))
+			want := Span{File: 2, Start: start, End: start + 1}
+			if got := report.Diagnostics[0]; got.Code != "BOUNDED_SELECTOR_UNSUPPORTED" || got.Severity != SeverityError || got.Origin.Primary != want {
+				t.Errorf("expected BOUNDED_SELECTOR_UNSUPPORTED at %+v, got %+v", want, got)
+			}
+		})
+	}
+}
+
 func TestBoundedBinderRequiresOneConcreteType(t *testing.T) {
 	const text = "Addable[a] = contract(\n add[a] = fn(a, a) a\n)\nsum[t: Addable] = fn(x: t, y: t) t { x + y }\n"
 	p := buildParsedSignatureTestProgram(t, text)

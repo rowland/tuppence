@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -23,13 +24,104 @@ func TestBoundedTypeParameterIsDeclarationOnly(t *testing.T) {
 			t.Fatalf("%q: expected a separate binder node, got %v (%v)", input, lhs, err)
 		}
 	}
-	for _, input := range []string{"sum[t:]", "sum[_: Addable]", "sum[t: Addable, u]"} {
+	for _, input := range []string{"sum[t:]", "sum[_: Addable]", "sum[t: Addable, u]", "sum[u, t: Addable]", "sum[t: Addable, u: Addable]", "sum[Int, t: Addable,]"} {
 		if _, _, err := FunctionDeclarationLHS(tokenize(input)); err == nil {
 			t.Errorf("%q: expected invalid bounded binder", input)
 		}
 	}
-	if _, _, err := FunctionCall(tokenize("sum[t: Addable](x, y)")); err == nil {
-		t.Fatal("binder declaration was accepted in a call")
+	for _, input := range []string{"sum[t: Addable](x, y)", "sum[Int, t: Addable](x, y)"} {
+		if _, _, err := FunctionCall(tokenize(input)); err == nil {
+			t.Errorf("binder declaration was accepted in a call: %q", input)
+		}
+	}
+}
+
+func TestMixedFunctionDeclarationRejectsBinderDependentSelectors(t *testing.T) {
+	for _, selector := range []string{
+		"?t",
+		"!t",
+		"!Box[t]",
+		"!Box[Inner[t]]",
+		"!Result(value: ?t)",
+		"!Box[(Int | t)]",
+		"!Box[fn(t) Int]",
+		"!Box[fn(Int) !t]",
+		"!Box[fn(values: ...List[t]) Int]",
+		"!Box[error(value: t)]",
+		"!Box[fn() union(\nResult(value: t)\nerror\n)]",
+		"!contract(\nvalue: t\n)",
+		"!contract(\nread[!t] = fn() Int\n)",
+	} {
+		for _, list := range []string{selector + ", t: Addable", "t: Addable, " + selector} {
+			input := "pick[" + list + "]"
+			t.Run(input, func(t *testing.T) {
+				tokens, err := tok.Tokenize([]byte(input), "mixed.tup")
+				if err != nil {
+					t.Fatal(err)
+				}
+				lhs, _, err := FunctionDeclarationLHS(tokens)
+				if diagnostic, ok := err.(*Error); !ok || diagnostic.Expecting != "a concrete overload selector independent of the constrained type parameter" || diagnostic.Got != "t" {
+					t.Fatalf("expected diagnostic at the binder reference, got %v (%v)", lhs, err)
+				}
+			})
+		}
+	}
+}
+
+func TestMixedFunctionDeclarationAcceptsConcreteWrappedSelectors(t *testing.T) {
+	input := "pick[?t.Int, t: Addable, !Box[fn(t: Int) Int]]"
+	tokens, err := tok.Tokenize([]byte(input), "mixed.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	lhs, rest, err := FunctionDeclarationLHS(tokens)
+	if err != nil || lhs == nil || peek(rest).Type != tok.TokEOF || lhs.BoundedTypeParameter == nil || lhs.ParameterTypes == nil {
+		t.Fatalf("expected a binder and concrete wrapped selectors, got %v (%v)", lhs, err)
+	}
+	if got := lhs.String(); got != input {
+		t.Fatalf("expected %s, got %s", input, got)
+	}
+}
+
+func TestBinderDependentSelectorCheckDoesNotAffectLegacySyntax(t *testing.T) {
+	for _, input := range []string{"pick[?t, t]", "pick[!t, t]", "pick[!Box[t], t]"} {
+		tokens, err := tok.Tokenize([]byte(input), "legacy.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		lhs, rest, err := FunctionDeclarationLHS(tokens)
+		if err != nil || lhs == nil || peek(rest).Type != tok.TokEOF || lhs.String() != input {
+			t.Fatalf("expected legacy declaration %s, got %v (%v)", input, lhs, err)
+		}
+		tokens, err = tok.Tokenize([]byte(input+"(x)"), "legacy.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		if call, rest, err := functionCallTail(lhs.Name, tokens[1:]); err != nil || call == nil || call.ParameterTypes == nil || peek(rest).Type != tok.TokEOF {
+			t.Errorf("expected legacy call %s(x), got %v (%v)", input, call, err)
+		}
+	}
+}
+
+func TestMixedFunctionDeclarationSelectors(t *testing.T) {
+	for _, input := range []string{"pick[t: Addable, Int, Bytes]", "pick[Int, t: Addable, Bytes]", "pick[Int, Bytes, t: Addable]"} {
+		t.Run(input, func(t *testing.T) {
+			tokens, err := tok.Tokenize([]byte(input), "mixed.tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			lhs, rest, err := FunctionDeclarationLHS(tokens)
+			if err != nil || lhs == nil || peek(rest).Type != tok.TokEOF || lhs.BoundedTypeParameter == nil || lhs.ParameterTypes == nil {
+				t.Fatalf("expected a binder and selector list: %v (%v)", lhs, err)
+			}
+			var selectors []string
+			for _, selector := range lhs.ParameterTypes.Parameters {
+				selectors = append(selectors, selector.String())
+			}
+			if !slices.Equal(selectors, []string{"Int", "Bytes"}) || lhs.BoundedTypeParameter.Name.Name != "t" || lhs.BoundedTypeParameter.Contract.Name != "Addable" || lhs.String() != input {
+				t.Fatalf("want return-first selectors, distinct binder, and preserved source order: selectors=%v, got %s", selectors, lhs)
+			}
+		})
 	}
 }
 

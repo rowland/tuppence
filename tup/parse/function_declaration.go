@@ -53,40 +53,173 @@ func FunctionDeclarationLHS(tokens []tok.Token) (*ast.FunctionDeclarationLHS, []
 	if err != nil {
 		return nil, remainder, err
 	}
-	if bound, rest, err := boundedTypeParameterList(remainder); err != ErrNoMatch {
-		if err != nil {
-			return nil, rest, err
-		}
-		lhs := ast.NewFunctionDeclarationLHS(name, nil)
-		lhs.BoundedTypeParameter = bound
-		return lhs, rest, nil
-	}
-
-	parameterTypes, remainder, err := FunctionParameterTypes(remainder)
+	parameterTypes, bound, remainder, err := declarationParameterTypes(remainder)
 	if err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	return ast.NewFunctionDeclarationLHS(name, parameterTypes), remainder, nil
+	lhs := ast.NewFunctionDeclarationLHS(name, parameterTypes)
+	lhs.BoundedTypeParameter = bound
+	return lhs, remainder, nil
 }
 
-// bounded_type_parameter_list = "[" bounded_type_parameter "]" .
-func boundedTypeParameterList(tokens []tok.Token) (*ast.BoundedTypeParameter, []tok.Token, error) {
+// Keep the binder out of the positional selectors, wherever it was written.
+func declarationParameterTypes(tokens []tok.Token) (*ast.FunctionParameterTypes, *ast.BoundedTypeParameter, []tok.Token, error) {
 	rest, ok := OpenBracket(tokens)
 	if !ok {
-		return nil, tokens, ErrNoMatch
+		return nil, nil, tokens, ErrNoMatch
 	}
-	nameTokens := rest
-	name, rest, err := Identifier(rest)
+	var selectors []ast.FunctionParameterType
+	var bound *ast.BoundedTypeParameter
+	var bareBinderTokens []tok.Token
+	for {
+		entryTokens := rest
+		entry, next, err := boundedTypeParameter(rest)
+		switch err {
+		case nil:
+			if bound != nil {
+				return nil, nil, entryTokens, errorExpecting("only one constrained type parameter", skipTrivia(entryTokens))
+			}
+			entry.SelectorOffset = len(selectors)
+			bound, rest = entry, next
+		case ErrNoMatch:
+			selector, next, err := FunctionParameterType(rest)
+			if err == ErrNoMatch && bound != nil {
+				return nil, nil, rest, errorExpecting("overload selector", skipTrivia(rest))
+			}
+			if err != nil {
+				return nil, nil, next, err
+			}
+			if _, bare := selector.(*ast.Identifier); bare && bareBinderTokens == nil {
+				bareBinderTokens = entryTokens
+			}
+			selectors, rest = append(selectors, selector), next
+		default:
+			return nil, nil, next, err
+		}
+		if rest, ok = Comma(rest); !ok {
+			break
+		}
+	}
+	if bound != nil && bareBinderTokens != nil {
+		return nil, nil, bareBinderTokens, errorExpecting("an overload selector alongside a constrained type parameter", skipTrivia(bareBinderTokens))
+	}
+	if rest, ok = CloseBracket(rest); !ok {
+		return nil, nil, rest, errorExpectingTokenType(tok.TokCloseBracket, rest)
+	}
+	if bound != nil {
+		if ref := selectorBinderReferenceIn(selectors, bound.Name.Name); ref != nil {
+			for len(tokens) > 0 && tokens[0].Offset < ref.StartOffset {
+				tokens = tokens[1:]
+			}
+			return nil, nil, tokens, errorExpecting("a concrete overload selector independent of the constrained type parameter", tokens)
+		}
+	}
+	var types *ast.FunctionParameterTypes
+	if len(selectors) != 0 {
+		types = ast.NewFunctionParameterTypes(selectors)
+	}
+	return types, bound, rest, nil
+}
+
+// Follow type positions only: labels, module qualifiers, and array sizes are
+// not references to a type parameter. Array elements are named types or arrays.
+func selectorBinderReference(node ast.Node, name string) *ast.Identifier {
+	switch n := node.(type) {
+	case *ast.Identifier:
+		if n.Name == name {
+			return n
+		}
+	case *ast.NilableType:
+		return selectorBinderReference(n.InnerType, name)
+	case *ast.FallibleType:
+		return selectorBinderReference(n.InnerType, name)
+	case *ast.GenericType:
+		return selectorBinderReferenceIn(n.TypeArgs.Arguments, name)
+	case *ast.TypeArgument:
+		return selectorBinderReference(n.Type, name)
+	case *ast.NamedTuple:
+		return selectorBinderReference(n.TupleType, name)
+	case *ast.ErrorTuple:
+		return selectorBinderReference(n.TupleType, name)
+	case *ast.TupleType:
+		return selectorBinderReferenceIn(n.Members, name)
+	case *ast.TupleTypeMember:
+		return selectorBinderReference(n.Type, name)
+	case *ast.LabeledTupleTypeMember:
+		return selectorBinderReference(n.Type, name)
+	case *ast.InlineUnion:
+		return selectorBinderReference(n.UnionType, name)
+	case *ast.UnionType:
+		return selectorBinderReferenceIn(n.Members, name)
+	case *ast.UnionWithError:
+		return selectorBinderReferenceIn(n.Members, name)
+	case *ast.UnionDeclaration:
+		return selectorBinderReferenceIn(n.Members, name)
+	case *ast.UnionDeclarationWithError:
+		return selectorBinderReferenceIn(n.Members, name)
+	case *ast.UnionMemberDeclaration:
+		return selectorBinderReference(n.Member, name)
+	case *ast.FunctionType:
+		if ref := selectorBinderReferenceIn(n.Parameters, name); ref != nil {
+			return ref
+		}
+		return selectorBinderReference(n.ReturnType.Type, name)
+	case *ast.Parameter:
+		return selectorBinderReference(n.Type, name)
+	case *ast.LabeledParameter:
+		return selectorBinderReference(n.Type, name)
+	case *ast.RestParameter:
+		return selectorBinderReference(n.Type, name)
+	case *ast.LabeledRestParameter:
+		return selectorBinderReference(n.RestType, name)
+	case *ast.ContractDeclaration:
+		return selectorBinderReferenceIn(n.Members.Members, name)
+	case *ast.ContractField:
+		if n.TypeParameter == nil || n.TypeParameter.Identifier.Name != name {
+			return selectorBinderReference(n.Type, name)
+		}
+	case *ast.ContractFunction:
+		if bound := n.LHS.BoundedTypeParameter; bound != nil && bound.Name.Name == name {
+			return nil
+		}
+		if selectors := n.LHS.ParameterTypes; selectors != nil {
+			for _, selector := range selectors.Parameters {
+				if bare, ok := selector.(*ast.Identifier); ok && bare.Name == name {
+					return nil // The nested declaration binds this name itself.
+				}
+			}
+			if ref := selectorBinderReferenceIn(selectors.Parameters, name); ref != nil {
+				return ref
+			}
+		}
+		return selectorBinderReference(n.Type, name)
+	}
+	return nil
+}
+
+func selectorBinderReferenceIn[T ast.Node](nodes []T, name string) *ast.Identifier {
+	for _, node := range nodes {
+		if ref := selectorBinderReference(node, name); ref != nil {
+			return ref
+		}
+	}
+	return nil
+}
+
+// bounded_type_parameter = lowercase_letter { letter | decimal_digit | "_" } ":" type_identifier .
+func boundedTypeParameter(tokens []tok.Token) (*ast.BoundedTypeParameter, []tok.Token, error) {
+	name, rest, err := Identifier(tokens)
 	if err != nil {
 		return nil, tokens, ErrNoMatch
 	}
+	var ok bool
 	if rest, ok = Colon(rest); !ok {
 		return nil, tokens, ErrNoMatch
 	}
 	if first, _ := utf8.DecodeRuneInString(name.Name); !unicode.IsLower(first) {
 		// The colon commits this alternative; do not reinterpret it as a selector.
-		return nil, nameTokens, errorExpecting("lowercase type parameter name", skipTrivia(nameTokens))
+		return nil, tokens, errorExpecting("lowercase type parameter name", skipTrivia(tokens))
 	}
 	contract, rest, err := TypeIdentifier(rest)
 	if err == ErrNoMatch {
@@ -94,9 +227,6 @@ func boundedTypeParameterList(tokens []tok.Token) (*ast.BoundedTypeParameter, []
 	}
 	if err != nil {
 		return nil, rest, err
-	}
-	if rest, ok = CloseBracket(rest); !ok {
-		return nil, rest, errorExpectingTokenType(tok.TokCloseBracket, rest)
 	}
 	return &ast.BoundedTypeParameter{Name: name, Contract: contract}, rest, nil
 }
