@@ -283,13 +283,22 @@ func matchesContractArgumentNames(bound *ast.TypeDeclaration, operation ParsedOp
 
 // Lower a one-binder contract of pure binary self-type operations. Unsupported
 // members or body shapes must not silently weaken the bound.
-func applyExplicitOperationBound(candidate *pendingFunction, files SourceFileTable) *Diagnostic {
+func applyExplicitOperationBound(candidate *pendingFunction, types TypeTable, files SourceFileTable) *Diagnostic {
 	f := &candidate.function
 	diagnose := func(code, message string, origin Origin) *Diagnostic {
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
 	}
-	if len(f.Parameters) != 1 || !f.Result.Valid() || f.Parameters[0].Type != f.Result {
-		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected a matching function input and result", f.Origin)
+	binder := candidate.parsed.LHS.BoundedTypeParameter
+	binary := binder != nil && len(f.Parameters) == 2
+	if !f.Result.Valid() || (len(f.Parameters) != 1 && !binary) ||
+		slices.ContainsFunc(f.Parameters, func(parameter FunctionParameter) bool { return parameter.Type != f.Result }) {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected function inputs matching the result", f.Origin)
+	}
+	if binder != nil {
+		term, ok := types.Find(f.Result)
+		if !ok || term.Kind != TypeGenericParameter || term.Declaration != f.Declaration || term.Name != binder.Name.Name {
+			return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected the inputs and result to name the constrained type parameter", f.Origin)
+		}
 	}
 	declared, diagnostic := lowerExplicitOperations(candidate.bound, f.Result, files)
 	if diagnostic != nil {
@@ -297,6 +306,9 @@ func applyExplicitOperationBound(candidate *pendingFunction, files SourceFileTab
 	}
 	for _, field := range f.FieldRequirements {
 		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", field.Name), field.Origin)
+	}
+	if binary {
+		f.Requirements = inferBoundBinaryAddition(candidate, files)
 	}
 	if len(f.Requirements) == 0 {
 		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this body against the explicit contract yet", f.Origin)
@@ -310,6 +322,34 @@ func applyExplicitOperationBound(candidate *pendingFunction, files SourceFileTab
 	}
 	f.Requirements = declared
 	return nil
+}
+
+// The two-input bounded form currently checks a directly returned addition on
+// two named formals of the shared type. Do not infer through local bindings.
+func inferBoundBinaryAddition(candidate *pendingFunction, files SourceFileTable) []OperationRequirement {
+	f, parsed := candidate.function, candidate.parsed
+	if f.Effect != EffectPure || !f.Result.Valid() || len(parsed.Type.Parameters) != 2 || parsed.Body == nil ||
+		parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
+		return nil
+	}
+	expr := parsed.Body.Body.Expression
+	if returned, ok := expr.(*ast.ReturnExpression); ok && returned != nil {
+		expr = returned.Expression
+	}
+	call, ok := LowerParsedAddition(expr, files)
+	if !ok || !f.Origin.Primary.contains(call.Origin.Primary) {
+		return nil
+	}
+	for _, operand := range call.Arguments {
+		name := parsedBareName(operand)
+		if name == "" || name == "_" || !slices.ContainsFunc(parsed.Type.Parameters, func(parameter ast.FunctionTypeParameter) bool {
+			labeled, ok := parameter.(*ast.LabeledParameter)
+			return ok && labeled.Identifier != nil && labeled.Identifier.Name == name
+		}) {
+			return nil
+		}
+	}
+	return []OperationRequirement{{Name: call.Name, Parameters: []TypeID{f.Result, f.Result}, Result: f.Result, Effect: f.Effect, Origin: call.Origin}}
 }
 
 // Instantiate the supported operation signatures with the supplied binder term.

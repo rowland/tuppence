@@ -8,6 +8,31 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+func TestBoundedTypeParameterIsDeclarationOnly(t *testing.T) {
+	tokenize := func(input string) []tok.Token {
+		t.Helper()
+		tokens, err := tok.Tokenize([]byte(input), "binder.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return tokens
+	}
+	for _, input := range []string{"sum[t: Addable]", "sum[t:Addable]"} {
+		lhs, rest, err := FunctionDeclarationLHS(tokenize(input))
+		if err != nil || lhs == nil || peek(rest).Type != tok.TokEOF || lhs.ParameterTypes != nil || lhs.BoundedTypeParameter == nil || lhs.BoundedTypeParameter.Name.Name != "t" || lhs.BoundedTypeParameter.Contract.Name != "Addable" {
+			t.Fatalf("%q: expected a separate binder node, got %v (%v)", input, lhs, err)
+		}
+	}
+	for _, input := range []string{"sum[t:]", "sum[_: Addable]", "sum[t: Addable, u]"} {
+		if _, _, err := FunctionDeclarationLHS(tokenize(input)); err == nil {
+			t.Errorf("%q: expected invalid bounded binder", input)
+		}
+	}
+	if _, _, err := FunctionCall(tokenize("sum[t: Addable](x, y)")); err == nil {
+		t.Fatal("binder declaration was accepted in a call")
+	}
+}
+
 func TestFunctionDeclarationLHS(t *testing.T) {
 	tests := []struct {
 		name    string

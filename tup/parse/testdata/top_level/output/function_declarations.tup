@@ -17,3 +17,8 @@ log = fx(message: String) {
 read[!String] = fn(handle: Handle) _ {
     handle
 }
+
+# function declaration with a contract-bound type parameter, not an overload selector
+sum[t: Addable] = fn(x: t, y: t) t {
+    x + y
+}

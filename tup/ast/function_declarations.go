@@ -23,12 +23,17 @@ func (t *GenericTypeParam) String() string {
 	return t.Name
 }
 
-// function_declaration_lhs = function_identifier [ function_parameter_types ] .
+// BoundedTypeParameter is a declaration-only binder and its named contract.
+type BoundedTypeParameter struct {
+	Name     *Identifier
+	Contract *TypeIdentifier
+}
 
 type FunctionDeclarationLHS struct {
 	BaseNode
-	Name           *FunctionIdentifier
-	ParameterTypes *FunctionParameterTypes
+	Name                 *FunctionIdentifier
+	ParameterTypes       *FunctionParameterTypes
+	BoundedTypeParameter *BoundedTypeParameter
 }
 
 func NewFunctionDeclarationLHS(name *FunctionIdentifier, parameterTypes *FunctionParameterTypes) *FunctionDeclarationLHS {
@@ -44,6 +49,9 @@ func (f *FunctionDeclarationLHS) String() string {
 	result.WriteString(f.Name.String())
 	if f.ParameterTypes != nil {
 		result.WriteString(f.ParameterTypes.String())
+	}
+	if bound := f.BoundedTypeParameter; bound != nil {
+		result.WriteString("[" + bound.Name.Name + ": " + bound.Contract.Name + "]")
 	}
 	return result.String()
 }

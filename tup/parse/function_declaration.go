@@ -1,6 +1,9 @@
 package parse
 
 import (
+	"unicode"
+	"unicode/utf8"
+
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/tok"
 )
@@ -43,12 +46,20 @@ func FunctionDeclaration(tokens []tok.Token) (*ast.FunctionDeclaration, []tok.To
 	return declaration, remainder, nil
 }
 
-// function_declaration_lhs = function_identifier [ function_parameter_types ] .
+// function_declaration_lhs = function_identifier [ bounded_type_parameter_list | function_parameter_types ] .
 
 func FunctionDeclarationLHS(tokens []tok.Token) (*ast.FunctionDeclarationLHS, []tok.Token, error) {
 	name, remainder, err := FunctionIdentifier(tokens)
 	if err != nil {
 		return nil, remainder, err
+	}
+	if bound, rest, err := boundedTypeParameterList(remainder); err != ErrNoMatch {
+		if err != nil {
+			return nil, rest, err
+		}
+		lhs := ast.NewFunctionDeclarationLHS(name, nil)
+		lhs.BoundedTypeParameter = bound
+		return lhs, rest, nil
 	}
 
 	parameterTypes, remainder, err := FunctionParameterTypes(remainder)
@@ -57,6 +68,37 @@ func FunctionDeclarationLHS(tokens []tok.Token) (*ast.FunctionDeclarationLHS, []
 	}
 
 	return ast.NewFunctionDeclarationLHS(name, parameterTypes), remainder, nil
+}
+
+// bounded_type_parameter_list = "[" bounded_type_parameter "]" .
+func boundedTypeParameterList(tokens []tok.Token) (*ast.BoundedTypeParameter, []tok.Token, error) {
+	rest, ok := OpenBracket(tokens)
+	if !ok {
+		return nil, tokens, ErrNoMatch
+	}
+	nameTokens := rest
+	name, rest, err := Identifier(rest)
+	if err != nil {
+		return nil, tokens, ErrNoMatch
+	}
+	if rest, ok = Colon(rest); !ok {
+		return nil, tokens, ErrNoMatch
+	}
+	if first, _ := utf8.DecodeRuneInString(name.Name); !unicode.IsLower(first) {
+		// The colon commits this alternative; do not reinterpret it as a selector.
+		return nil, nameTokens, errorExpecting("lowercase type parameter name", skipTrivia(nameTokens))
+	}
+	contract, rest, err := TypeIdentifier(rest)
+	if err == ErrNoMatch {
+		return nil, rest, errorExpecting("contract name", rest)
+	}
+	if err != nil {
+		return nil, rest, err
+	}
+	if rest, ok = CloseBracket(rest); !ok {
+		return nil, rest, errorExpectingTokenType(tok.TokCloseBracket, rest)
+	}
+	return &ast.BoundedTypeParameter{Name: name, Contract: contract}, rest, nil
 }
 
 // function_declaration_type = ( "fn" "(" [ labeled_parameters | parameters ] ")" ( return_type | "_" ) )

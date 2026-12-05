@@ -106,7 +106,21 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		origin := parsedFunctionOrigin(item, files)
 		genericParameters := parsedFunctionGenericParameters(declaration.LHS)
 		bound, selector, explicit := localExplicitBound(declaration.LHS, contracts)
-		if explicit {
+		if binder := declaration.LHS.BoundedTypeParameter; binder != nil {
+			matches := contracts[binder.Contract.Name]
+			if len(matches) != 1 || matches[0].LHS.TypeParameters == nil {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BOUND_UNSUPPORTED",
+					Message: "expected one unambiguous local operation contract", Origin: parsedFunctionOriginNode(binder.Contract, files)})
+				continue
+			}
+			if duplicate := duplicateParsedFormalName(declaration.Type); duplicate != nil {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_PARAMETER",
+					Message: fmt.Sprintf("duplicate function parameter %q", duplicate.Name), Origin: parsedFunctionOriginNode(duplicate, files)})
+				continue
+			}
+			bound = matches[0]
+			genericParameters = []*ast.Identifier{binder.Name}
+		} else if explicit {
 			if bound == nil {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BOUND_UNSUPPORTED", Message: "expected one unambiguous local contract selector", Origin: parsedFunctionOriginNode(selector, files)})
 				continue
@@ -258,7 +272,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 		if candidate.bound != nil {
-			if diagnostic := applyExplicitOperationBound(candidate, files); diagnostic != nil {
+			if diagnostic := applyExplicitOperationBound(candidate, stagedTypes, files); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 			}
 		}
@@ -432,6 +446,29 @@ func parsedFunctionErrorUnion(members interface{}, node ast.Node, scope ScopeID,
 		return pendingFunctionType{}, false
 	}
 	return pendingFunctionType{structured: &pendingFunctionStructured{elements: elements, kind: TypeUnion, errorPlaceholder: errorPlaceholder, origin: parsedFunctionOriginNode(node, files)}}, true
+}
+
+func duplicateParsedFormalName(signature *ast.FunctionDeclarationType) *ast.Identifier {
+	if signature == nil {
+		return nil
+	}
+	seen := make(map[string]bool, len(signature.Parameters))
+	for _, parameter := range signature.Parameters {
+		var name *ast.Identifier
+		switch parameter := parameter.(type) {
+		case *ast.LabeledParameter:
+			name = parameter.Identifier
+		case *ast.LabeledRestParameter:
+			name = parameter.Identifier
+		}
+		if name != nil {
+			if seen[name.Name] {
+				return name
+			}
+			seen[name.Name] = true
+		}
+	}
+	return nil
 }
 
 func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {
