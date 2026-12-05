@@ -13,7 +13,7 @@ func TestGenericFieldRequirementChecksConcreteTuple(t *testing.T) {
 	const input = `Row = type (other: Item, id: Item)
 Wrong = type (other: Item)
 Ordinal = type (Item)
-get[t, u] = fn(v: t) u { v.id }
+get[u, t] = fn(v: t) u { v.id }
 same[t] = fn(v: t) t { v.id }
 `
 	module, err := parse.Module(source.NewSource([]byte(input), "main.tup"), ast.NewModule("main"))
@@ -35,6 +35,21 @@ same[t] = fn(v: t) t { v.id }
 	if !slices.Equal(found.Functions, []FunctionID{get.ID}) || !slices.Equal(found.FieldEvidence, []FieldProjectionEvidence{want}) || len(found.RequirementFailures) != 0 {
 		t.Fatalf("want successful projection at slot one, got %+v", found)
 	}
+	if len(found.GenericBindings) != 1 || found.GenericBindings[0].Candidate != get.ID || found.GenericBindings[0].Deferred ||
+		!slices.Equal(found.GenericBindings[0].TypeArguments, []TypeID{1, 2}) {
+		t.Fatalf("want a merged substitution in declaration order [Item, Row], got %+v", found.GenericBindings)
+	}
+	if arguments, ok := program.BindGenericCallArguments(call, get.ID); !ok || !arguments.Deferred ||
+		!slices.Equal(arguments.TypeArguments, []TypeID{0, 2}) {
+		t.Fatalf("argument-only bindings must remain separate: %+v, ok=%t", arguments, ok)
+	}
+	// A requirement on the projected result must see the merged substitution.
+	program.Functions[0].Requirements = []OperationRequirement{{Name: "add", Parameters: []TypeID{get.Result, get.Result}, Result: get.Result, Effect: EffectPure, Origin: get.FieldRequirements[0].Origin}}
+	if got := program.FindCallCandidatesWithResolution(call); len(got.Functions) != 0 || len(got.GenericBindings) != 0 || len(got.RequirementFailures) != 1 || got.RequirementFailures[0].Diagnostic.Code != "GENERIC_OPERATION_MISSING" {
+		t.Errorf("an operation on the projected type must not remain deferred: %+v", got)
+	}
+	program.Functions[0] = get
+
 	// A bound opaque result has a usable identity even in a partial snapshot.
 	program.Functions[0].Parameters = append(program.Functions[0].Parameters, FunctionParameter{Name: "witness", Type: get.Result})
 	partial := call
@@ -43,6 +58,11 @@ same[t] = fn(v: t) t { v.id }
 	existing.ResultBinder = 0
 	if got := program.FindCallCandidatesWithResolution(partial); !slices.Equal(got.FieldEvidence, []FieldProjectionEvidence{existing}) {
 		t.Errorf("a projection must not claim to bind an already-bound result: %+v", got)
+	}
+	partial.Arguments[1] = CallArgument{Literal: LiteralInteger}
+	if got := program.FindCallCandidatesWithResolution(partial); len(got.GenericBindings) != 1 || !got.GenericBindings[0].Deferred ||
+		!slices.Equal(got.GenericBindings[0].TypeArguments, []TypeID{1, 2}) {
+		t.Fatalf("filling type slots must not hide an unresolved argument: %+v", got)
 	}
 	partial.Arguments = []CallArgument{{Type: 2}, {Type: 99}}
 	if got := program.FindCallCandidatesWithResolution(partial); len(got.Functions) != 0 || len(got.RequirementFailures) != 1 || got.RequirementFailures[0].Diagnostic.Code != "GENERIC_FIELD_TYPE_MISMATCH" {
@@ -66,6 +86,14 @@ same[t] = fn(v: t) t { v.id }
 		}
 		if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{get.ID}) || !slices.Equal(got.FieldEvidence, []FieldProjectionEvidence{want}) {
 			t.Errorf("field type %d still has a known slot and declared identity: %+v", fieldType, got)
+		}
+		var applied TypeID
+		if want.ResultBinder.Valid() {
+			applied = fieldType
+		}
+		if got := program.FindCallCandidatesWithResolution(call); len(got.GenericBindings) != 1 || got.GenericBindings[0].Deferred == applied.Valid() ||
+			!slices.Equal(got.GenericBindings[0].TypeArguments, []TypeID{applied, 2}) {
+			t.Errorf("field type %d gave the wrong substitution: %+v", fieldType, got)
 		}
 	}
 	program.Types[1].Elements[1] = 1
@@ -91,11 +119,17 @@ same[t] = fn(v: t) t { v.id }
 	program.Declarations = append(program.Declarations, Declaration{ID: 100, Scope: 1, Name: "get", Kind: DeclFunction, Origin: testOrigin()})
 	program.Functions = append(program.Functions, Function{ID: 100, Declaration: 100, Any: true, Effect: EffectPure, Origin: testOrigin(), Parameters: []FunctionParameter{{Name: "v", Type: 100}}})
 	call.Name, call.Arguments[0].Type = "get", 3
-	if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{100}) || len(got.RequirementFailures) != 0 {
+	if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{100}) || len(got.RequirementFailures) != 0 || len(got.GenericBindings) != 0 {
 		t.Fatalf("a missing field must not hide an applicable fallback: %+v", got)
 	}
 	call.Arguments[0] = CallArgument{Literal: LiteralInteger}
 	if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{get.ID}) || len(got.RequirementFailures) != 0 || len(got.FieldEvidence) != 0 {
 		t.Fatalf("an unresolved receiver should defer projection checking: %+v", got)
+	}
+	program.Declarations = append(program.Declarations, Declaration{ID: 106, Scope: 1, Name: "get", Kind: DeclFunction, Origin: testOrigin()})
+	program.Functions = append(program.Functions, Function{ID: 106, Declaration: 106, Effect: EffectPure, Result: 1, Origin: testOrigin(), Parameters: []FunctionParameter{{Name: "v", Type: 2}}})
+	call.Arguments[0] = CallArgument{Type: 2}
+	if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{106}) || len(got.GenericBindings) != 0 || len(got.FieldEvidence) != 0 {
+		t.Fatalf("a lower-tier substitution must not survive selection: %+v", got)
 	}
 }

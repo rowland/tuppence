@@ -172,6 +172,25 @@ operator and its elaborated call. Do not rely on AST pretty-print output for
 semantic identity. Retain source snapshots for diagnostics; never reread a changed
 file to interpret an old span.
 
+### Compiler-generated identities
+
+Use typed IDs, not generated source identifiers, for intermediate artifacts.
+Allocate each ID in the same owning table or function as its references; mark
+compiler-generated entities with provenance, and keep them out of source-name
+lookup. A language-defined generated declaration with an intentionally
+source-visible name (such as a constructor) instead follows ordinary scope and
+collision rules. Render temporary handles such as `?t3` and `%v8` in dumps, but
+do not use those spellings as lookup keys or require users to reserve a prefix.
+
+For a projection chain, the type term produced by one hop is an anonymous ID
+that becomes the receiver of the next. Keep each source field selector and
+access span, not a synthesized contract name. Use deterministic allocation in
+source or pass order where IDs appear in dumps. Specialization reuse still keys
+on the generic declaration and canonical concrete type arguments, not on any
+printable name. If a backend needs an actual symbol, encode source and generated
+identities in disjoint emitted namespaces and check the final encoded spellings
+for collisions there, including explicitly named external symbols.
+
 ## 5. Semantic representation
 
 ### Scopes and binding versions
@@ -507,6 +526,11 @@ requirements with their origins so that, if no candidate applies, the primary
 diagnostic points to the call and related locations point to the unmet
 requirements. Preserve successful resolutions for the selected candidate so
 specialization can use the same declarations rather than making new choices.
+A concrete field projection can fill an otherwise unbound result parameter in
+the candidate's ordered substitution. Keep unresolved argument matching
+separate from the presence of unbound slots: filling the result slot does not,
+for example, resolve a literal argument. Discard substitutions alongside the
+candidate when lexical or tier selection drops it.
 
 A specialization key is `(generic declaration, canonical type arguments)`;
 compile-time value arguments can be added if the language adopts them. Insert an

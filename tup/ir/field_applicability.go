@@ -8,14 +8,11 @@ import (
 // checkDirectField handles one named projection on a known tuple. An absent
 // result binding does not prevent checking the receiver's shape. When the
 // projected type is concrete, the evidence also carries a new result binding.
-func (p IndexedProgram) checkDirectField(call CallExpr, function Function) (FieldProjectionEvidence, string, string) {
+func (p IndexedProgram) checkDirectField(function Function, bindings genericArgumentMatch) (FieldProjectionEvidence, string, string) {
 	if len(function.FieldRequirements) != 1 {
 		return FieldProjectionEvidence{}, "", ""
 	}
-	bindings, ok := p.bindGenericCallArguments(call, function)
-	if !ok {
-		return FieldProjectionEvidence{}, "", ""
-	}
+
 	requirement := function.FieldRequirements[0]
 	receiverID, ok := p.directFieldTerm(requirement.Receiver, function, bindings)
 	if !ok {
@@ -71,7 +68,7 @@ func (p IndexedProgram) concreteProjectionType(id TypeID, seen map[TypeID]bool) 
 }
 
 // A zero ID with ok=true is an unbound local parameter, not an unsupported term.
-func (p IndexedProgram) directFieldTerm(id TypeID, function Function, bindings GenericCallBindings) (TypeID, bool) {
+func (p IndexedProgram) directFieldTerm(id TypeID, function Function, bindings genericArgumentMatch) (TypeID, bool) {
 	term, ok := p.Types.Find(id)
 	if !ok {
 		return 0, false

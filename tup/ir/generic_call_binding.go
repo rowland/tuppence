@@ -11,6 +11,17 @@ type GenericCallBindings struct {
 	Deferred      bool
 }
 
+// Keep incomplete argument matching separate from unbound type parameters:
+// requirement evidence can fill a type slot without resolving a literal, etc.
+type genericArgumentMatch struct {
+	TypeArguments     []TypeID
+	ArgumentsDeferred bool
+}
+
+func (m genericArgumentMatch) bindings() GenericCallBindings {
+	return GenericCallBindings{TypeArguments: m.TypeArguments, Deferred: m.ArgumentsDeferred || slices.Contains(m.TypeArguments, 0)}
+}
+
 // BindGenericCallArguments matches arguments against the given generic
 // candidate's signature, independently of lookup and ranking. It binds direct
 // type parameters from concrete argument types and detects contradictory bindings.
@@ -22,13 +33,14 @@ func (p IndexedProgram) BindGenericCallArguments(call CallExpr, id FunctionID) (
 	if !ok || !function.Generic || len(function.GenericParameters) == 0 || !call.Valid() || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return GenericCallBindings{}, false
 	}
-	return p.bindGenericCallArguments(call, function)
+	match, ok := p.matchGenericCallArguments(call, function)
+	return match.bindings(), ok
 }
 
-func (p IndexedProgram) bindGenericCallArguments(call CallExpr, function Function) (GenericCallBindings, bool) {
-	bindings := GenericCallBindings{
-		TypeArguments: make([]TypeID, len(function.GenericParameters)),
-		Deferred:      len(call.Arguments) < len(function.Parameters),
+func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Function) (genericArgumentMatch, bool) {
+	bindings := genericArgumentMatch{
+		TypeArguments:     make([]TypeID, len(function.GenericParameters)),
+		ArgumentsDeferred: len(call.Arguments) < len(function.Parameters),
 	}
 	if !matchCallArguments(call, function.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
 		if !argument.Valid() {
@@ -36,7 +48,7 @@ func (p IndexedProgram) bindGenericCallArguments(call CallExpr, function Functio
 		}
 		formal, ok := p.Types.Find(parameter.Type)
 		if !ok {
-			bindings.Deferred = true
+			bindings.ArgumentsDeferred = true
 			return true
 		}
 		if formal.Kind == TypeAny {
@@ -52,7 +64,7 @@ func (p IndexedProgram) bindGenericCallArguments(call CallExpr, function Functio
 				return false
 			}
 			if !hasConcreteActual {
-				bindings.Deferred = true
+				bindings.ArgumentsDeferred = true
 				return true
 			}
 			previous := bindings.TypeArguments[slot]
@@ -63,13 +75,12 @@ func (p IndexedProgram) bindGenericCallArguments(call CallExpr, function Functio
 			return true
 		}
 		if !hasConcreteActual || !p.validTypeForGenericOwner(parameter.Type, 0, make(map[TypeID]bool), true) {
-			bindings.Deferred = true
+			bindings.ArgumentsDeferred = true
 			return true
 		}
 		return argument.Type == parameter.Type
 	}) {
-		return GenericCallBindings{}, false
+		return genericArgumentMatch{}, false
 	}
-	bindings.Deferred = bindings.Deferred || slices.Contains(bindings.TypeArguments, 0)
 	return bindings, true
 }

@@ -8,12 +8,8 @@ import (
 
 // checkDirectOperation handles one operation over known nominal types.
 // Zero evidence and an empty code mean checking is deferred.
-func (p IndexedProgram) checkDirectOperation(call CallExpr, function Function, scope ScopeID) (FunctionID, string, string) {
+func (p IndexedProgram) checkDirectOperation(function Function, scope ScopeID, bindings genericArgumentMatch) (FunctionID, string, string) {
 	if len(function.Requirements) != 1 {
-		return 0, "", ""
-	}
-	bindings, ok := p.bindGenericCallArguments(call, function)
-	if !ok {
 		return 0, "", ""
 	}
 	concrete := func(id TypeID) (Type, bool) {
