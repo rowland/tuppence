@@ -54,6 +54,78 @@ func explicitSelectorName(node ast.Node) *ast.TypeIdentifier {
 	return nil
 }
 
+// Lower a single concrete named field, as in HasIntID. This slice checks
+// direct projections only; a body we cannot analyze is not proof of coverage.
+func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable) *Diagnostic {
+	f := &candidate.function
+	diagnose := func(code, message string, origin Origin) *Diagnostic {
+		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
+	}
+	declaration := candidate.bound.RHS.(*ast.ContractDeclaration)
+	boundOrigin := parsedFunctionOriginNode(candidate.bound.LHS.Name, files)
+	if declaration.Members == nil || len(declaration.Members.Members) != 1 {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one concrete field in the contract", boundOrigin)
+	}
+	field, ok := declaration.Members.Members[0].(*ast.ContractField)
+	if !ok || field.Name == nil || field.Name.Name == "_" || field.TypeParameter != nil {
+		return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a named field with a concrete type", boundOrigin)
+	}
+	origin := parsedFunctionOriginNode(field.Name, files)
+	ref, ok := field.Type.(*ast.TypeReference)
+	if !ok || ref.TypeIdentifier == nil || len(ref.Identifiers) != 0 {
+		return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected an unqualified concrete field type", origin)
+	}
+	result, ok, diagnostic := p.ResolveTypeNameWithDiagnostic(candidate.declaration.Scope, ref.TypeIdentifier.Name, parsedFunctionOriginNode(ref, files))
+	if !ok {
+		return &diagnostic
+	}
+	if len(f.Parameters) != 1 || !f.Result.Valid() {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one bounded input and an explicit result", f.Origin)
+	}
+	receiver, ok := types.Find(f.Parameters[0].Type)
+	if !ok || receiver.Kind != TypeGenericParameter || receiver.Declaration != f.Declaration {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected the contract as the input type", f.Origin)
+	}
+	parsed := candidate.parsed
+	if parsed.Type == nil || len(parsed.Type.Parameters) != 1 || parsed.Body == nil || parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
+		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this body against the explicit contract yet", f.Origin)
+	}
+	parameter, ok := parsed.Type.Parameters[0].(*ast.LabeledParameter)
+	if !ok || parameter.Identifier == nil || parameter.Identifier.Name == "_" || parameter.Identifier.Name == "" {
+		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "expected a named receiver parameter", f.Origin)
+	}
+	expression := parsed.Body.Body.Expression
+	if returned, ok := expression.(*ast.ReturnExpression); ok {
+		expression = returned.Expression
+	}
+	path := parsedProjectionPath(expression, parameter.Identifier.Name, f.Origin.Primary, files)
+	if len(path) == 0 {
+		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this body against the explicit contract yet", f.Origin)
+	}
+	if path[0].Name != field.Name.Name {
+		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", path[0].Name), path[0].Origin)
+	}
+	if len(path) != 1 {
+		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check nested projections against this contract yet", path[1].Origin)
+	}
+	// Coverage fixes the field type independently of return compatibility.
+	// For a fallible result, check the success type, not the whole union.
+	expected := f.Result
+	if expected != result {
+		if typ, ok := types.Find(expected); ok {
+			if typ.Kind != TypeUnion || !typ.ErrorPlaceholder || len(typ.Elements) != 1 {
+				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this return type against the projected field yet", path[0].Origin)
+			}
+			expected = typ.Elements[0]
+		}
+	}
+	if result != expected {
+		return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", fmt.Sprintf("field %q cannot be returned with the declared result type", path[0].Name), path[0].Origin)
+	}
+	f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
+	return nil
+}
+
 // Lower a one-binder contract of pure binary self-type operations. Unsupported
 // members or body shapes must not silently weaken the bound.
 func applyExplicitOperationBound(candidate *pendingFunction, files SourceFileTable) *Diagnostic {

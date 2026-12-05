@@ -232,6 +232,12 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			pending[i].function.Result = materialize(*pending[i].result)
 		}
 		candidate := &pending[i]
+		if candidate.bound != nil && candidate.bound.LHS.TypeParameters == nil {
+			if diagnostic := applyExplicitFieldBound(*program, candidate, stagedTypes, files); diagnostic != nil {
+				diagnostics = append(diagnostics, *diagnostic)
+			}
+			continue
+		}
 		candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 		if candidate.bound != nil {
 			if diagnostic := applyExplicitOperationBound(candidate, files); diagnostic != nil {
