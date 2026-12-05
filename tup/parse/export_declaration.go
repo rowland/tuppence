@@ -104,7 +104,7 @@ func ExportTypeDeclaration(tokens []tok.Token) (*ast.ExportTypeDeclaration, []to
 		return nil, remainder, err
 	}
 
-	return ast.NewExportTypeDeclaration(*ast.NewTypeDeclaration(lhs, rhs)), remainder, nil
+	return ast.NewExportTypeDeclaration(*newParsedTypeDeclaration(lhs, rhs, tokens, remainder)), remainder, nil
 }
 
 // export_type_qualified_declaration = type_identifier "." identifier ":" expression .

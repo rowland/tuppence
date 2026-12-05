@@ -28,7 +28,17 @@ func TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, err
 		return nil, remainder, err
 	}
 
-	return ast.NewTypeDeclaration(lhs, rhs), remainder, nil
+	return newParsedTypeDeclaration(lhs, rhs, tokens, remainder), remainder, nil
+}
+
+func newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
+	declaration := ast.NewTypeDeclaration(lhs, rhs)
+	if _, tuple := rhs.(*ast.TypeTuple); tuple {
+		first := skipTrivia(tokens)[0]
+		last := tokens[len(tokens)-len(remainder)-1]
+		declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	}
+	return declaration
 }
 
 // type_declaration_lhs = annotations type_identifier [ type_parameters ] .
@@ -1075,9 +1085,16 @@ func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
 		return nil, tokens, ErrNoMatch
 	}
 
+	withSpan := func(members []ast.TupleTypeMemberNode, remainder []tok.Token) *ast.TupleType {
+		tuple := ast.NewTupleType(members)
+		first := skipTrivia(tokens)[0]
+		last := tokens[len(tokens)-len(remainder)-1]
+		tuple.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		return tuple
+	}
 	remainder = skipTrivia(remainder)
 	if remainder, found = CloseParen(remainder); found {
-		return ast.NewTupleType(nil), remainder, nil
+		return withSpan(nil, remainder), remainder, nil
 	}
 
 	var members []ast.TupleTypeMemberNode
@@ -1086,7 +1103,7 @@ func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
 		if remainder, found = CloseParen(remainder); !found {
 			return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
 		}
-		return ast.NewTupleType(members), remainder, nil
+		return withSpan(members, remainder), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
@@ -1099,7 +1116,7 @@ func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
 		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
-	return ast.NewTupleType(members), remainder, nil
+	return withSpan(members, remainder), remainder, nil
 }
 
 // labeled_tuple_type_member = annotations identifier ":" tuple_type_member .

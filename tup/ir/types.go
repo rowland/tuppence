@@ -1,6 +1,10 @@
 package ir
 
-import "strings"
+import (
+	"strings"
+
+	"github.com/rowland/tuppence/tup/tok"
+)
 
 // TypeKind identifies semantic type categories. Storage characteristics are
 // represented separately by StorageKind.
@@ -68,6 +72,7 @@ type Type struct {
 	HomeModule       ModuleID
 	Element          TypeID
 	Elements         []TypeID
+	ElementNames     []string // Tuple only; nil for ordinal tuples, otherwise indexed like Elements.
 	ErrorPlaceholder bool
 	FixedLength      bool
 	Length           uint64
@@ -77,6 +82,9 @@ type Type struct {
 // Valid reports whether the type has the required identity and source data.
 func (t Type) Valid() bool {
 	if !t.ID.Valid() || !t.Kind.Valid() || !t.Origin.Valid() {
+		return false
+	}
+	if t.ElementNames != nil && (t.Kind != TypeTuple || !validTupleElementNames(t.ElementNames, len(t.Elements))) {
 		return false
 	}
 	if t.Kind == TypeArray {
@@ -98,4 +106,30 @@ func (t Type) Valid() bool {
 		return strings.TrimSpace(t.Name) != "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0
 	}
 	return strings.TrimSpace(t.Name) != "" && t.Element == 0 && t.Elements == nil && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() && t.HomeModule.Valid()
+}
+
+func validTupleElementNames(names []string, count int) bool {
+	return names == nil || len(names) == count && invalidTupleElementName(names) < 0
+}
+
+// Returns the first invalid or repeated selectable field name.
+func invalidTupleElementName(names []string) int {
+	seen := make(map[string]bool)
+	for i, name := range names {
+		if name == "" || name == "_" {
+			continue
+		}
+		if _, reserved := tok.GetReserved(name); reserved || seen[name] {
+			return i
+		}
+		for j := 0; j < len(name); j++ {
+			c := name[j]
+			if c == '_' || 'a' <= c && c <= 'z' || j > 0 && ('A' <= c && c <= 'Z' || '0' <= c && c <= '9') {
+				continue
+			}
+			return i
+		}
+		seen[name] = true
+	}
+	return -1
 }

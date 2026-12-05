@@ -227,6 +227,15 @@ func (p IndexedProgram) Valid() bool {
 		if !ok {
 			return false
 		}
+		// Structured declarations name their root with a declaration-derived
+		// TypeID, rather than storing a nominal owner on the shape itself.
+		if target.ID == TypeID(declaration.ID) && target.Kind == TypeTuple {
+			span := target.Origin.Primary
+			if span.Start <= declaration.Origin.Primary.Start || span.End <= span.Start || span != alias.Origin.Primary || !declaration.Origin.Primary.contains(span) {
+				return false
+			}
+			continue
+		}
 		targetDeclaration, ok := p.Declarations.Find(target.Declaration)
 		if !ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !moduleImports(p.Modules, declarationScope.Module, target.HomeModule))) {
 			return false

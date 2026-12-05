@@ -22,6 +22,7 @@ type CollectedStructuredType struct {
 	ElementReferences []TypeReferenceID
 	ElementTypes      []TypeID
 	ElementOrder      []CollectedStructuredElement
+	ElementNames      []string
 	FixedLength       bool
 	Length            uint64
 	Origin            Origin
@@ -156,6 +157,12 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 			continue
 		}
 		typ := Type{ID: structured.ID, Kind: structured.Kind, FixedLength: structured.FixedLength, Length: structured.Length, Origin: structured.Origin}
+		if structured.ElementNames != nil {
+			if structured.Kind != TypeTuple || !validTupleElementNames(structured.ElementNames, len(elements)) {
+				return false
+			}
+			typ.ElementNames = append([]string(nil), structured.ElementNames...)
+		}
 		if structured.Kind == TypeArray {
 			typ.Element = elements[0]
 		} else {
@@ -184,6 +191,19 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 	p.Diagnostics = append(p.Diagnostics, diagnostics...)
 	p.Aliases = append(p.Aliases, aliases...)
 	return true
+}
+
+func parsedTupleElementNames(tuple *ast.TupleType) []string {
+	var names []string
+	for i, member := range tuple.Members {
+		if labeled, ok := member.(*ast.LabeledTupleTypeMember); ok && labeled != nil && labeled.Identifier != nil {
+			if names == nil {
+				names = make([]string, len(tuple.Members))
+			}
+			names[i] = labeled.Identifier.Name
+		}
+	}
+	return names
 }
 
 // CollectTypeDeclarations converts parsed type declaration names into semantic
@@ -269,6 +289,13 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			return CollectedStructuredElement{Reference: id}, true
 		}
 		if tuple, ok := node.(*ast.TupleType); ok && tuple != nil {
+			names := parsedTupleElementNames(tuple)
+			if invalid := invalidTupleElementName(names); invalid >= 0 {
+				label := tuple.Members[invalid].(*ast.LabeledTupleTypeMember).Identifier
+				labelOrigin := Origin{Primary: Span{File: file, Start: uint32(label.StartOffset), End: uint32(label.StartOffset + label.Length)}}
+				result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TUPLE_FIELD_NAMES_INVALID", Message: "tuple field names must be valid and unique", Origin: labelOrigin})
+				return CollectedStructuredElement{}, false
+			}
 			id := typeID(parent, depth, index, declaration)
 			elements := make([]CollectedStructuredElement, 0, len(tuple.Members))
 			for i, member := range tuple.Members {
@@ -286,7 +313,7 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 				elements = append(elements, element)
 			}
 			references, types := structuredFields(elements)
-			result.Structured = append(result.Structured, CollectedStructuredType{ID: id, Declaration: declaration, Kind: TypeTuple, ElementReferences: references, ElementTypes: types, ElementOrder: elements, Origin: origin})
+			result.Structured = append(result.Structured, CollectedStructuredType{ID: id, Declaration: declaration, Kind: TypeTuple, ElementReferences: references, ElementTypes: types, ElementOrder: elements, ElementNames: names, Origin: origin})
 			return CollectedStructuredElement{Type: id}, true
 		}
 		if union, ok := node.(*ast.UnionType); ok && union != nil {
@@ -341,6 +368,9 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		next++
 		name := declaration.LHS.Name
 		origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
+		if _, tuple := declaration.RHS.(*ast.TypeTuple); tuple && declaration.Source != nil {
+			origin.Primary.End = uint32(declaration.End().Offset)
+		}
 		irDeclaration := Declaration{ID: DeclID(next), Scope: scope, Name: name.String(), Kind: DeclType, Origin: origin}
 		result.Declarations = append(result.Declarations, irDeclaration)
 		result.Entries = append(result.Entries, ScopeEntry{Name: irDeclaration.Name, Declaration: irDeclaration.ID})
