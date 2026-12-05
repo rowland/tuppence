@@ -279,9 +279,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 		}
-		if function.Result.Valid() && !p.validTypeForGenericOwner(function.Result, function.Declaration, seenTypes, false) {
-			return false
-		}
+
 		for _, requirement := range function.Requirements {
 			// A named contract can contribute an origin from another file.
 			if !fileOwners[requirement.Origin.Primary.File].Valid() ||
@@ -305,7 +303,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			if term, ok := projectionTerms[requirement.Result]; ok {
-				if term.Declaration != function.Declaration || term.Origin.Primary != requirement.Origin.Primary ||
+				if term.Declaration != function.Declaration || (term.ID != function.Result && term.Origin.Primary != requirement.Origin.Primary) ||
 					!function.Origin.Primary.contains(term.Origin.Primary) {
 					return false
 				}
@@ -314,6 +312,11 @@ func (p IndexedProgram) Valid() bool {
 			} else if !p.validTypeForGenericOwner(requirement.Result, function.Declaration, seenTypes, false) {
 				return false
 			}
+		}
+		// The inferred result may name a projection produced by this body.
+		// It is still not a legal parameter or concrete type.
+		if function.Result.Valid() && !produced[function.Result] && !p.validTypeForGenericOwner(function.Result, function.Declaration, seenTypes, false) {
+			return false
 		}
 		for _, other := range p.Functions[i+1:] {
 			otherDeclaration, ok := p.Declarations.Find(other.Declaration)

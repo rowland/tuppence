@@ -69,6 +69,7 @@ type CallCandidateResult struct {
 type GenericCandidateBindings struct {
 	Candidate FunctionID
 	GenericCallBindings
+	ProjectedResult TypeID // Concrete result of an anonymous field projection, when resolved.
 }
 
 // GenericOperationEvidence identifies the operation selected for a candidate.
@@ -163,9 +164,10 @@ candidates:
 		}
 		var operations []GenericOperationEvidence
 		var projections []FieldProjectionEvidence
+		var projectedResult TypeID
 		if matched {
 			var failure *GenericRequirementFailure
-			projections, failure = p.checkFieldRequirements(function, bindings, call.Origin)
+			projections, projectedResult, failure = p.checkFieldRequirements(function, bindings, call.Origin)
 			if failure != nil {
 				result.RequirementFailures = append(result.RequirementFailures, *failure)
 				continue
@@ -195,7 +197,11 @@ candidates:
 		result.OperationEvidence = append(result.OperationEvidence, operations...)
 		result.FieldEvidence = append(result.FieldEvidence, projections...)
 		if len(bindings.TypeArguments) != 0 {
-			result.GenericBindings = append(result.GenericBindings, GenericCandidateBindings{Candidate: function.ID, GenericCallBindings: bindings.bindings()})
+			candidate := GenericCandidateBindings{Candidate: function.ID, GenericCallBindings: bindings.bindings(), ProjectedResult: projectedResult}
+			if typ, ok := p.Types.Find(function.Result); ok && typ.Kind == TypeProjectionTerm && !projectedResult.Valid() {
+				candidate.Deferred = true
+			}
+			result.GenericBindings = append(result.GenericBindings, candidate)
 		}
 	}
 	if len(result.Functions) != 0 {

@@ -233,7 +233,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		candidate := &pending[i]
 		if candidate.bound != nil && candidate.bound.LHS.TypeParameters == nil {
-			if diagnostic := applyExplicitFieldBound(*program, candidate, stagedTypes, files); diagnostic != nil {
+			if diagnostic := applyExplicitFieldBound(*program, candidate, stagedTypes, files, addType); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 			}
 			continue

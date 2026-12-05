@@ -7,13 +7,13 @@ import (
 
 // Walk the ordered requirements with candidate-local values for anonymous
 // terms. An unresolved hop leaves its dependent receiver unbound.
-func (p IndexedProgram) checkFieldRequirements(function Function, bindings genericArgumentMatch, callOrigin Origin) ([]FieldProjectionEvidence, *GenericRequirementFailure) {
+func (p IndexedProgram) checkFieldRequirements(function Function, bindings genericArgumentMatch, callOrigin Origin) ([]FieldProjectionEvidence, TypeID, *GenericRequirementFailure) {
 	var evidence []FieldProjectionEvidence
 	var projected map[TypeID]TypeID
 	for _, requirement := range function.FieldRequirements {
 		projection, code, message := p.checkDirectField(function, requirement, bindings, projected)
 		if code != "" {
-			return nil, &GenericRequirementFailure{Candidate: function.ID, RequiredAt: requirement.Origin,
+			return nil, 0, &GenericRequirementFailure{Candidate: function.ID, RequiredAt: requirement.Origin,
 				Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: callOrigin}}
 		}
 		if !projection.Candidate.Valid() {
@@ -32,7 +32,11 @@ func (p IndexedProgram) checkFieldRequirements(function Function, bindings gener
 		}
 		evidence = append(evidence, projection)
 	}
-	return evidence, nil
+	result := projected[function.Result]
+	if result.Valid() && !p.concreteProjectionType(result, make(map[TypeID]bool)) {
+		result = 0
+	}
+	return evidence, result, nil
 }
 
 // checkDirectField handles one named projection on a known tuple. An absent

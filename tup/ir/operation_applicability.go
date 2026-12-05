@@ -56,7 +56,9 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 			if !candidate.Result.Valid() {
 				continue
 			}
-			if typ, known := p.Types.Find(candidate.Result); known && typ.Kind != TypeGenericParameter && typ.ID != result.ID {
+			// A projection term is a symbolic result, not a concrete return type.
+			// The generic-provider path below defers its resolution.
+			if typ, known := p.Types.Find(candidate.Result); known && typ.Kind != TypeGenericParameter && typ.Kind != TypeProjectionTerm && typ.ID != result.ID {
 				continue
 			}
 		}

@@ -54,9 +54,9 @@ func explicitSelectorName(node ast.Node) *ast.TypeIdentifier {
 	return nil
 }
 
-// Lower a single concrete named field, as in HasIntID. This slice checks
+// Lower a single named field, as in HasIntID or HasID. This slice checks
 // direct projections only; a body we cannot analyze is not proof of coverage.
-func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable) *Diagnostic {
+func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable, addType func(Type) TypeID) *Diagnostic {
 	f := &candidate.function
 	diagnose := func(code, message string, origin Origin) *Diagnostic {
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
@@ -64,23 +64,33 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	declaration := candidate.bound.RHS.(*ast.ContractDeclaration)
 	boundOrigin := parsedFunctionOriginNode(candidate.bound.LHS.Name, files)
 	if declaration.Members == nil || len(declaration.Members.Members) != 1 {
-		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one concrete field in the contract", boundOrigin)
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one field in the contract", boundOrigin)
 	}
 	field, ok := declaration.Members.Members[0].(*ast.ContractField)
-	if !ok || field.Name == nil || field.Name.Name == "_" || field.TypeParameter != nil {
-		return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a named field with a concrete type", boundOrigin)
+	if !ok || field.Name == nil || field.Name.Name == "_" || field.Name.Name == "" {
+		return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a named field", boundOrigin)
 	}
 	origin := parsedFunctionOriginNode(field.Name, files)
-	ref, ok := field.Type.(*ast.TypeReference)
-	if !ok || ref.TypeIdentifier == nil || len(ref.Identifiers) != 0 {
-		return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected an unqualified concrete field type", origin)
+	open := field.TypeParameter != nil
+	var result TypeID
+	if open {
+		binder := field.TypeParameter.Identifier
+		if binder == nil || binder.Name == "" || binder.Name == "_" || parsedBareName(field.Type) != binder.Name {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the field type to be its unconstrained type parameter", origin)
+		}
+	} else {
+		ref, ok := field.Type.(*ast.TypeReference)
+		if !ok || ref == nil || ref.TypeIdentifier == nil || len(ref.Identifiers) != 0 {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected an unqualified concrete field type", origin)
+		}
+		var diagnostic Diagnostic
+		result, ok, diagnostic = p.ResolveTypeNameWithDiagnostic(candidate.declaration.Scope, ref.TypeIdentifier.Name, parsedFunctionOriginNode(ref, files))
+		if !ok {
+			return &diagnostic
+		}
 	}
-	result, ok, diagnostic := p.ResolveTypeNameWithDiagnostic(candidate.declaration.Scope, ref.TypeIdentifier.Name, parsedFunctionOriginNode(ref, files))
-	if !ok {
-		return &diagnostic
-	}
-	if len(f.Parameters) != 1 || !f.Result.Valid() {
-		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one bounded input and an explicit result", f.Origin)
+	if len(f.Parameters) != 1 || !open && !f.Result.Valid() {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one bounded input and a result", f.Origin)
 	}
 	receiver, ok := types.Find(f.Parameters[0].Type)
 	if !ok || receiver.Kind != TypeGenericParameter || receiver.Declaration != f.Declaration {
@@ -107,6 +117,15 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	}
 	if len(path) != 1 {
 		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check nested projections against this contract yet", path[1].Origin)
+	}
+	if open {
+		if !f.ResultPending {
+			return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", "an unconstrained field cannot guarantee the declared result type; use an inferred result", path[0].Origin)
+		}
+		result = addType(Type{Kind: TypeProjectionTerm, Declaration: f.Declaration, Origin: path[0].Origin})
+		f.Result, f.ResultPending = result, false
+		f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
+		return nil
 	}
 	// Coverage fixes the field type independently of return compatibility.
 	// For a fallible result, check the success type, not the whole union.
