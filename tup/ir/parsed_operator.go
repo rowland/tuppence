@@ -13,17 +13,34 @@ type ParsedOperatorCall struct {
 // LowerParsedAddition rewrites binary + as add, preserving source operand
 // order and the full expression span. Other operators are not handled here.
 func LowerParsedAddition(expr ast.Expression, files SourceFileTable) (ParsedOperatorCall, bool) {
-	addition, ok := expr.(*ast.AddSubExpression)
-	if !ok || addition == nil || addition.Operator != ast.OpAdd || addition.Source == nil || addition.StartOffset < 0 || addition.Length <= 0 {
+	call, ok := lowerParsedAddSub(expr, files)
+	if !ok || call.Name != "add" {
+		return ParsedOperatorCall{}, false
+	}
+	return call, true
+}
+
+func lowerParsedAddSub(expr ast.Expression, files SourceFileTable) (ParsedOperatorCall, bool) {
+	binary, ok := expr.(*ast.AddSubExpression)
+	if !ok || binary == nil || binary.Source == nil || binary.StartOffset < 0 || binary.Length <= 0 {
+		return ParsedOperatorCall{}, false
+	}
+	var name string
+	switch binary.Operator {
+	case ast.OpAdd:
+		name = "add"
+	case ast.OpSub:
+		name = "sub"
+	default:
 		return ParsedOperatorCall{}, false
 	}
 	for _, file := range files {
-		if file.Path == addition.Source.Filename && file.ID.Valid() {
-			start := uint32(addition.StartOffset)
+		if file.Path == binary.Source.Filename && file.ID.Valid() {
+			start := uint32(binary.StartOffset)
 			return ParsedOperatorCall{
-				Name:      "add",
-				Arguments: [2]ast.Expression{addition.Left, addition.Right},
-				Origin:    Origin{Primary: Span{File: file.ID, Start: start, End: start + uint32(addition.Length)}},
+				Name:      name,
+				Arguments: [2]ast.Expression{binary.Left, binary.Right},
+				Origin:    Origin{Primary: Span{File: file.ID, Start: start, End: start + uint32(binary.Length)}},
 			}, true
 		}
 	}

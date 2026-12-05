@@ -54,8 +54,8 @@ func explicitSelectorName(node ast.Node) *ast.TypeIdentifier {
 	return nil
 }
 
-// Lower a single named field, as in HasIntID or HasID. This slice checks
-// direct projections only; a body we cannot analyze is not proof of coverage.
+// Lower a single named field. Check a direct projection or a supported
+// binary operation over two direct projections of the same open field.
 func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable, contracts map[string][]*ast.TypeDeclaration, addType func(Type) TypeID) *Diagnostic {
 	f := &candidate.function
 	diagnose := func(code, message string, origin Origin) *Diagnostic {
@@ -122,27 +122,44 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	if returned, ok := expression.(*ast.ReturnExpression); ok {
 		expression = returned.Expression
 	}
-	path := parsedProjectionPath(expression, parameter.Identifier.Name, f.Origin.Primary, files)
-	if len(path) == 0 {
-		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this body against the explicit contract yet", f.Origin)
+	operands := []ast.Expression{expression}
+	operation, binary := lowerParsedAddSub(expression, files)
+	binary = open && binary && f.Origin.Primary.contains(operation.Origin.Primary)
+	if binary {
+		operands = operation.Arguments[:]
 	}
-	if path[0].Name != field.Name.Name {
-		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", path[0].Name), path[0].Origin)
-	}
-	if len(path) != 1 {
-		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check nested projections against this contract yet", path[1].Origin)
+	var access FieldProjectionRequirement
+	for i, operand := range operands {
+		path := parsedProjectionPath(operand, parameter.Identifier.Name, f.Origin.Primary, files)
+		if len(path) == 0 {
+			return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this body against the explicit contract yet", f.Origin)
+		}
+		if path[0].Name != field.Name.Name {
+			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", path[0].Name), path[0].Origin)
+		}
+		if len(path) != 1 {
+			return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check nested projections against this contract yet", path[1].Origin)
+		}
+		if i == 0 {
+			access = path[0]
+		}
 	}
 	if open {
 		if !f.ResultPending {
-			return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", "an unconstrained field cannot guarantee the declared result type; use an inferred result", path[0].Origin)
+			return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", "an open field cannot guarantee the declared result type; use an inferred result", access.Origin)
 		}
-		result = addType(Type{Kind: TypeProjectionTerm, Declaration: f.Declaration, Origin: path[0].Origin})
+		result = addType(Type{Kind: TypeProjectionTerm, Declaration: f.Declaration, Origin: access.Origin})
 		if nested != nil {
 			operations, diagnostic := lowerExplicitOperations(nested, result, files)
 			if diagnostic != nil {
 				return diagnostic
 			}
 			f.Requirements = operations
+		}
+		// The nested contract lowerer already limits every member to a pure
+		// binary signature over the projected term, so only the name remains.
+		if binary && !slices.ContainsFunc(f.Requirements, func(member OperationRequirement) bool { return member.Name == operation.Name }) {
+			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover operation %q", operation.Name), operation.Origin)
 		}
 		f.Result, f.ResultPending = result, false
 		f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
@@ -154,13 +171,13 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	if expected != result {
 		if typ, ok := types.Find(expected); ok {
 			if typ.Kind != TypeUnion || !typ.ErrorPlaceholder || len(typ.Elements) != 1 {
-				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this return type against the projected field yet", path[0].Origin)
+				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this return type against the projected field yet", access.Origin)
 			}
 			expected = typ.Elements[0]
 		}
 	}
 	if result != expected {
-		return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", fmt.Sprintf("field %q cannot be returned with the declared result type", path[0].Name), path[0].Origin)
+		return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", fmt.Sprintf("field %q cannot be returned with the declared result type", access.Name), access.Origin)
 	}
 	f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
 	return nil
