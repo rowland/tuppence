@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -122,24 +123,62 @@ func TestParsedGenericReferenceRejectsSiblingOwner(t *testing.T) {
 	}
 }
 
-func TestParsedGenericDuplicateSignatures(t *testing.T) {
+func TestParsedGenericDeclarationLimit(t *testing.T) {
 	for _, test := range []struct {
-		name, text string
-		valid      bool
+		name, second string
+		duplicate    bool
 	}{
-		{"renamed binder", "pick[t] = fn(value: t) t { value }\npick[u] = fn(other: u) u { other }\n", false},
-		{"structural terms", "pick[t, u] = fn(value: t | u) t { value }\npick[x, y] = fn(other: x | y) x { other }\n", false},
-		{"different ordinals", "pick[t, u] = fn(value: t | u) t { value }\npick[x, y] = fn(other: y | x) x { other }\n", true},
+		{"renamed binder", "pick[u] = fn(other: u) u { other }", true},
+		{"different arity", "pick[u] = fn(x: u, y: u) u { x }", true},
+		{"different parameter shape", "pick[u, v] = fn(x: v | u) u { x }", true},
+		{"non-generic overload", "pick = fn() _ { 1 }", false},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			program := buildParsedSignatureTestProgram(t, test.text)
-			if len(program.Functions) != 2 {
-				t.Fatalf("expected two installed declarations:\n%s", program.Dump())
+			const first = "pick[t] = fn(value: t) t { value }\n"
+			module, err := parse.Module(source.NewSource([]byte(first+test.second+"\n"), "main.tup"), ast.NewModule("main"))
+			if err != nil {
+				t.Fatal(err)
 			}
-			if got := program.Valid(); got != test.valid {
-				t.Fatalf("snapshot validity = %t, want %t:\n%s", got, test.valid, program.Dump())
+			p, report, invalid := BuildIndexedProgramWithParsedModulesReport([]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{}, map[ModuleID]*ast.Module{1: module}, nil)
+			if len(invalid) != 0 {
+				t.Fatalf("invalid files: %v", invalid)
+			}
+			if test.duplicate {
+				start := uint32(len(first))
+				want := Span{File: 1, Start: start, End: start + uint32(len("pick"))}
+				if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "DUPLICATE_GENERIC_FUNCTION" || report.Diagnostics[0].Origin.Primary != want || !strings.Contains(report.Diagnostics[0].Message, `"pick"`) || len(p.Functions) != 0 || len(p.TypeReferences) != 0 || len(p.Types) != 0 || !p.Valid() {
+					t.Fatalf("expected a declaration-site error and no partial install:\n%s", p.Dump())
+				}
+				return
+			}
+			if len(report.Diagnostics) != 0 || len(p.Functions) != 2 || !p.Functions[0].Generic || p.Functions[1].Generic || p.Functions[1].Any || !p.Valid() {
+				t.Fatalf("expected the generic and concrete declarations to coexist:\n%s", p.Dump())
+			}
+			// With either declaration viewed as generic, the snapshot must
+			// reject the duplicate independently of the source collector.
+			p.Functions[1].Generic = true
+			if p.Valid() {
+				t.Fatalf("snapshot accepted two generic declarations of pick:\n%s", p.Dump())
 			}
 		})
+	}
+}
+
+func TestParsedGenericDeclarationLimitAcrossBatches(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, "pick[t] = fn(value: t) t { value }\n")
+	const second = "pick[u] = fn(x: u, y: u) u { x }\n"
+	module, err := parse.Module(source.NewSource([]byte(second), "main.tup"), ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(&p, module, 1, 1, p.SourceFiles, 2)
+	if installed || len(diagnostics) != 1 || diagnostics[0].Code != "DUPLICATE_GENERIC_FUNCTION" || len(p.Functions) != 1 || !p.Valid() {
+		t.Fatalf("expected the installed declaration to block the new one in the same scope:\n%s", p.Dump())
+	}
+	p.Scopes = append(p.Scopes, Scope{ID: 2, Module: 1, Kind: ScopeBlock, Parent: 1, Origin: testOrigin()})
+	installed, diagnostics = CompileParsedModuleFunctionDeclarations(&p, module, 1, 2, p.SourceFiles, 2)
+	if !installed || len(diagnostics) != 0 || len(p.Functions) != 2 || !p.Valid() {
+		t.Fatalf("expected the same base name to work in a different declaring scope:\n%s", p.Dump())
 	}
 }
 

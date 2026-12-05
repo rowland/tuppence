@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"fmt"
 	"strconv"
 	"unicode"
 	"unicode/utf8"
@@ -89,6 +90,14 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	nextDecl := first
 	nextFunction := nextFunctionID(program.Functions)
+	genericNamesInScope := make(map[string]bool)
+	for _, function := range program.Functions {
+		if function.Generic {
+			if declaration, ok := program.Declarations.Find(function.Declaration); ok && declaration.Scope == scope {
+				genericNamesInScope[declaration.Name] = true
+			}
+		}
+	}
 	for _, item := range module.TopLevelItems {
 		declaration, ok := item.(*ast.FunctionDeclaration)
 		if !ok || declaration.LHS == nil || declaration.LHS.Name == nil {
@@ -103,6 +112,15 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				continue
 			}
 			genericParameters = []*ast.Identifier{ast.NewIdentifier(selector.Name, selector.Source, selector.StartOffset, selector.Length)}
+		}
+		if len(genericParameters) != 0 {
+			name := declaration.LHS.Name
+			if genericNamesInScope[name.Name] {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_GENERIC_FUNCTION",
+					Message: fmt.Sprintf("generic function %q is already declared in this scope", name.Name), Origin: parsedFunctionOriginNode(name, files)})
+				continue
+			}
+			genericNamesInScope[name.Name] = true
 		}
 		candidate := pendingFunction{
 			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Origin: origin},

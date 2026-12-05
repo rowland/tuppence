@@ -806,8 +806,11 @@ It will implicitly have the name `strconv.atoi`, but within the `strconv` model,
 imported into another module, it is not necessary to use the module-qualified function name.
 However, `strconv.atoi` is not the entirety of the fully-qualified name. The full name may also include
 selector types used to disambiguate overloads. Selector types are not a restatement of the full function
-signature. They should include only the types needed to distinguish one overload from another. When a
-return-type selector is present, it appears first.
+signature. Include only as many overload selectors as needed to distinguish one overload from another.
+If there are overload selectors, the first selects the return type; subsequent selectors correspond
+to the formal parameters in declaration order. A bracket list can also declare generic type parameters:
+`t` introduces an unconstrained parameter and `t: Addable` introduces a parameter constrained by
+`Addable`. Binder declarations do not occupy overload-selector positions.
 
     atoi[!Int, String] = fn(s: String) !Int { ... }
 
@@ -828,6 +831,11 @@ There are several common declaration forms:
 When introducing an identifier into a namespace, such as a module, no two identifiers may be identical.
 However, it is only necessary to explicitly include what would otherwise be implicit until the two
 identifiers are no longer ambiguous.
+
+A declaring scope may contain at most one generic function declaration for a given base name,
+regardless of its arity, signature, or contracts. A second generic declaration with that name is an
+error at the declaration. Non-generic overloads may share the name; concrete specializations of the
+single generic declaration do not count as additional declarations.
 
 Consider a family of functions with different return types:
 
@@ -1158,13 +1166,14 @@ The same requirement can be named and used in the signature:
       add[a] = fn(a, a) a
     )
 
-    double[Addable] = fn(v: Addable) Addable {
+    double[t: Addable] = fn(v: t) t {
       v + v
     }
 
-In the explicit form, `Addable` constrains the concrete type of `v`; it is not
-the runtime type of the argument or result. Both signatures return the same
-concrete type they accept. Required operations are functions, not methods;
+In the explicit form, `t: Addable` declares a type parameter and constrains it;
+`Addable` is not itself a parameter or result type. All uses of `t` in the
+signature share a single concrete type, not merely a common contract. No overload
+selector is needed to introduce `t`. Required operations are functions, not methods;
 operator syntax and UFCS do not change that distinction.
 
 Each top-level generic type parameter has at most one effective contract.

@@ -326,7 +326,8 @@ func (p IndexedProgram) Valid() bool {
 			if !ok {
 				return false
 			}
-			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name && p.sameOverloadParameters(function, other) {
+			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name &&
+				((function.Generic && other.Generic) || sameParameterTypes(function.Parameters, other.Parameters)) {
 				return false
 			}
 		}
@@ -466,60 +467,6 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 		}
 	}
 	return true
-}
-
-// Keep the existing identity comparison, but also recognize duplicate generic
-// signatures whose parameter terms differ only by declaration-local IDs.
-func (p IndexedProgram) sameOverloadParameters(left, right Function) bool {
-	if sameParameterTypes(left.Parameters, right.Parameters) {
-		return true
-	}
-	if !left.Generic || !right.Generic || len(left.Parameters) != len(right.Parameters) {
-		return false
-	}
-	seen := make(map[[2]TypeID]bool)
-	matchedBinder := false
-	var sameTerm func(TypeID, TypeID) bool
-	sameTerm = func(a, b TypeID) bool {
-		if a == b {
-			return true
-		}
-		pair := [2]TypeID{a, b}
-		if seen[pair] {
-			return true
-		}
-		seen[pair] = true
-		at, aOK := p.Types.Find(a)
-		bt, bOK := p.Types.Find(b)
-		if !aOK || !bOK || at.Kind != bt.Kind || at.Kind == TypeNominal {
-			return false
-		}
-		if at.Kind == TypeGenericParameter {
-			ordinal := slices.Index(left.GenericParameters, at.Name)
-			if at.Declaration != left.Declaration || bt.Declaration != right.Declaration ||
-				ordinal < 0 || ordinal != slices.Index(right.GenericParameters, bt.Name) {
-				return false
-			}
-			matchedBinder = true
-			return true
-		}
-		if at.FixedLength != bt.FixedLength || at.Length != bt.Length || at.ErrorPlaceholder != bt.ErrorPlaceholder ||
-			len(at.Elements) != len(bt.Elements) || !sameTerm(at.Element, bt.Element) {
-			return false
-		}
-		for i := range at.Elements {
-			if !sameTerm(at.Elements[i], bt.Elements[i]) {
-				return false
-			}
-		}
-		return true
-	}
-	for i, parameter := range left.Parameters {
-		if !sameTerm(parameter.Type, right.Parameters[i].Type) {
-			return false
-		}
-	}
-	return matchedBinder
 }
 
 func sameTypeIDs(left, right []TypeID) bool {

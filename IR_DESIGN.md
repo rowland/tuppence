@@ -483,12 +483,16 @@ Proposed resolution algorithm:
    Resolve each concrete combination in its appropriate environment, and form the
    result union. Avoid duplicating evaluation of arguments before dispatch.
 
-Open ranking details: union-accepting parameters, multiple generic candidates,
+Open ranking details: union-accepting parameters,
 structural adaptations, default/rest preferences, and mixed-specificity signatures
 such as `f(Int, any)` versus `f(any, Int)`. Do not rank these by declaration order.
 Ordinary-scope hiding by a same-name but inapplicable declaration also needs final
 confirmation. Type-qualified members and callable-valued fields need an explicit
 precedence relative to UFCS.
+
+A base name has at most one generic declaration per declaring scope. This is
+checked at declaration time, independently of applicability or specialization.
+Non-generic overloads of that name still participate in the normal candidate tiers.
 
 Multiple finite union arguments may yield a Cartesian product of cases. A compiler
 limit must produce a useful diagnostic or retain a correct compact dispatch tree;
