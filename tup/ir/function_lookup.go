@@ -157,27 +157,19 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 			}
 		} else if !callMatchesFunction(p, call, function) {
 			continue
-		} else if len(function.Requirements) == 1 || len(function.FieldRequirements) == 1 {
+		} else if len(function.Requirements) == 1 || len(function.FieldRequirements) != 0 {
 			bindings, matched = p.matchGenericCallArguments(call, function)
 		}
 		var operation FunctionID
-		var projection FieldProjectionEvidence
+		var projections []FieldProjectionEvidence
 		if matched {
-			var code, message string
-			projection, code, message = p.checkDirectField(function, bindings)
-			if code != "" {
-				result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
-					Candidate: function.ID, RequiredAt: function.FieldRequirements[0].Origin,
-					Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: call.Origin},
-				})
+			var failure *GenericRequirementFailure
+			projections, failure = p.checkFieldRequirements(function, bindings, call.Origin)
+			if failure != nil {
+				result.RequirementFailures = append(result.RequirementFailures, *failure)
 				continue
 			}
-			if projection.ResultBinder.Valid() {
-				binder, _ := p.Types.Find(projection.ResultBinder)
-				if slot := slices.Index(function.GenericParameters, binder.Name); slot >= 0 && !bindings.TypeArguments[slot].Valid() {
-					bindings.TypeArguments[slot] = projection.Type
-				}
-			}
+			var code, message string
 			operation, code, message = p.checkDirectOperation(function, declaration.Scope, bindings)
 			if code != "" {
 				result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
@@ -198,9 +190,7 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 		if operation.Valid() {
 			result.OperationEvidence = append(result.OperationEvidence, GenericOperationEvidence{Candidate: function.ID, Operation: operation})
 		}
-		if projection.Candidate.Valid() {
-			result.FieldEvidence = append(result.FieldEvidence, projection)
-		}
+		result.FieldEvidence = append(result.FieldEvidence, projections...)
 		if len(bindings.TypeArguments) != 0 {
 			result.GenericBindings = append(result.GenericBindings, GenericCandidateBindings{Candidate: function.ID, GenericCallBindings: bindings.bindings()})
 		}

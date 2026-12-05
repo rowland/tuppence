@@ -9,6 +9,54 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+func TestGenericFieldChainChecksEachHop(t *testing.T) {
+	program := buildParsedSignatureTestProgram(t, "get[u, t] = fn(a: t) u { a.b.c }\n")
+	f := program.Functions[0]
+	program.Declarations = append(program.Declarations, Declaration{ID: 100, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()})
+	program.Types = append(program.Types,
+		Type{ID: 100, Name: "Item", Kind: TypeNominal, Declaration: 100, HomeModule: 1, Origin: testOrigin()},
+		Type{ID: 101, Kind: TypeTuple, ElementNames: []string{"other", "c"}, Elements: []TypeID{100, 100}, Origin: testOrigin()},
+		Type{ID: 102, Kind: TypeTuple, ElementNames: []string{"b"}, Elements: []TypeID{101}, Origin: testOrigin()},
+		Type{ID: 103, Kind: TypeTuple, ElementNames: []string{"other"}, Elements: []TypeID{100}, Origin: testOrigin()},
+		Type{ID: 104, Kind: TypeTuple, ElementNames: []string{"b"}, Elements: []TypeID{103}, Origin: testOrigin()},
+		Type{ID: 105, Kind: TypeAny, Origin: testOrigin()},
+		Type{ID: 106, Kind: TypeTuple, ElementNames: []string{"b"}, Elements: []TypeID{105}, Origin: testOrigin()},
+	)
+	if !program.Valid() || len(f.FieldRequirements) != 2 {
+		t.Fatalf("invalid fixture:\n%s", program.Dump())
+	}
+	call := CallExpr{ID: 1, Scope: 1, Name: "get", Origin: testOrigin(), Arguments: []CallArgument{{Type: 102}}}
+	got := program.FindCallCandidatesWithResolution(call)
+	want := []FieldProjectionEvidence{{Candidate: f.ID, Receiver: 102, Type: 101}, {Candidate: f.ID, Receiver: 101, Slot: 1, Type: 100, ResultBinder: f.Result}}
+	if !slices.Equal(got.Functions, []FunctionID{f.ID}) || !slices.Equal(got.FieldEvidence, want) || len(got.GenericBindings) != 1 ||
+		got.GenericBindings[0].Deferred || !slices.Equal(got.GenericBindings[0].TypeArguments, []TypeID{100, 102}) {
+		t.Fatalf("want two projections and a complete substitution: %+v", got)
+	}
+	for hop, receiver := range []TypeID{103, 104} {
+		call.Arguments[0].Type = receiver
+		got := program.FindCallCandidatesWithResolution(call)
+		if len(got.Functions) != 0 || len(got.FieldEvidence) != 0 || len(got.GenericBindings) != 0 || len(got.RequirementFailures) != 1 {
+			t.Fatalf("hop %d should reject without publishing partial evidence: %+v", hop, got)
+		}
+		failure := got.RequirementFailures[0]
+		if failure.Diagnostic.Code != "GENERIC_FIELD_MISSING" || failure.Diagnostic.Origin.Primary != call.Origin.Primary || failure.RequiredAt.Primary != f.FieldRequirements[hop].Origin.Primary {
+			t.Fatalf("incorrect provenance for hop %d: %+v", hop, failure)
+		}
+	}
+	call.Arguments[0].Type = 106
+	got = program.FindCallCandidatesWithResolution(call)
+	if !slices.Equal(got.Functions, []FunctionID{f.ID}) || len(got.RequirementFailures) != 0 || len(got.FieldEvidence) != 1 || got.FieldEvidence[0].Type != 105 || len(got.GenericBindings) != 1 || !got.GenericBindings[0].Deferred {
+		t.Fatalf("an open intermediate should defer its dependent hop: %+v", got)
+	}
+	program.Declarations = append(program.Declarations, Declaration{ID: 107, Scope: 1, Name: "get", Kind: DeclFunction, Origin: testOrigin()})
+	program.Functions = append(program.Functions, Function{ID: 107, Declaration: 107, Any: true, Effect: EffectPure, Origin: testOrigin(), Parameters: []FunctionParameter{{Name: "a", Type: 105}}})
+	call.Arguments[0].Type = 104 // First hop works, second is missing.
+	got = program.FindCallCandidatesWithResolution(call)
+	if !slices.Equal(got.Functions, []FunctionID{107}) || len(got.RequirementFailures) != 0 || len(got.FieldEvidence) != 0 || len(got.GenericBindings) != 0 {
+		t.Fatalf("fallback must discard the rejected chain's evidence and diagnostic: %+v", got)
+	}
+}
+
 func TestGenericFieldRequirementChecksConcreteTuple(t *testing.T) {
 	const input = `Row = type (other: Item, id: Item)
 Wrong = type (other: Item)

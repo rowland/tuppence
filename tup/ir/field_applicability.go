@@ -5,16 +5,41 @@ import (
 	"slices"
 )
 
+// Walk the ordered requirements with candidate-local values for anonymous
+// terms. An unresolved hop leaves its dependent receiver unbound.
+func (p IndexedProgram) checkFieldRequirements(function Function, bindings genericArgumentMatch, callOrigin Origin) ([]FieldProjectionEvidence, *GenericRequirementFailure) {
+	var evidence []FieldProjectionEvidence
+	var projected map[TypeID]TypeID
+	for _, requirement := range function.FieldRequirements {
+		projection, code, message := p.checkDirectField(function, requirement, bindings, projected)
+		if code != "" {
+			return nil, &GenericRequirementFailure{Candidate: function.ID, RequiredAt: requirement.Origin,
+				Diagnostic: Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: callOrigin}}
+		}
+		if !projection.Candidate.Valid() {
+			continue
+		}
+		if term, ok := p.Types.Find(requirement.Result); ok && term.Kind == TypeProjectionTerm {
+			if projected == nil {
+				projected = make(map[TypeID]TypeID)
+			}
+			projected[term.ID] = projection.Type
+		}
+		if projection.ResultBinder.Valid() {
+			binder, _ := p.Types.Find(projection.ResultBinder)
+			slot := slices.Index(function.GenericParameters, binder.Name)
+			bindings.TypeArguments[slot] = projection.Type
+		}
+		evidence = append(evidence, projection)
+	}
+	return evidence, nil
+}
+
 // checkDirectField handles one named projection on a known tuple. An absent
 // result binding does not prevent checking the receiver's shape. When the
 // projected type is concrete, the evidence also carries a new result binding.
-func (p IndexedProgram) checkDirectField(function Function, bindings genericArgumentMatch) (FieldProjectionEvidence, string, string) {
-	if len(function.FieldRequirements) != 1 {
-		return FieldProjectionEvidence{}, "", ""
-	}
-
-	requirement := function.FieldRequirements[0]
-	receiverID, ok := p.directFieldTerm(requirement.Receiver, function, bindings)
+func (p IndexedProgram) checkDirectField(function Function, requirement FieldProjectionRequirement, bindings genericArgumentMatch, projected map[TypeID]TypeID) (FieldProjectionEvidence, string, string) {
+	receiverID, ok := p.directFieldTerm(requirement.Receiver, function, bindings, projected)
 	if !ok {
 		return FieldProjectionEvidence{}, "", ""
 	}
@@ -30,7 +55,7 @@ func (p IndexedProgram) checkDirectField(function Function, bindings genericArgu
 	if !actual.Valid() {
 		return FieldProjectionEvidence{}, "", ""
 	}
-	expected, ok := p.directFieldTerm(requirement.Result, function, bindings)
+	expected, ok := p.directFieldTerm(requirement.Result, function, bindings, projected)
 	if !ok {
 		return FieldProjectionEvidence{}, "", ""
 	}
@@ -38,8 +63,8 @@ func (p IndexedProgram) checkDirectField(function Function, bindings genericArgu
 		return FieldProjectionEvidence{}, "GENERIC_FIELD_TYPE_MISMATCH", fmt.Sprintf("tuple field %q has a different type than required", requirement.Name)
 	}
 	evidence := FieldProjectionEvidence{Candidate: function.ID, Receiver: receiver.ID, Slot: uint32(slot), Type: actual}
-	if !expected.Valid() && requirement.Result == function.Result && p.concreteProjectionType(actual, make(map[TypeID]bool)) {
-		// An unbound directFieldTerm is necessarily a declaration-local binder.
+	resultTerm, _ := p.Types.Find(requirement.Result)
+	if !expected.Valid() && requirement.Result == function.Result && resultTerm.Kind == TypeGenericParameter && p.concreteProjectionType(actual, make(map[TypeID]bool)) {
 		evidence.ResultBinder = requirement.Result
 	}
 	return evidence, "", ""
@@ -67,11 +92,14 @@ func (p IndexedProgram) concreteProjectionType(id TypeID, seen map[TypeID]bool) 
 	return true
 }
 
-// A zero ID with ok=true is an unbound local parameter, not an unsupported term.
-func (p IndexedProgram) directFieldTerm(id TypeID, function Function, bindings genericArgumentMatch) (TypeID, bool) {
+// A zero ID with ok=true is an unbound local term, not an unsupported term.
+func (p IndexedProgram) directFieldTerm(id TypeID, function Function, bindings genericArgumentMatch, projected map[TypeID]TypeID) (TypeID, bool) {
 	term, ok := p.Types.Find(id)
 	if !ok {
 		return 0, false
+	}
+	if term.Kind == TypeProjectionTerm {
+		return projected[id], term.Declaration == function.Declaration
 	}
 	if term.Kind != TypeGenericParameter {
 		return id, p.validTypeForGenericOwner(id, 0, make(map[TypeID]bool), false)
