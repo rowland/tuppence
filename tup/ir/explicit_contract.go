@@ -124,6 +124,9 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	}
 	operands := []ast.Expression{expression}
 	operation, binary := lowerParsedAddSub(expression, files)
+	if !binary && nested != nil && f.ResultPending {
+		operation, binary = parsedDirectFieldBoundCall(expression, parameter.Identifier.Name, files)
+	}
 	binary = open && binary && f.Origin.Primary.contains(operation.Origin.Primary)
 	if binary {
 		operands = operation.Arguments[:]
@@ -181,6 +184,33 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	}
 	f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
 	return nil
+}
+
+// Recognize an unqualified two-positional-argument call. Other
+// call forms need their own binding rules before they can prove coverage.
+func parsedDirectFieldBoundCall(expression ast.Expression, receiver string, files SourceFileTable) (ParsedOperatorCall, bool) {
+	call, ok := expression.(*ast.FunctionCall)
+	if !ok || call == nil || call.Source == nil || call.Length <= 0 || call.ParameterTypes != nil || call.FunctionBlock != nil {
+		return ParsedOperatorCall{}, false
+	}
+	name := parsedBareName(call.Function)
+	args := call.Arguments
+	if name == "" || name == "_" || name == receiver || args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 2 {
+		return ParsedOperatorCall{}, false
+	}
+	var operands [2]ast.Expression
+	for i, arg := range args.Args.Args {
+		if arg == nil || arg.Spread {
+			return ParsedOperatorCall{}, false
+		}
+		operands[i] = arg.Expr
+	}
+	origin := parsedFunctionOriginNode(call, files)
+	file, ok := files.Find(origin.Primary.File)
+	if !ok || file.Path != call.Source.Filename {
+		return ParsedOperatorCall{}, false
+	}
+	return ParsedOperatorCall{Name: name, Arguments: operands, Origin: origin}, true
 }
 
 // Lower a one-binder contract of pure binary self-type operations. Unsupported

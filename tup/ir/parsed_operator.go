@@ -2,8 +2,8 @@ package ir
 
 import "github.com/rowland/tuppence/tup/ast"
 
-// ParsedOperatorCall is a call before its operands are typed or its callee
-// is resolved. It is transient and retains the original AST operands.
+// ParsedOperatorCall is the transient shape shared by a lowered binary
+// operator and a direct binary contract call, before typing or resolution.
 type ParsedOperatorCall struct {
 	Name      string
 	Arguments [2]ast.Expression

@@ -405,6 +405,14 @@ func continuePostfixExpression(
 				first := skipTrivia(tokens)[0]
 				last := tokens[len(tokens)-len(remainder2)-1]
 				access.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+			} else if call, ok := nextExpr.(*ast.FunctionCall); ok {
+				// Block lookahead may have consumed trivia after the call.
+				end := len(tokens) - len(remainder2)
+				for tokens[end-1].Type == tok.TokComment || tokens[end-1].Type == tok.TokEOL {
+					end--
+				}
+				first, last := skipTrivia(tokens)[0], tokens[end-1]
+				call.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 			}
 			expr = nextExpr
 			remainder = remainder2
