@@ -1,6 +1,47 @@
 package ir
 
-import "testing"
+import (
+	"slices"
+	"testing"
+)
+
+func TestCallPlanMapsReorderedNamesToCanonicalSlots(t *testing.T) {
+	program := IndexedProgram{
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "foo", Kind: DeclFunction, Origin: testOrigin()}},
+		Functions: FunctionTable{{ID: 1, Declaration: 1, Effect: EffectPure, Origin: testOrigin(),
+			Parameters: []FunctionParameter{{Name: "bar", Type: 10}, {Name: "baz", Type: 11}}}},
+		Scopes: ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Origin: testOrigin()}},
+	}
+	for _, test := range []struct {
+		name  string
+		args  []CallArgument
+		slots []int
+	}{
+		{"positional", []CallArgument{{Type: 10}, {Type: 11}}, []int{0, 1}},
+		{"reordered named", []CallArgument{{Name: "baz", Type: 11}, {Name: "bar", Type: 10}}, []int{1, 0}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			call := CallExpr{ID: 1, Scope: 1, Name: "foo", Arguments: test.args, Origin: testOrigin()}
+			if result := program.FindCallCandidatesWithResolution(call); !slices.Equal(result.Functions, []FunctionID{1}) {
+				t.Fatalf("expected the same overload: %+v", result)
+			}
+			plan, ok := program.ResolveCallPlan(call, 1)
+			if !ok || len(plan.Arguments) != len(test.args) {
+				t.Fatalf("expected a plan: %+v, ok=%t", plan, ok)
+			}
+			canonical := make([]TypeID, len(test.args))
+			for i, arg := range plan.Arguments {
+				if arg.Source != test.args[i] || arg.Parameter != test.slots[i] || arg.Adaptation != AdaptExact {
+					t.Fatalf("source argument %d mapped incorrectly: %+v", i, arg)
+				}
+				canonical[arg.Parameter] = arg.Source.Type
+			}
+			if !slices.Equal(canonical, []TypeID{10, 11}) {
+				t.Fatalf("incorrect canonical argument order: %v", canonical)
+			}
+		})
+	}
+}
 
 func TestIndexedProgramResolvesLiteralConstructor(t *testing.T) {
 	program := IndexedProgram{
