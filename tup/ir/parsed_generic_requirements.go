@@ -1,6 +1,10 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // This first body slice handles a pure function returning a direct addition
 // of its single generic parameter to itself. Statement-containing bodies need
@@ -31,51 +35,66 @@ func inferParsedGenericAddition(parsed *ast.FunctionDeclaration, function Functi
 	return OperationRequirement{Name: call.Name, Parameters: []TypeID{term, term}, Result: term, Effect: EffectPure, Origin: call.Origin}, true
 }
 
-// Infer one named projection returned directly from a statement-free body.
-func inferParsedGenericField(parsed *ast.FunctionDeclaration, function Function, types TypeTable, files SourceFileTable) (FieldProjectionRequirement, bool) {
+// Infer a named projection path returned directly from a statement-free body.
+func inferParsedGenericFields(parsed *ast.FunctionDeclaration, function Function, types TypeTable, files SourceFileTable, addType func(Type) TypeID) []FieldProjectionRequirement {
 	if !function.Generic || !function.Result.Valid() || len(function.Parameters) != 1 ||
 		parsed.Type == nil || len(parsed.Type.Parameters) != 1 || parsed.Body == nil || parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
-		return FieldProjectionRequirement{}, false
+		return nil
 	}
 	parameter, ok := parsed.Type.Parameters[0].(*ast.LabeledParameter)
 	if !ok || parameter.Identifier == nil || parameter.Identifier.Name == "" || parameter.Identifier.Name == "_" {
-		return FieldProjectionRequirement{}, false
+		return nil
 	}
 	// Only equate the projected type to a direct result binder. A fallible
 	// or otherwise widened result is a return context, not the field's type.
 	result, ok := types.Find(function.Result)
 	if !ok || result.Kind != TypeGenericParameter || result.Declaration != function.Declaration {
-		return FieldProjectionRequirement{}, false
+		return nil
 	}
 	expression := parsed.Body.Body.Expression
 	if returned, ok := expression.(*ast.ReturnExpression); ok && returned != nil {
 		expression = returned.Expression
 	}
-	access, ok := expression.(*ast.MemberAccess)
-	if !ok || access == nil || parsedBareName(access.Object) != parameter.Identifier.Name || access.Source == nil || access.Length <= 0 {
-		return FieldProjectionRequirement{}, false
-	}
-	field, ok := access.Member.(*ast.Identifier)
-	if !ok || field == nil || field.Name == "_" {
-		return FieldProjectionRequirement{}, false
-	}
 	receiver := function.Parameters[0].Type
 	binder, ok := types.Find(receiver)
 	if !ok || binder.Kind != TypeGenericParameter || binder.Declaration != function.Declaration {
-		return FieldProjectionRequirement{}, false
+		return nil
 	}
-	for _, file := range files {
-		if file.Path != access.Source.Filename {
-			continue
+	var fields []FieldProjectionRequirement
+	var node ast.Node = expression
+	for {
+		access, ok := node.(*ast.MemberAccess)
+		if !ok || access == nil {
+			break
 		}
-		span := Span{File: file.ID, Start: uint32(access.Pos().Offset), End: uint32(access.End().Offset)}
-		requirement := FieldProjectionRequirement{Receiver: receiver, Name: field.Name, Result: function.Result, Origin: Origin{Primary: span}}
-		if requirement.Valid() && function.Origin.Primary.contains(span) {
-			return requirement, true
+		field, ok := access.Member.(*ast.Identifier)
+		if !ok || field == nil || field.Name == "" || field.Name == "_" || access.Source == nil || access.Length <= 0 {
+			return nil
 		}
-		break
+		origin := parsedFunctionOriginNode(access, files)
+		file, ok := files.Find(origin.Primary.File)
+		if !ok || file.Path != access.Source.Filename || !function.Origin.Primary.contains(origin.Primary) {
+			return nil
+		}
+		fields = append(fields, FieldProjectionRequirement{Name: field.Name, Origin: origin})
+		node = access.Object
 	}
-	return FieldProjectionRequirement{}, false
+	if len(fields) == 0 || parsedBareName(node) != parameter.Identifier.Name {
+		return nil
+	}
+	// We walked from the outer access back to the parameter. Allocate terms
+	// only after validating the whole path, in dependency order.
+	slices.Reverse(fields)
+	for i := range fields {
+		fields[i].Receiver = receiver
+		if i == len(fields)-1 {
+			fields[i].Result = function.Result
+		} else {
+			fields[i].Result = addType(Type{Kind: TypeProjectionTerm, Declaration: function.Declaration, Origin: fields[i].Origin})
+		}
+		receiver = fields[i].Result
+	}
+	return fields
 }
 
 func parsedBareName(node ast.Node) string {

@@ -25,11 +25,43 @@ func TestParsedGenericFieldAccessInfersProjection(t *testing.T) {
 	}
 }
 
+func TestParsedGenericFieldAccessLinksTwoHops(t *testing.T) {
+	const input = "get[t, u] = fn(a: t) u { return (a.b).c # trailing\n}\n"
+	program := buildParsedSignatureTestProgram(t, input)
+	f := program.Functions[0]
+	if !program.Valid() || len(f.FieldRequirements) != 2 || len(program.Calls) != 0 || len(f.GenericParameters) != 2 {
+		t.Fatalf("want a valid two-hop path without synthetic names or calls:\n%s", program.Dump())
+	}
+	first, second := f.FieldRequirements[0], f.FieldRequirements[1]
+	if first.Name != "b" || second.Name != "c" || first.Receiver != f.Parameters[0].Type || first.Result != second.Receiver || second.Result != f.Result {
+		t.Fatalf("want linked projection terms: %+v, %+v", first, second)
+	}
+	intermediate, ok := program.Types.Find(first.Result)
+	if !ok || intermediate.Kind != TypeProjectionTerm || intermediate.Name != "" || intermediate.Declaration != f.Declaration || intermediate.Origin.Primary != first.Origin.Primary || first.Result == f.Result || first.Result == first.Receiver {
+		t.Fatalf("want an anonymous owned intermediate: %+v", intermediate)
+	}
+	for i, access := range []string{"a.b", "(a.b).c"} {
+		start := uint32(strings.Index(input, access))
+		if got, want := f.FieldRequirements[i].Origin.Primary, (Span{File: 1, Start: start, End: start + uint32(len(access))}); got != want {
+			t.Fatalf("hop %d span = %+v, want %+v", i, got, want)
+		}
+	}
+	f.FieldRequirements[0], f.FieldRequirements[1] = second, first
+	if program.Valid() {
+		t.Fatal("consumer must not precede production of the anonymous term")
+	}
+	f.FieldRequirements[0], f.FieldRequirements[1] = first, second
+	program.LiteralDefaults.Int = intermediate.ID
+	if program.Valid() {
+		t.Fatal("an anonymous term cannot be a concrete literal type")
+	}
+}
+
 func TestParsedGenericFieldAccessLeavesUnsupportedBodiesUnchanged(t *testing.T) {
 	for _, input := range []string{
 		"get[t, u] = fn(v: t) u { other.id }",
 		"get[t, u] = fn(v: t) u { v.0 }",
-		"get[t, u] = fn(v: t) u { v.id.more }",
+		"get[t, u] = fn(v: t) u { v.id.0 }",
 		"get[t, u] = fn(v: t) u { v = other; v.id }",
 		"get[t, u] = fn(_: t) u { _.id }",
 		"get[t, u] = fn(v: t) u { v._ }",

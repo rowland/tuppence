@@ -18,11 +18,12 @@ const (
 	TypeNilable
 	TypeAny
 	TypeGenericParameter // A compile-time term owned by a function declaration.
+	TypeProjectionTerm   // Anonymous intermediate result of a field requirement.
 )
 
 // Valid reports whether the type kind is recognized.
 func (k TypeKind) Valid() bool {
-	return k >= TypeNominal && k <= TypeGenericParameter
+	return k >= TypeNominal && k <= TypeProjectionTerm
 }
 
 // StorageKind identifies backend-relevant representation characteristics, not
@@ -62,8 +63,8 @@ func (s StorageType) Valid() bool {
 	return s.Kind.Valid()
 }
 
-// Type describes a semantic type or a compile-time generic parameter. For a
-// generic parameter, Declaration is the owning function declaration.
+// Type describes a semantic type or a compile-time type term. For generic
+// parameters and projection terms, Declaration is the owning function.
 type Type struct {
 	ID               TypeID
 	Name             string
@@ -104,6 +105,9 @@ func (t Type) Valid() bool {
 	}
 	if t.Kind == TypeGenericParameter {
 		return strings.TrimSpace(t.Name) != "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0
+	}
+	if t.Kind == TypeProjectionTerm {
+		return t.Name == "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0
 	}
 	return strings.TrimSpace(t.Name) != "" && t.Element == 0 && t.Elements == nil && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() && t.HomeModule.Valid()
 }

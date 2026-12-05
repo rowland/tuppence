@@ -209,9 +209,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if requirement, ok := inferParsedGenericAddition(candidate.parsed, candidate.function, stagedTypes, files); ok {
 			candidate.function.Requirements = append(candidate.function.Requirements, requirement)
 		}
-		if requirement, ok := inferParsedGenericField(candidate.parsed, candidate.function, stagedTypes, files); ok {
-			candidate.function.FieldRequirements = append(candidate.function.FieldRequirements, requirement)
-		}
+		candidate.function.FieldRequirements = inferParsedGenericFields(candidate.parsed, candidate.function, stagedTypes, files, addType)
 	}
 	for _, candidate := range pending {
 		for _, existing := range program.Declarations {

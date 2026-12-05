@@ -126,7 +126,12 @@ func (p IndexedProgram) Valid() bool {
 		return false
 	}
 	genericNames := make(map[DeclID]map[string]bool)
+	projectionTerms := make(map[TypeID]Type)
 	for _, typ := range p.Types {
+		if typ.Kind == TypeProjectionTerm {
+			projectionTerms[typ.ID] = typ
+			continue
+		}
 		if typ.Kind == TypeGenericParameter {
 			owner, ok := p.Declarations.Find(typ.Declaration)
 			if !ok || owner.Kind != DeclFunction {
@@ -146,14 +151,14 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		if typ.Kind == TypeArray || typ.Kind == TypeNilable {
-			if _, ok := p.Types.Find(typ.Element); !ok {
+			if element, ok := p.Types.Find(typ.Element); !ok || element.Kind == TypeProjectionTerm {
 				return false
 			}
 			continue
 		}
 		if typ.Kind == TypeTuple || typ.Kind == TypeUnion {
 			for _, element := range typ.Elements {
-				if _, ok := p.Types.Find(element); !ok {
+				if member, ok := p.Types.Find(element); !ok || member.Kind == TypeProjectionTerm {
 					return false
 				}
 			}
@@ -224,7 +229,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		target, ok := p.Types.Find(alias.Target)
-		if !ok {
+		if !ok || target.Kind == TypeProjectionTerm {
 			return false
 		}
 		// Structured declarations name their root with a declaration-derived
@@ -289,10 +294,24 @@ func (p IndexedProgram) Valid() bool {
 				}
 			}
 		}
+		// An anonymous term is usable only after a field requirement owned
+		// by this function produced it. Each term has exactly one producer.
+		produced := make(map[TypeID]bool)
 		for _, requirement := range function.FieldRequirements {
-			if !fileOwners[requirement.Origin.Primary.File].Valid() ||
-				!p.validTypeForGenericOwner(requirement.Receiver, function.Declaration, seenTypes, false) ||
-				!p.validTypeForGenericOwner(requirement.Result, function.Declaration, seenTypes, false) {
+			if !fileOwners[requirement.Origin.Primary.File].Valid() {
+				return false
+			}
+			if !produced[requirement.Receiver] && !p.validTypeForGenericOwner(requirement.Receiver, function.Declaration, seenTypes, false) {
+				return false
+			}
+			if term, ok := projectionTerms[requirement.Result]; ok {
+				if term.Declaration != function.Declaration || term.Origin.Primary != requirement.Origin.Primary ||
+					!function.Origin.Primary.contains(term.Origin.Primary) {
+					return false
+				}
+				produced[term.ID] = true
+				delete(projectionTerms, term.ID)
+			} else if !p.validTypeForGenericOwner(requirement.Result, function.Declaration, seenTypes, false) {
 				return false
 			}
 		}
@@ -306,7 +325,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
-	if len(genericNames) != 0 {
+	if len(genericNames) != 0 || len(projectionTerms) != 0 {
 		return false
 	}
 	for _, expression := range p.Expressions {
@@ -417,7 +436,7 @@ func (p IndexedProgram) validTypeForGenericOwner(id TypeID, owner DeclID, seen m
 	if !ok {
 		return allowOpaque
 	}
-	if typ.Kind == TypeGenericParameter && (!owner.Valid() || typ.Declaration != owner) {
+	if typ.Kind == TypeProjectionTerm || typ.Kind == TypeGenericParameter && (!owner.Valid() || typ.Declaration != owner) {
 		return false
 	}
 	if typ.Element.Valid() && !p.validTypeForGenericOwner(typ.Element, owner, seen, allowOpaque) {
