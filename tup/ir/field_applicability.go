@@ -6,8 +6,8 @@ import (
 )
 
 // checkDirectField handles one named projection on a known tuple. An absent
-// result binding does not prevent checking the receiver's shape. Successful
-// evidence records the projected type without solving a result-only binder.
+// result binding does not prevent checking the receiver's shape. When the
+// projected type is concrete, the evidence also carries a new result binding.
 func (p IndexedProgram) checkDirectField(call CallExpr, function Function) (FieldProjectionEvidence, string, string) {
 	if len(function.FieldRequirements) != 1 {
 		return FieldProjectionEvidence{}, "", ""
@@ -40,7 +40,34 @@ func (p IndexedProgram) checkDirectField(call CallExpr, function Function) (Fiel
 	if expected.Valid() && expected != actual {
 		return FieldProjectionEvidence{}, "GENERIC_FIELD_TYPE_MISMATCH", fmt.Sprintf("tuple field %q has a different type than required", requirement.Name)
 	}
-	return FieldProjectionEvidence{Candidate: function.ID, Receiver: receiver.ID, Slot: uint32(slot), Type: actual}, "", ""
+	evidence := FieldProjectionEvidence{Candidate: function.ID, Receiver: receiver.ID, Slot: uint32(slot), Type: actual}
+	if !expected.Valid() && requirement.Result == function.Result && p.concreteProjectionType(actual, make(map[TypeID]bool)) {
+		// An unbound directFieldTerm is necessarily a declaration-local binder.
+		evidence.ResultBinder = requirement.Result
+	}
+	return evidence, "", ""
+}
+
+// Projection evidence may mention open or opaque types, but those cannot
+// supply new concrete type arguments, even when nested in a structural type.
+func (p IndexedProgram) concreteProjectionType(id TypeID, seen map[TypeID]bool) bool {
+	if seen[id] {
+		return true
+	}
+	typ, ok := p.Types.Find(id)
+	if !ok || !typ.Valid() || typ.Kind == TypeAny || typ.Kind == TypeGenericParameter || typ.ErrorPlaceholder {
+		return false
+	}
+	seen[id] = true
+	if typ.Element.Valid() && !p.concreteProjectionType(typ.Element, seen) {
+		return false
+	}
+	for _, element := range typ.Elements {
+		if !p.concreteProjectionType(element, seen) {
+			return false
+		}
+	}
+	return true
 }
 
 // A zero ID with ok=true is an unbound local parameter, not an unsupported term.

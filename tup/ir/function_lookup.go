@@ -75,6 +75,9 @@ type FieldProjectionEvidence struct {
 	Receiver  TypeID
 	Slot      uint32
 	Type      TypeID
+	// ResultBinder, when nonzero, is the declaration-local parameter newly
+	// bound to Type by this projection, not a binding supplied by arguments.
+	ResultBinder TypeID
 }
 
 // GenericRequirementFailure pairs a call-site error with its definition origin.

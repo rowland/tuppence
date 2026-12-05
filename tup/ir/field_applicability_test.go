@@ -31,13 +31,19 @@ same[t] = fn(v: t) t { v.id }
 	get, same := program.Functions[0], program.Functions[1]
 	call := CallExpr{ID: 1, Scope: 1, Name: "get", Origin: Origin{Primary: Span{File: 1, Start: 150, End: 158}}, Arguments: []CallArgument{{Type: 2}}}
 	found := program.FindCallCandidatesWithResolution(call)
-	want := FieldProjectionEvidence{Candidate: get.ID, Receiver: 2, Slot: 1, Type: 1}
+	want := FieldProjectionEvidence{Candidate: get.ID, Receiver: 2, Slot: 1, Type: 1, ResultBinder: get.Result}
 	if !slices.Equal(found.Functions, []FunctionID{get.ID}) || !slices.Equal(found.FieldEvidence, []FieldProjectionEvidence{want}) || len(found.RequirementFailures) != 0 {
 		t.Fatalf("want successful projection at slot one, got %+v", found)
 	}
 	// A bound opaque result has a usable identity even in a partial snapshot.
 	program.Functions[0].Parameters = append(program.Functions[0].Parameters, FunctionParameter{Name: "witness", Type: get.Result})
 	partial := call
+	partial.Arguments = []CallArgument{{Type: 2}, {Type: 1}}
+	existing := want
+	existing.ResultBinder = 0
+	if got := program.FindCallCandidatesWithResolution(partial); !slices.Equal(got.FieldEvidence, []FieldProjectionEvidence{existing}) {
+		t.Errorf("a projection must not claim to bind an already-bound result: %+v", got)
+	}
 	partial.Arguments = []CallArgument{{Type: 2}, {Type: 99}}
 	if got := program.FindCallCandidatesWithResolution(partial); len(got.Functions) != 0 || len(got.RequirementFailures) != 1 || got.RequirementFailures[0].Diagnostic.Code != "GENERIC_FIELD_TYPE_MISMATCH" {
 		t.Errorf("opaque bound result should still match by identity: %+v", got)
@@ -45,10 +51,19 @@ same[t] = fn(v: t) t { v.id }
 	program.Functions[0] = get
 
 	// Evidence is about the declared field, not a concrete result binding.
-	program.Types = append(program.Types, Type{ID: 101, Kind: TypeAny, Origin: testOrigin()})
-	for _, fieldType := range []TypeID{101, 99} { // Open any and an opaque ID in a partial snapshot.
+	program.Types = append(program.Types,
+		Type{ID: 101, Kind: TypeAny, Origin: testOrigin()},
+		Type{ID: 102, Kind: TypeArray, Element: 101, Origin: testOrigin()},
+		Type{ID: 103, Kind: TypeArray, Element: 99, Origin: testOrigin()},
+		Type{ID: 104, Kind: TypeArray, Element: 1, Origin: testOrigin()},
+	)
+	want.ResultBinder = 0
+	for _, fieldType := range []TypeID{101, 99, 102, 103, 104} {
 		program.Types[1].Elements[1] = fieldType
 		want.Type = fieldType
+		if fieldType == 104 {
+			want.ResultBinder = get.Result
+		}
 		if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{get.ID}) || !slices.Equal(got.FieldEvidence, []FieldProjectionEvidence{want}) {
 			t.Errorf("field type %d still has a known slot and declared identity: %+v", fieldType, got)
 		}
