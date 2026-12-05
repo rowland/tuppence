@@ -12,6 +12,7 @@ type pendingFunction struct {
 	declaration Declaration
 	entry       ScopeEntry
 	function    Function
+	parsed      *ast.FunctionDeclaration
 	generics    []*ast.Identifier
 	parameters  []pendingFunctionParameter
 	result      *pendingFunctionType
@@ -62,7 +63,7 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 }
 
 // CompileParsedModuleFunctionDeclarations installs parsed function signatures,
-// binding generic type references to their function declaration.
+// binding generic type references and collecting supported body requirements.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, scope ScopeID, files SourceFileTable, first DeclID) (bool, []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
@@ -82,6 +83,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Origin: origin},
 			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
 			function:    Function{ID: nextFunction, Declaration: nextDecl, Effect: EffectPure, Origin: origin, Generic: len(genericParameters) != 0},
+			parsed:      declaration,
 			generics:    genericParameters,
 		}
 		for _, parameter := range genericParameters {
@@ -201,6 +203,10 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		if pending[i].result != nil {
 			pending[i].function.Result = materialize(*pending[i].result)
+		}
+		candidate := &pending[i]
+		if requirement, ok := inferParsedGenericAddition(candidate.parsed, candidate.function, stagedTypes, files); ok {
+			candidate.function.Requirements = append(candidate.function.Requirements, requirement)
 		}
 	}
 	for _, candidate := range pending {

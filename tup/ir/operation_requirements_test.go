@@ -6,6 +6,42 @@ import (
 	"testing"
 )
 
+func TestParsedGenericAdditionInfersRequirement(t *testing.T) {
+	const input = "double[t] = fn(v: t) t { v  +  v }\n"
+	program := buildParsedSignatureTestProgram(t, input)
+	function := program.Functions[0]
+	if !program.Valid() || len(function.Requirements) != 1 {
+		t.Fatalf("want a valid snapshot with one inferred requirement:\n%s", program.Dump())
+	}
+	req := function.Requirements[0]
+	binder := function.Parameters[0].Type
+	start := uint32(strings.Index(input, "v  +  v"))
+	want := Span{File: 1, Start: start, End: start + uint32(len("v  +  v"))}
+	if req.Name != "add" || len(req.Parameters) != 2 || req.Parameters[0] != binder || req.Parameters[1] != binder ||
+		req.Result != binder || req.Effect != EffectPure || req.Origin.Primary != want || len(program.Calls) != 0 {
+		t.Fatalf("want a compile-time add(t, t) -> t requirement at %+v, got %+v", want, req)
+	}
+}
+
+func TestParsedGenericAdditionLeavesUnsupportedBodiesUnchanged(t *testing.T) {
+	for _, input := range []string{
+		"f[t] = fn(v: t) t { v ?+ v }",
+		"f[t] = fn(v: t) t { v + other }",
+		"f[t] = fn(v: t) t { v = other; v + v }",
+		"f[t] = fn(v: t) _ { v + v }",
+		"f[t, u] = fn(v: t) u { v + v }",
+		"f[t] = fn(t) t { arg0 + arg0 }",
+		"f[t] = fn(_: t) t { _ + _ }",
+	} {
+		t.Run(input, func(t *testing.T) {
+			program := buildParsedSignatureTestProgram(t, input+"\n")
+			if !program.Valid() || len(program.Functions) != 1 || len(program.Functions[0].Requirements) != 0 {
+				t.Fatalf("unsupported bodies should not gain requirements:\n%s", program.Dump())
+			}
+		})
+	}
+}
+
 func operationRequirementFixture(t *testing.T) (IndexedProgram, OperationRequirement) {
 	t.Helper()
 	const input = "double[t] = fn(v: t) t { v + v }\n\nsibling[t] = fn(v: t) t { v }\n\nplain = fn() _ { 1 }\n"
