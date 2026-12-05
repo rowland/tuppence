@@ -43,9 +43,27 @@ func TestFunctionDeclarationLHS(t *testing.T) {
 	}
 }
 
+func TestFunctionDeclarationSupportsGenericSelectorIdentifier(t *testing.T) {
+	input := "identity[t] = fn(value: t) t { value }"
+	src := source.NewSource([]byte(input), "test.tup")
+	tokens, err := tok.Tokenize(src.Contents, src.Filename)
+	if err != nil {
+		t.Fatalf("Tokenize(%q) = %v", input, err)
+	}
+	got, remainder, err := FunctionDeclaration(tokens)
+	if err != nil {
+		t.Fatalf("FunctionDeclaration(%q) unexpected error: %v", input, err)
+	}
+	if len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+		t.Fatalf("FunctionDeclaration(%q) left remainder: %v", input, remainder)
+	}
+	if got.LHS == nil || got.LHS.ParameterTypes == nil || len(got.LHS.ParameterTypes.Parameters) != 1 || got.LHS.ParameterTypes.Parameters[0].String() != "t" {
+		t.Fatalf("generic selector was not preserved: %#v", got.LHS)
+	}
+}
+
 func TestFunctionDeclarationLHSStringRoundTrip(t *testing.T) {
 	input := "read[?String, !Handle]"
-
 	src := source.NewSource([]byte(input), "test.tup")
 	tokens, err := tok.Tokenize(src.Contents, src.Filename)
 	if err != nil {
