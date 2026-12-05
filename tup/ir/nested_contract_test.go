@@ -22,12 +22,17 @@ func TestNestedFieldContractCoversBodyOperation(t *testing.T) {
 		{"uncovered direct call", "add", "sub(v.id, v.id) # trailing\n", `operation "sub"`, "sub(v.id, v.id)"},
 		{"uncovered direct call argument", "add", "add(v.id, v.other)", `field "other"`, "v.other"},
 		{"covered arbitrary member", "combineIDs", "combineIDs(v.id, v.id)", "", ""},
-		{"named arguments not yet checked", "add", "add(lhs: v.id, rhs: v.id)", "cannot check this body", ""},
+		{"named arguments in reverse order", "add", "add(rhs: v.id, lhs: v.id)", "", ""},
+		{"positional prefix and named suffix", "add", "add(v.id, rhs: v.id)", "", ""},
+		{"unknown label", "add", "add(rhs: v.id, extra: v.id)", `operation "add"`, "add(rhs: v.id, extra: v.id)"},
+		{"duplicate label", "add", "add(rhs: v.id, rhs: v.id)", `operation "add"`, "add(rhs: v.id, rhs: v.id)"},
+		{"duplicate positional slot", "add", "add(v.id, lhs: v.id)", `operation "add"`, "add(v.id, lhs: v.id)"},
+		{"named operands preserve source order", "add", "add(rhs: v.first, lhs: v.second)", `field "first"`, "v.first"},
 		{"partial application is not a binary call", "add", "add(v.id, v.id, *)", "cannot check this body", ""},
 		{"receiver shadows member name", "v", "v(v.id, v.id)", "cannot check this body", ""},
 	} {
 		t.Run(test.name, func(t *testing.T) {
-			input := "Arithmetic[x] = contract(\n  " + test.member + "[x] = fn(x, x) x\n)\nHasID = contract(\n  id[a]: Arithmetic[a]\n)\ncombine[HasID] = fn(v: HasID) _ { return " + test.body + " }\n"
+			input := "Arithmetic[x] = contract(\n  " + test.member + "[x] = fn(lhs: x, rhs: x) x\n)\nHasID = contract(\n  id[a]: Arithmetic[a]\n)\ncombine[HasID] = fn(v: HasID) _ { return " + test.body + " }\n"
 			module, err := parse.Module(source.NewSource([]byte(input), "main.tup"), ast.NewModule("main"))
 			if err != nil {
 				t.Fatal(err)
@@ -85,14 +90,14 @@ func TestDirectFieldContractCallStaysWithinSupportedScope(t *testing.T) {
 }
 
 func TestNestedFieldContractChecksProjectedOperation(t *testing.T) {
-	for _, body := range []string{"v.id", "v.id + v.id", "add(v.id, v.id)"} {
+	for _, body := range []string{"v.id", "v.id + v.id", "add(v.id, v.id)", "add(rhs: v.id, lhs: v.id)"} {
 		t.Run(body, func(t *testing.T) { checkNestedFieldContractCall(t, body) })
 	}
 }
 
 func checkNestedFieldContractCall(t *testing.T, body string) {
 	t.Helper()
-	input := "HasAddableID = contract(\n  id[a]: Addable[a]\n)\nget[HasAddableID] = fn(v: HasAddableID) _ { " + body + " }\nAddable[x] = contract(\n  add[x] = fn(x, x) x\n)\n"
+	input := "HasAddableID = contract(\n  id[a]: Addable[a]\n)\nget[HasAddableID] = fn(v: HasAddableID) _ { " + body + " }\nAddable[x] = contract(\n  add[x] = fn(lhs: x, rhs: x) x\n)\n"
 	p := buildParsedSignatureTestProgram(t, input)
 	if !p.Valid() || len(p.Functions) != 1 {
 		t.Fatalf("invalid fixture:\n%s", p.Dump())

@@ -159,9 +159,10 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 			}
 			f.Requirements = operations
 		}
-		// The nested contract lowerer already limits every member to a pure
-		// binary signature over the projected term, so only the name remains.
-		if binary && !slices.ContainsFunc(f.Requirements, func(member OperationRequirement) bool { return member.Name == operation.Name }) {
+		// The lowerer already checks the types and effect. Names on a direct
+		// call must additionally bind to slots in the contract signature.
+		if binary && (!slices.ContainsFunc(f.Requirements, func(member OperationRequirement) bool { return member.Name == operation.Name }) ||
+			(operation.argumentNames != [2]string{} && !matchesContractArgumentNames(nested, operation))) {
 			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover operation %q", operation.Name), operation.Origin)
 		}
 		f.Result, f.ResultPending = result, false
@@ -186,8 +187,7 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	return nil
 }
 
-// Recognize an unqualified two-positional-argument call. Other
-// call forms need their own binding rules before they can prove coverage.
+// Recognize an unqualified binary call, retaining operand evaluation order.
 func parsedDirectFieldBoundCall(expression ast.Expression, receiver string, files SourceFileTable) (ParsedOperatorCall, bool) {
 	call, ok := expression.(*ast.FunctionCall)
 	if !ok || call == nil || call.Source == nil || call.Length <= 0 || call.ParameterTypes != nil || call.FunctionBlock != nil {
@@ -195,22 +195,68 @@ func parsedDirectFieldBoundCall(expression ast.Expression, receiver string, file
 	}
 	name := parsedBareName(call.Function)
 	args := call.Arguments
-	if name == "" || name == "_" || name == receiver || args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 2 {
+	if name == "" || name == "_" || name == receiver || args == nil || args.PartialApplication {
 		return ParsedOperatorCall{}, false
 	}
-	var operands [2]ast.Expression
-	for i, arg := range args.Args.Args {
+	var positional []*ast.Argument
+	var named []*ast.LabeledArgument
+	if args.Args != nil {
+		positional = args.Args.Args
+	}
+	if args.LabeledArgs != nil {
+		named = args.LabeledArgs.Args
+	}
+	if len(positional)+len(named) != 2 {
+		return ParsedOperatorCall{}, false
+	}
+	operation := ParsedOperatorCall{Name: name}
+	for i, arg := range positional {
 		if arg == nil || arg.Spread {
 			return ParsedOperatorCall{}, false
 		}
-		operands[i] = arg.Expr
+		operation.Arguments[i] = arg.Expr
+	}
+	for i, arg := range named {
+		if arg == nil || arg.Identifier == nil || arg.Identifier.Name == "" || arg.Identifier.Name == "_" || arg.Argument == nil || arg.Argument.Spread {
+			return ParsedOperatorCall{}, false
+		}
+		slot := len(positional) + i
+		operation.Arguments[slot] = arg.Argument.Expr
+		operation.argumentNames[slot] = arg.Identifier.Name
 	}
 	origin := parsedFunctionOriginNode(call, files)
 	file, ok := files.Find(origin.Primary.File)
 	if !ok || file.Path != call.Source.Filename {
 		return ParsedOperatorCall{}, false
 	}
-	return ParsedOperatorCall{Name: name, Arguments: operands, Origin: origin}, true
+	operation.Origin = origin
+	return operation, true
+}
+
+// Check coverage against the already validated contract's source labels,
+// not synthetic names for ordinal parameters or the eventual provider's labels.
+func matchesContractArgumentNames(bound *ast.TypeDeclaration, operation ParsedOperatorCall) bool {
+	var arguments [2]CallArgument
+	for i, name := range operation.argumentNames {
+		arguments[i].Name = name
+	}
+	call := CallExpr{Arguments: arguments[:]}
+	for _, entry := range bound.RHS.(*ast.ContractDeclaration).Members.Members {
+		member := entry.(*ast.ContractFunction)
+		if member.LHS.Name.Name != operation.Name {
+			continue
+		}
+		var parameters [2]FunctionParameter
+		for i, parameter := range member.Type.Parameters {
+			if labeled, ok := parameter.(*ast.LabeledParameter); ok && labeled.Identifier != nil && labeled.Identifier.Name != "_" {
+				parameters[i].Name = labeled.Identifier.Name
+			}
+		}
+		if matchCallArguments(call, parameters[:], func(CallArgument, FunctionParameter) bool { return true }) {
+			return true
+		}
+	}
+	return false
 }
 
 // Lower a one-binder contract of pure binary self-type operations. Unsupported

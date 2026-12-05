@@ -5,9 +5,10 @@ import "github.com/rowland/tuppence/tup/ast"
 // ParsedOperatorCall is the transient shape shared by a lowered binary
 // operator and a direct binary contract call, before typing or resolution.
 type ParsedOperatorCall struct {
-	Name      string
-	Arguments [2]ast.Expression
-	Origin    Origin
+	Name          string
+	Arguments     [2]ast.Expression
+	Origin        Origin
+	argumentNames [2]string // Direct-call labels in source order; operators have none.
 }
 
 // LowerParsedAddition rewrites binary + as add, preserving source operand
