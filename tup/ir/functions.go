@@ -35,11 +35,12 @@ type OperationRequirement struct {
 	Result     TypeID
 	Effect     EffectKind
 	Origin     Origin
+	UFCS       bool // Prefer providers in the home module of parameter zero.
 }
 
 // Valid reports whether the required signature and source origin are present.
 func (r OperationRequirement) Valid() bool {
-	if strings.TrimSpace(r.Name) == "" || !r.Result.Valid() || !r.Effect.Valid() || !r.Origin.Valid() {
+	if strings.TrimSpace(r.Name) == "" || !r.Result.Valid() || !r.Effect.Valid() || !r.Origin.Valid() || (r.UFCS && len(r.Parameters) == 0) {
 		return false
 	}
 	for _, parameter := range r.Parameters {

@@ -76,7 +76,11 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "  %d declaration=%d parameters=%v result=%d result_pending=%t effect=%d generic=%t generic_parameters=%v any=%t cast=%t\n", function.ID, function.Declaration, function.Parameters, function.Result, function.ResultPending, function.Effect, function.Generic, function.GenericParameters, function.Any, function.Cast)
 		for _, requirement := range function.Requirements {
 			span := requirement.Origin.Primary
-			fmt.Fprintf(&out, "    requirement name=%s parameters=%v result=%d effect=%d origin_file=%d origin_start=%d origin_end=%d\n", requirement.Name, requirement.Parameters, requirement.Result, requirement.Effect, span.File, span.Start, span.End)
+			fmt.Fprintf(&out, "    requirement name=%s parameters=%v result=%d effect=%d origin_file=%d origin_start=%d origin_end=%d", requirement.Name, requirement.Parameters, requirement.Result, requirement.Effect, span.File, span.Start, span.End)
+			if requirement.UFCS {
+				out.WriteString(" ufcs=true")
+			}
+			out.WriteByte('\n')
 		}
 		for _, requirement := range function.FieldRequirements {
 			span := requirement.Origin.Primary

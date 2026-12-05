@@ -9,6 +9,7 @@ type ParsedOperatorCall struct {
 	Arguments     [2]ast.Expression
 	Origin        Origin
 	argumentNames [2]string // Call labels in source order; operators have none.
+	ufcs          bool
 }
 
 // LowerParsedAddition rewrites binary + as add, preserving source operand

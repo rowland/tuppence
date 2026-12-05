@@ -165,6 +165,12 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 			(operation.argumentNames != [2]string{} && !matchesContractArgumentNames(nested, operation))) {
 			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover operation %q", operation.Name), operation.Origin)
 		}
+		if binary && operation.ufcs {
+			for i := range f.Requirements {
+				// Supported members with this name share the same type signature.
+				f.Requirements[i].UFCS = f.Requirements[i].Name == operation.Name
+			}
+		}
 		f.Result, f.ResultPending = result, false
 		f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
 		return nil
@@ -205,6 +211,7 @@ func parsedFieldBoundCall(expression ast.Expression, formal string, files Source
 		}
 		name = parsedBareName(access.Member)
 		operation.Arguments[0] = receiver
+		operation.ufcs = true
 		firstExplicit = 1
 	} else if name == formal {
 		return ParsedOperatorCall{}, false

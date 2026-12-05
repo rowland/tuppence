@@ -33,11 +33,15 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 		return 0, "", ""
 	}
 	operation := CallExpr{Scope: scope, Name: requirement.Name}
+	var receiverModule ModuleID
 	names := make([]string, 0, len(requirement.Parameters))
-	for _, term := range requirement.Parameters {
+	for i, term := range requirement.Parameters {
 		typ, ok := concrete(term)
 		if !ok {
 			return 0, "", ""
+		}
+		if requirement.UFCS && i == 0 {
+			receiverModule = typ.HomeModule
 		}
 		operation.Arguments = append(operation.Arguments, CallArgument{Type: typ.ID})
 		names = append(names, display(typ))
@@ -51,6 +55,10 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 			continue
 		}
 		distance, visible := p.functionVisibilityDistance(scope, decl)
+		if receiverModule.Valid() && p.receiverModuleProviderVisible(scope, receiverModule, decl) {
+			// Receiver-module candidates are tried before any lexical distance.
+			distance, visible = -1, true
+		}
 		if !visible || distance > best {
 			continue
 		}
@@ -108,4 +116,14 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 		return 0, "GENERIC_OPERATION_AMBIGUOUS", "ambiguous required operation " + signature
 	}
 	return 0, "GENERIC_OPERATION_MISSING", "missing required operation " + signature
+}
+
+func (p IndexedProgram) receiverModuleProviderVisible(scope ScopeID, receiverModule ModuleID, decl Declaration) bool {
+	provider, ok := p.Scopes.Find(decl.Scope)
+	if !ok || provider.Module != receiverModule || provider.Kind != ScopeModule {
+		return false
+	}
+	definition, ok := p.Scopes.Find(scope)
+	return ok && (definition.Module == receiverModule ||
+		(decl.Exported && moduleImports(p.Modules, definition.Module, receiverModule)))
 }
