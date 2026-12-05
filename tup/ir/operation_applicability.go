@@ -8,7 +8,7 @@ import (
 
 // checkDirectOperation handles one exact operation over known concrete types.
 // Zero evidence and an empty code mean checking is deferred.
-func (p IndexedProgram) checkDirectOperation(function Function, requirement OperationRequirement, scope ScopeID, bindings genericArgumentMatch) (FunctionID, string, string) {
+func (p IndexedProgram) checkDirectOperation(function Function, requirement OperationRequirement, scope ScopeID, bindings genericArgumentMatch, projectedResult TypeID) (FunctionID, string, string) {
 	concrete := func(id TypeID) (Type, bool) {
 		term, ok := p.Types.Find(id)
 		if ok && term.Kind == TypeGenericParameter && term.Declaration == function.Declaration {
@@ -17,6 +17,8 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 				return Type{}, false
 			}
 			term, ok = p.Types.Find(bindings.TypeArguments[slot])
+		} else if ok && term.Kind == TypeProjectionTerm && term.ID == function.Result && term.Declaration == function.Declaration {
+			term, ok = p.Types.Find(projectedResult)
 		}
 		return term, ok && p.concreteProjectionType(term.ID, make(map[TypeID]bool))
 	}

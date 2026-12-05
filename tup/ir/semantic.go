@@ -280,18 +280,6 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 
-		for _, requirement := range function.Requirements {
-			// A named contract can contribute an origin from another file.
-			if !fileOwners[requirement.Origin.Primary.File].Valid() ||
-				!p.validTypeForGenericOwner(requirement.Result, function.Declaration, seenTypes, false) {
-				return false
-			}
-			for _, parameter := range requirement.Parameters {
-				if !p.validTypeForGenericOwner(parameter, function.Declaration, seenTypes, false) {
-					return false
-				}
-			}
-		}
 		// An anonymous term is usable only after a field requirement owned
 		// by this function produced it. Each term has exactly one producer.
 		produced := make(map[TypeID]bool)
@@ -317,6 +305,21 @@ func (p IndexedProgram) Valid() bool {
 		// It is still not a legal parameter or concrete type.
 		if function.Result.Valid() && !produced[function.Result] && !p.validTypeForGenericOwner(function.Result, function.Declaration, seenTypes, false) {
 			return false
+		}
+		validOperationTerm := func(id TypeID) bool {
+			return id == function.Result && produced[id] || p.validTypeForGenericOwner(id, function.Declaration, seenTypes, false)
+		}
+		for _, requirement := range function.Requirements {
+			// A named contract can contribute an origin from another file.
+			if !fileOwners[requirement.Origin.Primary.File].Valid() ||
+				!validOperationTerm(requirement.Result) {
+				return false
+			}
+			for _, parameter := range requirement.Parameters {
+				if !validOperationTerm(parameter) {
+					return false
+				}
+			}
 		}
 		for _, other := range p.Functions[i+1:] {
 			otherDeclaration, ok := p.Declarations.Find(other.Declaration)

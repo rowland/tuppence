@@ -173,7 +173,7 @@ candidates:
 				continue
 			}
 			for _, requirement := range function.Requirements {
-				operation, code, message := p.checkDirectOperation(function, requirement, declaration.Scope, bindings)
+				operation, code, message := p.checkDirectOperation(function, requirement, declaration.Scope, bindings, projectedResult)
 				if code != "" {
 					result.RequirementFailures = append(result.RequirementFailures, GenericRequirementFailure{
 						Candidate: function.ID, RequiredAt: requirement.Origin,
@@ -198,6 +198,9 @@ candidates:
 		result.FieldEvidence = append(result.FieldEvidence, projections...)
 		if len(bindings.TypeArguments) != 0 {
 			candidate := GenericCandidateBindings{Candidate: function.ID, GenericCallBindings: bindings.bindings(), ProjectedResult: projectedResult}
+			// A surviving operation without evidence is still unresolved, even
+			// when signature binding and the projected result are concrete.
+			candidate.Deferred = candidate.Deferred || len(operations) != len(function.Requirements)
 			if typ, ok := p.Types.Find(function.Result); ok && typ.Kind == TypeProjectionTerm && !projectedResult.Valid() {
 				candidate.Deferred = true
 			}

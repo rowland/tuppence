@@ -56,7 +56,7 @@ func explicitSelectorName(node ast.Node) *ast.TypeIdentifier {
 
 // Lower a single named field, as in HasIntID or HasID. This slice checks
 // direct projections only; a body we cannot analyze is not proof of coverage.
-func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable, addType func(Type) TypeID) *Diagnostic {
+func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable, contracts map[string][]*ast.TypeDeclaration, addType func(Type) TypeID) *Diagnostic {
 	f := &candidate.function
 	diagnose := func(code, message string, origin Origin) *Diagnostic {
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
@@ -73,10 +73,24 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 	origin := parsedFunctionOriginNode(field.Name, files)
 	open := field.TypeParameter != nil
 	var result TypeID
+	var nested *ast.TypeDeclaration
 	if open {
 		binder := field.TypeParameter.Identifier
-		if binder == nil || binder.Name == "" || binder.Name == "_" || parsedBareName(field.Type) != binder.Name {
-			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the field type to be its unconstrained type parameter", origin)
+		if binder == nil || binder.Name == "" || binder.Name == "_" {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a named field type parameter", origin)
+		}
+		if parsedBareName(field.Type) != binder.Name {
+			applied, ok := field.Type.(*ast.GenericType)
+			if !ok || applied.BaseType == nil || applied.BaseType.TypeIdentifier == nil || len(applied.BaseType.Identifiers) != 0 ||
+				applied.TypeArgs == nil || len(applied.TypeArgs.Arguments) != 1 || applied.TypeArgs.Arguments[0] == nil ||
+				parsedBareName(applied.TypeArgs.Arguments[0].Type) != binder.Name {
+				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a local contract applied to the field type parameter", origin)
+			}
+			matches := contracts[applied.BaseType.TypeIdentifier.Name]
+			if len(matches) != 1 {
+				return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one unambiguous local field contract", parsedFunctionOriginNode(applied.BaseType, files))
+			}
+			nested = matches[0]
 		}
 	} else {
 		ref, ok := field.Type.(*ast.TypeReference)
@@ -123,6 +137,13 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 			return diagnose("GENERIC_CONTRACT_RETURN_TYPE_MISMATCH", "an unconstrained field cannot guarantee the declared result type; use an inferred result", path[0].Origin)
 		}
 		result = addType(Type{Kind: TypeProjectionTerm, Declaration: f.Declaration, Origin: path[0].Origin})
+		if nested != nil {
+			operations, diagnostic := lowerExplicitOperations(nested, result, files)
+			if diagnostic != nil {
+				return diagnostic
+			}
+			f.Requirements = operations
+		}
 		f.Result, f.ResultPending = result, false
 		f.FieldRequirements = []FieldProjectionRequirement{{Receiver: receiver.ID, Name: field.Name.Name, Result: result, Origin: origin}}
 		return nil
@@ -152,30 +173,12 @@ func applyExplicitOperationBound(candidate *pendingFunction, files SourceFileTab
 	diagnose := func(code, message string, origin Origin) *Diagnostic {
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
 	}
-	contract := candidate.bound.RHS.(*ast.ContractDeclaration)
-	parameters := candidate.bound.LHS.TypeParameters
-	if parameters == nil || len(parameters.Parameters) != 1 || parameters.Parameters[0].Identifier == nil || contract.Members == nil || len(contract.Members.Members) == 0 || len(f.Parameters) != 1 || !f.Result.Valid() || f.Parameters[0].Type != f.Result {
-		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one contract binder and a matching function input and result", f.Origin)
+	if len(f.Parameters) != 1 || !f.Result.Valid() || f.Parameters[0].Type != f.Result {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected a matching function input and result", f.Origin)
 	}
-	name := parameters.Parameters[0].Identifier.Name
-	var declared []OperationRequirement
-	for _, entry := range contract.Members.Members {
-		member, ok := entry.(*ast.ContractFunction)
-		if !ok || member.LHS == nil || member.LHS.Name == nil || member.Type == nil || member.Type.HasSideEffects || member.Type.ReturnType == nil || len(member.Type.Parameters) != 2 || parsedBareName(member.Type.ReturnType.Type) != name {
-			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a pure binary operation returning the contract binder", parsedFunctionOriginNode(candidate.bound.LHS.Name, files))
-		}
-		origin := parsedFunctionOriginNode(member.LHS.Name, files)
-		selector := parsedFunctionGenericParameters(member.LHS)
-		if len(selector) != 1 || selector[0].Name != name || len(member.LHS.ParameterTypes.Parameters) != 1 {
-			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation selector", origin)
-		}
-		for i, arg := range member.Type.Parameters {
-			_, node := parsedFunctionParameter(arg, i)
-			if parsedBareName(node) != name {
-				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation input", origin)
-			}
-		}
-		declared = append(declared, OperationRequirement{Name: member.LHS.Name.Name, Parameters: []TypeID{f.Result, f.Result}, Result: f.Result, Effect: EffectPure, Origin: origin})
+	declared, diagnostic := lowerExplicitOperations(candidate.bound, f.Result, files)
+	if diagnostic != nil {
+		return diagnostic
 	}
 	for _, field := range f.FieldRequirements {
 		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", field.Name), field.Origin)
@@ -192,4 +195,38 @@ func applyExplicitOperationBound(candidate *pendingFunction, files SourceFileTab
 	}
 	f.Requirements = declared
 	return nil
+}
+
+// Instantiate the supported operation signatures with the supplied binder term.
+func lowerExplicitOperations(bound *ast.TypeDeclaration, term TypeID, files SourceFileTable) ([]OperationRequirement, *Diagnostic) {
+	diagnose := func(code, message string, origin Origin) ([]OperationRequirement, *Diagnostic) {
+		return nil, &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
+	}
+	contract := bound.RHS.(*ast.ContractDeclaration)
+	parameters := bound.LHS.TypeParameters
+	boundOrigin := parsedFunctionOriginNode(bound.LHS.Name, files)
+	if parameters == nil || len(parameters.Parameters) != 1 || parameters.Parameters[0].Identifier == nil || contract.Members == nil || len(contract.Members.Members) == 0 {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one contract binder and at least one operation", boundOrigin)
+	}
+	name := parameters.Parameters[0].Identifier.Name
+	var declared []OperationRequirement
+	for _, entry := range contract.Members.Members {
+		member, ok := entry.(*ast.ContractFunction)
+		if !ok || member.LHS == nil || member.LHS.Name == nil || member.Type == nil || member.Type.HasSideEffects || member.Type.ReturnType == nil || len(member.Type.Parameters) != 2 || parsedBareName(member.Type.ReturnType.Type) != name {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a pure binary operation returning the contract binder", boundOrigin)
+		}
+		origin := parsedFunctionOriginNode(member.LHS.Name, files)
+		selector := parsedFunctionGenericParameters(member.LHS)
+		if len(selector) != 1 || selector[0].Name != name || len(member.LHS.ParameterTypes.Parameters) != 1 {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation selector", origin)
+		}
+		for i, arg := range member.Type.Parameters {
+			_, node := parsedFunctionParameter(arg, i)
+			if parsedBareName(node) != name {
+				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation input", origin)
+			}
+		}
+		declared = append(declared, OperationRequirement{Name: member.LHS.Name.Name, Parameters: []TypeID{term, term}, Result: term, Effect: EffectPure, Origin: origin})
+	}
+	return declared, nil
 }
