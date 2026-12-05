@@ -6,6 +6,45 @@ import (
 	"testing"
 )
 
+func TestParsedGenericFieldAccessInfersProjection(t *testing.T) {
+	for _, test := range []struct{ prefix, access string }{{"", "v.id"}, {"", "(v).id"}, {"return ", "v.id"}} {
+		t.Run(test.prefix+test.access, func(t *testing.T) {
+			input := "get[t, u] = fn(v: t) u { " + test.prefix + test.access + " # trailing\n}\n"
+			program := buildParsedSignatureTestProgram(t, input)
+			function := program.Functions[0]
+			if !program.Valid() || len(function.FieldRequirements) != 1 || len(function.Requirements) != 0 || len(program.Calls) != 0 {
+				t.Fatalf("want one field requirement and no call:\n%s", program.Dump())
+			}
+			start := uint32(strings.Index(input, test.access))
+			span := Span{File: 1, Start: start, End: start + uint32(len(test.access))}
+			req := function.FieldRequirements[0]
+			if req.Receiver != function.Parameters[0].Type || req.Name != "id" || req.Result != function.Result || req.Origin.Primary != span {
+				t.Fatalf("projection = %+v, want v.id at %+v", req, span)
+			}
+		})
+	}
+}
+
+func TestParsedGenericFieldAccessLeavesUnsupportedBodiesUnchanged(t *testing.T) {
+	for _, input := range []string{
+		"get[t, u] = fn(v: t) u { other.id }",
+		"get[t, u] = fn(v: t) u { v.0 }",
+		"get[t, u] = fn(v: t) u { v.id.more }",
+		"get[t, u] = fn(v: t) u { v = other; v.id }",
+		"get[t, u] = fn(_: t) u { _.id }",
+		"get[t, u] = fn(v: t) u { v._ }",
+		"get[t] = fn(v: t) _ { v.id }",
+		"get[t, u] = fn(v: t) !u { v.id }",
+	} {
+		t.Run(input, func(t *testing.T) {
+			program := buildParsedSignatureTestProgram(t, input+"\n")
+			if !program.Valid() || len(program.Functions[0].FieldRequirements) != 0 {
+				t.Fatalf("unexpected field requirement:\n%s", program.Dump())
+			}
+		})
+	}
+}
+
 func TestIndexedProgramNamedFieldProjectionRequirement(t *testing.T) {
 	const input = "get[t, u] = fn(v: t) u { v.id }\n\nother[t] = fn(v: t) t { v }\n\nplain = fn() _ { 1 }\n"
 	for _, bad := range []string{"", "blank selector", "missing receiver", "unknown result", "foreign receiver", "unknown file", "non-generic"} {

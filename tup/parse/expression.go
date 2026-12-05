@@ -374,7 +374,7 @@ func postfixExpressionWithTails(
 ) (expr ast.Expression, remainder []tok.Token, err error) {
 	if allowTypeMemberAccess {
 		if expr, remainder, err = typeMemberAccessExpression(tokens); err == nil {
-			return continuePostfixExpression(expr, remainder, nextTail)
+			return continuePostfixExpression(expr, tokens, remainder, nextTail)
 		} else if err != ErrNoMatch {
 			return nil, remainder, err
 		}
@@ -384,7 +384,7 @@ func postfixExpressionWithTails(
 		return nil, remainder, err
 	}
 
-	return continuePostfixExpression(expr, remainder, nextTail)
+	return continuePostfixExpression(expr, tokens, remainder, nextTail)
 }
 
 // postfix_expression = postfix_base_expression { postfix_tail } .
@@ -394,12 +394,18 @@ func postfixExpressionWithTails(
 func continuePostfixExpression(
 	expr ast.Expression,
 	tokens []tok.Token,
+	remainder []tok.Token,
 	nextTail func(ast.Expression, []tok.Token) (ast.Expression, []tok.Token, error),
 ) (ast.Expression, []tok.Token, error) {
-	remainder := tokens
-
 	for {
 		if nextExpr, remainder2, err := nextTail(expr, remainder); err == nil {
+			if access, ok := nextExpr.(*ast.MemberAccess); ok {
+				// Use the source tokens: grouping parentheses may be absent
+				// from the receiver AST.
+				first := skipTrivia(tokens)[0]
+				last := tokens[len(tokens)-len(remainder2)-1]
+				access.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+			}
 			expr = nextExpr
 			remainder = remainder2
 			continue
