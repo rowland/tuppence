@@ -15,6 +15,7 @@ func TestNestedUFCSProviderPrecedence(t *testing.T) {
 	}{
 		{"receiver module wins", "v.id.add(rhs: v.id)", true, true, 100, false, 103},
 		{"direct call stays lexical", "add(v.id, v.id)", true, true, 100, false, 102},
+		{"operator stays lexical", "v.id + v.id", true, true, 100, false, 102},
 		{"inapplicable provider falls back", "v.id.add(v.id)", true, true, 0, false, 102},
 		{"private provider falls back", "v.id.add(v.id)", true, false, 100, false, 102},
 		{"unimported provider falls back", "v.id.add(v.id)", false, true, 100, false, 102},
