@@ -10,7 +10,7 @@ import (
 )
 
 func TestGenericFieldChainChecksEachHop(t *testing.T) {
-	program := buildParsedSignatureTestProgram(t, "get[u, t] = fn(a: t) u { a.b.c }\n")
+	program := buildParsedSignatureTestProgram(t, "get[u, t] = fn(a: t) u { a.b.c }\ncombine[u, t] = fn(a: t) u { a.b.c + a.b.c }\n")
 	f := program.Functions[0]
 	program.Declarations = append(program.Declarations, Declaration{ID: 100, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()})
 	program.Types = append(program.Types,
@@ -31,6 +31,22 @@ func TestGenericFieldChainChecksEachHop(t *testing.T) {
 	if !slices.Equal(got.Functions, []FunctionID{f.ID}) || !slices.Equal(got.FieldEvidence, want) || len(got.GenericBindings) != 1 ||
 		got.GenericBindings[0].Deferred || !slices.Equal(got.GenericBindings[0].TypeArguments, []TypeID{100, 102}) {
 		t.Fatalf("want two projections and a complete substitution: %+v", got)
+	}
+	combined := program.Functions[1]
+	addition := call
+	addition.Name = "combine"
+	got = program.FindCallCandidatesWithResolution(addition)
+	if len(got.Functions) != 0 || len(got.FieldEvidence) != 0 || len(got.RequirementFailures) != 1 ||
+		got.RequirementFailures[0].Diagnostic.Code != "GENERIC_OPERATION_MISSING" || got.RequirementFailures[0].RequiredAt.Primary != combined.Requirements[0].Origin.Primary {
+		t.Fatalf("the projected Item must be checked for addition before lookup succeeds: %+v", got)
+	}
+	program.Declarations = append(program.Declarations, Declaration{ID: 108, Scope: 1, Name: "add", Kind: DeclFunction, Origin: testOrigin()})
+	program.Functions = append(program.Functions, Function{ID: 108, Declaration: 108, Effect: EffectPure, Result: 100, Origin: testOrigin(),
+		Parameters: []FunctionParameter{{Name: "left", Type: 100}, {Name: "right", Type: 100}}})
+	got = program.FindCallCandidatesWithResolution(addition)
+	if !slices.Equal(got.Functions, []FunctionID{combined.ID}) || len(got.FieldEvidence) != 2 || len(got.RequirementFailures) != 0 ||
+		!slices.Equal(got.OperationEvidence, []GenericOperationEvidence{{Candidate: combined.ID, Operation: 108}}) {
+		t.Fatalf("the concrete addition should satisfy the projected requirement: %+v", got)
 	}
 	for hop, receiver := range []TypeID{103, 104} {
 		call.Arguments[0].Type = receiver

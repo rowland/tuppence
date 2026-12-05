@@ -71,6 +71,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
       operation requirements; retain the original operator expression spans.
 - [ ] Collect tuple-field projection requirements from fields accessed through generic
       parameters; keep these separate from operation requirements.
+- [ ] Group explicit and inferred requirements into at most one effective contract per
+      top-level generic binder, retaining nested constraints and requirement origins.
 - [ ] Bind concrete arguments and check generic requirements before specialization;
       preserve successful resolutions and report unsatisfied requirements at unresolved calls.
 - [ ] Key specializations by generic declaration and canonical concrete type arguments.

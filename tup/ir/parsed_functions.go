@@ -206,10 +206,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			pending[i].function.Result = materialize(*pending[i].result)
 		}
 		candidate := &pending[i]
-		if requirement, ok := inferParsedGenericAddition(candidate.parsed, candidate.function, stagedTypes, files); ok {
-			candidate.function.Requirements = append(candidate.function.Requirements, requirement)
-		}
-		candidate.function.FieldRequirements = inferParsedGenericFields(candidate.parsed, candidate.function, stagedTypes, files, addType)
+		candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 	}
 	for _, candidate := range pending {
 		for _, existing := range program.Declarations {

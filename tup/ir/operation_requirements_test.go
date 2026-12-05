@@ -6,6 +6,51 @@ import (
 	"testing"
 )
 
+func TestParsedGenericAdditionSharesProjectionPath(t *testing.T) {
+	for _, test := range []struct {
+		body string
+		want bool
+	}{
+		{"a.b.c + (a.b).c", true},
+		{"return a.b.c + a.b.c", true},
+		{"a.b.c + a.b.d", false},
+		{"a.b.c + other.b.c", false},
+		{"a.b.c ?+ a.b.c", false},
+	} {
+		t.Run(test.body, func(t *testing.T) {
+			input := "combine[t, u] = fn(a: t) u { " + test.body + " }\n"
+			program := buildParsedSignatureTestProgram(t, input)
+			f := program.Functions[0]
+			if !program.Valid() || len(program.Calls) != 0 || len(f.GenericParameters) != 2 {
+				t.Fatalf("invalid compile-time snapshot:\n%s", program.Dump())
+			}
+			if !test.want {
+				if len(f.Requirements) != 0 || len(f.FieldRequirements) != 0 || len(program.Types) != 2 {
+					t.Fatalf("unsupported body must not publish a partial path:\n%s", program.Dump())
+				}
+				return
+			}
+			if len(f.FieldRequirements) != 2 || len(f.Requirements) != 1 || len(program.Types) != 3 {
+				t.Fatalf("expected a single shared projection path and add requirement:\n%s", program.Dump())
+			}
+			first, last, add := f.FieldRequirements[0], f.FieldRequirements[1], f.Requirements[0]
+			if first.Receiver != f.Parameters[0].Type || first.Name != "b" || last.Receiver != first.Result || last.Name != "c" || last.Result != f.Result ||
+				add.Name != "add" || len(add.Parameters) != 2 || add.Parameters[0] != last.Result || add.Parameters[1] != last.Result || add.Result != last.Result {
+				t.Fatalf("addition must use the final term of the receiver's contract:\n%s", program.Dump())
+			}
+			for i, item := range []struct {
+				text   string
+				origin Origin
+			}{{"a.b", first.Origin}, {"a.b.c", last.Origin}, {strings.TrimPrefix(test.body, "return "), add.Origin}} {
+				start := uint32(strings.Index(input, item.text))
+				if want := (Span{File: 1, Start: start, End: start + uint32(len(item.text))}); item.origin.Primary != want {
+					t.Fatalf("requirement %d span = %+v, want %+v", i, item.origin.Primary, want)
+				}
+			}
+		})
+	}
+}
+
 func TestParsedGenericAdditionInfersRequirement(t *testing.T) {
 	const input = "double[t] = fn(v: t) t { v  +  v }\n"
 	program := buildParsedSignatureTestProgram(t, input)

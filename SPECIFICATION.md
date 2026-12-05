@@ -1161,6 +1161,12 @@ the runtime type of the argument or result. Both signatures return the same
 concrete type they accept. Required operations are functions, not methods;
 operator syntax and UFCS do not change that distinction.
 
+Each top-level generic type parameter has at most one effective contract.
+That contract combines all explicit and inferred requirements on the parameter,
+including required functions and fields. A field's type may itself be constrained
+by a contract; that nested constraint is not another top-level contract on the
+original parameter. A parameter with no requirements needs no contract.
+
 After matching the call's arguments to the signature, the compiler checks the
 explicit and inferred requirements for the resulting concrete types before
 specializing the generic function. An unsatisfied requirement makes that

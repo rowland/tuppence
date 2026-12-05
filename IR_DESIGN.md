@@ -517,6 +517,16 @@ field-projection requirements, retaining the receiver type term, field selector,
 projected type term, and access span. A projection is not a function call, and
 unused fields do not become requirements.
 
+Keep one effective contract per constrained top-level generic binder, keyed by
+its declaration-local identity. Group its operation and field requirements into
+that contract without losing their individual origins or the links between
+projection hops. An operation involving several binders retains the same
+requirement identity wherever it is referenced. A nested field constraint belongs
+under the field, not in another top-level contract for its receiver. Tooling can
+render the effective contract in source-like form; naming implied contracts is
+a presentation decision and is deferred. No generated name participates in
+lookup or contract identity.
+
 Match arguments to bind the signature's type parameters, then substitute those
 types into the requirements and check them as part of candidate applicability,
 **before specialization**. Resolve the required operations using the generic's
