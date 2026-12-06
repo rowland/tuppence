@@ -10,12 +10,12 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
-func TestMixedBoundedDeclarationDoesNotIgnoreSelectors(t *testing.T) {
+func TestMixedBoundedDeclarationWrappersRemainUnsupported(t *testing.T) {
 	for _, tc := range []struct {
 		name, head string
 		kind       ast.NodeType
 	}{
-		{"plain", "sum[Int, t: Addable] =", ast.NodeFunctionDeclaration},
+
 		{"exported", "sum[Int, t: Addable]:", ast.NodeExportFunctionDeclaration},
 		{"type-qualified", "Int.sum[Int, t: Addable] =", ast.NodeTypeQualifiedFunctionDeclaration},
 		{"exported-type-qualified", "Int.sum[Int, t: Addable]:", ast.NodeExportTypeQualifiedFunctionDeclaration},

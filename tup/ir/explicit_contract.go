@@ -289,6 +289,31 @@ func applyExplicitOperationBound(candidate *pendingFunction, types TypeTable, fi
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
 	}
 	binder := candidate.parsed.LHS.BoundedTypeParameter
+	if len(mixedBoundedSelectors(candidate.parsed.LHS)) != 0 {
+		for _, parameter := range candidate.parsed.Type.Parameters {
+			switch parameter.(type) {
+			case *ast.RestParameter, *ast.LabeledRestParameter:
+				return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "rest parameters are not supported in this bounded form", f.Origin)
+			}
+		}
+		// A checked concrete result is independent of the operation contract.
+		// Instantiate that contract on the actual bounded input, not the result.
+		for _, input := range f.Parameters {
+			term, ok := types.Find(input.Type)
+			if !ok || term.Kind != TypeGenericParameter || term.Declaration != f.Declaration || term.Name != binder.Name.Name {
+				continue
+			}
+			if !returnsConcreteFormal(candidate) {
+				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "expected a pure body directly returning a named formal of the explicit result type", f.Origin)
+			}
+			declared, diagnostic := lowerExplicitOperations(candidate.bound, term.ID, files)
+			if diagnostic == nil {
+				f.Requirements = declared
+			}
+			return diagnostic
+		}
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected an input of the constrained type parameter", f.Origin)
+	}
 	binary := binder != nil && len(f.Parameters) == 2
 	if !f.Result.Valid() || (len(f.Parameters) != 1 && !binary) ||
 		slices.ContainsFunc(f.Parameters, func(parameter FunctionParameter) bool { return parameter.Type != f.Result }) {
@@ -322,6 +347,27 @@ func applyExplicitOperationBound(candidate *pendingFunction, types TypeTable, fi
 	}
 	f.Requirements = declared
 	return nil
+}
+
+func returnsConcreteFormal(candidate *pendingFunction) bool {
+	f, parsed := candidate.function, candidate.parsed
+	if f.Effect != EffectPure || parsed.Body == nil || parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
+		return false
+	}
+	expr := parsed.Body.Body.Expression
+	if returned, ok := expr.(*ast.ReturnExpression); ok && returned != nil {
+		expr = returned.Expression
+	}
+	name := parsedBareName(expr)
+	if name == "" || name == "_" {
+		return false
+	}
+	for i, parameter := range parsed.Type.Parameters {
+		if labeled, ok := parameter.(*ast.LabeledParameter); ok && labeled.Identifier != nil && labeled.Identifier.Name == name {
+			return f.Parameters[i].Type == f.Result
+		}
+	}
+	return false
 }
 
 // The two-input bounded form currently checks a directly returned addition on

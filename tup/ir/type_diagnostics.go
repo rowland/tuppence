@@ -16,7 +16,10 @@ func NewAmbiguousTypeDiagnostic(origin Origin, name string) Diagnostic {
 // ResolveTypeNameWithDiagnostic resolves a type name and returns a diagnostic
 // when no unique lexical candidate exists.
 func (p IndexedProgram) ResolveTypeNameWithDiagnostic(scope ScopeID, name string, origin Origin) (TypeID, bool, Diagnostic) {
-	matches := p.FindTypeCandidates(scope, name)
+	return resolveTypeCandidates(p.FindTypeCandidates(scope, name), name, origin)
+}
+
+func resolveTypeCandidates(matches []TypeID, name string, origin Origin) (TypeID, bool, Diagnostic) {
 	if len(matches) == 1 {
 		return matches[0], true, Diagnostic{}
 	}

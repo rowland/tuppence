@@ -5,6 +5,7 @@ import (
 	"unicode/utf8"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/source"
 	"github.com/rowland/tuppence/tup/tok"
 )
 
@@ -92,6 +93,15 @@ func declarationParameterTypes(tokens []tok.Token) (*ast.FunctionParameterTypes,
 			}
 			if _, bare := selector.(*ast.Identifier); bare && bareBinderTokens == nil {
 				bareBinderTokens = entryTokens
+			}
+			// Composite selectors do not carry a span from their type parser.
+			// Record it here for declaration diagnostics without touching call syntax.
+			if positioned, ok := selector.(interface {
+				SetPos(*source.Source, int32, int32)
+			}); ok && selector.Pos().Line == 0 {
+				first := skipTrivia(rest)[0]
+				last := rest[len(rest)-len(next)-1]
+				positioned.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 			}
 			selectors, rest = append(selectors, selector), next
 		default:

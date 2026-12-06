@@ -8,6 +8,13 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
+func mixedBoundedSelectors(lhs *ast.FunctionDeclarationLHS) []ast.FunctionParameterType {
+	if lhs.BoundedTypeParameter == nil || lhs.ParameterTypes == nil {
+		return nil
+	}
+	return lhs.ParameterTypes.Parameters
+}
+
 // mixedBoundedDeclarationLHS inspects syntax, not just declarations that IR
 // currently lowers. A declaration LHS can occur in both statements and types.
 func mixedBoundedDeclarationLHS(root ast.TopLevelItem) []*ast.FunctionDeclarationLHS {
@@ -35,8 +42,7 @@ func mixedBoundedDeclarationLHS(root ast.TopLevelItem) []*ast.FunctionDeclaratio
 				return
 			}
 			seen[ptr] = true
-			if lhs, ok := ptr.(*ast.FunctionDeclarationLHS); ok && lhs.BoundedTypeParameter != nil &&
-				lhs.ParameterTypes != nil && len(lhs.ParameterTypes.Parameters) != 0 {
+			if lhs, ok := ptr.(*ast.FunctionDeclarationLHS); ok && len(mixedBoundedSelectors(lhs)) != 0 {
 				mixed = append(mixed, lhs)
 			}
 			walk(v.Elem())

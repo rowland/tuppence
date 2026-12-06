@@ -100,17 +100,16 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	for _, item := range module.TopLevelItems {
 		declaration, _ := item.(*ast.FunctionDeclaration)
-		mixed := false
 		// Preflight every item before collecting signatures, even when the item
 		// itself is not lowered (e.g. a contract or wrapped declaration).
 		for _, lhs := range mixedBoundedDeclarationLHS(item) {
-			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
-				Message: "overload selectors on a constrained generic declaration are not checked yet", Origin: parsedFunctionOriginNode(lhs.BoundedTypeParameter.Name, files)})
 			if declaration != nil && lhs == declaration.LHS {
-				mixed = true
+				continue // Check this declaration's selectors against its resolved signature.
 			}
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
+				Message: "overload selectors on a constrained generic declaration are not supported in this context", Origin: parsedFunctionOriginNode(lhs.BoundedTypeParameter.Name, files)})
 		}
-		if mixed || declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
+		if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
 			continue
 		}
 		origin := parsedFunctionOrigin(item, files)
@@ -274,13 +273,20 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			pending[i].function.Result = materialize(*pending[i].result)
 		}
 		candidate := &pending[i]
-		if candidate.bound != nil && candidate.bound.LHS.TypeParameters == nil {
+		selectors := mixedBoundedSelectors(candidate.parsed.LHS)
+		if len(selectors) != 0 {
+			if diagnostic := checkBoundedSelectors(*program, candidate, selectors, files); diagnostic != nil {
+				diagnostics = append(diagnostics, *diagnostic)
+				continue
+			}
+		} else if candidate.bound != nil && candidate.bound.LHS.TypeParameters == nil {
 			if diagnostic := applyExplicitFieldBound(*program, candidate, stagedTypes, files, contracts, addType); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 			}
 			continue
+		} else {
+			candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 		}
-		candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 		if candidate.bound != nil {
 			if diagnostic := applyExplicitOperationBound(candidate, stagedTypes, files); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
