@@ -15,21 +15,33 @@ func BuildIndexedProgramReport(filenames []string, target CompilationTarget, pro
 // parsed imports and declarations, and returns one source-aware diagnostic report.
 func BuildIndexedProgramWithParsedModulesReport(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
 	program, invalid := BuildIndexedProgram(filenames, target, prolog)
-	nextDeclaration := nextDeclarationID(program.Declarations)
-	for i := range program.Modules {
-		module := &program.Modules[i]
-		parsedModule := parsed[module.ID]
-		bindings, diagnostics := CollectModuleImports(parsedModule, module.ID, program.Modules, program.ModuleResolution, program.SourceFiles)
-		module.Imports = bindings
-		program.Diagnostics = append(program.Diagnostics, diagnostics...)
-		if parsedModule != nil {
-			_, _ = CompileParsedModuleTypeDeclarations(&program, parsedModule, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclaration, sources)
-			nextDeclaration = nextDeclarationID(program.Declarations)
-			_, _ = CompileParsedModuleFunctionDeclarations(&program, parsedModule, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclaration)
-			nextDeclaration = nextDeclarationID(program.Declarations)
+	program.compileParsedModules(parsed, sources)
+	return program, program.DiagnosticReport(sources), invalid
+}
+
+func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) {
+	program.collectParsedImports(parsed)
+	// Publish all module type batches before resolving function-local aliases.
+	// Module type bodies still use the existing per-module resolution rules.
+	for _, module := range program.Modules {
+		if syntax := parsed[module.ID]; syntax != nil {
+			CompileParsedModuleTypeDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), sources)
 		}
 	}
-	return program, program.DiagnosticReport(sources), invalid
+	for _, module := range program.Modules {
+		if syntax := parsed[module.ID]; syntax != nil {
+			CompileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations))
+		}
+	}
+}
+
+func (program *IndexedProgram) collectParsedImports(parsed map[ModuleID]*ast.Module) {
+	for i := range program.Modules {
+		module := &program.Modules[i]
+		bindings, diagnostics := CollectModuleImports(parsed[module.ID], module.ID, program.Modules, program.ModuleResolution, program.SourceFiles)
+		module.Imports = bindings
+		program.Diagnostics = append(program.Diagnostics, diagnostics...)
+	}
 }
 
 func nextDeclarationID(declarations DeclarationTable) DeclID {
@@ -44,13 +56,7 @@ func nextDeclarationID(declarations DeclarationTable) DeclID {
 
 func BuildIndexedProgramWithParsedModules(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module) (IndexedProgram, []string) {
 	program, invalid := BuildIndexedProgram(filenames, target, prolog)
-	for i := range program.Modules {
-		module := &program.Modules[i]
-		parsedModule := parsed[module.ID]
-		bindings, diagnostics := CollectModuleImports(parsedModule, module.ID, program.Modules, program.ModuleResolution, program.SourceFiles)
-		module.Imports = bindings
-		program.Diagnostics = append(program.Diagnostics, diagnostics...)
-	}
+	program.collectParsedImports(parsed)
 	return program, invalid
 }
 

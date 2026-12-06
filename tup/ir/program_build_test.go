@@ -1,11 +1,86 @@
 package ir
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
 	"github.com/rowland/tuppence/tup/source"
 )
+
+func TestParsedModuleTypeExportsAvailableToLocalAliases(t *testing.T) {
+	for _, provider := range []string{"before", "zlater"} {
+		for _, form := range []string{"named", "inline"} {
+			for _, name := range []string{"Public", "Private"} {
+				t.Run(provider+"/"+form+"/"+name, func(t *testing.T) {
+					providerFile := provider + ".tup" // Sorts before or after main.tup.
+					prefix, rhs := "", `import("`+provider+`").`+name
+					if form == "named" {
+						prefix, rhs = `lib = import("`+provider+`")`+"\n", "lib."+name
+					}
+					text := prefix + "outer = fn() _ {\n    Earlier = " + strings.TrimSuffix(rhs, name) + "Public" +
+						"\n    Local = " + rhs + "\n    pick = fn(x: Local) Local { x }\n    1\n}\n"
+					p, invalid := BuildIndexedProgram([]string{"main.tup", providerFile}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{})
+					parsed := make(map[ModuleID]*ast.Module)
+					var consumerFile FileID
+					// Give Row declaration ID 0x200000 so its member references
+					// overlap the function reference allocator's starting range.
+					const seed = 0x1ffffc
+					for _, m := range p.Modules {
+						path, input := providerFile, "Public: Seed\nPrivate = Seed\nRow: type (left: Seed, right: Seed)\n"
+						if m.ID == p.PrimaryModule {
+							path, input, consumerFile = "main.tup", text, m.Files[0]
+							if (m.ID == p.Modules[0].ID) != (provider == "zlater") {
+								t.Fatal("fixture did not exercise the intended module inventory order")
+							}
+						} else {
+							// Parsed module types currently need a pre-existing leaf.
+							// Both exported and private aliases must come from source.
+							p.Declarations = append(p.Declarations, Declaration{ID: seed, Scope: ScopeID(m.ID), Kind: DeclType, Name: "Seed", Origin: m.Origin})
+							p.Types = append(p.Types, Type{ID: seed, Kind: TypeNominal, Declaration: seed, HomeModule: m.ID, Name: "Seed", Origin: m.Origin})
+						}
+						module, err := parse.Module(source.NewSource([]byte(input), path), ast.NewModule(m.Name))
+						if err != nil {
+							t.Fatal(err)
+						}
+						parsed[m.ID] = module
+					}
+					if len(invalid) != 0 || !p.Valid() {
+						t.Fatalf("invalid fixture: %v\n%s", invalid, p.Dump())
+					}
+					p.compileParsedModules(parsed, nil)
+					seen := make(map[TypeReferenceID]bool)
+					for _, ref := range p.TypeReferences {
+						if seen[ref.Reference.ID] {
+							t.Fatalf("duplicate type reference ID %x:\n%s", ref.Reference.ID, p.Dump())
+						}
+						seen[ref.Reference.ID] = true
+					}
+					if !seen[0x60000001] || !seen[0x60000002] {
+						t.Fatalf("expected the declaration-derived tuple member IDs:\n%s", p.Dump())
+					}
+					if name == "Private" {
+						start := strings.Index(text, rhs)
+						span := Span{File: consumerFile, Start: uint32(start), End: uint32(start + len(rhs))}
+						if len(p.Diagnostics) != 1 || p.Diagnostics[0].Code != "TYPE_NOT_FOUND" || p.Diagnostics[0].Origin.Primary != span ||
+							!p.Valid() || len(p.Functions) != 0 || len(p.Scopes) != 4 || len(p.Declarations) != 4 || len(p.Types) != 2 || len(p.Aliases) != 3 || len(p.TypeReferences) != 4 {
+							t.Fatalf("expected a private-member diagnostic and no leaked function batch:\n%s", p.Dump())
+						}
+						return
+					}
+					if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 2 || len(p.Types) != 2 || len(p.Aliases) != 5 {
+						t.Fatalf("expected valid parsed provider and consumer batches:\n%s", p.Dump())
+					}
+					pick := p.Functions[1]
+					if len(pick.Parameters) != 1 || pick.Parameters[0].Type != seed || pick.Result != seed || p.Aliases[3].Target != seed || p.Aliases[4].Target != seed {
+						t.Fatalf("local alias and signature must reuse the provider's canonical type:\n%s", p.Dump())
+					}
+				})
+			}
+		}
+	}
+}
 
 func TestBuildIndexedProgramReturnsDiagnosticReport(t *testing.T) {
 	target := CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "app/main"}

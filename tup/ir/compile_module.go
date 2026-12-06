@@ -32,20 +32,22 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 		}
 		return false, program.DiagnosticReport(sources)
 	}
-	var declarations []*ast.TypeDeclaration
-	var declarationFiles []FileID
+	collected := CollectedTypeDeclarations{}
+	next := uint32(first)
 	fallback := FileID(0)
 	if len(files) != 0 {
 		fallback = files[0].ID
 	}
 	for _, item := range module.TopLevelItems {
 		var declaration *ast.TypeDeclaration
+		var exported bool
 		switch item := item.(type) {
 		case *ast.TypeDeclaration:
 			declaration = item
 		case *ast.ExportTypeDeclaration:
 			copy := item.Type
 			declaration = &copy
+			exported = true
 		}
 		if declaration == nil {
 			continue
@@ -56,6 +58,9 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 			if filename == "" {
 				filename = declaration.Pos().Filename
 			}
+			if filename == "" && declaration.LHS != nil && declaration.LHS.Name != nil {
+				filename = declaration.LHS.Name.Pos().Filename
+			}
 			for _, candidate := range files {
 				if candidate.Path == filename {
 					file = candidate.ID
@@ -63,13 +68,10 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 				}
 			}
 		}
-		declarations = append(declarations, declaration)
-		declarationFiles = append(declarationFiles, file)
-	}
-	collected := CollectedTypeDeclarations{}
-	next := uint32(first)
-	for i, declaration := range declarations {
-		part := CollectTypeDeclarations(moduleID, scope, declarationFiles[i], DeclID(next), []*ast.TypeDeclaration{declaration})
+		part := CollectTypeDeclarations(moduleID, scope, file, DeclID(next), []*ast.TypeDeclaration{declaration})
+		for j := range part.Declarations {
+			part.Declarations[j].Exported = exported
+		}
 		collected.Declarations = append(collected.Declarations, part.Declarations...)
 		collected.Entries = append(collected.Entries, part.Entries...)
 		collected.Types = append(collected.Types, part.Types...)
