@@ -1,6 +1,11 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"fmt"
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // CollectedTypeDeclarations contains IR declarations and scope entries derived
 // from parsed type declarations. Type bodies are resolved separately.
@@ -11,6 +16,7 @@ type CollectedTypeDeclarations struct {
 	References   []TypeReference
 	Structured   []CollectedStructuredType
 	Diagnostics  []Diagnostic
+	qualifiers   map[TypeReferenceID]string // Non-nil if the batch attempts a direct qualified alias.
 }
 
 // CollectedStructuredType is a structured type whose element references are
@@ -37,6 +43,10 @@ type CollectedStructuredElement struct {
 // InstallCollectedTypeDeclarations adds collected declarations to a module's
 // initial scope atomically.
 func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, collected CollectedTypeDeclarations) bool {
+	return p.installCollectedTypeDeclarations(module, collected, nil)
+}
+
+func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) bool {
 	if p == nil || !module.Valid() {
 		return false
 	}
@@ -44,17 +54,18 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 		p.Diagnostics = append(p.Diagnostics, collected.Diagnostics...)
 		return false
 	}
-	var scope *Scope
+	scopeIndex := -1
 	for i := range p.Scopes {
 		candidate := &p.Scopes[i]
 		if candidate.Module == module && candidate.Kind == ScopeModule && candidate.Initial {
-			scope = candidate
+			scopeIndex = i
 			break
 		}
 	}
-	if scope == nil || len(collected.Declarations) != len(collected.Entries) {
+	if scopeIndex < 0 || len(collected.Declarations) != len(collected.Entries) {
 		return false
 	}
+	scope := &p.Scopes[scopeIndex]
 	seenNames := make(map[string]struct{}, len(scope.Entries)+len(collected.Entries))
 	for _, entry := range scope.Entries {
 		seenNames[entry.Name] = struct{}{}
@@ -75,7 +86,11 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 		}
 		seenNames[entry.Name] = struct{}{}
 	}
-	resolved, diagnostics := p.ResolveTypeReferences(collected.References)
+	resolved, diagnostics := p.resolveCollectedModuleTypes(collected, dependencyErrors)
+	if len(diagnostics) != 0 && collected.qualifiers != nil {
+		p.Diagnostics = append(p.Diagnostics, diagnostics...)
+		return false
+	}
 	resolvedByID := make(map[TypeReferenceID]TypeID, len(resolved))
 	for _, reference := range resolved {
 		resolvedByID[reference.Reference.ID] = reference.Type
@@ -85,7 +100,11 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 		declaration := DeclID(reference.Reference.ID)
 		for _, collectedDeclaration := range collected.Declarations {
 			if collectedDeclaration.ID == declaration {
-				aliases = append(aliases, TypeAlias{Declaration: declaration, Target: reference.Type, Origin: reference.Reference.Origin})
+				alias := TypeAlias{Declaration: declaration, Target: reference.Type, Origin: reference.Reference.Origin}
+				if reference.Qualifier != "" {
+					alias.NamedImportRHS = reference.Reference.ID
+				}
+				aliases = append(aliases, alias)
 				break
 			}
 		}
@@ -183,6 +202,23 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 			return false
 		}
 	}
+	if len(collected.qualifiers) != 0 {
+		// Validate all new provenance and table relationships before exposing
+		// any declarations, including otherwise valid siblings in the batch.
+		staged := *p
+		staged.Scopes = slices.Clone(p.Scopes)
+		staged.Scopes[scopeIndex].Entries = append(slices.Clone(scope.Entries), collected.Entries...)
+		staged.Declarations = append(slices.Clone(p.Declarations), collected.Declarations...)
+		staged.Types = append(slices.Clone(p.Types), collected.Types...)
+		staged.Types = append(staged.Types, structuredTypes...)
+		staged.TypeReferences = append(slices.Clone(p.TypeReferences), resolved...)
+		staged.Aliases = append(slices.Clone(p.Aliases), aliases...)
+		if !staged.Valid() {
+			return false
+		}
+		*p = staged
+		return true
+	}
 	p.Declarations = append(p.Declarations, collected.Declarations...)
 	scope.Entries = append(scope.Entries, collected.Entries...)
 	p.Types = append(p.Types, collected.Types...)
@@ -191,6 +227,43 @@ func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, colle
 	p.Diagnostics = append(p.Diagnostics, diagnostics...)
 	p.Aliases = append(p.Aliases, aliases...)
 	return true
+}
+
+func (p IndexedProgram) resolveCollectedModuleTypes(collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) ([]ResolvedTypeReference, []Diagnostic) {
+	if len(collected.qualifiers) == 0 {
+		return p.ResolveTypeReferences(collected.References)
+	}
+	var resolved []ResolvedTypeReference
+	var diagnostics []Diagnostic
+	for _, ref := range collected.References {
+		if diagnostic, blocked := dependencyErrors[ref.ID]; blocked {
+			diagnostics = append(diagnostics, diagnostic)
+			continue
+		}
+		qualifier := collected.qualifiers[ref.ID]
+		if qualifier == "" {
+			if slices.ContainsFunc(collected.Declarations, func(decl Declaration) bool { return decl.Name == ref.Name }) {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED",
+					Message: fmt.Sprintf("reference to %q within the same module type batch is not supported", ref.Name), Origin: ref.Origin})
+				continue
+			}
+			refs, errors := p.ResolveTypeReferences([]TypeReference{ref})
+			resolved = append(resolved, refs...)
+			diagnostics = append(diagnostics, errors...)
+			continue
+		}
+		name := qualifier + "." + ref.Name
+		id, ok, diagnostic := resolveTypeCandidates(p.findQualifiedSelectorTypeCandidates(ref.Scope, qualifier, ref.Name), name, ref.Origin)
+		if !ok {
+			diagnostics = append(diagnostics, diagnostic)
+		} else if typ, found := p.Types.Find(id); !found || typ.Kind != TypeNominal {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED",
+				Message: fmt.Sprintf("module type alias target %q must resolve to a nominal type", name), Origin: ref.Origin})
+		} else {
+			resolved = append(resolved, ResolvedTypeReference{Reference: ref, Type: id, Qualifier: qualifier})
+		}
+	}
+	return resolved, diagnostics
 }
 
 func parsedTupleElementNames(tuple *ast.TupleType) []string {
@@ -373,7 +446,25 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		result.Declarations = append(result.Declarations, irDeclaration)
 		result.Entries = append(result.Entries, entry)
 		if reference, ok := declaration.RHS.(*ast.TypeReference); ok && reference != nil {
-			addReference(TypeReferenceID(irDeclaration.ID), reference)
+			id := TypeReferenceID(irDeclaration.ID)
+			if len(reference.Identifiers) == 0 {
+				addReference(id, reference)
+				continue
+			}
+			if result.qualifiers == nil {
+				result.qualifiers = make(map[TypeReferenceID]string)
+			}
+			if len(reference.Identifiers) != 1 || reference.Identifiers[0] == nil || reference.TypeIdentifier == nil || declaration.LHS.TypeParameters != nil {
+				origin = Origin{Primary: Span{File: file, Start: uint32(reference.StartOffset), End: uint32(reference.StartOffset + reference.Length)}}
+				result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_BODY_UNSUPPORTED",
+					Message: "a qualified module type alias requires a single named import and no type parameters", Origin: origin})
+				continue
+			}
+			ref := NewTypeReferenceFromAST(id, scope, file, reference)
+			ref.Name = reference.TypeIdentifier.Name
+			result.qualifiers[id] = reference.Identifiers[0].Name
+			result.References = append(result.References, ref)
+			result.Declarations[len(result.Declarations)-1].Origin.Primary.End = ref.Origin.Primary.End
 			continue
 		}
 		var root interface{}
@@ -409,6 +500,9 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		rootType := &result.Structured[len(result.Structured)-1]
 		if rootType.Declaration == irDeclaration.ID && rootType.Kind == kind {
 			rootType.ID = TypeID(irDeclaration.ID)
+			if rootType.Origin.Primary.End > origin.Primary.End {
+				result.Declarations[len(result.Declarations)-1].Origin.Primary.End = rootType.Origin.Primary.End
+			}
 		}
 	}
 	return result

@@ -2,6 +2,7 @@ package parse
 
 import (
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/source"
 	"github.com/rowland/tuppence/tup/tok"
 )
 
@@ -35,9 +36,7 @@ func newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarati
 	declaration := ast.NewTypeDeclaration(lhs, rhs)
 	switch rhs.(type) {
 	case *ast.TypeTuple, *ast.InlineImportTypeReference:
-		first := skipTrivia(tokens)[0]
-		last := tokens[len(tokens)-len(remainder)-1]
-		declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		setTypeSpan(declaration, tokens, remainder)
 	}
 	return declaration
 }
@@ -309,7 +308,9 @@ func DynamicArray(tokens []tok.Token) (*ast.DynamicArrayType, []tok.Token, error
 		return nil, remainder, err
 	}
 
-	return ast.NewDynamicArrayType(elementType), remainder, nil
+	array := ast.NewDynamicArrayType(elementType)
+	setTypeSpan(array, tokens, remainder)
+	return array, remainder, nil
 }
 
 // fixed_size_array .
@@ -341,7 +342,17 @@ func FixedSizeArray(tokens []tok.Token) (*ast.FixedSizeArrayType, []tok.Token, e
 		return nil, remainder, err
 	}
 
-	return ast.NewFixedSizeArrayType(elementType, size), remainder, nil
+	array := ast.NewFixedSizeArrayType(elementType, size)
+	setTypeSpan(array, tokens, remainder)
+	return array, remainder, nil
+}
+
+func setTypeSpan(node interface {
+	SetPos(*source.Source, int32, int32)
+}, tokens, remainder []tok.Token) {
+	first := skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	node.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 }
 
 // union_type = "any"
@@ -388,7 +399,9 @@ func UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
 		remainder = remainder2
 	}
 
-	return ast.NewUnionType(members), remainder, nil
+	union := ast.NewUnionType(members)
+	setTypeSpan(union, tokens, remainder)
+	return union, remainder, nil
 }
 
 // inline_union = "(" union_type ")" .

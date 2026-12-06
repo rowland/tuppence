@@ -465,6 +465,52 @@ func TestLocalTypeAliasResolvesPrologBinding(t *testing.T) {
 	}
 }
 
+func TestLocalTypeAliasRHSUsesModuleAliasOverPrologNominal(t *testing.T) {
+	p, invalid := BuildIndexedProgram([]string{"main.tup", "zcore.tup"}, CompilationTarget{
+		OS: "linux", Architecture: "amd64", PrimaryPath: "main", PrologPaths: []string{"zcore"},
+	}, PrologConfig{Enabled: true})
+	if len(invalid) != 0 {
+		t.Fatal(invalid)
+	}
+	root, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
+	core, _ := p.Scopes.Find(ScopeID(p.Prolog.Modules[0]))
+	const seed, prologCount TypeID = 100, 101
+	p.Declarations = append(p.Declarations,
+		Declaration{ID: DeclID(seed), Scope: root.ID, Kind: DeclType, Name: "Seed", Origin: root.Origin},
+		Declaration{ID: DeclID(prologCount), Scope: core.ID, Kind: DeclType, Name: "Count", Exported: true, Origin: core.Origin})
+	p.Types = append(p.Types,
+		Type{ID: seed, Kind: TypeNominal, Declaration: DeclID(seed), Name: "Seed", HomeModule: root.Module, Origin: root.Origin},
+		Type{ID: prologCount, Kind: TypeNominal, Declaration: DeclID(prologCount), Name: "Count", HomeModule: core.Module, Origin: core.Origin})
+	if !p.AddPrologAlias(ImportAlias{Scope: root.Parent, LocalName: "Count", Module: core.Module, Declaration: DeclID(prologCount), Origin: root.Origin}) {
+		t.Fatal("could not install prolog Count")
+	}
+	const text = "Count = Seed\nouter = fn() _ {\n    Local = Count\n    inner = fn(x: Count) _ { x }\n    1\n}\n"
+	mod, err := parse.Module(source.NewSource([]byte(text), "main.tup"), ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p.compileParsedModules(map[ModuleID]*ast.Module{root.Module: mod})
+	if len(p.Diagnostics) != 0 || len(p.Aliases) != 2 || len(p.TypeReferences) != 3 || len(p.Functions) != 2 {
+		t.Fatalf("expected both aliases to lower without diagnostics:\n%s", p.Dump())
+	}
+	local, rhs := p.Aliases[1], p.TypeReferences[1]
+	decl, _ := p.Declarations.Find(local.Declaration)
+	if decl.Name != "Local" || local.Target != seed || rhs.Reference.Name != "Count" || rhs.Type != seed {
+		t.Fatalf("expected Local = Count to reuse main.Seed:\n%s", p.Dump())
+	}
+	if params := p.Functions[1].Parameters; len(params) != 1 || params[0].Type != prologCount {
+		t.Fatalf("expected the ordinary signature to still resolve to zcore.Count:\n%s", p.Dump())
+	}
+	if !p.Valid() {
+		t.Fatalf("lowered snapshot rejected the local alias RHS:\n%s", p.Dump())
+	}
+	p.Aliases[1].Target = prologCount
+	p.TypeReferences[1].Type = prologCount
+	if p.Valid() {
+		t.Fatal("accepted the shadowed prolog Count as the local alias target")
+	}
+}
+
 func TestLocalTypeAliasShadowsLegacyContractSelector(t *testing.T) {
 	const text = boundedSelectorTypes + `outer = fn() _ {
     pick[Addable] = fn(x: Addable) Addable { x }

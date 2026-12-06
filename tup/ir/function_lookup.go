@@ -395,8 +395,8 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 	return true
 }
 
-// FindTypeCandidates returns visible nominal types (including through modeled
-// local aliases) with the nearest lexical scope taking precedence.
+// FindTypeCandidates returns visible nominal types, including through modeled
+// aliases, with the nearest lexical scope taking precedence.
 func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID {
 	if name == "" {
 		return nil
@@ -406,6 +406,28 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	}
 	bestDistance := int(^uint(0) >> 1)
 	var matches []TypeID
+	distance := 0
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if current.Kind != ScopeModule || !current.Initial {
+			distance++
+			continue
+		}
+		for _, entry := range current.Entries {
+			if entry.Name != name {
+				continue
+			}
+			alias, ok := p.Aliases.Find(entry.Declaration)
+			if !ok {
+				continue
+			}
+			decl, _ := p.Declarations.Find(entry.Declaration)
+			if _, ok := p.qualifiedModuleAliasRHS(alias, decl); ok {
+				matches = append(matches, alias.Target)
+				bestDistance = distance
+			}
+		}
+		break
+	}
 	for _, typ := range p.Types {
 		if typ.Kind != TypeNominal || typ.Name != name || !typ.Declaration.Valid() {
 			continue

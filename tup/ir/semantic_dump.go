@@ -98,7 +98,11 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("aliases:\n")
 	for _, alias := range p.Aliases {
-		fmt.Fprintf(&out, "  declaration=%d target=%d\n", alias.Declaration, alias.Target)
+		fmt.Fprintf(&out, "  declaration=%d target=%d", alias.Declaration, alias.Target)
+		if alias.NamedImportRHS.Valid() {
+			fmt.Fprintf(&out, " named_import_rhs=%d", alias.NamedImportRHS)
+		}
+		out.WriteByte('\n')
 	}
 
 	out.WriteString("expressions:\n")

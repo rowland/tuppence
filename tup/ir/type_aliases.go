@@ -1,16 +1,20 @@
 package ir
 
+import "slices"
+
 // TypeAlias is a declaration-level name for an existing semantic type. It
 // does not introduce a new TypeID.
 type TypeAlias struct {
-	Declaration DeclID
-	Target      TypeID
-	Origin      Origin
+	Declaration    DeclID
+	Target         TypeID
+	Origin         Origin
+	NamedImportRHS TypeReferenceID // Required RHS of a module-level named-import alias, if any.
 }
 
 // Valid reports whether the alias has its declaration, target, and provenance.
 func (a TypeAlias) Valid() bool {
-	return a.Declaration.Valid() && a.Target.Valid() && a.Origin.Valid()
+	return a.Declaration.Valid() && a.Target.Valid() && a.Origin.Valid() &&
+		(!a.NamedImportRHS.Valid() || a.NamedImportRHS == TypeReferenceID(a.Declaration))
 }
 
 // TypeAliasTable is an ordered collection indexed by the alias declaration.
@@ -41,9 +45,9 @@ func (t TypeAliasTable) Valid() bool {
 	return true
 }
 
-// Module member references are currently produced only for local alias RHSes. Check
-// the reverse edge too: every such reference must have exactly one alias owner.
-func (p IndexedProgram) ownsModuleAliasRHS(rhs ResolvedTypeReference) bool {
+// Match a local RHS to exactly one alias by its target, span, and scope.
+// localAliasDependency proves the forward edge and the RHS binding itself.
+func (p IndexedProgram) ownsLocalAliasRHS(rhs ResolvedTypeReference) bool {
 	owned := false
 	for _, alias := range p.Aliases {
 		if alias.Target != rhs.Type || alias.Origin.Primary != rhs.Reference.Origin.Primary {
@@ -57,6 +61,34 @@ func (p IndexedProgram) ownsModuleAliasRHS(rhs ResolvedTypeReference) bool {
 		}
 	}
 	return owned
+}
+
+// Named-import module RHS references use the declaration-derived reference ID.
+// Matching the ID alone is insufficient: require the exact RHS span and scope.
+func (p IndexedProgram) qualifiedModuleAliasRHS(alias TypeAlias, decl Declaration) (ResolvedTypeReference, bool) {
+	if !alias.NamedImportRHS.Valid() || alias.Declaration != decl.ID || decl.Kind != DeclType || alias.NamedImportRHS != TypeReferenceID(decl.ID) {
+		return ResolvedTypeReference{}, false
+	}
+	scope, ok := p.Scopes.Find(decl.Scope)
+	span := alias.Origin.Primary
+	if !ok || scope.Kind != ScopeModule || !scope.Initial ||
+		span.Start <= decl.Origin.Primary.Start || span.Start >= span.End ||
+		span.End != decl.Origin.Primary.End || !decl.Origin.Primary.contains(span) ||
+		!slices.ContainsFunc(scope.Entries, func(entry ScopeEntry) bool { return entry.Declaration == decl.ID && entry.Name == decl.Name }) {
+		return ResolvedTypeReference{}, false
+	}
+	var rhs ResolvedTypeReference
+	for _, candidate := range p.TypeReferences {
+		if candidate.Reference.ID != alias.NamedImportRHS {
+			continue
+		}
+		if rhs.Reference.ID.Valid() || !candidate.Valid() || candidate.Qualifier == "" || candidate.Type != alias.Target ||
+			candidate.Reference.Scope != decl.Scope || candidate.Reference.Origin.Primary != span {
+			return ResolvedTypeReference{}, false
+		}
+		rhs = candidate
+	}
+	return rhs, rhs.Reference.ID.Valid()
 }
 
 // localAliasDependency proves the exact RHS binding and returns the next local
@@ -99,6 +131,14 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	bindings := p.findSelectorTypeBindings(scope.ID, name)
 	if len(bindings) != 1 || bindings[0].typ != target.ID {
 		return 0, false
+	}
+	if bindings[0].imported == nil {
+		decl, _ := p.Declarations.Find(bindings[0].declaration)
+		if moduleAlias, ok := p.Aliases.Find(decl.ID); ok {
+			if qualified, ok := p.qualifiedModuleAliasRHS(moduleAlias, decl); ok {
+				return 0, p.validModuleAliasTarget(qualified, target)
+			}
+		}
 	}
 	if target.HomeModule != scope.Module {
 		owner, ok := p.Declarations.Find(target.Declaration)
@@ -152,7 +192,7 @@ func (p IndexedProgram) validModuleAliasTarget(rhs ResolvedTypeReference, target
 	return target.Kind == TypeNominal && len(matches) == 1 && matches[0] == target.ID
 }
 
-func localAliasesAcyclic(dependencies map[DeclID]DeclID) bool {
+func typeAliasDependenciesAcyclic(dependencies map[DeclID]DeclID) bool {
 	visiting := make(map[DeclID]bool)
 	done := make(map[DeclID]bool)
 	var visit func(DeclID) bool

@@ -49,7 +49,7 @@ func TestParsedModuleTypeExportsAvailableToLocalAliases(t *testing.T) {
 					if len(invalid) != 0 || !p.Valid() {
 						t.Fatalf("invalid fixture: %v\n%s", invalid, p.Dump())
 					}
-					p.compileParsedModules(parsed, nil)
+					p.compileParsedModules(parsed)
 					seen := make(map[TypeReferenceID]bool)
 					for _, ref := range p.TypeReferences {
 						if seen[ref.Reference.ID] {

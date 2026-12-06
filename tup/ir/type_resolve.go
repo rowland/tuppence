@@ -33,15 +33,6 @@ func (p IndexedProgram) findFunctionScopedTypeAlias(scope ScopeID, name string) 
 }
 
 func (p IndexedProgram) validReferencedTypeName(scope Scope, name string, typ Type) bool {
-	if scope.Kind == ScopeFunction {
-		if alias, ok := p.findFunctionScopedTypeAlias(scope.ID, name); ok {
-			return alias.Target == typ.ID
-		}
-		if name != typ.Name {
-			// A local alias RHS can also name an existing module alias.
-			matches := p.findSelectorTypeCandidates(scope.ID, name)
-			return len(matches) == 1 && matches[0] == typ.ID
-		}
-	}
-	return name == typ.Name
+	resolved, ok := p.ResolveTypeName(scope.ID, name)
+	return ok && resolved == typ.ID
 }

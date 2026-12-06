@@ -1,6 +1,8 @@
 package ir
 
 import (
+	"maps"
+
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/source"
 )
@@ -32,6 +34,15 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 		}
 		return false, program.DiagnosticReport(sources)
 	}
+	collected := collectParsedModuleTypes(module, moduleID, scope, files, first)
+	if program == nil {
+		return false, NewDiagnosticReport(collected.Diagnostics, sources)
+	}
+	installed := program.installParsedModuleTypes(moduleID, collected, nil)
+	return installed, program.DiagnosticReport(sources)
+}
+
+func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope ScopeID, files SourceFileTable, first DeclID) CollectedTypeDeclarations {
 	collected := CollectedTypeDeclarations{}
 	next := uint32(first)
 	fallback := FileID(0)
@@ -76,14 +87,27 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 		collected.Entries = append(collected.Entries, part.Entries...)
 		collected.Types = append(collected.Types, part.Types...)
 		collected.References = append(collected.References, part.References...)
+		if part.qualifiers != nil {
+			if collected.qualifiers == nil {
+				collected.qualifiers = make(map[TypeReferenceID]string)
+			}
+			maps.Copy(collected.qualifiers, part.qualifiers)
+		}
 		collected.Structured = append(collected.Structured, part.Structured...)
 		collected.Diagnostics = append(collected.Diagnostics, part.Diagnostics...)
 		next++
 	}
-	if program == nil {
-		return false, NewDiagnosticReport(collected.Diagnostics, sources)
+	return collected
+}
+
+func (p *IndexedProgram) installParsedModuleTypes(module ModuleID, collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) bool {
+	before := len(p.Diagnostics)
+	installed := p.installCollectedTypeDeclarations(module, collected, dependencyErrors)
+	if !installed && collected.qualifiers != nil && len(p.Diagnostics) == before && len(collected.Declarations) != 0 {
+		p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_BATCH_INVALID",
+			Message: "module type declarations could not be installed as a valid batch", Origin: collected.Declarations[0].Origin})
 	}
-	return program.InstallCollectedTypeDeclarationsReport(moduleID, collected, sources)
+	return installed
 }
 
 // CompileModuleTypeDeclarations compiles type declarations directly from a parsed module.

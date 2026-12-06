@@ -339,9 +339,20 @@ qualifier and checks the RHS provenance and canonical identity. An inline RHS
 `Local = import("other").RemoteType` instead records the decoded requested path
 and resolved module identity and checks them against the same module resolver.
 It introduces no module binding. Neither form exposes other members to
-unqualified lookup. Module-level qualified or inline alias installation, local
-contracts, new local types, and aliases in unmodeled body scopes are not lowered
-by this pass.
+unqualified lookup. Local contracts, new local types, and aliases in unmodeled
+body scopes are not lowered by this pass.
+
+Module-level aliases also support a single named import qualifier, such as
+`ImportedType = lib.Count`. The named member must be exported and resolve to an
+existing nominal type; a re-export keeps the same canonical identity without
+exposing the nominal type's original spelling. Each named-import alias retains
+an explicit link to its qualified RHS reference. Before lowering signatures,
+the builder orders module type batches by their dependencies on parsed exports.
+Batches containing qualified aliases are atomic: a failed dependency is
+diagnosed at its RHS without skipping the remaining references. Batches with
+only unqualified references retain successful resolutions alongside missing-type
+diagnostics. Cycles between batches, unqualified dependencies within a batch
+containing a qualified alias, and module-level inline import RHSs are not supported.
 
 ### Tuple schemas and construction
 

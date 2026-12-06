@@ -1,6 +1,9 @@
 package ir
 
 import (
+	"fmt"
+	"slices"
+
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/source"
 )
@@ -15,24 +18,82 @@ func BuildIndexedProgramReport(filenames []string, target CompilationTarget, pro
 // parsed imports and declarations, and returns one source-aware diagnostic report.
 func BuildIndexedProgramWithParsedModulesReport(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
 	program, invalid := BuildIndexedProgram(filenames, target, prolog)
-	program.compileParsedModules(parsed, sources)
+	program.compileParsedModules(parsed)
 	return program, program.DiagnosticReport(sources), invalid
 }
 
-func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) {
+func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module) {
 	program.collectParsedImports(parsed)
-	// Publish all module type batches before resolving function-local aliases.
-	// Module type bodies still use the existing per-module resolution rules.
+	blockedFunctions := program.compileParsedModuleTypes(parsed)
 	for _, module := range program.Modules {
-		if syntax := parsed[module.ID]; syntax != nil {
-			CompileParsedModuleTypeDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), sources)
-		}
-	}
-	for _, module := range program.Modules {
-		if syntax := parsed[module.ID]; syntax != nil {
+		if syntax := parsed[module.ID]; syntax != nil && !blockedFunctions[module.ID] {
 			CompileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations))
 		}
 	}
+}
+
+// Collect in inventory order to allocate stable identities, then install each
+// module's batch only after the parsed exports it actually references.
+// Only a failed qualified batch prevents lowering the module's functions.
+func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast.Module) map[ModuleID]bool {
+	batches := make(map[ModuleID]CollectedTypeDeclarations)
+	next := nextDeclarationID(program.Declarations)
+	for _, module := range program.Modules {
+		if syntax := parsed[module.ID]; syntax != nil {
+			batch := collectParsedModuleTypes(syntax, module.ID, ScopeID(module.ID), program.SourceFiles, next)
+			batches[module.ID] = batch
+			for _, decl := range batch.Declarations {
+				next = max(next, decl.ID+1)
+			}
+		}
+	}
+	installed := make(map[ModuleID]bool)
+	visiting := make(map[ModuleID]bool)
+	var install func(ModuleID) bool
+	install = func(module ModuleID) bool {
+		if success, done := installed[module]; done {
+			return success
+		}
+		batch := batches[module]
+		dependencyErrors := make(map[TypeReferenceID]Diagnostic)
+		visiting[module] = true
+		if len(batch.Diagnostics) == 0 {
+			for _, ref := range batch.References {
+				qualifier := batch.qualifiers[ref.ID]
+				if qualifier == "" {
+					continue
+				}
+				provider := program.qualifiedImportTarget(ref.Scope, qualifier)
+				if !slices.ContainsFunc(batches[provider].Declarations, func(decl Declaration) bool {
+					return decl.Exported && decl.Name == ref.Name
+				}) {
+					continue
+				}
+				if visiting[provider] {
+					dependencyErrors[ref.ID] = Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_CYCLE",
+						Message: fmt.Sprintf("module type batch has a cyclic dependency through %s.%s", qualifier, ref.Name), Origin: ref.Origin}
+				} else if !install(provider) {
+					dependencyErrors[ref.ID] = Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_FAILED",
+						Message: fmt.Sprintf("provider type batch for %s.%s was not installed", qualifier, ref.Name), Origin: ref.Origin}
+				}
+			}
+		}
+		delete(visiting, module)
+		installed[module] = program.installParsedModuleTypes(module, batch, dependencyErrors)
+		return installed[module]
+	}
+	for _, module := range program.Modules {
+		if _, ok := batches[module.ID]; ok {
+			install(module.ID)
+		}
+	}
+	blockedFunctions := make(map[ModuleID]bool)
+	for module, batch := range batches {
+		if batch.qualifiers != nil && !installed[module] {
+			blockedFunctions[module] = true
+		}
+	}
+	return blockedFunctions
 }
 
 func (program *IndexedProgram) collectParsedImports(parsed map[ModuleID]*ast.Module) {

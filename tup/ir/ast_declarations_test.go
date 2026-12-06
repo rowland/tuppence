@@ -201,17 +201,15 @@ func TestCollectTypeDeclarationsBuildsScopeEntries(t *testing.T) {
 	if len(malformedCollected.Diagnostics) != 1 || malformedCollected.Diagnostics[0].Code != "TYPE_BODY_INVALID" || malformedCollected.Diagnostics[0].Origin.Primary.Start != 20 || malformedCollected.Diagnostics[0].Origin.Primary.End != 25 {
 		t.Fatalf("malformed nested unions must produce deterministic diagnostics: %#v", malformedCollected.Diagnostics)
 	}
-	program := IndexedProgram{Scopes: ScopeTable{
-		{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()},
-		{ID: ScopeID(1), Parent: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()},
-	}}
-	for i := range collected.Declarations {
-		collected.Declarations[i].Origin = testOrigin()
+	p, invalid := BuildIndexedProgram([]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{})
+	p.Declarations = append(p.Declarations, Declaration{ID: 20, Scope: 1, Kind: DeclType, Name: "Seed", Origin: testOrigin()})
+	p.Types = append(p.Types, Type{ID: 20, Kind: TypeNominal, Name: "Seed", Declaration: 20, HomeModule: 1, Origin: testOrigin()})
+	seed := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Seed", nil, 20, 4), nil, 20, 4)
+	installable := CollectTypeDeclarations(1, 1, 1, 10, []*ast.TypeDeclaration{ast.NewTypeDeclaration(first, seed), ast.NewTypeDeclaration(second, seed)})
+	if len(invalid) != 0 || !p.InstallCollectedTypeDeclarations(1, installable) || !p.Valid() || len(p.Declarations) != 3 || len(p.Scopes[1].Entries) != 2 {
+		t.Fatalf("resolved declarations must be installed in the module initial scope:\n%s", p.Dump())
 	}
-	if !program.InstallCollectedTypeDeclarations(ModuleID(1), collected) || len(program.Declarations) != 2 || len(program.Scopes[1].Entries) != 2 {
-		t.Fatal("collected declarations must be installed in the module initial scope")
-	}
-	if program.InstallCollectedTypeDeclarations(ModuleID(1), collected) {
+	if p.InstallCollectedTypeDeclarations(1, installable) {
 		t.Fatal("declaration installation must reject duplicate names and IDs")
 	}
 }

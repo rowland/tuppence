@@ -63,8 +63,9 @@ func (p IndexedProgram) findSelectorTypeCandidates(scope ScopeID, name string) [
 }
 
 type selectorTypeBinding struct {
-	typ      TypeID
-	imported *ImportAlias
+	typ         TypeID
+	declaration DeclID
+	imported    *ImportAlias
 }
 
 func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []selectorTypeBinding {
@@ -73,7 +74,7 @@ func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []s
 		for _, declaration := range p.Declarations {
 			if declaration.Scope == current.ID && declaration.Kind == DeclType && declaration.Name == name {
 				for _, typ := range p.appendSelectorTypes(nil, declaration.ID) {
-					matches = append(matches, selectorTypeBinding{typ: typ})
+					matches = append(matches, selectorTypeBinding{typ: typ, declaration: declaration.ID})
 				}
 			}
 		}
@@ -97,17 +98,25 @@ func (p IndexedProgram) findQualifiedSelectorTypeCandidates(scope ScopeID, quali
 }
 
 func (p IndexedProgram) findExportedModuleTypeCandidates(module ModuleID, name string) []TypeID {
+	var matches []TypeID
+	for _, declaration := range p.findExportedModuleTypeDeclarations(module, name) {
+		matches = p.appendSelectorTypes(matches, declaration)
+	}
+	return matches
+}
+
+func (p IndexedProgram) findExportedModuleTypeDeclarations(module ModuleID, name string) []DeclID {
 	if !module.Valid() {
 		return nil
 	}
-	var matches []TypeID
+	var matches []DeclID
 	for _, declaration := range p.Declarations {
 		if declaration.Kind != DeclType || declaration.Name != name || !declaration.Exported {
 			continue
 		}
 		owner, ok := p.Scopes.Find(declaration.Scope)
 		if ok && owner.Kind == ScopeModule && owner.Module == module {
-			matches = p.appendSelectorTypes(matches, declaration.ID)
+			matches = append(matches, declaration.ID)
 		}
 	}
 	return matches
@@ -115,6 +124,12 @@ func (p IndexedProgram) findExportedModuleTypeCandidates(module ModuleID, name s
 
 func (p IndexedProgram) appendSelectorTypes(matches []TypeID, id DeclID) []TypeID {
 	if alias, ok := p.Aliases.Find(id); ok {
+		if alias.NamedImportRHS.Valid() {
+			decl, _ := p.Declarations.Find(id)
+			if _, ok := p.qualifiedModuleAliasRHS(alias, decl); !ok {
+				return matches
+			}
+		}
 		return append(matches, alias.Target)
 	}
 	for _, typ := range p.Types {

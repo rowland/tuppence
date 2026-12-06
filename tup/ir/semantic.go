@@ -117,7 +117,18 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		if reference.moduleAliasRHS() {
-			if scope.Kind != ScopeFunction || !p.ownsModuleAliasRHS(reference) || !p.validModuleAliasTarget(reference, typ) {
+			var owned bool
+			switch scope.Kind {
+			case ScopeFunction:
+				owned = p.ownsLocalAliasRHS(reference)
+			case ScopeModule:
+				if decl, ok := p.Declarations.Find(DeclID(ref.ID)); ok {
+					if alias, ok := p.Aliases.Find(decl.ID); ok {
+						_, owned = p.qualifiedModuleAliasRHS(alias, decl)
+					}
+				}
+			}
+			if !owned || !p.validModuleAliasTarget(reference, typ) {
 				return false
 			}
 		} else if typ.Kind == TypeGenericParameter {
@@ -128,8 +139,13 @@ func (p IndexedProgram) Valid() bool {
 			}
 		} else if reference.GenericDeclaration.Valid() {
 			return false
-		} else if !p.validReferencedTypeName(scope, ref.Name, typ) {
-			return false
+		} else {
+			// The alias loop validates a local RHS with localAliasDependency,
+			// which uses the same lexical binding rules as alias lowering.
+			localAliasRHS := scope.Kind == ScopeFunction && p.ownsLocalAliasRHS(reference)
+			if !localAliasRHS && !p.validReferencedTypeName(scope, ref.Name, typ) {
+				return false
+			}
 		}
 	}
 	genericNames := make(map[DeclID]map[string]bool)
@@ -200,7 +216,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 	}
-	localDependencies := make(map[DeclID]DeclID)
+	aliasDependencies := make(map[DeclID]DeclID)
 	for _, alias := range p.Aliases {
 		declaration, ok := p.Declarations.Find(alias.Declaration)
 		if !ok || declaration.Kind != DeclType {
@@ -219,17 +235,33 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || target.Kind == TypeProjectionTerm {
 			return false
 		}
+		if alias.NamedImportRHS.Valid() {
+			rhs, ok := p.qualifiedModuleAliasRHS(alias, declaration)
+			if !ok {
+				return false
+			}
+			// The reference check proved a unique exported candidate. If it
+			// is itself an alias, it cannot rely on this alias for its type.
+			provider := p.qualifiedImportTarget(declaration.Scope, rhs.Qualifier)
+			for _, member := range p.findExportedModuleTypeDeclarations(provider, rhs.Reference.Name) {
+				if _, ok := p.Aliases.Find(member); ok {
+					aliasDependencies[declaration.ID] = member
+				}
+			}
+			continue
+		}
 		if declarationScope.Kind == ScopeFunction {
 			dependency, ok := p.localAliasDependency(alias, declaration, declarationScope, target)
 			if !ok {
 				return false
 			}
-			localDependencies[declaration.ID] = dependency
+			aliasDependencies[declaration.ID] = dependency
 			continue
 		}
+
 		// Structured declarations name their root with a declaration-derived
 		// TypeID, rather than storing a nominal owner on the shape itself.
-		if target.ID == TypeID(declaration.ID) && target.Kind == TypeTuple {
+		if target.ID == TypeID(declaration.ID) && (target.Kind == TypeTuple || target.Kind == TypeArray || target.Kind == TypeUnion) {
 			span := target.Origin.Primary
 			if span.Start <= declaration.Origin.Primary.Start || span.End <= span.Start || span != alias.Origin.Primary || !declaration.Origin.Primary.contains(span) {
 				return false
@@ -241,7 +273,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 	}
-	if !localAliasesAcyclic(localDependencies) {
+	if !typeAliasDependenciesAcyclic(aliasDependencies) {
 		return false
 	}
 	for i, function := range p.Functions {
