@@ -45,9 +45,16 @@ func TestMixedBoundedDeclarationPreflightAtAnyDepth(t *testing.T) {
 	for _, tc := range []struct {
 		name, text string
 	}{
-		{"local function", `outer = fn() _ {
-    inner[Int, t: Addable] = fn(x: t) t { x }
+		{"type-qualified local function", `outer = fn() _ {
+    Int.inner[Int, t: Addable] = fn(x: t) t { x }
     1
+}
+`},
+		{"branch inside plain function", `outer = fn() _ {
+    if true {
+        inner[Int, t: Addable] = fn(x: t) t { x }
+        1
+    } else { 0 }
 }
 `},
 		{"nested block expression", `outer = fn() _ {

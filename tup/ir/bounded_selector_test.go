@@ -172,35 +172,255 @@ func TestMixedBoundedSelectorErrorsRejectWholeFunctionBatch(t *testing.T) {
 	}
 }
 
-func TestMixedBoundedSelectorPreflightStillVisitsNestedDeclarations(t *testing.T) {
-	const text = boundedSelectorTypes + `outer[Count, t: Addable, Count] = fn(n: Count, value: t) Count {
-    inner[Count, u: Addable] = fn(x: u) u { x }
-    n
+func TestLocalMixedBoundedSelectorsInstallInLexicalScopes(t *testing.T) {
+	const text = boundedSelectorTypes + `outer = fn() _ {
+    pick[Alias, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
+    pick = fn(x: Count) Count { x }
+    relay = fn() _ {
+        pick[u: Addable, Alias, Tag] = fn(tag: Tag, n: Count, value: u) Count { n }
+        1
+    }
+    1
+}
+sibling = fn() _ {
+    marker = fn() _ { 1 }
+    1
+}
+add = fn(x: Token, y: Token) Token { x }
+sub = fn(x: Token, y: Token) Token { x }
+`
+	p, installed, diagnostics := compileBoundedSelectorTestInSecondFile(t, text)
+	if !installed || len(diagnostics) != 0 || !p.Valid() || len(p.Functions) != 9 {
+		t.Fatalf("expected local signatures in a valid snapshot:\n%s", p.Dump())
+	}
+	var outerPick, innerPick, relay, marker, outer, sibling Function
+	for _, f := range p.Functions {
+		decl, _ := p.Declarations.Find(f.Declaration)
+		switch decl.Name {
+		case "outer":
+			outer = f
+		case "sibling":
+			sibling = f
+		case "marker":
+			marker = f
+		case "relay":
+			relay = f
+		case "pick":
+			if slices.Equal(f.GenericParameters, []string{"t"}) {
+				outerPick = f
+			} else if slices.Equal(f.GenericParameters, []string{"u"}) {
+				innerPick = f
+			}
+		}
+	}
+	scopeOf := func(f Function) Scope {
+		t.Helper()
+		decl, ok := p.Declarations.Find(f.Declaration)
+		if !ok {
+			t.Fatalf("missing function declaration: %+v", f)
+		}
+		scope, ok := p.Scopes.Find(decl.Scope)
+		if !ok {
+			t.Fatalf("missing declaring scope: %+v", decl)
+		}
+		return scope
+	}
+	outerBody, relayBody, siblingBody := scopeOf(outerPick), scopeOf(innerPick), scopeOf(marker)
+	root := ScopeID(p.PrimaryModule)
+	for _, row := range []struct {
+		body   Scope
+		owner  Function
+		parent ScopeID
+	}{{outerBody, outer, root}, {relayBody, relay, outerBody.ID}, {siblingBody, sibling, root}} {
+		if row.body.Kind != ScopeFunction || row.body.Initial || row.body.Module != p.PrimaryModule || row.body.Parent != row.parent || row.body.Origin.Primary.File != 3 || !row.owner.Origin.Primary.contains(row.body.Origin.Primary) {
+			t.Fatalf("wrong body scope for %+v: %+v", row.owner, row.body)
+		}
+	}
+	if outerBody.ID == siblingBody.ID || relayBody.ID == outerBody.ID || relayBody.ID == siblingBody.ID || scopeOf(relay).ID != outerBody.ID {
+		t.Fatal("expected separate lexical scopes for separate bodies")
+	}
+	for _, f := range []Function{outerPick, innerPick} {
+		if f.Result != 100 || len(f.Parameters) != 3 || f.Parameters[0].Type != 101 || f.Parameters[1].Type != 100 || len(f.Requirements) != 2 {
+			t.Fatalf("wrong mixed-selector signature or bound: %+v", f)
+		}
+		term := f.Parameters[2].Type
+		for i, name := range []string{"add", "sub"} {
+			if r := f.Requirements[i]; r.Name != name || r.Result != term || !slices.Equal(r.Parameters, []TypeID{term, term}) {
+				t.Fatalf("wrong local contract requirement: %+v", r)
+			}
+		}
+	}
+	for _, row := range []struct {
+		scope ScopeID
+		want  []FunctionID
+	}{{outerBody.ID, []FunctionID{outerPick.ID}}, {relayBody.ID, []FunctionID{innerPick.ID}}, {siblingBody.ID, nil}, {root, nil}, {1, nil}} {
+		scope, _ := p.Scopes.Find(row.scope)
+		call := CallExpr{ID: 1, Scope: row.scope, Name: "pick", Origin: scope.Origin, Arguments: []CallArgument{{Type: 101}, {Type: 100}, {Type: 102}}}
+		if got := p.FindCallCandidates(call); !slices.Equal(got, row.want) {
+			t.Errorf("scope %d: got candidates %v, want %v", row.scope, got, row.want)
+		}
+	}
+}
+
+func TestLocalMixedBoundedSelectorsRejectWholeFunctionBatch(t *testing.T) {
+	const prefix = boundedSelectorTypes + `healthy = fn(x: []Count) Count { 1 }
+outer = fn() _ {
+    relay = fn() _ {
+        pick[Alias, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
+`
+	for _, row := range []struct{ declaration, use, code string }{
+		{"wrong[Alias, u: Addable, Count] = fn(tag: Tag, n: Count, value: u) Count { n }", "Count]", "BOUNDED_SELECTOR_MISMATCH"},
+		{"pick[Alias, u: Addable] = fn(value: u, n: Count) Count { n }", "pick[", "DUPLICATE_GENERIC_FUNCTION"},
+	} {
+		t.Run(row.code, func(t *testing.T) {
+			text := prefix + row.declaration + "\n        1\n    }\n    1\n}\n"
+			p, installed, diagnostics := compileBoundedSelectorTestInSecondFile(t, text)
+			start := uint32(len(prefix) + strings.Index(row.declaration, row.use))
+			want := Span{File: 3, Start: start, End: start + uint32(len(row.use)-1)}
+			if installed || len(diagnostics) != 1 || diagnostics[0].Code != row.code || diagnostics[0].Origin.Primary != want || !p.Valid() {
+				t.Fatalf("expected %s at %+v in a valid snapshot:\n%s", row.code, want, p.Dump())
+			}
+			scope, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
+			if len(p.Scopes) != 4 || len(scope.Entries) != 1 || len(p.Functions) != 0 || len(p.Declarations) != 4 || len(p.Types) != 3 || len(p.TypeReferences) != 1 {
+				t.Fatalf("rejected function batch published partial state:\n%s", p.Dump())
+			}
+		})
+	}
+}
+
+func TestLocalFunctionSignaturesRejectUnmodeledTypeDeclarations(t *testing.T) {
+	for _, row := range []struct{ name, body, declaration, typeName string }{
+		{"alias after local function", `    pick[Alias, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
+    Alias = Tag
+`, "Alias = Tag", "Alias"},
+		{"contract in enclosing body", `    Addable[a] = contract(
+        sub[a] = fn(a, a) a
+    )
+    relay = fn() _ {
+        pick[Alias, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
+        1
+    }
+`, "Addable[a]", "Addable"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			text := boundedSelectorTypes + "healthy = fn(x: []Count) Count { 1 }\nouter = fn() _ {\n" + row.body + "    1\n}\n"
+			start := uint32(strings.LastIndex(text, row.declaration))
+			assertRejectedLocalFunctionBatch(t, text, "LOCAL_TYPE_DECLARATION_UNSUPPORTED", start, row.typeName)
+		})
+	}
+}
+
+func TestLocalFunctionSignaturesRejectDuplicateParameterTypes(t *testing.T) {
+	const text = boundedSelectorTypes + `healthy = fn(x: []Count) Count { 1 }
+outer = fn() _ {
+    pick = fn(x: Count) Count { x }
+    pick = fn(y: Count) Tag { 1 }
+    1
 }
 `
-	p, installed, diagnostics := compileBoundedSelectorTest(t, text)
-	start := uint32(strings.Index(text, "u: Addable"))
-	if installed || len(p.Functions) != 0 || !p.Valid() || len(diagnostics) != 1 || diagnostics[0].Code != "BOUNDED_SELECTOR_UNSUPPORTED" || diagnostics[0].Origin.Primary != (Span{File: 1, Start: start, End: start + 1}) {
-		t.Fatalf("expected unsupported diagnostic on the nested binder only:\n%s", p.Dump())
+	start := uint32(strings.LastIndex(text, "pick ="))
+	assertRejectedLocalFunctionBatch(t, text, "DUPLICATE_FUNCTION_SIGNATURE", start, "pick")
+}
+
+func TestLocalFunctionSignaturesRejectDuplicateGeneratedTypes(t *testing.T) {
+	for _, row := range []struct{ name, first, second string }{
+		{"any", "any", "any"},
+		{"array", "[2]Count", "[2]Count"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			text := boundedSelectorTypes + "healthy = fn(x: []Count) Count { 1 }\nouter = fn() _ {\n" +
+				"    pick = fn(x: " + row.first + ") _ { 1 }\n" +
+				"    pick = fn(y: " + row.second + ") _ { 2 }\n    1\n}\n"
+			start := uint32(strings.LastIndex(text, "pick ="))
+			assertRejectedLocalFunctionBatch(t, text, "DUPLICATE_FUNCTION_SIGNATURE", start, "pick")
+		})
+	}
+}
+
+func TestLocalFunctionSignaturesAcceptDistinctGeneratedShapes(t *testing.T) {
+	for _, row := range []struct{ name, first, second string }{
+		{"array length", "[2]Count", "[3]Count"},
+		{"fixed zero versus dynamic array", "[0]Count", "[]Count"},
+		{"array element", "[]Count", "[]Tag"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			text := boundedSelectorTypes + "outer = fn() _ {\n" +
+				"    pick = fn(x: " + row.first + ") _ { 1 }\n" +
+				"    pick = fn(y: " + row.second + ") _ { 2 }\n    1\n}\n"
+			p, installed, diagnostics := compileBoundedSelectorTest(t, text)
+			if !installed || len(diagnostics) != 0 || len(p.Functions) != 3 || !p.Valid() {
+				t.Fatalf("expected distinct local overloads:\n%s", p.Dump())
+			}
+		})
+	}
+}
+
+func TestLocalFunctionSignaturesKeepUnrelatedScopesIndependent(t *testing.T) {
+	const text = boundedSelectorTypes + `pick = fn(x: Count) Count { x }
+outer = fn() _ {
+    pick = fn(x: Count) Count { x }
+    pick = fn(x: Tag) Tag { x }
+    sibling = fn() _ {
+        Alias = Tag
+        1
+    }
+    relay = fn() _ {
+        pick = fn(x: Count) Count { x }
+        1
+    }
+    1
+}
+`
+	p, installed, diagnostics := compileBoundedSelectorTestInSecondFile(t, text)
+	if !installed || len(diagnostics) != 0 || len(p.Functions) != 7 || !p.Valid() {
+		t.Fatalf("expected independent lexical scopes and distinct overloads:\n%s", p.Dump())
+	}
+}
+
+func assertRejectedLocalFunctionBatch(t *testing.T, text, code string, start uint32, name string) {
+	t.Helper()
+	p, installed, diagnostics := compileBoundedSelectorTestInSecondFile(t, text)
+	want := Span{File: 3, Start: start, End: start + uint32(len(name))}
+	if installed || len(diagnostics) != 1 || diagnostics[0].Severity != SeverityError || diagnostics[0].Code != code || diagnostics[0].Origin.Primary != want || !p.Valid() {
+		t.Fatalf("expected %s at %+v in a valid snapshot:\n%s", code, want, p.Dump())
+	}
+	scope, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
+	if len(p.Diagnostics) != 1 || len(p.Scopes) != 4 || len(scope.Entries) != 1 || len(p.Functions) != 0 || len(p.Declarations) != 4 || len(p.Types) != 3 || len(p.TypeReferences) != 1 {
+		t.Fatalf("rejected function batch published partial state:\n%s", p.Dump())
 	}
 }
 
 func compileBoundedSelectorTest(t *testing.T, text string) (IndexedProgram, bool, []Diagnostic) {
 	t.Helper()
-	mod, err := parse.Module(source.NewSource([]byte(text), "main.tup"), ast.NewModule("main"))
+	return compileBoundedSelectorTestFiles(t, text, []string{"main.tup"})
+}
+
+func compileBoundedSelectorTestInSecondFile(t *testing.T, text string) (IndexedProgram, bool, []Diagnostic) {
+	t.Helper()
+	return compileBoundedSelectorTestFiles(t, text, []string{"aaa.tup", "main-a.tup", "main-b.tup"})
+}
+
+func compileBoundedSelectorTestFiles(t *testing.T, text string, paths []string) (IndexedProgram, bool, []Diagnostic) {
+	t.Helper()
+	mod, err := parse.Module(source.NewSource([]byte(text), paths[len(paths)-1]), ast.NewModule("main"))
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, invalid := BuildIndexedProgram([]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{})
+	p, invalid := BuildIndexedProgram(paths, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{})
+	root, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
 	for i, name := range []string{"Count", "Tag", "Token"} {
 		id := DeclID(100 + i)
-		p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: 1, Kind: DeclType, Name: name, Origin: testOrigin()})
-		p.Types = append(p.Types, Type{ID: TypeID(id), Kind: TypeNominal, Declaration: id, Name: name, HomeModule: 1, Origin: testOrigin()})
+		p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: root.ID, Kind: DeclType, Name: name, Origin: root.Origin})
+		p.Types = append(p.Types, Type{ID: TypeID(id), Kind: TypeNominal, Declaration: id, Name: name, HomeModule: root.Module, Origin: root.Origin})
 	}
-	loaded, report := CompileParsedModuleTypeDeclarations(&p, mod, 1, 1, p.SourceFiles, nextDeclarationID(p.Declarations), nil)
+	// Give the alias collector a module-owned fallback for unstamped RHS nodes.
+	moduleFiles := slices.DeleteFunc(slices.Clone(p.SourceFiles), func(file SourceFile) bool {
+		return !moduleOwnsOrigin(p.Modules, root.Module, Origin{Primary: Span{File: file.ID}})
+	})
+	loaded, report := CompileParsedModuleTypeDeclarations(&p, mod, root.Module, root.ID, moduleFiles, nextDeclarationID(p.Declarations), nil)
 	if len(invalid) != 0 || !loaded || len(report.Diagnostics) != 0 || !p.Valid() {
 		t.Fatalf("invalid selector fixture:\n%s", p.Dump())
 	}
-	installed, diagnostics := CompileParsedModuleFunctionDeclarations(&p, mod, 1, 1, p.SourceFiles, nextDeclarationID(p.Declarations))
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(&p, mod, root.Module, root.ID, p.SourceFiles, nextDeclarationID(p.Declarations))
 	return p, installed, diagnostics
 }

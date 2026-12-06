@@ -8,6 +8,35 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
+type scopedParsedFunction struct {
+	declaration *ast.FunctionDeclaration
+	scope       ScopeID
+}
+
+// Only plain functions reached through other plain functions' direct body
+// statements have lexical scopes in this pass. Do not walk expressions here.
+func collectScopedParsedFunctions(out []scopedParsedFunction, declaration *ast.FunctionDeclaration, scope ScopeID, addBodyScope func(ScopeID, *ast.FunctionDeclaration) ScopeID) []scopedParsedFunction {
+	if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
+		return out
+	}
+	out = append(out, scopedParsedFunction{declaration, scope})
+	if declaration.Body == nil || declaration.Body.Body == nil {
+		return out
+	}
+	var bodyScope ScopeID
+	for _, statement := range declaration.Body.Body.Statements {
+		local, ok := statement.(*ast.FunctionDeclaration)
+		if !ok || local == nil || local.LHS == nil || local.LHS.Name == nil {
+			continue
+		}
+		if !bodyScope.Valid() {
+			bodyScope = addBodyScope(scope, declaration)
+		}
+		out = collectScopedParsedFunctions(out, local, bodyScope, addBodyScope)
+	}
+	return out
+}
+
 func mixedBoundedSelectors(lhs *ast.FunctionDeclarationLHS) []ast.FunctionParameterType {
 	if lhs.BoundedTypeParameter == nil || lhs.ParameterTypes == nil {
 		return nil
