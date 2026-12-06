@@ -13,7 +13,16 @@ func (p IndexedProgram) ResolveTypeName(scope ScopeID, name string) (TypeID, boo
 // Find the nearest modeled local type declaration, including aliases whose RHS
 // has not been resolved yet. Module-level type lookup remains unchanged.
 func (p IndexedProgram) findFunctionScopedTypeDeclaration(scope ScopeID, name string) DeclID {
-	for current, ok := p.Scopes.Find(scope); ok && current.Kind == ScopeFunction; current, ok = p.Scopes.Find(current.Parent) {
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		switch current.Kind {
+		case ScopeBlock, ScopeLoop:
+			// These scopes can enclose a use even though local type alias
+			// declarations are currently modeled only in function scopes.
+			continue
+		case ScopeFunction:
+		default:
+			return 0
+		}
 		for _, entry := range current.Entries {
 			if entry.Name == name {
 				if decl, found := p.Declarations.Find(entry.Declaration); found && decl.Kind == DeclType {

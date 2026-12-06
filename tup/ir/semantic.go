@@ -124,7 +124,7 @@ func (p IndexedProgram) Valid() bool {
 			case ScopeModule:
 				if decl, ok := p.Declarations.Find(DeclID(ref.ID)); ok {
 					if alias, ok := p.Aliases.Find(decl.ID); ok {
-						_, owned = p.qualifiedModuleAliasRHS(alias, decl)
+						_, owned = p.moduleImportAliasRHS(alias, decl)
 					}
 				}
 			}
@@ -235,14 +235,17 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || target.Kind == TypeProjectionTerm {
 			return false
 		}
-		if alias.NamedImportRHS.Valid() {
-			rhs, ok := p.qualifiedModuleAliasRHS(alias, declaration)
+		if alias.importRHS().Valid() {
+			rhs, ok := p.moduleImportAliasRHS(alias, declaration)
 			if !ok {
 				return false
 			}
 			// The reference check proved a unique exported candidate. If it
 			// is itself an alias, it cannot rely on this alias for its type.
-			provider := p.qualifiedImportTarget(declaration.Scope, rhs.Qualifier)
+			provider := rhs.ImportModule
+			if !provider.Valid() {
+				provider = p.qualifiedImportTarget(declaration.Scope, rhs.Qualifier)
+			}
 			for _, member := range p.findExportedModuleTypeDeclarations(provider, rhs.Reference.Name) {
 				if _, ok := p.Aliases.Find(member); ok {
 					aliasDependencies[declaration.ID] = member

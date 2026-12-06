@@ -148,7 +148,7 @@ func (p *IndexedProgram) checkSelectiveTypeRHS(batch CollectedTypeDeclarations, 
 	var unresolved []int
 	conflict := false
 	for _, ref := range batch.References {
-		if batch.qualifiers[ref.ID] != "" || !slices.ContainsFunc(aliases, func(alias ImportAlias) bool { return alias.LocalName == ref.Name }) {
+		if _, imported := batch.importRHS[ref.ID]; imported || !slices.ContainsFunc(aliases, func(alias ImportAlias) bool { return alias.LocalName == ref.Name }) {
 			continue
 		}
 		if slices.ContainsFunc(p.TypeReferences, func(resolved ResolvedTypeReference) bool {

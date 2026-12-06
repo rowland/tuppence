@@ -130,9 +130,9 @@ func (p IndexedProgram) findExportedModuleTypeDeclarations(module ModuleID, name
 
 func (p IndexedProgram) appendSelectorTypes(matches []TypeID, id DeclID) []TypeID {
 	if alias, ok := p.Aliases.Find(id); ok {
-		if alias.NamedImportRHS.Valid() {
+		if alias.importRHS().Valid() {
 			decl, _ := p.Declarations.Find(id)
-			if _, ok := p.qualifiedModuleAliasRHS(alias, decl); !ok {
+			if _, ok := p.moduleImportAliasRHS(alias, decl); !ok {
 				return matches
 			}
 		}

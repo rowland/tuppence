@@ -16,7 +16,27 @@ type CollectedTypeDeclarations struct {
 	References   []TypeReference
 	Structured   []CollectedStructuredType
 	Diagnostics  []Diagnostic
-	qualifiers   map[TypeReferenceID]string // Non-nil if the batch attempts a direct qualified alias.
+	importRHS    map[TypeReferenceID]collectedTypeImport // Non-nil for an atomic module-import batch.
+}
+
+// A present entry with no qualifier denotes an inline import, even for an empty path.
+type collectedTypeImport struct {
+	qualifier string
+	path      string
+}
+
+func (i collectedTypeImport) memberName(name string) string {
+	if i.qualifier != "" {
+		return i.qualifier + "." + name
+	}
+	return fmt.Sprintf("import(%q).%s", i.path, name)
+}
+
+func (i collectedTypeImport) resolve(p IndexedProgram, from ModuleID, ref TypeReference) (ModuleID, Diagnostic) {
+	if i.qualifier != "" {
+		return p.qualifiedImportTarget(ref.Scope, i.qualifier), Diagnostic{}
+	}
+	return p.resolveInlineAliasImport(from, i.path, ref.Origin)
 }
 
 // CollectedStructuredType is a structured type whose element references are
@@ -86,8 +106,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		}
 		seenNames[entry.Name] = struct{}{}
 	}
-	resolved, diagnostics := p.resolveCollectedModuleTypes(collected, dependencyErrors)
-	if len(diagnostics) != 0 && collected.qualifiers != nil {
+	resolved, diagnostics := p.resolveCollectedModuleTypes(module, collected, dependencyErrors)
+	if len(diagnostics) != 0 && collected.importRHS != nil {
 		p.Diagnostics = append(p.Diagnostics, diagnostics...)
 		return false
 	}
@@ -103,6 +123,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				alias := TypeAlias{Declaration: declaration, Target: reference.Type, Origin: reference.Reference.Origin}
 				if reference.Qualifier != "" {
 					alias.NamedImportRHS = reference.Reference.ID
+				} else if reference.ImportModule.Valid() {
+					alias.InlineImportRHS = reference.Reference.ID
 				}
 				aliases = append(aliases, alias)
 				break
@@ -206,7 +228,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			return false
 		}
 	}
-	if len(collected.qualifiers) != 0 {
+	if len(collected.importRHS) != 0 {
 		// Validate all new provenance and table relationships before exposing
 		// any declarations, including otherwise valid siblings in the batch.
 		staged := *p
@@ -233,8 +255,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	return true
 }
 
-func (p IndexedProgram) resolveCollectedModuleTypes(collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) ([]ResolvedTypeReference, []Diagnostic) {
-	if len(collected.qualifiers) == 0 && len(dependencyErrors) == 0 {
+func (p IndexedProgram) resolveCollectedModuleTypes(module ModuleID, collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) ([]ResolvedTypeReference, []Diagnostic) {
+	if len(collected.importRHS) == 0 && len(dependencyErrors) == 0 {
 		return p.ResolveTypeReferences(collected.References)
 	}
 	var resolved []ResolvedTypeReference
@@ -244,9 +266,9 @@ func (p IndexedProgram) resolveCollectedModuleTypes(collected CollectedTypeDecla
 			diagnostics = append(diagnostics, diagnostic)
 			continue
 		}
-		qualifier := collected.qualifiers[ref.ID]
-		if qualifier == "" {
-			if collected.qualifiers != nil && slices.ContainsFunc(collected.Declarations, func(decl Declaration) bool { return decl.Name == ref.Name }) {
+		imported, ok := collected.importRHS[ref.ID]
+		if !ok {
+			if collected.importRHS != nil && slices.ContainsFunc(collected.Declarations, func(decl Declaration) bool { return decl.Name == ref.Name }) {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED",
 					Message: fmt.Sprintf("reference to %q within the same module type batch is not supported", ref.Name), Origin: ref.Origin})
 				continue
@@ -256,15 +278,29 @@ func (p IndexedProgram) resolveCollectedModuleTypes(collected CollectedTypeDecla
 			diagnostics = append(diagnostics, errors...)
 			continue
 		}
-		name := qualifier + "." + ref.Name
-		id, ok, diagnostic := resolveTypeCandidates(p.findQualifiedSelectorTypeCandidates(ref.Scope, qualifier, ref.Name), name, ref.Origin)
-		if !ok {
+		provider, diagnostic := imported.resolve(p, module, ref)
+		if diagnostic.Code != "" {
 			diagnostics = append(diagnostics, diagnostic)
-		} else if typ, found := p.Types.Find(id); !found || typ.Kind != TypeNominal {
+			continue
+		}
+		name := imported.memberName(ref.Name)
+		id, ok, diagnostic := resolveTypeCandidates(p.findExportedModuleTypeCandidates(provider, ref.Name), name, ref.Origin)
+		rhs := ResolvedTypeReference{Reference: ref, Type: id, Qualifier: imported.qualifier}
+		if imported.qualifier == "" {
+			rhs.ImportPath, rhs.ImportModule = imported.path, provider
+		}
+		if !ok {
+			diagnostic.ImportPath = rhs.ImportPath
+			diagnostics = append(diagnostics, diagnostic)
+		} else if typ, found := p.Types.Find(id); !found || !p.moduleAliasTargetSupported(rhs, typ) {
+			kind := "a nominal type"
+			if rhs.ImportModule.Valid() {
+				kind = "a nominal type or a declared tuple"
+			}
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED",
-				Message: fmt.Sprintf("module type alias target %q must resolve to a nominal type", name), Origin: ref.Origin})
+				Message: fmt.Sprintf("module type alias target %q must resolve to %s", name, kind), Origin: ref.Origin, ImportPath: rhs.ImportPath})
 		} else {
-			resolved = append(resolved, ResolvedTypeReference{Reference: ref, Type: id, Qualifier: qualifier})
+			resolved = append(resolved, rhs)
 		}
 	}
 	return resolved, diagnostics
@@ -286,6 +322,10 @@ func parsedTupleElementNames(tuple *ast.TupleType) []string {
 // CollectTypeDeclarations converts parsed type declaration names into semantic
 // declarations without interpreting their right-hand-side type bodies.
 func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first DeclID, declarations []*ast.TypeDeclaration) CollectedTypeDeclarations {
+	return collectTypeDeclarations(module, scope, file, first, declarations, nil)
+}
+
+func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first DeclID, declarations []*ast.TypeDeclaration, exported map[*ast.TypeDeclaration]bool) CollectedTypeDeclarations {
 	result := CollectedTypeDeclarations{}
 	next := uint32(first)
 	nextType := TypeID(0x71000000)
@@ -455,10 +495,10 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 				addReference(id, reference)
 				continue
 			}
-			if result.qualifiers == nil {
-				result.qualifiers = make(map[TypeReferenceID]string)
+			if result.importRHS == nil {
+				result.importRHS = make(map[TypeReferenceID]collectedTypeImport)
 			}
-			if len(reference.Identifiers) != 1 || reference.Identifiers[0] == nil || reference.TypeIdentifier == nil || declaration.LHS.TypeParameters != nil {
+			if len(reference.Identifiers) != 1 || reference.Identifiers[0] == nil || reference.Identifiers[0].Name == "" || reference.TypeIdentifier == nil || declaration.LHS.TypeParameters != nil {
 				origin = Origin{Primary: Span{File: file, Start: uint32(reference.StartOffset), End: uint32(reference.StartOffset + reference.Length)}}
 				result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_BODY_UNSUPPORTED",
 					Message: "a qualified module type alias requires a single named import and no type parameters", Origin: origin})
@@ -466,7 +506,7 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			}
 			ref := NewTypeReferenceFromAST(id, scope, file, reference)
 			ref.Name = reference.TypeIdentifier.Name
-			result.qualifiers[id] = reference.Identifiers[0].Name
+			result.importRHS[id] = collectedTypeImport{qualifier: reference.Identifiers[0].Name}
 			result.References = append(result.References, ref)
 			result.Declarations[len(result.Declarations)-1].Origin.Primary.End = ref.Origin.Primary.End
 			continue
@@ -479,8 +519,18 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 				origin.Primary.Start = uint32(rhs.Pos().Offset)
 				origin.Primary.End = uint32(rhs.End().Offset)
 			}
-			result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
-				Message: "module-level inline import type aliases are not supported", Origin: origin})
+			if exported[declaration] || declaration.LHS.TypeParameters != nil || rhs == nil || rhs.Import == nil || rhs.Import.Path == nil || rhs.Member == nil {
+				result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
+					Message: "a module inline import type alias requires a plain, unparameterized type assignment", Origin: origin})
+				continue
+			}
+			if result.importRHS == nil {
+				result.importRHS = make(map[TypeReferenceID]collectedTypeImport)
+			}
+			id := TypeReferenceID(irDeclaration.ID)
+			result.importRHS[id] = collectedTypeImport{path: rhs.Import.Path.StringValue}
+			result.References = append(result.References, TypeReference{ID: id, Scope: scope, Name: rhs.Member.Name, Origin: origin})
+			result.Declarations[len(result.Declarations)-1].Origin.Primary.End = origin.Primary.End
 			continue
 		case *ast.DynamicArrayType:
 			root, kind = rhs, TypeArray

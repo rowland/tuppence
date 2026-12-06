@@ -5,16 +5,26 @@ import "slices"
 // TypeAlias is a declaration-level name for an existing semantic type. It
 // does not introduce a new TypeID.
 type TypeAlias struct {
-	Declaration    DeclID
-	Target         TypeID
-	Origin         Origin
-	NamedImportRHS TypeReferenceID // Required RHS of a module-level named-import alias, if any.
+	Declaration     DeclID
+	Target          TypeID
+	Origin          Origin
+	NamedImportRHS  TypeReferenceID // Required RHS of a module-level named-import alias, if any.
+	InlineImportRHS TypeReferenceID // Required RHS of a module-level inline-import alias, if any.
 }
 
 // Valid reports whether the alias has its declaration, target, and provenance.
 func (a TypeAlias) Valid() bool {
+	rhs := a.importRHS()
 	return a.Declaration.Valid() && a.Target.Valid() && a.Origin.Valid() &&
-		(!a.NamedImportRHS.Valid() || a.NamedImportRHS == TypeReferenceID(a.Declaration))
+		!(a.NamedImportRHS.Valid() && a.InlineImportRHS.Valid()) &&
+		(!rhs.Valid() || rhs == TypeReferenceID(a.Declaration))
+}
+
+func (a TypeAlias) importRHS() TypeReferenceID {
+	if a.InlineImportRHS.Valid() {
+		return a.InlineImportRHS
+	}
+	return a.NamedImportRHS
 }
 
 // TypeAliasTable is an ordered collection indexed by the alias declaration.
@@ -63,10 +73,11 @@ func (p IndexedProgram) ownsLocalAliasRHS(rhs ResolvedTypeReference) bool {
 	return owned
 }
 
-// Named-import module RHS references use the declaration-derived reference ID.
+// Module import RHS references use the declaration-derived reference ID.
 // Matching the ID alone is insufficient: require the exact RHS span and scope.
-func (p IndexedProgram) qualifiedModuleAliasRHS(alias TypeAlias, decl Declaration) (ResolvedTypeReference, bool) {
-	if !alias.NamedImportRHS.Valid() || alias.Declaration != decl.ID || decl.Kind != DeclType || alias.NamedImportRHS != TypeReferenceID(decl.ID) {
+func (p IndexedProgram) moduleImportAliasRHS(alias TypeAlias, decl Declaration) (ResolvedTypeReference, bool) {
+	if !alias.Valid() || !alias.importRHS().Valid() || alias.Declaration != decl.ID || decl.Kind != DeclType ||
+		(alias.InlineImportRHS.Valid() && decl.Exported) {
 		return ResolvedTypeReference{}, false
 	}
 	scope, ok := p.Scopes.Find(decl.Scope)
@@ -79,21 +90,30 @@ func (p IndexedProgram) qualifiedModuleAliasRHS(alias TypeAlias, decl Declaratio
 	}
 	var rhs ResolvedTypeReference
 	for _, candidate := range p.TypeReferences {
-		if candidate.Reference.ID != alias.NamedImportRHS {
+		if candidate.Reference.ID != alias.importRHS() {
 			continue
 		}
-		if rhs.Reference.ID.Valid() || !candidate.Valid() || candidate.Qualifier == "" || candidate.Type != alias.Target ||
+		if rhs.Reference.ID.Valid() || !candidate.Valid() || candidate.ImportModule.Valid() != alias.InlineImportRHS.Valid() ||
+			(candidate.Qualifier != "") != alias.NamedImportRHS.Valid() || candidate.Type != alias.Target ||
 			candidate.Reference.Scope != decl.Scope || candidate.Reference.Origin.Primary != span {
 			return ResolvedTypeReference{}, false
 		}
 		rhs = candidate
 	}
+	if alias.InlineImportRHS.Valid() {
+		// Inline candidates must not survive stale path resolution or a hidden
+		// export. This cannot recurse through inline exports (disallowed above).
+		target, ok := p.Types.Find(alias.Target)
+		if !ok || !p.validModuleAliasTarget(rhs, target) {
+			return ResolvedTypeReference{}, false
+		}
+	}
 	return rhs, rhs.Reference.ID.Valid()
 }
 
 // localAliasDependency proves the exact RHS binding and returns the next local
-// alias, if any. The reference must belong to this declaration, not just name
-// the same type somewhere else in the function.
+// or module-inline alias, if any. The reference must belong to this declaration,
+// not just name the same type somewhere else in the function.
 func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, scope Scope, target Type) (DeclID, bool) {
 	span := alias.Origin.Primary
 	if target.Kind != TypeNominal || decl.Exported ||
@@ -140,7 +160,10 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	if bindings[0].imported == nil {
 		decl, _ := p.Declarations.Find(bindings[0].declaration)
 		if moduleAlias, ok := p.Aliases.Find(decl.ID); ok {
-			if qualified, ok := p.qualifiedModuleAliasRHS(moduleAlias, decl); ok {
+			if qualified, ok := p.moduleImportAliasRHS(moduleAlias, decl); ok {
+				if moduleAlias.InlineImportRHS.Valid() {
+					return decl.ID, true // moduleImportAliasRHS already validated the inline target.
+				}
 				return 0, p.validModuleAliasTarget(qualified, target)
 			}
 		}
@@ -178,6 +201,37 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	return 0, false
 }
 
+// aliasReachesModuleInlineImport follows RHS bindings at their declaration
+// sites. A later shadow of an intermediate name does not change those bindings.
+func (p IndexedProgram) aliasReachesModuleInlineImport(alias TypeAlias, target Type) bool {
+	for range p.Aliases { // A malformed snapshot may contain an alias cycle.
+		if !alias.Valid() || alias.Target != target.ID {
+			return false
+		}
+		decl, ok := p.Declarations.Find(alias.Declaration)
+		if !ok || decl.Kind != DeclType {
+			return false
+		}
+		if alias.InlineImportRHS.Valid() {
+			_, ok := p.moduleImportAliasRHS(alias, decl)
+			return ok
+		}
+		scope, ok := p.Scopes.Find(decl.Scope)
+		if !ok || scope.Kind != ScopeFunction {
+			return false
+		}
+		dependency, ok := p.localAliasDependency(alias, decl, scope, target)
+		if !ok || !dependency.Valid() {
+			return false
+		}
+		alias, ok = p.Aliases.Find(dependency)
+		if !ok {
+			return false
+		}
+	}
+	return false
+}
+
 func (p IndexedProgram) validModuleAliasTarget(rhs ResolvedTypeReference, target Type) bool {
 	ref := rhs.Reference
 	var matches []TypeID
@@ -194,7 +248,18 @@ func (p IndexedProgram) validModuleAliasTarget(rhs ResolvedTypeReference, target
 	} else {
 		matches = p.findQualifiedSelectorTypeCandidates(ref.Scope, rhs.Qualifier, ref.Name)
 	}
-	return target.Kind == TypeNominal && len(matches) == 1 && matches[0] == target.ID
+	return len(matches) == 1 && matches[0] == target.ID && p.moduleAliasTargetSupported(rhs, target)
+}
+
+func (p IndexedProgram) moduleAliasTargetSupported(rhs ResolvedTypeReference, target Type) bool {
+	if target.Kind == TypeNominal {
+		return true
+	}
+	// Only module-level inline imports support the root of a declared tuple,
+	// not arbitrary structural types or anonymous signature tuples.
+	scope, ok := p.Scopes.Find(rhs.Reference.Scope)
+	return ok && scope.Kind == ScopeModule && rhs.ImportModule.Valid() && target.Kind == TypeTuple && target.Valid() &&
+		slices.Contains(p.findExportedModuleTypeDeclarations(rhs.ImportModule, rhs.Reference.Name), DeclID(target.ID))
 }
 
 func typeAliasDependenciesAcyclic(dependencies map[DeclID]DeclID) bool {

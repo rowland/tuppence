@@ -9,10 +9,16 @@ import (
 
 // CollectModuleTypeDeclarations extracts type declarations from a parsed module.
 func CollectModuleTypeDeclarations(module *ast.Module, moduleID ModuleID, scope ScopeID, file FileID, first DeclID) []*ast.TypeDeclaration {
+	declarations, _ := moduleTypeDeclarations(module)
+	return declarations
+}
+
+func moduleTypeDeclarations(module *ast.Module) ([]*ast.TypeDeclaration, map[*ast.TypeDeclaration]bool) {
 	if module == nil {
-		return nil
+		return nil, nil
 	}
 	declarations := make([]*ast.TypeDeclaration, 0)
+	var exported map[*ast.TypeDeclaration]bool
 	for _, item := range module.TopLevelItems {
 		switch item := item.(type) {
 		case *ast.TypeDeclaration:
@@ -20,9 +26,13 @@ func CollectModuleTypeDeclarations(module *ast.Module, moduleID ModuleID, scope 
 		case *ast.ExportTypeDeclaration:
 			declaration := item.Type
 			declarations = append(declarations, &declaration)
+			if exported == nil {
+				exported = make(map[*ast.TypeDeclaration]bool)
+			}
+			exported[&declaration] = true
 		}
 	}
-	return declarations
+	return declarations, exported
 }
 
 // CompileParsedModuleTypeDeclarations compiles a parsed module while deriving
@@ -79,7 +89,7 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 				}
 			}
 		}
-		part := CollectTypeDeclarations(moduleID, scope, file, DeclID(next), []*ast.TypeDeclaration{declaration})
+		part := collectTypeDeclarations(moduleID, scope, file, DeclID(next), []*ast.TypeDeclaration{declaration}, map[*ast.TypeDeclaration]bool{declaration: exported})
 		for j := range part.Declarations {
 			part.Declarations[j].Exported = exported
 		}
@@ -87,11 +97,11 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 		collected.Entries = append(collected.Entries, part.Entries...)
 		collected.Types = append(collected.Types, part.Types...)
 		collected.References = append(collected.References, part.References...)
-		if part.qualifiers != nil {
-			if collected.qualifiers == nil {
-				collected.qualifiers = make(map[TypeReferenceID]string)
+		if part.importRHS != nil {
+			if collected.importRHS == nil {
+				collected.importRHS = make(map[TypeReferenceID]collectedTypeImport)
 			}
-			maps.Copy(collected.qualifiers, part.qualifiers)
+			maps.Copy(collected.importRHS, part.importRHS)
 		}
 		collected.Structured = append(collected.Structured, part.Structured...)
 		collected.Diagnostics = append(collected.Diagnostics, part.Diagnostics...)
@@ -103,7 +113,7 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 func (p *IndexedProgram) installParsedModuleTypes(module ModuleID, collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) bool {
 	before := len(p.Diagnostics)
 	installed := p.installCollectedTypeDeclarations(module, collected, dependencyErrors)
-	if !installed && collected.qualifiers != nil && len(p.Diagnostics) == before && len(collected.Declarations) != 0 {
+	if !installed && collected.importRHS != nil && len(p.Diagnostics) == before && len(collected.Declarations) != 0 {
 		p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_BATCH_INVALID",
 			Message: "module type declarations could not be installed as a valid batch", Origin: collected.Declarations[0].Origin})
 	}
@@ -112,6 +122,10 @@ func (p *IndexedProgram) installParsedModuleTypes(module ModuleID, collected Col
 
 // CompileModuleTypeDeclarations compiles type declarations directly from a parsed module.
 func CompileModuleTypeDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, scope ScopeID, file FileID, first DeclID, sources map[FileID]*source.Source) (bool, DiagnosticReport) {
-	declarations := CollectModuleTypeDeclarations(module, moduleID, scope, file, first)
-	return CompileTypeDeclarations(program, moduleID, scope, file, first, declarations, sources)
+	declarations, exported := moduleTypeDeclarations(module)
+	collected := collectTypeDeclarations(moduleID, scope, file, first, declarations, exported)
+	if program == nil {
+		return false, NewDiagnosticReport(collected.Diagnostics, sources)
+	}
+	return program.InstallCollectedTypeDeclarationsReport(moduleID, collected, sources)
 }

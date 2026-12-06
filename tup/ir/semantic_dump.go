@@ -102,6 +102,9 @@ func (p IndexedProgram) Dump() string {
 		if alias.NamedImportRHS.Valid() {
 			fmt.Fprintf(&out, " named_import_rhs=%d", alias.NamedImportRHS)
 		}
+		if alias.InlineImportRHS.Valid() {
+			fmt.Fprintf(&out, " inline_import_rhs=%d", alias.InlineImportRHS)
+		}
 		out.WriteByte('\n')
 	}
 

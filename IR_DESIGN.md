@@ -342,17 +342,23 @@ It introduces no module binding. Neither form exposes other members to
 unqualified lookup. Local contracts, new local types, and aliases in unmodeled
 body scopes are not lowered by this pass.
 
-Module-level aliases also support a single named import qualifier, such as
-`ImportedType = lib.Count`. The named member must be exported and resolve to an
-existing nominal type; a re-export keeps the same canonical identity without
-exposing the nominal type's original spelling. Each named-import alias retains
-an explicit link to its qualified RHS reference. Before lowering signatures,
-the builder orders module type batches by their dependencies on parsed exports.
-Batches containing qualified aliases are atomic: a failed dependency is
-diagnosed at its RHS without skipping the remaining references. Batches with
-only unqualified references retain successful resolutions alongside missing-type
-diagnostics. Cycles between batches, unqualified dependencies within a batch
-containing a qualified alias, and module-level inline import RHSs are not supported.
+Module-level aliases support a single named import qualifier, such as
+`ImportedType = lib.Count`, and plain inline assignments, such as
+`ImportedType = import("lib").Count`. The exact member must be exported and
+resolve to an existing nominal type (including through an exported alias).
+Inline assignments can also name a declared tuple root, including the empty
+tuple. Both forms reuse the canonical type identity and retain an explicit link
+to the RHS reference. Inline assignments store the decoded path and resolved
+module without creating a module binding or exposing other exports. Exported or
+parameterized inline assignments are not lowered.
+
+Before lowering signatures, the builder orders module type batches by their
+dependencies on parsed exports. Batches with a module-import alias are atomic:
+a failed dependency is diagnosed at its RHS without skipping the remaining
+references. Batches with only unqualified references retain successful
+resolutions alongside missing-type diagnostics. Cycles between batches and
+unqualified dependencies within a batch with a module-import alias are not
+supported.
 
 Module-level selective imports such as `(Count, Local: Other) = import("lib")`
 bind only the listed type names in the importing module's initial scope. `Local`

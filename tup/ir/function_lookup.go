@@ -421,7 +421,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 				continue
 			}
 			decl, _ := p.Declarations.Find(entry.Declaration)
-			if _, ok := p.qualifiedModuleAliasRHS(alias, decl); ok {
+			if _, ok := p.moduleImportAliasRHS(alias, decl); ok {
 				matches = append(matches, alias.Target)
 				bestDistance = distance
 			}
@@ -472,7 +472,33 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 			return true
 		}
 		for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
-			if current.Kind != ScopeModule || !current.Initial {
+			moduleScope := current.Kind == ScopeModule && current.Initial
+			if !moduleScope && current.Kind != ScopeFunction {
+				continue
+			}
+			for _, entry := range current.Entries {
+				alias, ok := p.Aliases.Find(entry.Declaration)
+				if !ok || alias.Target != typeID {
+					continue
+				}
+				// Check the binding, not just its TypeID: a nearer alias may
+				// shadow the spelling even if it names the same type.
+				local := p.findFunctionScopedTypeDeclaration(scope, entry.Name)
+				if moduleScope {
+					if local.Valid() || !alias.InlineImportRHS.Valid() {
+						continue
+					}
+					if resolved, ok := p.ResolveTypeName(scope, entry.Name); !ok || resolved != typeID {
+						continue
+					}
+				} else if local != entry.Declaration {
+					continue
+				}
+				if p.aliasReachesModuleInlineImport(alias, typ) {
+					return true
+				}
+			}
+			if !moduleScope {
 				continue
 			}
 			for _, alias := range p.ImportAliases {

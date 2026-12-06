@@ -152,7 +152,7 @@ outer = fn() _ {
 
 func TestInlineImportTypeAliasUnsupportedContexts(t *testing.T) {
 	for _, row := range []struct{ name, text string }{
-		{"module", `Local = import("other").RemoteType`},
+
 		{"export", `Local: import("other").RemoteType`},
 		{"unmodeled function body", "outer = fn() _ {\nLocal = import(\"other\").RemoteType\n1\n}"},
 		{"unmodeled control flow", "outer = fn() _ {\nif true {\nLocal = import(\"other\").RemoteType\n1\n}\npick = fn() _ { 1 }\n1\n}"},

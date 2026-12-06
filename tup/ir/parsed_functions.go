@@ -157,7 +157,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			case *ast.InlineImportTypeReference:
 				if !knownInlineAliases[node] {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
-						Message: "inline import type aliases are only supported in plain function-body scopes modeled for local signatures", Origin: parsedFunctionOriginNode(node, files)})
+						Message: "inline import type aliases require a module assignment or a plain function-body scope modeled for local signatures", Origin: parsedFunctionOriginNode(node, files)})
 				}
 			}
 		})
