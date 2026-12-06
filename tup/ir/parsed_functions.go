@@ -67,8 +67,9 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 }
 
 // CompileParsedModuleFunctionDeclarations installs parsed function signatures,
-// including direct declarations in plain function bodies. It binds generic
-// type references and collects supported body requirements, not body IR.
+// including direct declarations and type aliases in modeled plain function
+// bodies. It binds generic type references and collects supported body
+// requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (bool, []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
@@ -95,6 +96,9 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// remain read-only until the entire module function batch has passed.
 	staged := *program
 	staged.Scopes = slices.Clone(program.Scopes)
+	staged.Declarations = slices.Clip(program.Declarations)
+	staged.Aliases = slices.Clip(program.Aliases)
+	staged.TypeReferences = slices.Clip(program.TypeReferences)
 	scopeIndices := make(map[ScopeID]int, len(staged.Scopes))
 	for i, scope := range staged.Scopes {
 		scopeIndices[scope.ID] = i
@@ -104,19 +108,8 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return false, nil
 	}
 	var nextScope ScopeID = 1
-	var localTypeDiagnostics []Diagnostic
+	var bodies []parsedFunctionBodyScope
 	addBodyScope := func(parent ScopeID, owner *ast.FunctionDeclaration) ScopeID {
-		// This scope is on the lexical path of a collected local signature.
-		// Until local types and contracts are modeled, lookup here could silently
-		// bind an outer declaration instead. Check the entire body, not just the
-		// statements before the first local function.
-		for _, statement := range owner.Body.Body.Statements {
-			if decl, ok := statement.(*ast.TypeDeclaration); ok && decl != nil && decl.LHS != nil && decl.LHS.Name != nil {
-				name := decl.LHS.Name
-				localTypeDiagnostics = append(localTypeDiagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_DECLARATION_UNSUPPORTED",
-					Message: fmt.Sprintf("local type declaration %q is not supported in a scope containing local function signatures", name.Name), Origin: parsedFunctionOriginNode(name, files)})
-			}
-		}
 		for {
 			if _, used := scopeIndices[nextScope]; !used {
 				break
@@ -126,6 +119,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		id := nextScope
 		nextScope++
 		scopeIndices[id] = len(staged.Scopes)
+		bodies = append(bodies, parsedFunctionBodyScope{index: len(staged.Scopes), owner: owner})
 		// Block nodes don't carry parser spans; use the owning declaration.
 		staged.Scopes = append(staged.Scopes, Scope{ID: id, Parent: parent, Module: moduleID, Kind: ScopeFunction, Origin: parsedFunctionOriginNode(owner, files)})
 		return id
@@ -148,12 +142,30 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 		}
 	}
-	if len(localTypeDiagnostics) != 0 {
+	usedReferences := make(map[TypeReferenceID]bool, len(program.TypeReferences))
+	for _, reference := range program.TypeReferences {
+		usedReferences[reference.Reference.ID] = true
+	}
+	var nextRef TypeReferenceID = 0x60000000
+	allocateRef := func() TypeReferenceID {
+		for usedReferences[nextRef] {
+			nextRef++
+		}
+		id := nextRef
+		nextRef++
+		return id
+	}
+	nextDecl := first
+	if localTypeDiagnostics := staged.stageParsedLocalAliases(bodies, files, &nextDecl, allocateRef); len(localTypeDiagnostics) != 0 {
 		diagnostics = append(diagnostics, localTypeDiagnostics...)
 		program.Diagnostics = append(program.Diagnostics, diagnostics...)
 		return false, diagnostics
 	}
-	nextDecl := first
+	for _, aliasDecl := range staged.Declarations[len(program.Declarations):] {
+		if _, exists := program.Declarations.Find(aliasDecl.ID); !aliasDecl.ID.Valid() || exists {
+			return false, nil
+		}
+	}
 	nextFunction := nextFunctionID(program.Functions)
 	type scopedName struct {
 		scope ScopeID
@@ -171,10 +183,11 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		declaration, scope := scoped.declaration, scoped.scope
 		origin := parsedFunctionOriginNode(declaration, files)
 		genericParameters := parsedFunctionGenericParameters(declaration.LHS)
-		bound, selector, explicit := localExplicitBound(declaration.LHS, contracts)
+		shadowed := func(name string) bool { return staged.findFunctionScopedTypeDeclaration(scope, name).Valid() }
+		bound, selector, explicit := localExplicitBound(declaration.LHS, contracts, shadowed)
 		if binder := declaration.LHS.BoundedTypeParameter; binder != nil {
 			matches := contracts[binder.Contract.Name]
-			if len(matches) != 1 || matches[0].LHS.TypeParameters == nil {
+			if shadowed(binder.Contract.Name) || len(matches) != 1 || matches[0].LHS.TypeParameters == nil {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BOUND_UNSUPPORTED",
 					Message: "expected one unambiguous local operation contract", Origin: parsedFunctionOriginNode(binder.Contract, files)})
 				continue
@@ -272,11 +285,6 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		stagedTypes = append(stagedTypes, typ)
 		return typ.ID
 	}
-	usedReferences := make(map[TypeReferenceID]bool, len(program.TypeReferences))
-	for _, reference := range program.TypeReferences {
-		usedReferences[reference.Reference.ID] = true
-	}
-	var nextRef TypeReferenceID = 0x60000000
 	var references []TypeReference
 	genericBindings := make(map[TypeReferenceID]Type)
 	for i := range pending {
@@ -289,11 +297,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		collect := func(spec *pendingFunctionType) {
 			for _, ref := range spec.references() {
-				for usedReferences[nextRef] {
-					nextRef++
-				}
-				ref.ID = nextRef
-				nextRef++
+				ref.ID = allocateRef()
 				references = append(references, *ref)
 				if binding, ok := bindings[ref.Name]; ok {
 					genericBindings[ref.ID] = binding
@@ -368,7 +372,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				continue
 			}
 		} else if candidate.bound != nil && candidate.bound.LHS.TypeParameters == nil {
-			if diagnostic := applyExplicitFieldBound(staged, candidate, stagedTypes, files, contracts, addType); diagnostic != nil {
+			if diagnostic := applyExplicitFieldBound(staged, candidate, rootScope, stagedTypes, files, contracts, addType); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 			}
 			continue
@@ -386,10 +390,8 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return false, diagnostics
 	}
 	for _, candidate := range pending {
-		for _, existing := range program.Declarations {
-			if existing.ID == candidate.declaration.ID {
-				return false, nil
-			}
+		if _, exists := staged.Declarations.Find(candidate.declaration.ID); !candidate.declaration.ID.Valid() || exists {
+			return false, nil
 		}
 		if _, exists := program.Functions.Find(candidate.function.ID); exists {
 			return false, nil
@@ -399,12 +401,12 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	for _, candidate := range pending {
 		i := scopeIndices[candidate.declaration.Scope]
 		staged.Scopes[i].Entries = append(staged.Scopes[i].Entries, candidate.entry)
-		program.Declarations = append(program.Declarations, candidate.declaration)
-		program.Functions = append(program.Functions, candidate.function)
+		staged.Declarations = append(staged.Declarations, candidate.declaration)
+		staged.Functions = append(staged.Functions, candidate.function)
 	}
-	program.Scopes = staged.Scopes
-	program.Types = append(program.Types, stagedTypes...)
-	program.TypeReferences = append(program.TypeReferences, resolved...)
+	staged.Types = append(staged.Types, stagedTypes...)
+	staged.TypeReferences = append(staged.TypeReferences, resolved...)
+	*program = staged
 	return true, nil
 }
 

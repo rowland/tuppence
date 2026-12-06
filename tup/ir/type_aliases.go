@@ -40,3 +40,97 @@ func (t TypeAliasTable) Valid() bool {
 	}
 	return true
 }
+
+// localAliasDependency proves the exact RHS binding and returns the next local
+// alias, if any. The reference must belong to this declaration, not just name
+// the same type somewhere else in the function.
+func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, scope Scope, target Type) (DeclID, bool) {
+	span := alias.Origin.Primary
+	if target.Kind != TypeNominal || decl.Exported ||
+		span.Start <= decl.Origin.Primary.Start || span.Start >= span.End ||
+		span.End != decl.Origin.Primary.End || !decl.Origin.Primary.contains(span) {
+		return 0, false
+	}
+	if registered := p.findFunctionScopedTypeDeclaration(scope.ID, decl.Name); registered != decl.ID {
+		return 0, false
+	}
+	var name string
+	for _, resolved := range p.TypeReferences {
+		ref := resolved.Reference
+		if ref.Scope != scope.ID || ref.Origin.Primary != span {
+			continue
+		}
+		if name != "" || !resolved.Valid() || resolved.Type != target.ID || resolved.GenericDeclaration.Valid() {
+			return 0, false
+		}
+		name = ref.Name
+	}
+	if name == "" {
+		return 0, false
+	}
+	if dependency := p.findFunctionScopedTypeDeclaration(scope.ID, name); dependency.Valid() {
+		local, found := p.Aliases.Find(dependency)
+		return dependency, found && local.Target == target.ID
+	}
+	bindings := p.findSelectorTypeBindings(scope.ID, name)
+	if len(bindings) != 1 || bindings[0].typ != target.ID {
+		return 0, false
+	}
+	if target.HomeModule != scope.Module {
+		owner, ok := p.Declarations.Find(target.Declaration)
+		ownerScope, scopeOK := p.Scopes.Find(owner.Scope)
+		if !ok || owner.Kind != DeclType || !owner.Exported || !scopeOK || ownerScope.Kind != ScopeModule || ownerScope.Module != target.HomeModule {
+			return 0, false
+		}
+	}
+	imported := bindings[0].imported
+	if imported == nil {
+		// The matching module declaration may itself be a module-level alias.
+		return 0, target.HomeModule == scope.Module || moduleImports(p.Modules, scope.Module, target.HomeModule)
+	}
+	exported, _ := p.Declarations.Find(imported.Declaration)
+	exportScope, _ := p.Scopes.Find(exported.Scope)
+	if exported.Kind != DeclType || exportScope.Kind != ScopeModule || !p.validImportAliasBinding(*imported) {
+		return 0, false
+	}
+	if imported.Source != ImportAliasSourceProlog {
+		return 0, target.HomeModule == scope.Module || moduleImports(p.Modules, scope.Module, target.HomeModule)
+	}
+	// A prolog binding is evidence only on the caller's actual lexical path,
+	// immediately outside that module's initial scope.
+	for current, ok := scope, true; ok && current.Module == scope.Module; current, ok = p.Scopes.Find(current.Parent) {
+		if current.Initial {
+			return 0, current.Kind == ScopeModule && current.Parent == imported.Scope
+		}
+		if current.ID == imported.Scope {
+			break
+		}
+	}
+	return 0, false
+}
+
+func localAliasesAcyclic(dependencies map[DeclID]DeclID) bool {
+	visiting := make(map[DeclID]bool)
+	done := make(map[DeclID]bool)
+	var visit func(DeclID) bool
+	visit = func(id DeclID) bool {
+		if !id.Valid() || done[id] {
+			return true
+		}
+		if visiting[id] {
+			return false
+		}
+		visiting[id] = true
+		if !visit(dependencies[id]) {
+			return false
+		}
+		done[id] = true
+		return true
+	}
+	for id := range dependencies {
+		if !visit(id) {
+			return false
+		}
+	}
+	return true
+}

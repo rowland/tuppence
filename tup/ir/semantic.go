@@ -30,25 +30,6 @@ func (p IndexedProgram) Valid() bool {
 	if !p.Modules.Valid() || !p.SourceFiles.Valid() || !p.Prolog.Valid() || !p.ModuleResolution.Valid() || !p.Types.Valid() || !p.Constructors.Valid() || !p.Scopes.Valid() || !p.Declarations.Valid() || !p.Bindings.Valid() || !p.Functions.Valid() || !p.Aliases.Valid() || !p.Expressions.Valid() || !p.Calls.Valid() || !p.ImportAliases.Valid() {
 		return false
 	}
-	for _, reference := range p.TypeReferences {
-		if !reference.Valid() {
-			return false
-		}
-		scope, scopeOK := p.Scopes.Find(reference.Reference.Scope)
-		typ, typeOK := p.Types.Find(reference.Type)
-		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, reference.Reference.Origin) || typ.Name != reference.Reference.Name {
-			return false
-		}
-		if typ.Kind == TypeGenericParameter {
-			owner, ok := p.Declarations.Find(reference.GenericDeclaration)
-			if !ok || typ.Declaration != owner.ID || owner.Scope != scope.ID ||
-				!owner.Origin.Primary.contains(reference.Reference.Origin.Primary) {
-				return false
-			}
-		} else if reference.GenericDeclaration.Valid() {
-			return false
-		}
-	}
 	fileOwners := make(map[FileID]ModuleID)
 	for _, module := range p.Modules {
 		for _, file := range module.Files {
@@ -125,6 +106,26 @@ func (p IndexedProgram) Valid() bool {
 	if !scopeParentsAcyclic(p.Scopes) {
 		return false
 	}
+	for _, reference := range p.TypeReferences {
+		if !reference.Valid() {
+			return false
+		}
+		ref := reference.Reference
+		scope, scopeOK := p.Scopes.Find(ref.Scope)
+		typ, typeOK := p.Types.Find(reference.Type)
+		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, ref.Origin) {
+			return false
+		}
+		if typ.Kind == TypeGenericParameter {
+			owner, ok := p.Declarations.Find(reference.GenericDeclaration)
+			if !ok || typ.Declaration != owner.ID || owner.Scope != scope.ID || typ.Name != ref.Name ||
+				!owner.Origin.Primary.contains(ref.Origin.Primary) {
+				return false
+			}
+		} else if reference.GenericDeclaration.Valid() || !p.validReferencedTypeName(scope, ref.Name, typ) {
+			return false
+		}
+	}
 	genericNames := make(map[DeclID]map[string]bool)
 	projectionTerms := make(map[TypeID]Type)
 	for _, typ := range p.Types {
@@ -189,31 +190,11 @@ func (p IndexedProgram) Valid() bool {
 		}
 	}
 	for _, alias := range p.ImportAliases {
-		scope, ok := p.Scopes.Find(alias.Scope)
-		if !ok {
-			return false
-		}
-		for _, entry := range scope.Entries {
-			if entry.Name == alias.LocalName {
-				return false
-			}
-		}
-		if alias.Source == ImportAliasSourceProlog {
-			if !p.Prolog.Enabled || !p.Prolog.Includes(alias.Module) || scope.Kind != ScopeProlog {
-				return false
-			}
-		} else if !moduleImports(p.Modules, scope.Module, alias.Module) {
-			return false
-		}
-		declaration, ok := p.Declarations.Find(alias.Declaration)
-		if !ok || !declaration.Exported {
-			return false
-		}
-		declarationScope, ok := p.Scopes.Find(declaration.Scope)
-		if !ok || declarationScope.Module != alias.Module || !moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin) {
+		if !p.validImportAliasBinding(alias) {
 			return false
 		}
 	}
+	localDependencies := make(map[DeclID]DeclID)
 	for _, alias := range p.Aliases {
 		declaration, ok := p.Declarations.Find(alias.Declaration)
 		if !ok || declaration.Kind != DeclType {
@@ -232,6 +213,14 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || target.Kind == TypeProjectionTerm {
 			return false
 		}
+		if declarationScope.Kind == ScopeFunction {
+			dependency, ok := p.localAliasDependency(alias, declaration, declarationScope, target)
+			if !ok {
+				return false
+			}
+			localDependencies[declaration.ID] = dependency
+			continue
+		}
 		// Structured declarations name their root with a declaration-derived
 		// TypeID, rather than storing a nominal owner on the shape itself.
 		if target.ID == TypeID(declaration.ID) && target.Kind == TypeTuple {
@@ -245,6 +234,9 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !moduleImports(p.Modules, declarationScope.Module, target.HomeModule))) {
 			return false
 		}
+	}
+	if !localAliasesAcyclic(localDependencies) {
+		return false
 	}
 	for i, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)

@@ -214,8 +214,7 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 	nextType := TypeID(0x71000000)
 	nextReference := TypeReferenceID(0x72000000)
 	addReference := func(id TypeReferenceID, reference *ast.TypeReference) {
-		origin := Origin{Primary: Span{File: file, Start: uint32(reference.StartOffset), End: uint32(reference.StartOffset + reference.Length)}}
-		result.References = append(result.References, TypeReference{ID: id, Scope: scope, Name: reference.String(), Origin: origin})
+		result.References = append(result.References, NewTypeReferenceFromAST(id, scope, file, reference))
 	}
 	structuredFields := func(elements []CollectedStructuredElement) ([]TypeReferenceID, []TypeID) {
 		references := make([]TypeReferenceID, 0, len(elements))
@@ -369,14 +368,10 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			continue // Contract selectors are handled separately from ordinary types.
 		}
 		next++
-		name := declaration.LHS.Name
-		origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
-		if _, tuple := declaration.RHS.(*ast.TypeTuple); tuple && declaration.Source != nil {
-			origin.Primary.End = uint32(declaration.End().Offset)
-		}
-		irDeclaration := Declaration{ID: DeclID(next), Scope: scope, Name: name.String(), Kind: DeclType, Origin: origin}
+		irDeclaration, entry := parsedTypeDeclarationIdentity(declaration, scope, file, DeclID(next))
+		origin := irDeclaration.Origin
 		result.Declarations = append(result.Declarations, irDeclaration)
-		result.Entries = append(result.Entries, ScopeEntry{Name: irDeclaration.Name, Declaration: irDeclaration.ID})
+		result.Entries = append(result.Entries, entry)
 		if reference, ok := declaration.RHS.(*ast.TypeReference); ok && reference != nil {
 			addReference(TypeReferenceID(irDeclaration.ID), reference)
 			continue
@@ -409,4 +404,13 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		}
 	}
 	return result
+}
+
+func parsedTypeDeclarationIdentity(declaration *ast.TypeDeclaration, scope ScopeID, file FileID, id DeclID) (Declaration, ScopeEntry) {
+	name := declaration.LHS.Name
+	origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
+	if _, tuple := declaration.RHS.(*ast.TypeTuple); tuple && declaration.Source != nil {
+		origin.Primary.End = uint32(declaration.End().Offset)
+	}
+	return Declaration{ID: id, Scope: scope, Name: name.String(), Kind: DeclType, Origin: origin}, ScopeEntry{Name: name.String(), Declaration: id}
 }

@@ -1,0 +1,117 @@
+package ir
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
+
+type parsedFunctionBodyScope struct {
+	index int
+	owner *ast.FunctionDeclaration
+}
+
+// stageParsedLocalAliases populates freshly created function body scopes only.
+// Collect all identities first so an unresolved local alias shadows outer names
+// even before its target is known.
+func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScope, files SourceFileTable, nextDecl *DeclID, nextRef func() TypeReferenceID) []Diagnostic {
+	type pendingAlias struct {
+		declaration DeclID
+		ResolvedTypeReference
+		visiting, done bool
+	}
+	var diagnostics []Diagnostic
+	var aliases []pendingAlias
+	byDeclaration := make(map[DeclID]int)
+	for _, body := range bodies {
+		scope := &p.Scopes[body.index]
+		for _, statement := range body.owner.Body.Body.Statements {
+			decl, ok := statement.(*ast.TypeDeclaration)
+			if !ok || decl == nil || decl.LHS == nil || decl.LHS.Name == nil {
+				continue
+			}
+			name := decl.LHS.Name
+			origin := parsedFunctionOriginNode(name, files)
+			rhs, direct := decl.RHS.(*ast.TypeReference)
+			if !direct || rhs == nil || rhs.TypeIdentifier == nil || len(rhs.Identifiers) != 0 || decl.LHS.TypeParameters != nil {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_DECLARATION_UNSUPPORTED",
+					Message: fmt.Sprintf("local type declaration %q must be a direct unqualified alias in a scope containing local function signatures", name.Name), Origin: origin})
+				continue
+			}
+			if slices.ContainsFunc(scope.Entries, func(entry ScopeEntry) bool { return entry.Name == name.Name }) {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_TYPE_DECLARATION",
+					Message: fmt.Sprintf("local type %q is already declared in this scope", name.Name), Origin: origin})
+				continue
+			}
+			identity, entry := parsedTypeDeclarationIdentity(decl, scope.ID, origin.Primary.File, *nextDecl)
+			entry.Offset = origin.Primary.Start
+			ref := NewTypeReferenceFromAST(nextRef(), scope.ID, origin.Primary.File, rhs)
+			identity.Origin.Primary.End = ref.Origin.Primary.End
+			*nextDecl = identity.ID + 1
+			p.Declarations = append(p.Declarations, identity)
+			scope.Entries = append(scope.Entries, entry)
+			byDeclaration[identity.ID] = len(aliases)
+			aliases = append(aliases, pendingAlias{declaration: identity.ID, ResolvedTypeReference: ResolvedTypeReference{
+				Reference: ref,
+			}})
+		}
+	}
+	if len(diagnostics) != 0 {
+		return diagnostics
+	}
+
+	var resolve func(int) TypeID
+	resolve = func(i int) TypeID {
+		alias := &aliases[i]
+		if alias.done {
+			return alias.Type
+		}
+		alias.visiting = true
+		ref := alias.Reference
+		if target, local := byDeclaration[p.findFunctionScopedTypeDeclaration(ref.Scope, ref.Name)]; local {
+			if aliases[target].visiting {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_ALIAS_CYCLE",
+					Message: fmt.Sprintf("local type alias %q depends on itself", ref.Name), Origin: ref.Origin})
+			} else {
+				alias.Type = resolve(target)
+			}
+		} else {
+			id, ok, diagnostic := resolveTypeCandidates(p.findSelectorTypeCandidates(ref.Scope, ref.Name), ref.Name, ref.Origin)
+			if !ok {
+				diagnostics = append(diagnostics, diagnostic)
+			} else if typ, found := p.Types.Find(id); !found || typ.Kind != TypeNominal {
+				// Structured alias targets lack the nominal owner that the
+				// current snapshot requires for a direct alias.
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_ALIAS_TARGET_UNSUPPORTED",
+					Message: fmt.Sprintf("local type alias target %q must resolve to a nominal type", ref.Name), Origin: ref.Origin})
+			} else {
+				alias.Type = id
+			}
+		}
+		alias.visiting = false
+		alias.done = true
+		return alias.Type
+	}
+	for i := range aliases {
+		resolve(i)
+	}
+	if len(diagnostics) != 0 {
+		return diagnostics
+	}
+	firstAlias := len(p.Aliases)
+	for _, alias := range aliases {
+		p.Aliases = append(p.Aliases, TypeAlias{Declaration: alias.declaration, Target: alias.Type, Origin: alias.Reference.Origin})
+		p.TypeReferences = append(p.TypeReferences, alias.ResolvedTypeReference)
+	}
+	for _, alias := range p.Aliases[firstAlias:] {
+		decl, _ := p.Declarations.Find(alias.Declaration)
+		scope, _ := p.Scopes.Find(decl.Scope)
+		target, _ := p.Types.Find(alias.Target)
+		if _, ok := p.localAliasDependency(alias, decl, scope, target); !ok {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_ALIAS_TARGET_UNSUPPORTED",
+				Message: fmt.Sprintf("local type alias %q has no provable RHS type binding", decl.Name), Origin: alias.Origin})
+		}
+	}
+	return diagnostics
+}

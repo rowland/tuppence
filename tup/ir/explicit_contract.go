@@ -9,13 +9,13 @@ import (
 
 // This slice resolves a single unqualified contract selector declared in the
 // same module. Contracts are not ordinary value types.
-func localExplicitBound(lhs *ast.FunctionDeclarationLHS, contracts map[string][]*ast.TypeDeclaration) (*ast.TypeDeclaration, *ast.TypeIdentifier, bool) {
+func localExplicitBound(lhs *ast.FunctionDeclarationLHS, contracts map[string][]*ast.TypeDeclaration, shadowed func(string) bool) (*ast.TypeDeclaration, *ast.TypeIdentifier, bool) {
 	if lhs.ParameterTypes == nil {
 		return nil, nil, false
 	}
 	for _, selector := range lhs.ParameterTypes.Parameters {
 		name := explicitSelectorName(selector)
-		if name == nil {
+		if name == nil || shadowed(name.Name) {
 			continue
 		}
 		matches := contracts[name.Name]
@@ -56,7 +56,7 @@ func explicitSelectorName(node ast.Node) *ast.TypeIdentifier {
 
 // Lower a single named field. Check a direct projection or a supported
 // binary operation over two direct projections of the same open field.
-func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types TypeTable, files SourceFileTable, contracts map[string][]*ast.TypeDeclaration, addType func(Type) TypeID) *Diagnostic {
+func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, contractScope ScopeID, types TypeTable, files SourceFileTable, contracts map[string][]*ast.TypeDeclaration, addType func(Type) TypeID) *Diagnostic {
 	f := &candidate.function
 	diagnose := func(code, message string, origin Origin) *Diagnostic {
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
@@ -98,7 +98,7 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, types
 			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected an unqualified concrete field type", origin)
 		}
 		var diagnostic Diagnostic
-		result, ok, diagnostic = p.ResolveTypeNameWithDiagnostic(candidate.declaration.Scope, ref.TypeIdentifier.Name, parsedFunctionOriginNode(ref, files))
+		result, ok, diagnostic = p.ResolveTypeNameWithDiagnostic(contractScope, ref.TypeIdentifier.Name, parsedFunctionOriginNode(ref, files))
 		if !ok {
 			return &diagnostic
 		}

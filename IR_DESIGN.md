@@ -325,6 +325,17 @@ erased just because two declarations have equal layouts. Aliases refer to the
 aliased identity. Recursive nominal types use declaration identities before their
 shapes are complete; interning must not require infinitely unfolding them.
 
+The current signature index also lowers direct, unqualified local aliases in
+plain function-body scopes already modeled for nested signatures. It collects
+aliases before resolving their targets, so forward references work and a local
+alias shadows an outer name in signatures and declaration selectors. These
+aliases must ultimately target an existing nominal type. A foreign target can
+be reached through the exact lexical prolog binding, including through a chain
+of local aliases; the canonical foreign nominal must be exported. The snapshot
+checks the RHS reference and its provenance without exposing other names from
+the prolog module or changing module-level alias rules. Local contracts, new
+local types, and aliases in unmodeled body scopes are not lowered by this pass.
+
 ### Tuple schemas and construction
 
 Use the same tuple-definition and construction machinery for named types,

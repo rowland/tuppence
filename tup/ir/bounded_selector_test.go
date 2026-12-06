@@ -290,9 +290,9 @@ outer = fn() _ {
 
 func TestLocalFunctionSignaturesRejectUnmodeledTypeDeclarations(t *testing.T) {
 	for _, row := range []struct{ name, body, declaration, typeName string }{
-		{"alias after local function", `    pick[Alias, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
-    Alias = Tag
-`, "Alias = Tag", "Alias"},
+		{"new local type after local function", `    pick[Alias, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
+    Alias = []Tag
+`, "Alias = []Tag", "Alias"},
 		{"contract in enclosing body", `    Addable[a] = contract(
         sub[a] = fn(a, a) a
     )
@@ -307,6 +307,235 @@ func TestLocalFunctionSignaturesRejectUnmodeledTypeDeclarations(t *testing.T) {
 			start := uint32(strings.LastIndex(text, row.declaration))
 			assertRejectedLocalFunctionBatch(t, text, "LOCAL_TYPE_DECLARATION_UNSUPPORTED", start, row.typeName)
 		})
+	}
+}
+
+func TestLocalTypeAliasesResolveSelectorsAndSignaturesLexically(t *testing.T) {
+	const text = boundedSelectorTypes + `ModuleTag = Tag
+modulePick = fn(x: Count) Count { x }
+outer = fn() _ {
+    relay = fn() _ {
+        pick[Count, t: Addable, Later] = fn(x: Count, value: t) Later { x }
+        1
+    }
+    Count = Later
+    Later = ModuleTag
+    1
+}
+sibling = fn() _ {
+    siblingPick = fn(x: Count) Count { x }
+    1
+}
+`
+	p, installed, diagnostics := compileBoundedSelectorTestInSecondFile(t, text)
+	if !installed || len(diagnostics) != 0 || !p.Valid() || len(p.Aliases) != 4 || len(p.Types) != 4 || len(p.Functions) != 6 {
+		t.Fatalf("expected just two new aliases and one generic parameter:\n%s", p.Dump())
+	}
+	for _, alias := range p.Aliases[2:] {
+		decl, _ := p.Declarations.Find(alias.Declaration)
+		scope, _ := p.Scopes.Find(decl.Scope)
+		if alias.Target != 101 || scope.Kind != ScopeFunction || alias.Origin.Primary.File != 3 || decl.Origin.Primary.File != 3 {
+			t.Fatalf("wrong local alias declaration or target: %+v: %+v", decl, alias)
+		}
+	}
+	for _, f := range p.Functions {
+		decl, _ := p.Declarations.Find(f.Declaration)
+		var want TypeID
+		switch decl.Name {
+		case "pick":
+			want = 101
+		case "modulePick", "siblingPick":
+			want = 100
+		default:
+			continue
+		}
+		typ, _ := p.ResolveTypeName(decl.Scope, "Count")
+		if f.Result != want || f.Parameters[0].Type != want || typ != want {
+			t.Errorf("%s resolved wrong signature or shadowed type: %+v, lookup=%d", decl.Name, f, typ)
+		}
+		if _, visible := p.ResolveTypeName(decl.Scope, "Later"); visible != (decl.Name == "pick") {
+			t.Errorf("%s: unexpected visibility of Later: %v", decl.Name, visible)
+		}
+	}
+}
+
+func TestLocalTypeAliasResolvesPrologBinding(t *testing.T) {
+	for _, row := range []struct {
+		name, rhs, localName, code string
+		explicitImport, reexport   bool
+		privateTarget              bool
+	}{
+		{name: "direct", rhs: "Count", localName: "Count"},
+		{name: "forward chain through renamed type alias", rhs: "Later\n    Later = Visible", localName: "Visible", reexport: true},
+		{name: "renamed original is hidden", rhs: "Count", localName: "Visible", code: "TYPE_NOT_FOUND"},
+		{name: "unselected export is hidden", rhs: "Hidden", localName: "Count", code: "TYPE_NOT_FOUND", explicitImport: true},
+		{name: "private name is hidden", rhs: "Private", localName: "Count", code: "TYPE_NOT_FOUND"},
+		{name: "foreign private nominal is not a supported alias target", rhs: "Visible", localName: "Visible", reexport: true, privateTarget: true, code: "LOCAL_TYPE_ALIAS_TARGET_UNSUPPORTED"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			p, invalid := BuildIndexedProgram([]string{"main.tup", "zcore.tup"}, CompilationTarget{
+				OS: "linux", Architecture: "amd64", PrimaryPath: "main", PrologPaths: []string{"zcore"},
+			}, PrologConfig{Enabled: true})
+			core := p.Prolog.Modules[0]
+			coreScope, _ := p.Scopes.Find(ScopeID(core))
+			root, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
+			for i, name := range []string{"Count", "Hidden", "Private"} {
+				id := DeclID(100 + i)
+				p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: coreScope.ID, Kind: DeclType, Name: name, Exported: name != "Private", Origin: coreScope.Origin})
+				p.Types = append(p.Types, Type{ID: TypeID(id), Kind: TypeNominal, Declaration: id, Name: name, HomeModule: core, Origin: coreScope.Origin})
+			}
+			binding := DeclID(100)
+			if row.reexport {
+				binding = 103
+				target := TypeID(100)
+				if row.privateTarget {
+					target = 102
+				}
+				p.Declarations = append(p.Declarations, Declaration{ID: binding, Scope: coreScope.ID, Kind: DeclType, Name: "Original", Exported: true, Origin: coreScope.Origin})
+				p.Aliases = append(p.Aliases, TypeAlias{Declaration: binding, Target: target, Origin: coreScope.Origin})
+			}
+			if row.explicitImport {
+				p.Modules[0].Imports = []ImportBinding{{LocalName: "core", Path: "zcore", Target: core, Origin: root.Origin}}
+			}
+			if len(invalid) != 0 || !p.AddPrologAlias(ImportAlias{Scope: root.Parent, LocalName: row.localName, Module: core, Declaration: binding, Origin: root.Origin}) || !p.Valid() {
+				t.Fatalf("invalid prolog fixture: %v\n%s", invalid, p.Dump())
+			}
+			initialAliasCount := len(p.Aliases)
+			const prefix = "outer = fn() _ {\n    Local = "
+			text := prefix + row.rhs + "\n    pick = fn(x: Local) Local { x }\n    1\n}\n"
+			mod, err := parse.Module(source.NewSource([]byte(text), "main.tup"), ast.NewModule("main"))
+			if err != nil {
+				t.Fatal(err)
+			}
+			installed, diagnostics := CompileParsedModuleFunctionDeclarations(&p, mod, root.Module, root.ID, p.SourceFiles, nextDeclarationID(p.Declarations))
+			if row.code != "" {
+				want := Span{File: root.Origin.Primary.File, Start: uint32(len(prefix)), End: uint32(len(prefix) + len(row.rhs))}
+				if installed || len(diagnostics) != 1 || diagnostics[0].Code != row.code || diagnostics[0].Origin.Primary != want || len(p.Aliases) != initialAliasCount || len(p.Functions) != 0 || len(p.TypeReferences) != 0 || !p.Valid() {
+					t.Fatalf("expected %s at the alias RHS, without installation:\n%s", row.code, p.Dump())
+				}
+				return
+			}
+			if !installed || len(diagnostics) != 0 || len(p.Functions) != 2 || !p.Valid() {
+				t.Fatalf("expected a valid snapshot with no explicit import:\n%s", p.Dump())
+			}
+			for _, a := range p.Aliases[initialAliasCount:] {
+				if a.Target != 100 {
+					t.Fatalf("local alias did not reuse the foreign nominal identity: %+v", a)
+				}
+			}
+			pick := p.Functions[1]
+			if len(p.Aliases) == initialAliasCount || pick.Result != 100 || len(pick.Parameters) != 1 || pick.Parameters[0].Type != 100 {
+				t.Fatalf("wrong local alias or signature:\n%s", p.Dump())
+			}
+			if row.reexport {
+				forged := p
+				forged.TypeReferences = slices.Clone(p.TypeReferences)
+				forged.TypeReferences[1].Reference.Name = "Local" // Close the otherwise valid chain.
+				if forged.Valid() {
+					t.Fatal("accepted a forged cyclic chain of local alias RHS bindings")
+				}
+				return
+			}
+			for _, mutation := range []struct {
+				name   string
+				change func(*IndexedProgram)
+			}{
+				{"missing RHS reference", func(p *IndexedProgram) { p.TypeReferences = p.TypeReferences[1:] }},
+				{"missing prolog binding", func(p *IndexedProgram) { p.ImportAliases = nil }},
+				{"wrong lexical spelling", func(p *IndexedProgram) { p.ImportAliases[0].LocalName = "Renamed" }},
+				{"wrong canonical identity", func(p *IndexedProgram) { p.ImportAliases[0].Declaration = 101 }},
+				{"non-exported target", func(p *IndexedProgram) { p.Declarations[0].Exported = false }},
+				{"fake import provenance", func(p *IndexedProgram) { p.ImportAliases[0].Source = ImportAliasSourceUser }},
+				{"wrong lexical scope", func(p *IndexedProgram) {
+					p.ImportAliases[0].Scope = coreScope.Parent
+					p.ImportAliases[0].Origin = coreScope.Origin
+				}},
+			} {
+				t.Run(mutation.name, func(t *testing.T) {
+					forged := p
+					forged.ImportAliases = slices.Clone(p.ImportAliases)
+					forged.Declarations = slices.Clone(p.Declarations)
+					mutation.change(&forged)
+					if forged.Valid() {
+						t.Fatal("accepted forged local alias provenance")
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestLocalTypeAliasShadowsLegacyContractSelector(t *testing.T) {
+	const text = boundedSelectorTypes + `outer = fn() _ {
+    pick[Addable] = fn(x: Addable) Addable { x }
+    Addable = Tag
+    1
+}
+`
+	p, installed, diagnostics := compileBoundedSelectorTest(t, text)
+	if !installed || len(diagnostics) != 0 || !p.Valid() || len(p.Functions) != 2 {
+		t.Fatalf("expected the local type, not a contract bound:\n%s", p.Dump())
+	}
+	f := p.Functions[1]
+	if f.Generic || f.Result != 101 || f.Parameters[0].Type != 101 {
+		t.Fatalf("expected a concrete local signature: %+v", f)
+	}
+}
+
+func TestLocalTypeAliasesRejectWholeFunctionBatch(t *testing.T) {
+	const prefix = boundedSelectorTypes + "healthy = fn(x: []Count) Count { 1 }\nouter = fn() _ {\n"
+	for _, row := range []struct{ name, body, code, use, token string }{
+		{"missing target", "    pick = fn(x: Local) Local { x }\n    Local = Missing\n", "TYPE_NOT_FOUND", "Missing", "Missing"},
+		{"self-cycle shadows the outer type", "    pick = fn(x: Count) Count { x }\n    Count = Count\n", "TYPE_ALIAS_CYCLE", "Count\n", "Count"},
+		{"cycle", "    pick = fn(x: Count) Count { x }\n    Count = Later\n    Later = Count\n", "TYPE_ALIAS_CYCLE", "Count\n", "Count"},
+		{"selector mismatch", "    pick[Local, t: Addable] = fn(x: Count) Count { x }\n    Local = Tag\n", "BOUNDED_SELECTOR_MISMATCH", "Local,", "Local"},
+		{"duplicate alias", "    pick = fn(x: Local) Local { x }\n    Local = Count\n    Local = Tag\n", "DUPLICATE_TYPE_DECLARATION", "Local = Tag", "Local"},
+		{"duplicate signature", "    pick = fn(x: Local) Local { x }\n    Local = Count\n    pick = fn(x: Count) Count { x }\n", "DUPLICATE_FUNCTION_SIGNATURE", "pick = fn(x: Count)", "pick"},
+		{"shadowed explicit bound", "    pick[t: Addable] = fn(x: t) t { x }\n    Addable = Tag\n", "GENERIC_CONTRACT_BOUND_UNSUPPORTED", "Addable]", "Addable"},
+		{"qualified alias RHS", "    pick = fn(x: Count) Count { x }\n    Local = m.Tag\n", "LOCAL_TYPE_DECLARATION_UNSUPPORTED", "Local =", "Local"},
+		{"parameterized alias", "    pick = fn(x: Count) Count { x }\n    Local[a] = Tag\n", "LOCAL_TYPE_DECLARATION_UNSUPPORTED", "Local[a]", "Local"},
+	} {
+		t.Run(row.name, func(t *testing.T) {
+			text := prefix + row.body + "    1\n}\n"
+			start := uint32(strings.LastIndex(text, row.use))
+			assertRejectedLocalFunctionBatch(t, text, row.code, start, row.token)
+		})
+	}
+}
+
+func TestLocalTypeAliasDoesNotRebindModuleContractField(t *testing.T) {
+	const text = boundedSelectorTypes + `HasCount = contract(
+    id: Count
+)
+outer = fn() _ {
+    get[HasCount] = fn(v: HasCount) BaseCount { return v.id }
+    Count = Tag
+    BaseCount = Alias
+    1
+}
+`
+	p, installed, diagnostics := compileBoundedSelectorTest(t, text)
+	if !installed || len(diagnostics) != 0 || !p.Valid() || len(p.Functions) != 2 {
+		t.Fatalf("expected the module contract to retain its own Count binding:\n%s", p.Dump())
+	}
+	f := p.Functions[1]
+	if f.Result != 100 || len(f.FieldRequirements) != 1 || f.FieldRequirements[0].Result != 100 {
+		t.Fatalf("wrong field-bound signature: %+v", f)
+	}
+}
+
+func TestLocalTypeAliasRejectsStructuredTarget(t *testing.T) {
+	const text = `Row = type (id: Tag)
+outer = fn() _ {
+    pick = fn(x: Local) Local { x }
+    Local = Row
+    1
+}
+`
+	p, installed, diagnostics := compileBoundedSelectorTest(t, text)
+	if installed || len(diagnostics) != 1 || diagnostics[0].Code != "LOCAL_TYPE_ALIAS_TARGET_UNSUPPORTED" ||
+		len(p.Functions) != 0 || len(p.Aliases) != 1 || !p.Valid() {
+		t.Fatalf("expected structured target rejection without installing local records:\n%s", p.Dump())
 	}
 }
 
@@ -385,7 +614,7 @@ func assertRejectedLocalFunctionBatch(t *testing.T, text, code string, start uin
 		t.Fatalf("expected %s at %+v in a valid snapshot:\n%s", code, want, p.Dump())
 	}
 	scope, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
-	if len(p.Diagnostics) != 1 || len(p.Scopes) != 4 || len(scope.Entries) != 1 || len(p.Functions) != 0 || len(p.Declarations) != 4 || len(p.Types) != 3 || len(p.TypeReferences) != 1 {
+	if len(p.Diagnostics) != 1 || len(p.Scopes) != 4 || len(scope.Entries) != 1 || len(p.Functions) != 0 || len(p.Declarations) != 4 || len(p.Types) != 3 || len(p.TypeReferences) != 1 || len(p.Aliases) != 1 {
 		t.Fatalf("rejected function batch published partial state:\n%s", p.Dump())
 	}
 }

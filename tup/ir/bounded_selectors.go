@@ -56,15 +56,33 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 // An imported declaration contributes only under the name and scope of its alias.
 func (p IndexedProgram) findSelectorTypeCandidates(scope ScopeID, name string) []TypeID {
 	var matches []TypeID
+	for _, binding := range p.findSelectorTypeBindings(scope, name) {
+		matches = append(matches, binding.typ)
+	}
+	return matches
+}
+
+type selectorTypeBinding struct {
+	typ      TypeID
+	imported *ImportAlias
+}
+
+func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []selectorTypeBinding {
+	var matches []selectorTypeBinding
 	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
 		for _, declaration := range p.Declarations {
 			if declaration.Scope == current.ID && declaration.Kind == DeclType && declaration.Name == name {
-				matches = p.appendSelectorTypes(matches, declaration.ID)
+				for _, typ := range p.appendSelectorTypes(nil, declaration.ID) {
+					matches = append(matches, selectorTypeBinding{typ: typ})
+				}
 			}
 		}
-		for _, alias := range p.ImportAliases {
+		for i := range p.ImportAliases {
+			alias := &p.ImportAliases[i]
 			if alias.Scope == current.ID && alias.LocalName == name {
-				matches = p.appendSelectorTypes(matches, alias.Declaration)
+				for _, typ := range p.appendSelectorTypes(nil, alias.Declaration) {
+					matches = append(matches, selectorTypeBinding{typ: typ, imported: alias})
+				}
 			}
 		}
 		if len(matches) != 0 {

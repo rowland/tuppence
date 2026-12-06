@@ -381,11 +381,14 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 	return true
 }
 
-// FindTypeCandidates returns visible nominal types with the nearest lexical
-// scope taking precedence over outer scopes.
+// FindTypeCandidates returns visible nominal types (including through modeled
+// local aliases) with the nearest lexical scope taking precedence.
 func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID {
 	if name == "" {
 		return nil
+	}
+	if alias, ok := p.findFunctionScopedTypeAlias(scope, name); ok {
+		return []TypeID{alias.Target}
 	}
 	bestDistance := int(^uint(0) >> 1)
 	var matches []TypeID
