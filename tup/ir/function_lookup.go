@@ -306,12 +306,18 @@ func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier
 	if !ok {
 		return false
 	}
-	for _, binding := range module.Imports {
-		if binding.LocalName == qualifier && binding.Target == declScope.Module {
-			return true
+	var imported *ImportBinding
+	for i := range module.Imports {
+		binding := &module.Imports[i]
+		if binding.LocalName != qualifier {
+			continue
 		}
+		if imported != nil {
+			return false
+		}
+		imported = binding
 	}
-	return false
+	return imported != nil && imported.Target == declScope.Module
 }
 
 func (p IndexedProgram) selectCandidateTier(candidates []FunctionID) []FunctionID {

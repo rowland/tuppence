@@ -1,6 +1,12 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"fmt"
+	"slices"
+	"strings"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // CollectModuleImports extracts import bindings from parsed top-level assignments
 // and resolves them against the indexed module table.
@@ -10,6 +16,7 @@ func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleT
 	}
 	var bindings []ImportBinding
 	var diagnostics []Diagnostic
+	nameCounts := make(map[string]int)
 	for _, item := range module.TopLevelItems {
 		assignment, ok := item.(*ast.Assignment)
 		if !ok {
@@ -23,25 +30,49 @@ func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleT
 		if !ok || importExpression.Path == nil {
 			continue
 		}
-		requested := importExpression.Path.Value
+		name := lhs.Identifiers[0].Name
+		requested := importExpression.Path.StringValue
 		origin := parsedImportOrigin(item, files)
+		if !origin.Valid() {
+			// The parser does not stamp the assignment wrapper. The binding
+			// identifier still identifies the exact source file and site.
+			origin = parsedImportOrigin(lhs.Identifiers[0], files)
+		}
+		nameCounts[name]++
+		if nameCounts[name] > 1 {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_NAME_DUPLICATE", Message: fmt.Sprintf("duplicate module import name %q", name), Origin: origin})
+		}
+		if strings.TrimSpace(requested) == "" {
+			pathOrigin := parsedImportOrigin(importExpression.Path, files)
+			if !pathOrigin.Valid() {
+				pathOrigin = origin
+			}
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_PATH_INVALID", Message: "module import path must not be blank", Origin: pathOrigin})
+			continue
+		}
 		target, resolved := modules.ResolveImport(moduleID, requested, config)
 		if !resolved {
 			diagnostic := NewUnresolvedImportDiagnostic(origin, requested, modules.ResolveImportCandidates(moduleID, requested, config))
 			diagnostic.ImportSearchRoots = importSearchRoots(config)
 			diagnostics = append(diagnostics, diagnostic)
+		} else if target == moduleID {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_SELF", Message: fmt.Sprintf("module cannot import itself: %q", requested), Origin: origin, ImportPath: requested})
+			continue
 		}
 		bindings = append(bindings, ImportBinding{
-			LocalName: lhs.Identifiers[0].Name,
+			LocalName: name,
 			Path:      requested,
 			Target:    target,
 			Origin:    origin,
 		})
 	}
-	return bindings, diagnostics
+	// A repeated name has no binding, even if only one path resolved.
+	return slices.DeleteFunc(bindings, func(binding ImportBinding) bool {
+		return nameCounts[binding.LocalName] > 1
+	}), diagnostics
 }
 
-func parsedImportOrigin(item ast.TopLevelItem, files SourceFileTable) Origin {
+func parsedImportOrigin(item ast.Node, files SourceFileTable) Origin {
 	file := FileID(0)
 	if item != nil {
 		filename := item.Pos().Filename

@@ -116,13 +116,20 @@ func (p IndexedProgram) Valid() bool {
 		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, ref.Origin) {
 			return false
 		}
-		if typ.Kind == TypeGenericParameter {
+		if reference.Qualifier != "" {
+			if scope.Kind != ScopeFunction || reference.GenericDeclaration.Valid() ||
+				!p.ownsQualifiedAliasRHS(reference) || !p.validQualifiedAliasTarget(reference, typ) {
+				return false
+			}
+		} else if typ.Kind == TypeGenericParameter {
 			owner, ok := p.Declarations.Find(reference.GenericDeclaration)
 			if !ok || typ.Declaration != owner.ID || owner.Scope != scope.ID || typ.Name != ref.Name ||
 				!owner.Origin.Primary.contains(ref.Origin.Primary) {
 				return false
 			}
-		} else if reference.GenericDeclaration.Valid() || !p.validReferencedTypeName(scope, ref.Name, typ) {
+		} else if reference.GenericDeclaration.Valid() {
+			return false
+		} else if !p.validReferencedTypeName(scope, ref.Name, typ) {
 			return false
 		}
 	}

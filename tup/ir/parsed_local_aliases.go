@@ -34,9 +34,9 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 			name := decl.LHS.Name
 			origin := parsedFunctionOriginNode(name, files)
 			rhs, direct := decl.RHS.(*ast.TypeReference)
-			if !direct || rhs == nil || rhs.TypeIdentifier == nil || len(rhs.Identifiers) != 0 || decl.LHS.TypeParameters != nil {
+			if !direct || rhs == nil || rhs.TypeIdentifier == nil || len(rhs.Identifiers) > 1 || (len(rhs.Identifiers) == 1 && rhs.Identifiers[0] == nil) || decl.LHS.TypeParameters != nil {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_DECLARATION_UNSUPPORTED",
-					Message: fmt.Sprintf("local type declaration %q must be a direct unqualified alias in a scope containing local function signatures", name.Name), Origin: origin})
+					Message: fmt.Sprintf("local type declaration %q must be a direct alias with at most one module qualifier in a scope containing local function signatures", name.Name), Origin: origin})
 				continue
 			}
 			if slices.ContainsFunc(scope.Entries, func(entry ScopeEntry) bool { return entry.Name == name.Name }) {
@@ -47,13 +47,18 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 			identity, entry := parsedTypeDeclarationIdentity(decl, scope.ID, origin.Primary.File, *nextDecl)
 			entry.Offset = origin.Primary.Start
 			ref := NewTypeReferenceFromAST(nextRef(), scope.ID, origin.Primary.File, rhs)
+			qualifier := ""
+			if len(rhs.Identifiers) == 1 {
+				qualifier = rhs.Identifiers[0].Name
+				ref.Name = rhs.TypeIdentifier.Name
+			}
 			identity.Origin.Primary.End = ref.Origin.Primary.End
 			*nextDecl = identity.ID + 1
 			p.Declarations = append(p.Declarations, identity)
 			scope.Entries = append(scope.Entries, entry)
 			byDeclaration[identity.ID] = len(aliases)
 			aliases = append(aliases, pendingAlias{declaration: identity.ID, ResolvedTypeReference: ResolvedTypeReference{
-				Reference: ref,
+				Reference: ref, Qualifier: qualifier,
 			}})
 		}
 	}
@@ -69,7 +74,11 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 		}
 		alias.visiting = true
 		ref := alias.Reference
-		if target, local := byDeclaration[p.findFunctionScopedTypeDeclaration(ref.Scope, ref.Name)]; local {
+		target, local := 0, false
+		if alias.Qualifier == "" {
+			target, local = byDeclaration[p.findFunctionScopedTypeDeclaration(ref.Scope, ref.Name)]
+		}
+		if local {
 			if aliases[target].visiting {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_ALIAS_CYCLE",
 					Message: fmt.Sprintf("local type alias %q depends on itself", ref.Name), Origin: ref.Origin})
@@ -77,14 +86,22 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 				alias.Type = resolve(target)
 			}
 		} else {
-			id, ok, diagnostic := resolveTypeCandidates(p.findSelectorTypeCandidates(ref.Scope, ref.Name), ref.Name, ref.Origin)
+			name := ref.Name
+			var candidates []TypeID
+			if alias.Qualifier != "" {
+				name = alias.Qualifier + "." + name
+				candidates = p.findQualifiedSelectorTypeCandidates(ref.Scope, alias.Qualifier, ref.Name)
+			} else {
+				candidates = p.findSelectorTypeCandidates(ref.Scope, ref.Name)
+			}
+			id, ok, diagnostic := resolveTypeCandidates(candidates, name, ref.Origin)
 			if !ok {
 				diagnostics = append(diagnostics, diagnostic)
 			} else if typ, found := p.Types.Find(id); !found || typ.Kind != TypeNominal {
 				// Structured alias targets lack the nominal owner that the
 				// current snapshot requires for a direct alias.
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_ALIAS_TARGET_UNSUPPORTED",
-					Message: fmt.Sprintf("local type alias target %q must resolve to a nominal type", ref.Name), Origin: ref.Origin})
+					Message: fmt.Sprintf("local type alias target %q must resolve to a nominal type", name), Origin: ref.Origin})
 			} else {
 				alias.Type = id
 			}

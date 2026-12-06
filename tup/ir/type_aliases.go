@@ -41,6 +41,24 @@ func (t TypeAliasTable) Valid() bool {
 	return true
 }
 
+// Qualified references are currently produced only for local alias RHSes. Check
+// the reverse edge too: every such reference must have exactly one alias owner.
+func (p IndexedProgram) ownsQualifiedAliasRHS(rhs ResolvedTypeReference) bool {
+	owned := false
+	for _, alias := range p.Aliases {
+		if alias.Target != rhs.Type || alias.Origin.Primary != rhs.Reference.Origin.Primary {
+			continue
+		}
+		if decl, ok := p.Declarations.Find(alias.Declaration); ok && decl.Scope == rhs.Reference.Scope {
+			if owned {
+				return false
+			}
+			owned = true
+		}
+	}
+	return owned
+}
+
 // localAliasDependency proves the exact RHS binding and returns the next local
 // alias, if any. The reference must belong to this declaration, not just name
 // the same type somewhere else in the function.
@@ -54,20 +72,26 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	if registered := p.findFunctionScopedTypeDeclaration(scope.ID, decl.Name); registered != decl.ID {
 		return 0, false
 	}
-	var name string
+	var rhs ResolvedTypeReference
 	for _, resolved := range p.TypeReferences {
 		ref := resolved.Reference
 		if ref.Scope != scope.ID || ref.Origin.Primary != span {
 			continue
 		}
-		if name != "" || !resolved.Valid() || resolved.Type != target.ID || resolved.GenericDeclaration.Valid() {
+		if rhs.Reference.ID.Valid() || !resolved.Valid() || resolved.Type != target.ID || resolved.GenericDeclaration.Valid() {
 			return 0, false
 		}
-		name = ref.Name
+		rhs = resolved
 	}
-	if name == "" {
+	if !rhs.Reference.ID.Valid() {
 		return 0, false
 	}
+	if rhs.Qualifier != "" {
+		// The named import and exported member, not the original nominal
+		// spelling or the presence of any import of its home, prove access.
+		return 0, p.validQualifiedAliasTarget(rhs, target)
+	}
+	name := rhs.Reference.Name
 	if dependency := p.findFunctionScopedTypeDeclaration(scope.ID, name); dependency.Valid() {
 		local, found := p.Aliases.Find(dependency)
 		return dependency, found && local.Target == target.ID
@@ -107,6 +131,12 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 		}
 	}
 	return 0, false
+}
+
+func (p IndexedProgram) validQualifiedAliasTarget(rhs ResolvedTypeReference, target Type) bool {
+	ref := rhs.Reference
+	matches := p.findQualifiedSelectorTypeCandidates(ref.Scope, rhs.Qualifier, ref.Name)
+	return target.Kind == TypeNominal && len(matches) == 1 && matches[0] == target.ID
 }
 
 func localAliasesAcyclic(dependencies map[DeclID]DeclID) bool {

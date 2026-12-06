@@ -20,11 +20,14 @@ type ResolvedTypeReference struct {
 	Reference          TypeReference
 	Type               TypeID
 	GenericDeclaration DeclID // Nonzero only for a function-local generic use.
+	Qualifier          string // The local module binding for a qualified alias RHS.
 }
 
 // Valid reports whether the reference and resolved type are valid.
 func (r ResolvedTypeReference) Valid() bool {
-	return r.Reference.Valid() && r.Type.Valid()
+	return r.Reference.Valid() && r.Type.Valid() &&
+		(r.Qualifier == "" || (!r.GenericDeclaration.Valid() && !strings.Contains(r.Qualifier, ".") &&
+			!strings.Contains(r.Reference.Name, ".") && strings.TrimSpace(r.Qualifier) == r.Qualifier))
 }
 
 // ResolveTypeReferences resolves references in input order and returns all

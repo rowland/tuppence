@@ -41,7 +41,12 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("type_references:\n")
 	for _, reference := range p.TypeReferences {
-		fmt.Fprintf(&out, "  %d scope=%d name=%s type=%d origin_file=%d generic_declaration=%d\n", reference.Reference.ID, reference.Reference.Scope, reference.Reference.Name, reference.Type, reference.Reference.Origin.Primary.File, reference.GenericDeclaration)
+		ref := reference.Reference
+		fmt.Fprintf(&out, "  %d scope=%d name=%s", ref.ID, ref.Scope, ref.Name)
+		if reference.Qualifier != "" {
+			fmt.Fprintf(&out, " qualifier=%s", reference.Qualifier)
+		}
+		fmt.Fprintf(&out, " type=%d origin_file=%d generic_declaration=%d\n", reference.Type, ref.Origin.Primary.File, reference.GenericDeclaration)
 	}
 
 	out.WriteString("constructors:\n")

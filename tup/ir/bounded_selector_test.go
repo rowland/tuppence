@@ -492,7 +492,7 @@ func TestLocalTypeAliasesRejectWholeFunctionBatch(t *testing.T) {
 		{"duplicate alias", "    pick = fn(x: Local) Local { x }\n    Local = Count\n    Local = Tag\n", "DUPLICATE_TYPE_DECLARATION", "Local = Tag", "Local"},
 		{"duplicate signature", "    pick = fn(x: Local) Local { x }\n    Local = Count\n    pick = fn(x: Count) Count { x }\n", "DUPLICATE_FUNCTION_SIGNATURE", "pick = fn(x: Count)", "pick"},
 		{"shadowed explicit bound", "    pick[t: Addable] = fn(x: t) t { x }\n    Addable = Tag\n", "GENERIC_CONTRACT_BOUND_UNSUPPORTED", "Addable]", "Addable"},
-		{"qualified alias RHS", "    pick = fn(x: Count) Count { x }\n    Local = m.Tag\n", "LOCAL_TYPE_DECLARATION_UNSUPPORTED", "Local =", "Local"},
+		{"multi-hop qualified alias RHS", "    pick = fn(x: Count) Count { x }\n    Local = m.sub.Tag\n", "LOCAL_TYPE_DECLARATION_UNSUPPORTED", "Local =", "Local"},
 		{"parameterized alias", "    pick = fn(x: Count) Count { x }\n    Local[a] = Tag\n", "LOCAL_TYPE_DECLARATION_UNSUPPORTED", "Local[a]", "Local"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
