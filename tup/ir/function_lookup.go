@@ -290,6 +290,10 @@ func (p IndexedProgram) functionVisible(scope ScopeID, declaration Declaration) 
 }
 
 func (p IndexedProgram) qualifiedFunctionVisible(callScope ScopeID, qualifier string, declaration Declaration) bool {
+	return p.qualifiedDeclarationVisible(callScope, qualifier, declaration)
+}
+
+func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier string, declaration Declaration) bool {
 	caller, ok := p.Scopes.Find(callScope)
 	if !ok {
 		return false

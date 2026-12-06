@@ -16,8 +16,8 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 			return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
 		}
 		ref, ok := selector.(*ast.TypeReference)
-		if !ok || ref.TypeIdentifier == nil || len(ref.Identifiers) != 0 {
-			return diagnose("BOUNDED_SELECTOR_UNSUPPORTED", "expected an unqualified named overload selector")
+		if !ok || ref == nil || ref.TypeIdentifier == nil || len(ref.Identifiers) > 1 || (len(ref.Identifiers) == 1 && ref.Identifiers[0] == nil) {
+			return diagnose("BOUNDED_SELECTOR_UNSUPPORTED", "expected a named overload selector with at most one module qualifier")
 		}
 		var expected TypeID
 		var slot string
@@ -32,13 +32,21 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 		default:
 			return diagnose("BOUNDED_SELECTOR_EXCESS", "overload selector has no corresponding formal parameter")
 		}
-		name := ref.TypeIdentifier.Name
-		selected, ok, diagnostic := resolveTypeCandidates(program.findSelectorTypeCandidates(candidate.declaration.Scope, name), name, origin)
+		scope, name := candidate.declaration.Scope, ref.TypeIdentifier.Name
+		var matches []TypeID
+		if len(ref.Identifiers) == 1 {
+			qualifier := ref.Identifiers[0].Name
+			matches = program.findQualifiedSelectorTypeCandidates(scope, qualifier, name)
+			name = qualifier + "." + name
+		} else {
+			matches = program.findSelectorTypeCandidates(scope, name)
+		}
+		selected, ok, diagnostic := resolveTypeCandidates(matches, name, origin)
 		if !ok {
 			return &diagnostic
 		}
 		if selected != expected {
-			return diagnose("BOUNDED_SELECTOR_MISMATCH", fmt.Sprintf("overload selector %q does not match %s", ref.TypeIdentifier.Name, slot))
+			return diagnose("BOUNDED_SELECTOR_MISMATCH", fmt.Sprintf("overload selector %q does not match %s", name, slot))
 		}
 	}
 	return nil
@@ -48,26 +56,15 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 // An imported declaration contributes only under the name and scope of its alias.
 func (p IndexedProgram) findSelectorTypeCandidates(scope ScopeID, name string) []TypeID {
 	var matches []TypeID
-	add := func(id DeclID) {
-		if alias, ok := p.Aliases.Find(id); ok {
-			matches = append(matches, alias.Target)
-			return
-		}
-		for _, typ := range p.Types {
-			if typ.Kind == TypeNominal && typ.Declaration == id {
-				matches = append(matches, typ.ID)
-			}
-		}
-	}
 	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
 		for _, declaration := range p.Declarations {
 			if declaration.Scope == current.ID && declaration.Kind == DeclType && declaration.Name == name {
-				add(declaration.ID)
+				matches = p.appendSelectorTypes(matches, declaration.ID)
 			}
 		}
 		for _, alias := range p.ImportAliases {
 			if alias.Scope == current.ID && alias.LocalName == name {
-				add(alias.Declaration)
+				matches = p.appendSelectorTypes(matches, alias.Declaration)
 			}
 		}
 		if len(matches) != 0 {
@@ -75,4 +72,30 @@ func (p IndexedProgram) findSelectorTypeCandidates(scope ScopeID, name string) [
 		}
 	}
 	return nil
+}
+
+func (p IndexedProgram) findQualifiedSelectorTypeCandidates(scope ScopeID, qualifier, name string) []TypeID {
+	var matches []TypeID
+	for _, declaration := range p.Declarations {
+		if declaration.Kind != DeclType || declaration.Name != name {
+			continue
+		}
+		owner, ok := p.Scopes.Find(declaration.Scope)
+		if ok && owner.Kind == ScopeModule && p.qualifiedDeclarationVisible(scope, qualifier, declaration) {
+			matches = p.appendSelectorTypes(matches, declaration.ID)
+		}
+	}
+	return matches
+}
+
+func (p IndexedProgram) appendSelectorTypes(matches []TypeID, id DeclID) []TypeID {
+	if alias, ok := p.Aliases.Find(id); ok {
+		return append(matches, alias.Target)
+	}
+	for _, typ := range p.Types {
+		if typ.Kind == TypeNominal && typ.Declaration == id {
+			matches = append(matches, typ.ID)
+		}
+	}
+	return matches
 }

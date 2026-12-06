@@ -67,6 +67,13 @@ func TestMixedBoundedSelectorsUseImportLocalNames(t *testing.T) {
 		{name: "hidden nominal name", selector: "CoreTag", result: "CoreTag", code: "TYPE_NOT_FOUND"},
 		{name: "local type shadows prolog alias", localType: "Renamed = CoreTag\n", selector: "Renamed", result: "CoreTag", want: 101},
 		{name: "locally declared original name", localType: "Original = CoreTag\n", selector: "Original", result: "CoreTag", want: 101},
+		{name: "qualified exported nominal with binder spelling", selector: "t.Count", result: "Count", want: 100},
+		{name: "qualified exported alias bypasses local shadow", localType: "Original = CoreTag\n", selector: "t.Original", result: "Count", want: 100},
+		{name: "qualified type mismatch", selector: "t.CoreTag", result: "Count", code: "BOUNDED_SELECTOR_MISMATCH"},
+		{name: "private foreign type", selector: "t.Private", result: "Count", code: "TYPE_NOT_FOUND"},
+		{name: "missing foreign type", selector: "t.Missing", result: "Count", code: "TYPE_NOT_FOUND"},
+		{name: "unbound module name", selector: "zcore.Count", result: "Count", code: "TYPE_NOT_FOUND"},
+		{name: "multi-hop qualifier remains unsupported", selector: "t.sub.Count", result: "Count", code: "BOUNDED_SELECTOR_UNSUPPORTED"},
 	} {
 		t.Run(row.name, func(t *testing.T) {
 			p, invalid := BuildIndexedProgram([]string{"main.tup", "zcore.tup"}, CompilationTarget{
@@ -78,9 +85,9 @@ func TestMixedBoundedSelectorsUseImportLocalNames(t *testing.T) {
 			core := p.Prolog.Modules[0]
 			coreScope, _ := p.Scopes.Find(ScopeID(core))
 			mainScope, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
-			for i, name := range []string{"Count", "CoreTag", "Original"} {
+			for i, name := range []string{"Count", "CoreTag", "Original", "Private"} {
 				id := DeclID(100 + i)
-				p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: coreScope.ID, Kind: DeclType, Name: name, Exported: true, Origin: coreScope.Origin})
+				p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: coreScope.ID, Kind: DeclType, Name: name, Exported: name != "Private", Origin: coreScope.Origin})
 				if name == "Original" {
 					p.Aliases = append(p.Aliases, TypeAlias{Declaration: id, Target: 100, Origin: coreScope.Origin})
 				} else {
@@ -99,7 +106,7 @@ func TestMixedBoundedSelectorsUseImportLocalNames(t *testing.T) {
 				t.Fatal("selector lookup must not change public nominal lookup")
 			}
 			// Declaring a local alias of a foreign nominal also requires a module import.
-			p.Modules[0].Imports = []ImportBinding{{LocalName: "zcore", Path: "zcore", Target: core, Origin: mainScope.Origin}}
+			p.Modules[0].Imports = []ImportBinding{{LocalName: "t", Path: "zcore", Target: core, Origin: mainScope.Origin}}
 			prefix := boundedSelectorTypes + row.localType + "pick["
 			text := prefix + row.selector + ", t: Addable] = fn(n: " + row.result + ", value: t) " + row.result + " { n }\n"
 			mod, err := parse.Module(source.NewSource([]byte(text), "main.tup"), ast.NewModule("main"))
@@ -133,7 +140,7 @@ func TestMixedBoundedSelectorErrorsRejectWholeFunctionBatch(t *testing.T) {
 		{"concrete selector cannot stand for binder", "pick[Alias, t: Addable, Count, Token] = fn(n: Count, value: t) Count { n }", "Token", "BOUNDED_SELECTOR_MISMATCH"},
 		{"unknown name", "pick[Alias, Missing, t: Addable] = fn(n: Count, value: t) Count { n }", "Missing", "TYPE_NOT_FOUND"},
 		{"excess selector", "pick[Alias, Count, t: Addable, Tag] = fn(n: Count) Count { n }", "Tag", "BOUNDED_SELECTOR_EXCESS"},
-		{"qualified selector", "pick[lib.Count, t: Addable] = fn(n: Count, value: t) Count { n }", "lib.Count", "BOUNDED_SELECTOR_UNSUPPORTED"},
+		{"unimported qualifier", "pick[lib.Count, t: Addable] = fn(n: Count, value: t) Count { n }", "lib.Count", "TYPE_NOT_FOUND"},
 		{"nilable selector", "pick[?Count, t: Addable] = fn(n: Count, value: t) Count { n }", "?Count", "BOUNDED_SELECTOR_UNSUPPORTED"},
 		{"array selector", "pick[Alias, t: Addable, []Tag] = fn(n: Count, value: t) Count { n }", "[]Tag", "BOUNDED_SELECTOR_UNSUPPORTED"},
 		{"inferred return", "pick[Alias, t: Addable] = fn(n: Count, value: t) _ { n }", "Alias", "BOUNDED_SELECTOR_UNSUPPORTED"},
