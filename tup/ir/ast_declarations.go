@@ -172,7 +172,11 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				elements = append(elements, element)
 			}
 		}
-		if len(elements) == 0 || (len(structured.ElementOrder) == 0 && len(elements) != len(structured.ElementReferences)+len(structured.ElementTypes)) || (len(structured.ElementOrder) > 0 && len(elements) != len(structured.ElementOrder)) {
+		expected := len(structured.ElementOrder)
+		if expected == 0 {
+			expected = len(structured.ElementReferences) + len(structured.ElementTypes)
+		}
+		if len(elements) != expected || (expected == 0 && structured.Kind != TypeTuple) {
 			continue
 		}
 		typ := Type{ID: structured.ID, Kind: structured.Kind, FixedLength: structured.FixedLength, Length: structured.Length, Origin: structured.Origin}
@@ -230,7 +234,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 }
 
 func (p IndexedProgram) resolveCollectedModuleTypes(collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) ([]ResolvedTypeReference, []Diagnostic) {
-	if len(collected.qualifiers) == 0 {
+	if len(collected.qualifiers) == 0 && len(dependencyErrors) == 0 {
 		return p.ResolveTypeReferences(collected.References)
 	}
 	var resolved []ResolvedTypeReference
@@ -242,7 +246,7 @@ func (p IndexedProgram) resolveCollectedModuleTypes(collected CollectedTypeDecla
 		}
 		qualifier := collected.qualifiers[ref.ID]
 		if qualifier == "" {
-			if slices.ContainsFunc(collected.Declarations, func(decl Declaration) bool { return decl.Name == ref.Name }) {
+			if collected.qualifiers != nil && slices.ContainsFunc(collected.Declarations, func(decl Declaration) bool { return decl.Name == ref.Name }) {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED",
 					Message: fmt.Sprintf("reference to %q within the same module type batch is not supported", ref.Name), Origin: ref.Origin})
 				continue

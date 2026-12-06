@@ -250,7 +250,7 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, declaratio
 	if caller.Module != declScope.Module {
 		for distance := 0; ; distance++ {
 			for _, alias := range p.ImportAliases {
-				if alias.Scope == caller.ID && alias.Declaration == declaration.ID {
+				if alias.Source != ImportAliasSourceSelective && alias.Scope == caller.ID && alias.Declaration == declaration.ID {
 					return distance, true
 				}
 			}
@@ -269,7 +269,7 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, declaratio
 			return distance, true
 		}
 		for _, alias := range p.ImportAliases {
-			if alias.Scope == caller.ID && alias.Declaration == declaration.ID {
+			if alias.Source != ImportAliasSourceSelective && alias.Scope == caller.ID && alias.Declaration == declaration.ID {
 				return distance, true
 			}
 		}
@@ -395,7 +395,7 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 	return true
 }
 
-// FindTypeCandidates returns visible nominal types, including through modeled
+// FindTypeCandidates returns visible types, including through modeled
 // aliases, with the nearest lexical scope taking precedence.
 func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID {
 	if name == "" {
@@ -424,6 +424,14 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 			if _, ok := p.qualifiedModuleAliasRHS(alias, decl); ok {
 				matches = append(matches, alias.Target)
 				bestDistance = distance
+			}
+		}
+		for _, alias := range p.ImportAliases {
+			if alias.Scope == current.ID && alias.LocalName == name {
+				if typ, ok := p.selectiveTypeAliasTarget(current, alias); ok {
+					matches = append(matches, typ)
+					bestDistance = distance
+				}
 			}
 		}
 		break
@@ -460,7 +468,26 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 	}
 	if typ.Kind == TypeNominal && typ.Name != "" {
 		resolved, resolvedOK := p.ResolveTypeName(scope, typ.Name)
-		return resolvedOK && resolved == typeID
+		if resolvedOK && resolved == typeID {
+			return true
+		}
+		for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+			if current.Kind != ScopeModule || !current.Initial {
+				continue
+			}
+			for _, alias := range p.ImportAliases {
+				if target, ok := p.selectiveTypeAliasTarget(current, alias); !ok || target != typeID {
+					continue
+				}
+				// Resolve the local spelling at the call site, not at the import
+				// site: a nearer type can shadow the selected binding.
+				if resolved, ok := p.ResolveTypeName(scope, alias.LocalName); ok && resolved == typeID {
+					return true
+				}
+			}
+			break
+		}
+		return false
 	}
 	return true
 }

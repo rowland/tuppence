@@ -81,6 +81,12 @@ func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []s
 		for i := range p.ImportAliases {
 			alias := &p.ImportAliases[i]
 			if alias.Scope == current.ID && alias.LocalName == name {
+				if alias.Source == ImportAliasSourceSelective {
+					if typ, ok := p.selectiveTypeAliasTarget(current, *alias); ok {
+						matches = append(matches, selectorTypeBinding{typ: typ, imported: alias})
+					}
+					continue
+				}
 				for _, typ := range p.appendSelectorTypes(nil, alias.Declaration) {
 					matches = append(matches, selectorTypeBinding{typ: typ, imported: alias})
 				}

@@ -132,6 +132,11 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	if len(bindings) != 1 || bindings[0].typ != target.ID {
 		return 0, false
 	}
+	if imported := bindings[0].imported; imported != nil && imported.Source == ImportAliasSourceSelective {
+		// The lexical selection already proved the path and visible export,
+		// which can name a private canonical nominal through a public alias.
+		return 0, true
+	}
 	if bindings[0].imported == nil {
 		decl, _ := p.Declarations.Find(bindings[0].declaration)
 		if moduleAlias, ok := p.Aliases.Find(decl.ID); ok {

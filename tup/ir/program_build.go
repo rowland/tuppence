@@ -24,7 +24,23 @@ func BuildIndexedProgramWithParsedModulesReport(filenames []string, target Compi
 
 func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module) {
 	program.collectParsedImports(parsed)
-	blockedFunctions := program.compileParsedModuleTypes(parsed)
+	selections := make(map[ModuleID][]parsedSelectiveImport)
+	declaredNames := make(map[ModuleID]map[string]bool)
+	for _, module := range program.Modules {
+		syntax := parsed[module.ID]
+		lists, diagnostics := collectSelectiveImports(syntax, ScopeID(module.ID), program.SourceFiles)
+		program.Diagnostics = append(program.Diagnostics, diagnostics...)
+		if len(lists) != 0 {
+			selections[module.ID] = lists
+			declaredNames[module.ID] = parsedModuleTypeNames(syntax)
+		}
+	}
+	blockedFunctions, batches := program.compileParsedModuleTypes(parsed)
+	// Check whole lists against the installed exports before considering
+	// their RHS uses. A rejected list must not affect type-batch resolution.
+	for _, module := range program.Modules {
+		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID])
+	}
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil && !blockedFunctions[module.ID] {
 			CompileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations))
@@ -35,7 +51,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 // Collect in inventory order to allocate stable identities, then install each
 // module's batch only after the parsed exports it actually references.
 // Only a failed qualified batch prevents lowering the module's functions.
-func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast.Module) map[ModuleID]bool {
+func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast.Module) (map[ModuleID]bool, map[ModuleID]CollectedTypeDeclarations) {
 	batches := make(map[ModuleID]CollectedTypeDeclarations)
 	next := nextDeclarationID(program.Declarations)
 	for _, module := range program.Modules {
@@ -93,7 +109,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			blockedFunctions[module] = true
 		}
 	}
-	return blockedFunctions
+	return blockedFunctions, batches
 }
 
 func (program *IndexedProgram) collectParsedImports(parsed map[ModuleID]*ast.Module) {
