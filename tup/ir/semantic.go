@@ -116,9 +116,8 @@ func (p IndexedProgram) Valid() bool {
 		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, ref.Origin) {
 			return false
 		}
-		if reference.Qualifier != "" {
-			if scope.Kind != ScopeFunction || reference.GenericDeclaration.Valid() ||
-				!p.ownsQualifiedAliasRHS(reference) || !p.validQualifiedAliasTarget(reference, typ) {
+		if reference.moduleAliasRHS() {
+			if scope.Kind != ScopeFunction || !p.ownsModuleAliasRHS(reference) || !p.validModuleAliasTarget(reference, typ) {
 				return false
 			}
 		} else if typ.Kind == TypeGenericParameter {

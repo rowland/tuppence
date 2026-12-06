@@ -33,7 +33,8 @@ func TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, err
 
 func newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
 	declaration := ast.NewTypeDeclaration(lhs, rhs)
-	if _, tuple := rhs.(*ast.TypeTuple); tuple {
+	switch rhs.(type) {
+	case *ast.TypeTuple, *ast.InlineImportTypeReference:
 		first := skipTrivia(tokens)[0]
 		last := tokens[len(tokens)-len(remainder)-1]
 		declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
@@ -71,9 +72,14 @@ func TypeDeclarationLHS(tokens []tok.Token) (*ast.TypeDeclarationLHS, []tok.Toke
 //                      | union_declaration
 //                      | enum_declaration
 //                      | contract_declaration
-//                      | type_reference .
+//                      | type_reference
+//                      | inline_import_type_reference .
 
 func TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclarationRHS, []tok.Token, error) {
+	if imported, remainder, err := inlineImportTypeReference(tokens); err != ErrNoMatch {
+		return imported, remainder, err
+	}
+
 	if nilableType, remainder, err := NilableType(tokens); err == nil {
 		return nilableType, remainder, nil
 	} else if err != ErrNoMatch {
@@ -135,6 +141,29 @@ func TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclarationRHS, []tok.Token
 	}
 
 	return nil, tokens, ErrNoMatch
+}
+
+// inline_import_type_reference = import_expression "." type_identifier .
+func inlineImportTypeReference(tokens []tok.Token) (*ast.InlineImportTypeReference, []tok.Token, error) {
+	imported, remainder, err := ImportExpression(tokens)
+	if err != nil {
+		return nil, remainder, err
+	}
+	remainder, found := Dot(remainder)
+	if !found {
+		return nil, remainder, errorExpectingTokenType(tok.TokDot, remainder)
+	}
+	member, remainder, err := TypeIdentifier(remainder)
+	if err == ErrNoMatch {
+		return nil, remainder, errorExpecting("type identifier", remainder)
+	}
+	if err != nil {
+		return nil, remainder, err
+	}
+	first := skipTrivia(tokens)[0]
+	ref := ast.NewInlineImportTypeReference(imported, member)
+	ref.SetPos(first.File, first.Offset, member.StartOffset+member.Length-first.Offset)
+	return ref, remainder, nil
 }
 
 // nilable_type = "?" local_type_reference .

@@ -44,16 +44,14 @@ func mixedBoundedSelectors(lhs *ast.FunctionDeclarationLHS) []ast.FunctionParame
 	return lhs.ParameterTypes.Parameters
 }
 
-// mixedBoundedDeclarationLHS inspects syntax, not just declarations that IR
-// currently lowers. A declaration LHS can occur in both statements and types.
-func mixedBoundedDeclarationLHS(root ast.TopLevelItem) []*ast.FunctionDeclarationLHS {
+// walkParsedSyntax visits syntax even in declarations that IR does not lower.
+func walkParsedSyntax(root ast.TopLevelItem, visit func(ast.Node)) {
 	base := reflect.TypeFor[ast.BaseNode]()
 	node := reflect.TypeFor[ast.Node]()
 	ownedStruct := func(t reflect.Type) bool {
 		return t.Kind() == reflect.Struct && t.PkgPath() == base.PkgPath() && t != base
 	}
 
-	var mixed []*ast.FunctionDeclarationLHS
 	seen := make(map[any]bool)
 	var walk func(reflect.Value)
 	walk = func(v reflect.Value) {
@@ -71,8 +69,8 @@ func mixedBoundedDeclarationLHS(root ast.TopLevelItem) []*ast.FunctionDeclaratio
 				return
 			}
 			seen[ptr] = true
-			if lhs, ok := ptr.(*ast.FunctionDeclarationLHS); ok && len(mixedBoundedSelectors(lhs)) != 0 {
-				mixed = append(mixed, lhs)
+			if syntax, ok := ptr.(ast.Node); ok {
+				visit(syntax)
 			}
 			walk(v.Elem())
 		case reflect.Struct:
@@ -100,5 +98,4 @@ func mixedBoundedDeclarationLHS(root ast.TopLevelItem) []*ast.FunctionDeclaratio
 		}
 	}
 	walk(reflect.ValueOf(root))
-	return mixed
 }

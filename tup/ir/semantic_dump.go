@@ -46,6 +46,9 @@ func (p IndexedProgram) Dump() string {
 		if reference.Qualifier != "" {
 			fmt.Fprintf(&out, " qualifier=%s", reference.Qualifier)
 		}
+		if reference.ImportModule.Valid() {
+			fmt.Fprintf(&out, " import_path=%q import_module=%d", reference.ImportPath, reference.ImportModule)
+		}
 		fmt.Fprintf(&out, " type=%d origin_file=%d generic_declaration=%d\n", reference.Type, ref.Origin.Primary.File, reference.GenericDeclaration)
 	}
 

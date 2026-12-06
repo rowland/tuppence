@@ -335,10 +335,13 @@ a chain of local aliases; the canonical foreign nominal must be exported in that
 case. A qualified RHS such as `Local = other_module.RemoteType` resolves only
 through the exact named import and an exported module-scope member of that
 module, which may itself be an alias to a nominal. The snapshot retains the
-qualifier and checks the RHS provenance and canonical identity; the import does
-not otherwise expose its members to unqualified lookup. Module-level qualified
-alias installation, inline imports, local contracts, new local types, and aliases
-in unmodeled body scopes are not lowered by this pass.
+qualifier and checks the RHS provenance and canonical identity. An inline RHS
+`Local = import("other").RemoteType` instead records the decoded requested path
+and resolved module identity and checks them against the same module resolver.
+It introduces no module binding. Neither form exposes other members to
+unqualified lookup. Module-level qualified or inline alias installation, local
+contracts, new local types, and aliases in unmodeled body scopes are not lowered
+by this pass.
 
 ### Tuple schemas and construction
 

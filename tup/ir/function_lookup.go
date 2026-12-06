@@ -294,17 +294,22 @@ func (p IndexedProgram) qualifiedFunctionVisible(callScope ScopeID, qualifier st
 }
 
 func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier string, declaration Declaration) bool {
-	caller, ok := p.Scopes.Find(callScope)
-	if !ok {
+	declScope, ok := p.Scopes.Find(declaration.Scope)
+	if !ok || !declaration.Exported {
 		return false
 	}
-	declScope, ok := p.Scopes.Find(declaration.Scope)
-	if !ok || !declaration.Exported || caller.Module == declScope.Module {
-		return false
+	module := p.qualifiedImportTarget(callScope, qualifier)
+	return module.Valid() && module == declScope.Module
+}
+
+func (p IndexedProgram) qualifiedImportTarget(callScope ScopeID, qualifier string) ModuleID {
+	caller, ok := p.Scopes.Find(callScope)
+	if !ok {
+		return 0
 	}
 	module, ok := p.Modules.Find(caller.Module)
 	if !ok {
-		return false
+		return 0
 	}
 	var imported *ImportBinding
 	for i := range module.Imports {
@@ -313,11 +318,14 @@ func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier
 			continue
 		}
 		if imported != nil {
-			return false
+			return 0
 		}
 		imported = binding
 	}
-	return imported != nil && imported.Target == declScope.Module
+	if imported == nil || imported.Target == caller.Module {
+		return 0
+	}
+	return imported.Target
 }
 
 func (p IndexedProgram) selectCandidateTier(candidates []FunctionID) []FunctionID {

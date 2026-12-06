@@ -77,6 +77,8 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	var pending []pendingFunction
 	var diagnostics []Diagnostic
 	contracts := make(map[string][]*ast.TypeDeclaration)
+	// Module-scope type declarations are handled by the type collector.
+	knownInlineAliases := make(map[*ast.InlineImportTypeReference]bool)
 	for _, item := range module.TopLevelItems {
 		var decl *ast.TypeDeclaration
 		switch item := item.(type) {
@@ -86,6 +88,9 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			decl = &item.Type
 		}
 		if decl != nil && decl.LHS != nil && decl.LHS.Name != nil {
+			if rhs, ok := decl.RHS.(*ast.InlineImportTypeReference); ok {
+				knownInlineAliases[rhs] = true
+			}
 			if _, contract := decl.RHS.(*ast.ContractDeclaration); contract {
 				name := decl.LHS.Name.Name
 				contracts[name] = append(contracts[name], decl)
@@ -110,6 +115,13 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	var nextScope ScopeID = 1
 	var bodies []parsedFunctionBodyScope
 	addBodyScope := func(parent ScopeID, owner *ast.FunctionDeclaration) ScopeID {
+		for _, stmt := range owner.Body.Body.Statements {
+			if decl, ok := stmt.(*ast.TypeDeclaration); ok && decl != nil {
+				if rhs, ok := decl.RHS.(*ast.InlineImportTypeReference); ok {
+					knownInlineAliases[rhs] = true
+				}
+			}
+		}
 		for {
 			if _, used := scopeIndices[nextScope]; !used {
 				break
@@ -135,12 +147,20 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		// Preflight even items that aren't lowered (e.g. wrapped declarations,
 		// contracts and declarations in blocks outside direct function bodies).
-		for _, lhs := range mixedBoundedDeclarationLHS(item) {
-			if !supported[lhs] {
-				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
-					Message: "overload selectors on a constrained generic declaration are not supported in this context", Origin: parsedFunctionOriginNode(lhs.BoundedTypeParameter.Name, files)})
+		walkParsedSyntax(item, func(node ast.Node) {
+			switch node := node.(type) {
+			case *ast.FunctionDeclarationLHS:
+				if len(mixedBoundedSelectors(node)) != 0 && !supported[node] {
+					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
+						Message: "overload selectors on a constrained generic declaration are not supported in this context", Origin: parsedFunctionOriginNode(node.BoundedTypeParameter.Name, files)})
+				}
+			case *ast.InlineImportTypeReference:
+				if !knownInlineAliases[node] {
+					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
+						Message: "inline import type aliases are only supported in plain function-body scopes modeled for local signatures", Origin: parsedFunctionOriginNode(node, files)})
+				}
 			}
-		}
+		})
 	}
 	usedReferences := make(map[TypeReferenceID]bool, len(program.TypeReferences))
 	for _, reference := range program.TypeReferences {

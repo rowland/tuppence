@@ -201,6 +201,7 @@ const (
 	NodeTypeReference
 	NodeUnionType
 	NodeUnionWithError
+	NodeInlineImportTypeReference
 )
 
 func (t NodeType) String() string {
@@ -405,4 +406,7 @@ var NodeTypes = map[NodeType]string{
 	NodeTypeReference:          "TypeReference",
 	NodeUnionType:              "UnionType",
 	NodeUnionWithError:         "UnionWithError",
+
+	// Type declaration RHS only.
+	NodeInlineImportTypeReference: "InlineImportTypeReference",
 }

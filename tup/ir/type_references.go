@@ -21,13 +21,25 @@ type ResolvedTypeReference struct {
 	Type               TypeID
 	GenericDeclaration DeclID // Nonzero only for a function-local generic use.
 	Qualifier          string // The local module binding for a qualified alias RHS.
+	ImportPath         string // Decoded request for an inline import alias RHS.
+	ImportModule       ModuleID
 }
 
 // Valid reports whether the reference and resolved type are valid.
 func (r ResolvedTypeReference) Valid() bool {
-	return r.Reference.Valid() && r.Type.Valid() &&
-		(r.Qualifier == "" || (!r.GenericDeclaration.Valid() && !strings.Contains(r.Qualifier, ".") &&
-			!strings.Contains(r.Reference.Name, ".") && strings.TrimSpace(r.Qualifier) == r.Qualifier))
+	if !r.Reference.Valid() || !r.Type.Valid() || (r.ImportPath != "") != r.ImportModule.Valid() {
+		return false
+	}
+	if !r.moduleAliasRHS() {
+		return true
+	}
+	return !r.GenericDeclaration.Valid() && !strings.Contains(r.Reference.Name, ".") &&
+		!strings.Contains(r.Qualifier, ".") && strings.TrimSpace(r.Qualifier) == r.Qualifier &&
+		(r.ImportPath == "" || (r.Qualifier == "" && strings.TrimSpace(r.ImportPath) != ""))
+}
+
+func (r ResolvedTypeReference) moduleAliasRHS() bool {
+	return r.Qualifier != "" || r.ImportModule.Valid()
 }
 
 // ResolveTypeReferences resolves references in input order and returns all

@@ -3,6 +3,7 @@ package ir
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
 )
@@ -34,9 +35,12 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 			name := decl.LHS.Name
 			origin := parsedFunctionOriginNode(name, files)
 			rhs, direct := decl.RHS.(*ast.TypeReference)
-			if !direct || rhs == nil || rhs.TypeIdentifier == nil || len(rhs.Identifiers) > 1 || (len(rhs.Identifiers) == 1 && rhs.Identifiers[0] == nil) || decl.LHS.TypeParameters != nil {
+			imported, inline := decl.RHS.(*ast.InlineImportTypeReference)
+			validDirect := direct && rhs != nil && rhs.TypeIdentifier != nil && (len(rhs.Identifiers) == 0 || (len(rhs.Identifiers) == 1 && rhs.Identifiers[0] != nil))
+			validInline := inline && imported != nil && imported.Import != nil && imported.Import.Path != nil && imported.Member != nil
+			if decl.LHS.TypeParameters != nil || (!validDirect && !validInline) {
 				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "LOCAL_TYPE_DECLARATION_UNSUPPORTED",
-					Message: fmt.Sprintf("local type declaration %q must be a direct alias with at most one module qualifier in a scope containing local function signatures", name.Name), Origin: origin})
+					Message: fmt.Sprintf("local type declaration %q must be a direct alias through a name, named module import, or inline module import", name.Name), Origin: origin})
 				continue
 			}
 			if slices.ContainsFunc(scope.Entries, func(entry ScopeEntry) bool { return entry.Name == name.Name }) {
@@ -46,20 +50,30 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 			}
 			identity, entry := parsedTypeDeclarationIdentity(decl, scope.ID, origin.Primary.File, *nextDecl)
 			entry.Offset = origin.Primary.Start
-			ref := NewTypeReferenceFromAST(nextRef(), scope.ID, origin.Primary.File, rhs)
-			qualifier := ""
-			if len(rhs.Identifiers) == 1 {
-				qualifier = rhs.Identifiers[0].Name
-				ref.Name = rhs.TypeIdentifier.Name
+			var resolved ResolvedTypeReference
+			if validInline {
+				refOrigin := parsedFunctionOriginNode(imported, files)
+				path := imported.Import.Path.StringValue
+				module, diagnostic := p.resolveInlineAliasImport(scope.Module, path, refOrigin)
+				if !module.Valid() {
+					diagnostics = append(diagnostics, diagnostic)
+					continue
+				}
+				resolved = ResolvedTypeReference{Reference: TypeReference{ID: nextRef(), Scope: scope.ID, Name: imported.Member.Name, Origin: refOrigin},
+					ImportPath: path, ImportModule: module}
+			} else {
+				resolved.Reference = NewTypeReferenceFromAST(nextRef(), scope.ID, origin.Primary.File, rhs)
+				if len(rhs.Identifiers) == 1 {
+					resolved.Qualifier = rhs.Identifiers[0].Name
+					resolved.Reference.Name = rhs.TypeIdentifier.Name
+				}
 			}
-			identity.Origin.Primary.End = ref.Origin.Primary.End
+			identity.Origin.Primary.End = resolved.Reference.Origin.Primary.End
 			*nextDecl = identity.ID + 1
 			p.Declarations = append(p.Declarations, identity)
 			scope.Entries = append(scope.Entries, entry)
 			byDeclaration[identity.ID] = len(aliases)
-			aliases = append(aliases, pendingAlias{declaration: identity.ID, ResolvedTypeReference: ResolvedTypeReference{
-				Reference: ref, Qualifier: qualifier,
-			}})
+			aliases = append(aliases, pendingAlias{declaration: identity.ID, ResolvedTypeReference: resolved})
 		}
 	}
 	if len(diagnostics) != 0 {
@@ -75,7 +89,7 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 		alias.visiting = true
 		ref := alias.Reference
 		target, local := 0, false
-		if alias.Qualifier == "" {
+		if !alias.moduleAliasRHS() {
 			target, local = byDeclaration[p.findFunctionScopedTypeDeclaration(ref.Scope, ref.Name)]
 		}
 		if local {
@@ -88,10 +102,14 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 		} else {
 			name := ref.Name
 			var candidates []TypeID
-			if alias.Qualifier != "" {
+			switch {
+			case alias.ImportModule.Valid():
+				name = fmt.Sprintf("import(%q).%s", alias.ImportPath, name)
+				candidates = p.findExportedModuleTypeCandidates(alias.ImportModule, ref.Name)
+			case alias.Qualifier != "":
 				name = alias.Qualifier + "." + name
 				candidates = p.findQualifiedSelectorTypeCandidates(ref.Scope, alias.Qualifier, ref.Name)
-			} else {
+			default:
 				candidates = p.findSelectorTypeCandidates(ref.Scope, ref.Name)
 			}
 			id, ok, diagnostic := resolveTypeCandidates(candidates, name, ref.Origin)
@@ -131,4 +149,20 @@ func (p *IndexedProgram) stageParsedLocalAliases(bodies []parsedFunctionBodyScop
 		}
 	}
 	return diagnostics
+}
+
+func (p IndexedProgram) resolveInlineAliasImport(from ModuleID, path string, origin Origin) (ModuleID, Diagnostic) {
+	if strings.TrimSpace(path) == "" {
+		return 0, Diagnostic{Severity: SeverityError, Code: "IMPORT_PATH_INVALID", Message: "module import path must not be blank", Origin: origin}
+	}
+	module, ok := p.Modules.ResolveImport(from, path, p.ModuleResolution)
+	if !ok {
+		diagnostic := NewUnresolvedImportDiagnostic(origin, path, p.Modules.ResolveImportCandidates(from, path, p.ModuleResolution))
+		diagnostic.ImportSearchRoots = importSearchRoots(p.ModuleResolution)
+		return 0, diagnostic
+	}
+	if module == from {
+		return 0, Diagnostic{Severity: SeverityError, Code: "IMPORT_SELF", Message: fmt.Sprintf("module cannot import itself: %q", path), Origin: origin, ImportPath: path}
+	}
+	return module, Diagnostic{}
 }

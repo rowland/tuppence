@@ -1,0 +1,14 @@
+# An inline import binds only the local type name.
+use_remote = fn() _ {
+    Local = import("other").RemoteType
+    identity = fn(value: Local) Local { value }
+    1
+}
+
+use_remote = fn() _ {
+    Local = import("other").RemoteType
+    identity = fn(value: Local) Local {
+        value
+    }
+    1
+}

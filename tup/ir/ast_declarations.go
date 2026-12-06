@@ -379,6 +379,14 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		var root interface{}
 		var kind TypeKind
 		switch rhs := declaration.RHS.(type) {
+		case *ast.InlineImportTypeReference:
+			if rhs != nil {
+				origin.Primary.Start = uint32(rhs.Pos().Offset)
+				origin.Primary.End = uint32(rhs.End().Offset)
+			}
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
+				Message: "module-level inline import type aliases are not supported", Origin: origin})
+			continue
 		case *ast.DynamicArrayType:
 			root, kind = rhs, TypeArray
 		case *ast.FixedSizeArrayType:

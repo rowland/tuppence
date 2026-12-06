@@ -41,9 +41,9 @@ func (t TypeAliasTable) Valid() bool {
 	return true
 }
 
-// Qualified references are currently produced only for local alias RHSes. Check
+// Module member references are currently produced only for local alias RHSes. Check
 // the reverse edge too: every such reference must have exactly one alias owner.
-func (p IndexedProgram) ownsQualifiedAliasRHS(rhs ResolvedTypeReference) bool {
+func (p IndexedProgram) ownsModuleAliasRHS(rhs ResolvedTypeReference) bool {
 	owned := false
 	for _, alias := range p.Aliases {
 		if alias.Target != rhs.Type || alias.Origin.Primary != rhs.Reference.Origin.Primary {
@@ -86,10 +86,10 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	if !rhs.Reference.ID.Valid() {
 		return 0, false
 	}
-	if rhs.Qualifier != "" {
-		// The named import and exported member, not the original nominal
+	if rhs.moduleAliasRHS() {
+		// The import and exported member, not the original nominal
 		// spelling or the presence of any import of its home, prove access.
-		return 0, p.validQualifiedAliasTarget(rhs, target)
+		return 0, p.validModuleAliasTarget(rhs, target)
 	}
 	name := rhs.Reference.Name
 	if dependency := p.findFunctionScopedTypeDeclaration(scope.ID, name); dependency.Valid() {
@@ -133,9 +133,22 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 	return 0, false
 }
 
-func (p IndexedProgram) validQualifiedAliasTarget(rhs ResolvedTypeReference, target Type) bool {
+func (p IndexedProgram) validModuleAliasTarget(rhs ResolvedTypeReference, target Type) bool {
 	ref := rhs.Reference
-	matches := p.findQualifiedSelectorTypeCandidates(ref.Scope, rhs.Qualifier, ref.Name)
+	var matches []TypeID
+	if rhs.ImportModule.Valid() {
+		scope, ok := p.Scopes.Find(ref.Scope)
+		if !ok {
+			return false
+		}
+		module, resolved := p.Modules.ResolveImport(scope.Module, rhs.ImportPath, p.ModuleResolution)
+		if !resolved || module == scope.Module || module != rhs.ImportModule {
+			return false
+		}
+		matches = p.findExportedModuleTypeCandidates(module, ref.Name)
+	} else {
+		matches = p.findQualifiedSelectorTypeCandidates(ref.Scope, rhs.Qualifier, ref.Name)
+	}
 	return target.Kind == TypeNominal && len(matches) == 1 && matches[0] == target.ID
 }
 

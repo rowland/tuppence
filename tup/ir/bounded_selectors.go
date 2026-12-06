@@ -93,13 +93,20 @@ func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []s
 }
 
 func (p IndexedProgram) findQualifiedSelectorTypeCandidates(scope ScopeID, qualifier, name string) []TypeID {
+	return p.findExportedModuleTypeCandidates(p.qualifiedImportTarget(scope, qualifier), name)
+}
+
+func (p IndexedProgram) findExportedModuleTypeCandidates(module ModuleID, name string) []TypeID {
+	if !module.Valid() {
+		return nil
+	}
 	var matches []TypeID
 	for _, declaration := range p.Declarations {
-		if declaration.Kind != DeclType || declaration.Name != name {
+		if declaration.Kind != DeclType || declaration.Name != name || !declaration.Exported {
 			continue
 		}
 		owner, ok := p.Scopes.Find(declaration.Scope)
-		if ok && owner.Kind == ScopeModule && p.qualifiedDeclarationVisible(scope, qualifier, declaration) {
+		if ok && owner.Kind == ScopeModule && owner.Module == module {
 			matches = p.appendSelectorTypes(matches, declaration.ID)
 		}
 	}

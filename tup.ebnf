@@ -249,6 +249,8 @@ initializer = assignment .
 
 inline_for_expression = "inline" "for" for_in_header for_block .
 
+inline_import_type_reference = import_expression "." type_identifier .
+
 inline_union = "(" union_type ")" .
 
 integer_literal = binary_literal
@@ -596,7 +598,8 @@ type_declaration_rhs = nilable_type
                      | union_declaration
                      | enum_declaration
                      | contract_declaration
-                     | type_reference .
+                     | type_reference
+                     | inline_import_type_reference .
 
 type_identifier = uppercase_letter { letter | decimal_digit | "_" } .
 

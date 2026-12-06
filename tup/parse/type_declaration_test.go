@@ -241,6 +241,19 @@ func TestTypeDeclarationLHS(t *testing.T) {
 	}
 }
 
+func TestInlineImportTypeDeclaration(t *testing.T) {
+	const input = `Local = import("other").RemoteType`
+	want := ast.NewTypeDeclaration(
+		ast.NewTypeDeclarationLHS(nil, ast.NewTypeIdentifier("Local", nil, 0, 5), nil),
+		ast.NewInlineImportTypeReference(ast.NewImportExpression(ast.NewStringLiteral(`"other"`, "other", nil, 0, 7)),
+			ast.NewTypeIdentifier("RemoteType", nil, 0, 10)),
+	)
+	RunParseTest(t, "inline import alias", input, want, false, "TypeDeclaration", TypeDeclaration, StringerCheck[*ast.TypeDeclaration])
+	for _, input := range []string{`Local = import("other")`, `Local = import("other").value`} {
+		RunParseTest(t, "missing type member", input, nil, true, "TypeDeclaration", TypeDeclaration, StringerCheck[*ast.TypeDeclaration])
+	}
+}
+
 func TestTypeDeclaration(t *testing.T) {
 	tests := []struct {
 		name    string

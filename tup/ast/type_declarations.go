@@ -67,7 +67,8 @@ func (d *TypeDeclarationLHS) String() string {
 //                      | union_declaration
 //                      | enum_declaration
 //                      | contract_declaration
-//                      | type_reference .
+//                      | type_reference
+//                      | inline_import_type_reference .
 
 type TypeDeclarationRHS interface {
 	Node
@@ -86,3 +87,20 @@ func (n UnionDeclaration) typeDeclarationRHSNode()    {}
 func (n EnumDeclaration) typeDeclarationRHSNode()     {}
 func (n ContractDeclaration) typeDeclarationRHSNode() {}
 func (n TypeReference) typeDeclarationRHSNode()       {}
+
+// inline_import_type_reference = import_expression "." type_identifier .
+type InlineImportTypeReference struct {
+	BaseNode
+	Import *ImportExpression
+	Member *TypeIdentifier
+}
+
+func NewInlineImportTypeReference(imported *ImportExpression, member *TypeIdentifier) *InlineImportTypeReference {
+	return &InlineImportTypeReference{BaseNode: BaseNode{Type: NodeInlineImportTypeReference}, Import: imported, Member: member}
+}
+
+func (n *InlineImportTypeReference) String() string {
+	return fmt.Sprintf("%s.%s", n.Import, n.Member)
+}
+
+func (*InlineImportTypeReference) typeDeclarationRHSNode() {}
