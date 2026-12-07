@@ -36,6 +36,171 @@ func TestParsedNamedModuleValueBodyReference(t *testing.T) {
 	}
 }
 
+func TestParsedInlineModuleValueBodyReference(t *testing.T) {
+	for _, provider := range []string{"alib", "zlib"} {
+		for _, tc := range []struct {
+			name, body string
+		}{
+			{"bare", fmt.Sprintf("{ import(%q).answer }", provider)},
+			{"return", fmt.Sprintf("{ return import(%q).answer }", provider)},
+			{"grouped", fmt.Sprintf("{ return ((import(%q).answer)) }", provider)},
+		} {
+			t.Run(provider+"/"+tc.name, func(t *testing.T) {
+				consumer := fmt.Sprintf("use = fn() _ %s\n", tc.body)
+				p, report := buildSelectiveFunctions(t, provider, "answer: 42\n", consumer)
+				if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || len(p.ImportAliases) != 0 || !p.Valid() {
+					t.Fatalf("inline module value reference not lowered: %s", p.Dump())
+				}
+				expr := p.Expressions[0]
+				main, _ := p.Modules.Find(p.PrimaryModule)
+				pathStart := uint32(strings.Index(consumer, fmt.Sprintf("%q", provider)))
+				memberStart := uint32(strings.LastIndex(consumer, "answer"))
+				providerIndex := slices.IndexFunc(p.Modules, func(module Module) bool { return module.Name == provider })
+				if providerIndex < 0 {
+					t.Fatal(p.Dump())
+				}
+				providerModule := p.Modules[providerIndex]
+				if expr.Name != "answer" || expr.Qualifier != "" || expr.ImportPath != provider || expr.ImportBinding.Valid() || !expr.ImportModule.Valid() || expr.Declaration == 0 ||
+					expr.ImportModule != providerModule.ID || expr.Origin.Primary != (Span{File: main.Files[0], Start: memberStart, End: memberStart + 6}) ||
+					expr.ImportOrigin.Primary != (Span{File: main.Files[0], Start: pathStart, End: pathStart + uint32(len(provider)+2)}) {
+					t.Fatalf("incorrect inline module value reference: %s", p.Dump())
+				}
+			})
+		}
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceRejectsSelfImport(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "use = fn() _ { return import(\"main\").answer }\n")
+	if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "IMPORT_SELF" || len(p.Expressions) != 0 || !p.Valid() {
+		t.Fatalf("inline self-import was accepted: %s", p.Dump())
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceRejectsUnsupportedForms(t *testing.T) {
+	for _, tc := range []struct {
+		name, library, body string
+	}{
+		{"call", "answer: 42\n", "{ import(\"lib\").answer() }"},
+		{"arithmetic", "answer: 42\n", "{ return import(\"lib\").answer + 1 }"},
+		{"extra member", "answer: 42\n", "{ return import(\"lib\").answer.more }"},
+		{"private", "answer = 42\n", "{ return import(\"lib\").answer }"},
+		{"missing", "other: 42\n", "{ return import(\"lib\").answer }"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			consumer := "use = fn() _ " + tc.body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", tc.library, consumer)
+			if len(report.Diagnostics) != 0 || len(p.Expressions) != 0 || len(p.ImportAliases) != 0 || !p.Valid() {
+				t.Fatalf("unsupported inline module value reference was lowered: %s", p.Dump())
+			}
+		})
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceRollback(t *testing.T) {
+	consumer := "good = fn() _ { return import(\"lib\").answer }\nbad = fn() _ { return import(\"lib\").answer + 1 }\n"
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", consumer)
+	bodyScopes := slices.Collect(func(yield func(Scope) bool) {
+		for _, scope := range p.Scopes {
+			if scope.Kind == ScopeFunction && !yield(scope) {
+				return
+			}
+		}
+	})
+	if len(report.Diagnostics) != 0 || len(p.Functions) != 2 || len(p.Expressions) != 1 || len(bodyScopes) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceDecodesImportPath(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "alib", "answer: 42\n", "use = fn() _ { return import(\"a\\x6cib\").answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || p.Expressions[0].ImportPath != "alib" || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceIgnoresFormalShadowing(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "use = fn(lib: any) _ { return import(\"lib\").answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceRejectsEquivalentPathMutation(t *testing.T) {
+	filenames := []string{"app/lib.tup", "app/main.tup"}
+	texts := []string{"answer: 42\n", "use = fn() _ { return import(\"./lib\").answer }\n"}
+	parsed := make(map[ModuleID]*ast.Module)
+	sources := make(map[FileID]*source.Source)
+	for i, filename := range filenames {
+		id := ModuleID(i + 1)
+		sources[FileID(id)] = source.NewSource([]byte(texts[i]), filename)
+		moduleName, ok := ParseModuleFileName(filename)
+		if !ok {
+			t.Fatal(filename)
+		}
+		module, err := parse.Module(sources[FileID(id)], ast.NewModule(moduleName.ModuleName))
+		if err != nil {
+			t.Fatal(err)
+		}
+		parsed[id] = module
+	}
+	p, report, invalid := BuildIndexedProgramWithParsedModulesReport(filenames, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "app/main"}, PrologConfig{}, parsed, sources)
+	if len(invalid) != 0 || len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || p.Expressions[0].ImportPath != "./lib" || !p.Valid() {
+		t.Fatalf("%v %s", report.Diagnostics, p.Dump())
+	}
+	forged := p
+	forged.Expressions = slices.Clone(p.Expressions)
+	forged.Expressions[0].ImportPath = "lib"
+	if forged.Valid() {
+		t.Fatal("equivalent inline import path mutation was accepted")
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceRejectsForgedProvenance(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "use = fn() _ { return import(\"lib\").answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	for _, edit := range []func(*IndexedProgram){
+		func(p *IndexedProgram) { p.Expressions[0].ImportPath = "other" },
+		func(p *IndexedProgram) { p.Expressions[0].ImportModule = p.PrimaryModule },
+		func(p *IndexedProgram) { p.Expressions[0].Declaration = 0 },
+		func(p *IndexedProgram) { p.Expressions[0].ImportOrigin = p.Expressions[0].Origin },
+	} {
+		forged := p
+		forged.Expressions = slices.Clone(p.Expressions)
+		edit(&forged)
+		if forged.Valid() {
+			t.Fatal(forged.Dump())
+		}
+	}
+}
+
+func TestParsedInlineModuleValueBodyReferenceRejectsForgedSelfImport(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "answer: 7\nuse = fn() _ { return import(\"lib\").answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	mainAnswer := slices.IndexFunc(p.Declarations, func(decl Declaration) bool {
+		if decl.Name != "answer" {
+			return false
+		}
+		scope, ok := p.Scopes.Find(decl.Scope)
+		return ok && scope.Module == p.PrimaryModule
+	})
+	if mainAnswer < 0 {
+		t.Fatal(p.Dump())
+	}
+	forged := p
+	forged.Expressions = slices.Clone(p.Expressions)
+	forged.Expressions[0].ImportPath = "main"
+	forged.Expressions[0].ImportModule = p.PrimaryModule
+	forged.Expressions[0].Declaration = p.Declarations[mainAnswer].ID
+	if forged.Valid() {
+		t.Fatal("forged inline self-import was accepted")
+	}
+}
+
 func TestParsedNamedModuleValueBodyReferenceRequiresIntegerExport(t *testing.T) {
 	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "lib = import(\"lib\")\nuse = fn() _ { lib.answer }\n")
 	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {

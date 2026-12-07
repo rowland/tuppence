@@ -1,6 +1,10 @@
 package ir
 
-import "testing"
+import (
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 func TestReferenceExpressionValidity(t *testing.T) {
 	cases := []ReferenceExpr{
@@ -12,6 +16,20 @@ func TestReferenceExpressionValidity(t *testing.T) {
 		if !reference.Valid() {
 			t.Errorf("reference expression %#v must be valid", reference)
 		}
+	}
+}
+
+func TestReferenceExpressionAcceptsParserDecodedEscapedImportPath(t *testing.T) {
+	reference := ReferenceExpr{
+		ID: ExprID(1), Scope: ScopeID(1), Declaration: DeclID(2), Name: "answer",
+		ImportPath: "a'b", ImportPathLiteral: ast.NewStringLiteral("\"a\\'b\"", "a'b", nil, 0, 6).StringValue, ImportModule: ModuleID(3), ImportOrigin: testOrigin(), Origin: Origin{Primary: Span{File: FileID(1), Start: 0, End: 6}},
+	}
+	if !reference.Valid() {
+		t.Fatal("parser-accepted escaped import path was rejected")
+	}
+	reference.ImportPath = "other"
+	if reference.Valid() {
+		t.Fatal("mutated escaped import path was accepted")
 	}
 }
 

@@ -1,16 +1,21 @@
 package ir
 
 import (
+	"fmt"
+
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/tok"
 )
 
 type parsedValueBodyReference struct {
-	function        int // Index in the installed function table.
-	qualifier       string
-	qualifierOrigin Origin
-	name            string
-	origin          Origin
+	function          int // Index in the installed function table.
+	qualifier         string
+	qualifierOrigin   Origin
+	importPath        string
+	importPathLiteral string
+	importOrigin      Origin
+	name              string
+	origin            Origin
 }
 
 func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedValueBodyReference, bool) {
@@ -22,7 +27,8 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 	if returned {
 		expr = ret.Expression
 	}
-	var qualifier, name string
+	var qualifier, importPath, importPathLiteral, name string
+	importOrigin := Origin{}
 	memberExpr := expr
 	switch expr := expr.(type) {
 	case *ast.FunctionIdentifier:
@@ -32,6 +38,14 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 	case *ast.MemberAccess:
 		var ok bool
 		qualifier, ok = directValueIdentifier(expr.Object)
+		if !ok {
+			if imported, importedOK := expr.Object.(*ast.ImportExpression); importedOK && imported.Path != nil {
+				importPath = imported.Path.StringValue
+				importPathLiteral = imported.Path.StringValue
+				importOrigin = parsedFunctionOriginNode(imported.Path, files)
+				ok = importPath != ""
+			}
+		}
 		member, memberOK := expr.Member.(*ast.Identifier)
 		if !ok || !memberOK {
 			return parsedValueBodyReference{}, false
@@ -50,10 +64,10 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 	file, indexed := files.Find(span.File)
 	if name == "" || name == "_" || qualifier == "_" || !indexed || file.Path != memberExpr.Pos().Filename ||
 		file.Path != fn.Pos().Filename || !owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End ||
-		!matchesDirectValueBodyTokens(fn.Body, span, qualifier, name, returned) {
+		!matchesDirectValueBodyTokens(fn.Body, span, qualifier, importPath, name, returned) {
 		return parsedValueBodyReference{}, false
 	}
-	return parsedValueBodyReference{qualifier: qualifier, qualifierOrigin: qualifierOrigin, name: name, origin: origin}, true
+	return parsedValueBodyReference{qualifier: qualifier, qualifierOrigin: qualifierOrigin, importPath: importPath, importPathLiteral: importPathLiteral, importOrigin: importOrigin, name: name, origin: origin}, true
 }
 
 // Check the original block tokens: a direct reference permits only balanced
@@ -69,7 +83,7 @@ func directValueIdentifier(node ast.Node) (string, bool) {
 	}
 }
 
-func matchesDirectValueBodyTokens(block *ast.Block, span Span, qualifier, name string, returned bool) bool {
+func matchesDirectValueBodyTokens(block *ast.Block, span Span, qualifier, importPath, name string, returned bool) bool {
 	if block.Source == nil || block.StartOffset < 0 || block.Length <= 0 {
 		return false
 	}
@@ -95,8 +109,12 @@ func matchesDirectValueBodyTokens(block *ast.Block, span Span, qualifier, name s
 		depth++
 		ident = next()
 	}
-	if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) ||
-		(qualifier == "" && ident.Value() != name) {
+	if importPath != "" {
+		if ident.Type != tok.TokKwImport || next().Type != tok.TokOpenParen || next().Type != tok.TokStrLit || next().Type != tok.TokCloseParen || next().Type != tok.TokDot {
+			return false
+		}
+		ident = next()
+	} else if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) || (qualifier == "" && ident.Value() != name) {
 		return false
 	}
 	if qualifier != "" {
@@ -145,7 +163,7 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 		scope := Scope{ID: nextScope, Parent: parent.ID, Module: parent.Module, Kind: ScopeFunction,
 			Origin: fn.Origin, Function: fn.ID}
 		p.Scopes = append(p.Scopes, scope)
-		target, ok := p.resolveImportedBodyValue(scope, body.qualifier, body.name)
+		target, ok := p.resolveImportedBodyValue(scope, body.qualifier, body.importPath, body.name)
 		importModule := p.qualifiedImportTarget(scope.ID, body.qualifier)
 		var importBinding BindingID
 		var importOrigin Origin
@@ -153,8 +171,18 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 			importBinding = binding.ID
 			importOrigin = binding.Origin
 		}
+		if body.importPath != "" {
+			importModule, ok = p.Modules.ResolveImport(parent.Module, body.importPath, p.ModuleResolution)
+			importOrigin = body.importOrigin
+			importBinding = 0
+			if ok && importModule == parent.Module {
+				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_SELF", Message: fmt.Sprintf("module cannot import itself: %q", body.importPath), Origin: body.importOrigin, ImportPath: body.importPath})
+				p.Scopes = p.Scopes[:len(p.Scopes)-1]
+				continue
+			}
+		}
 		expr := ReferenceExpr{ID: nextExpr, Scope: scope.ID, Declaration: target, Name: body.name, Qualifier: body.qualifier,
-			QualifierOrigin: body.qualifierOrigin, ImportBinding: importBinding, ImportModule: importModule, ImportOrigin: importOrigin, Origin: body.origin}
+			ImportPath: body.importPath, ImportPathLiteral: body.importPathLiteral, QualifierOrigin: body.qualifierOrigin, ImportBinding: importBinding, ImportModule: importModule, ImportOrigin: importOrigin, Origin: body.origin}
 		if !ok || !expr.Valid() {
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
 			continue
@@ -166,7 +194,15 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 	}
 }
 
-func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, name string) (DeclID, bool) {
+func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importPath, name string) (DeclID, bool) {
+	if importPath != "" {
+		target, ok := p.Modules.ResolveImport(scope.Module, importPath, p.ModuleResolution)
+		if !ok || target == scope.Module {
+			return 0, false
+		}
+		decl, ok := p.findExportedModuleValue(target, name)
+		return decl.ID, ok && decl.IntegerLiteral != nil
+	}
 	if qualifier != "" {
 		if fn, ok := p.bodyScopeFunction(scope); ok && namedParameterIndex(fn.Parameters, qualifier) >= 0 {
 			return 0, false

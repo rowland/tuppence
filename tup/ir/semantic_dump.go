@@ -137,6 +137,9 @@ func (p IndexedProgram) Dump() string {
 			if expression.Qualifier != "" {
 				fmt.Fprintf(&out, " qualifier=%s", expression.Qualifier)
 			}
+			if expression.ImportPath != "" {
+				fmt.Fprintf(&out, " import_path=%q import_module=%d", expression.ImportPath, expression.ImportModule)
+			}
 			fmt.Fprintf(&out, " origin_file=%d origin_start=%d origin_end=%d", span.File, span.Start, span.End)
 		}
 		out.WriteByte('\n')
