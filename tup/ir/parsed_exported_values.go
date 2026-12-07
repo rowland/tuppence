@@ -43,6 +43,9 @@ func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *
 		if literal, ok := export.Right.(*ast.IntegerLiteral); ok {
 			decl.IntegerLiteral = &IntegerLiteralTemplate{Text: literal.Value, Origin: rhs}
 		}
+		if literal, ok := export.Right.(*ast.FloatLiteral); ok {
+			decl.FloatLiteral = &FloatLiteralTemplate{Text: literal.Value, Value: literal.FloatValue, Origin: rhs}
+		}
 		if literal, ok := export.Right.(*ast.StringLiteral); ok {
 			decl.StringLiteral = &StringLiteralTemplate{Text: literal.Value, Value: literal.StringValue, Origin: rhs}
 		}
@@ -51,7 +54,7 @@ func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *
 		}
 		if !decl.hasSupportedValueTemplate() {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "EXPORTED_VALUE_INITIALIZER_UNSUPPORTED",
-				Message: "only direct integer or string literal export initializers are supported", Origin: rhs})
+				Message: "only direct integer, float, or string literal export initializers are supported", Origin: rhs})
 		}
 		p.Declarations = append(p.Declarations, decl)
 		scope.Entries = append(scope.Entries, ScopeEntry{Name: name, Declaration: next, Offset: origin.Primary.Start})

@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"math"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/parse"
@@ -35,6 +36,8 @@ type Declaration struct {
 	IntegerLiteral *IntegerLiteralTemplate
 	// StringLiteral is present only for a supported exported value template.
 	StringLiteral *StringLiteralTemplate
+	// FloatLiteral is present only for a supported exported value template.
+	FloatLiteral *FloatLiteralTemplate
 }
 
 // IntegerLiteralTemplate preserves the exact spelling for contextual typing at
@@ -50,6 +53,15 @@ type IntegerLiteralTemplate struct {
 type StringLiteralTemplate struct {
 	Text   string
 	Value  string
+	Origin Origin
+}
+
+// FloatLiteralTemplate preserves the exact spelling and parser-decoded value
+// for contextual typing at use sites, without assigning a runtime type or
+// allocating storage.
+type FloatLiteralTemplate struct {
+	Text   string
+	Value  float64
 	Origin Origin
 }
 
@@ -73,6 +85,18 @@ func isStringLiteralSpelling(text string) bool {
 	return !token.Invalid && token.Offset == 0 && int(token.Length) == len(text) && token.Type == tok.TokStrLit
 }
 
+func decodeFloatLiteral(text string) (float64, bool) {
+	tokens, err := tok.Tokenize([]byte(text), "")
+	if err != nil {
+		return 0, false
+	}
+	literal, remainder, err := parse.FloatLiteral(tokens)
+	if err != nil || literal == nil || literal.Value != text || len(remainder) != 1 || remainder[0].Type != tok.TokEOF || math.IsNaN(literal.FloatValue) || math.IsInf(literal.FloatValue, 0) {
+		return 0, false
+	}
+	return literal.FloatValue, true
+}
+
 func decodeStringLiteral(text string) (string, bool) {
 	tokens, err := tok.Tokenize([]byte(text), "")
 	if err != nil {
@@ -86,12 +110,25 @@ func decodeStringLiteral(text string) (string, bool) {
 }
 
 func (d Declaration) hasSupportedValueTemplate() bool {
-	return d.IntegerLiteral != nil || d.StringLiteral != nil
+	return d.IntegerLiteral != nil || d.StringLiteral != nil || d.FloatLiteral != nil
 }
 
 // Valid reports whether the declaration has the required identity and source data.
 func (d Declaration) Valid() bool {
 	if !d.ID.Valid() || !d.Scope.Valid() || strings.TrimSpace(d.Name) == "" || !d.Kind.Valid() || !d.Origin.Valid() {
+		return false
+	}
+	templateCount := 0
+	if d.IntegerLiteral != nil {
+		templateCount++
+	}
+	if d.StringLiteral != nil {
+		templateCount++
+	}
+	if d.FloatLiteral != nil {
+		templateCount++
+	}
+	if templateCount > 1 {
 		return false
 	}
 	if literal := d.IntegerLiteral; literal != nil {
@@ -109,6 +146,16 @@ func (d Declaration) Valid() bool {
 		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
 			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
 			d.Origin.Primary.contains(span) && isStringLiteralSpelling(literal.Text) && decodedOK && decoded == literal.Value
+	}
+	if literal := d.FloatLiteral; literal != nil {
+		if d.IntegerLiteral != nil || d.StringLiteral != nil {
+			return false
+		}
+		span := literal.Origin.Primary
+		decoded, decodedOK := decodeFloatLiteral(literal.Text)
+		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
+			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
+			d.Origin.Primary.contains(span) && decodedOK && decoded == literal.Value
 	}
 	return true
 }

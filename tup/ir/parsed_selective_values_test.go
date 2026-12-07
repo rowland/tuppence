@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -767,6 +768,108 @@ func TestParsedSelectiveValueImportProvenance(t *testing.T) {
 				t.Fatal(forged.Dump())
 			}
 		})
+	}
+}
+
+func TestParsedSelectiveValueImportFloatLiteralTemplate(t *testing.T) {
+	for _, tc := range []struct {
+		name, literal string
+		value         float64
+	}{
+		{"decimal", "123_456.789", 123456.789},
+		{"exponent", "6.02214076e23", 6.02214076e23},
+		{"exponent_only", "3e5", 3e5},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			for _, provider := range []string{"alib", "zlib"} {
+				t.Run(provider, func(t *testing.T) {
+					consumer := fmt.Sprintf("(pick: answer) = import(%q)\nuse = fn() _ { return import(%q).answer }\n", provider, provider)
+					p, report := buildSelectiveFunctions(t, provider, "answer: "+tc.literal+"\n", consumer)
+					if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 1 || len(p.Expressions) != 1 || len(p.Declarations) != 2 || !p.Valid() {
+						t.Fatalf("diag=%v: %s", report.Diagnostics, p.Dump())
+					}
+					declIndex := slices.IndexFunc(p.Declarations, func(decl Declaration) bool { return decl.Name == "answer" })
+					if declIndex < 0 {
+						t.Fatal(p.Dump())
+					}
+					decl := p.Declarations[declIndex]
+					providerFile := FileID(1)
+					if provider == "zlib" {
+						providerFile = 2
+					}
+					if decl.ID != p.ImportAliases[0].Declaration || p.Expressions[0].Declaration != decl.ID ||
+						decl.FloatLiteral == nil || decl.FloatLiteral.Text != tc.literal || decl.FloatLiteral.Value != tc.value ||
+						decl.FloatLiteral.Origin.Primary != (Span{File: providerFile, Start: 8, End: 8 + uint32(len(tc.literal))}) {
+						t.Fatalf("float template identity/provenance mismatch: %s", p.Dump())
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestParsedNamedModuleFloatValueBodyReference(t *testing.T) {
+	for _, provider := range []string{"alib", "zlib"} {
+		t.Run(provider, func(t *testing.T) {
+			consumer := fmt.Sprintf("lib = import(%q)\nuse = fn() _ { return lib.answer }\n", provider)
+			p, report := buildSelectiveFunctions(t, provider, "answer: 1.0e2\n", consumer)
+			if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || len(p.ImportAliases) != 0 || !p.Valid() {
+				t.Fatal(p.Dump())
+			}
+			decl, ok := p.Declarations.Find(p.Expressions[0].Declaration)
+			if !ok || decl.FloatLiteral == nil || decl.FloatLiteral.Text != "1.0e2" || decl.FloatLiteral.Value != 1.0e2 ||
+				p.Expressions[0].Qualifier != "lib" {
+				t.Fatal(p.Dump())
+			}
+		})
+	}
+}
+
+func TestParsedSelectiveValueImportRejectsForgedFloatLiteralTemplate(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 1.0\n", "(pick: answer) = import(\"lib\")\n")
+	if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 1 || len(p.Declarations) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	decl := &p.Declarations[0]
+	template := *decl.FloatLiteral
+	template.Value = 2.0
+	decl.FloatLiteral = &template
+	if p.Valid() {
+		t.Fatal("forged float template decoded value was accepted")
+	}
+	if got, ok := p.ResolveValueReference(p.ImportAliases[0].Scope, p.ImportAliases[0].LocalName); ok || got != 0 {
+		t.Fatalf("forged float template resolved through refs: got %d, %t", got, ok)
+	}
+}
+
+func TestParsedExportedFloatLiteralRejectsMalformedForms(t *testing.T) {
+	for _, input := range []string{"answer: 1.2e\n", "answer: 123e\n", "answer: 12.34e-\n"} {
+		src := source.NewSource([]byte(input), "lib.tup")
+		if _, err := parse.Module(src, ast.NewModule("lib")); err == nil {
+			t.Fatalf("malformed float literal was accepted: %q", input)
+		}
+	}
+}
+
+func TestParsedSelectiveValueImportRejectsOverflowFloatLiteralTemplate(t *testing.T) {
+	provider := "answer: 1e309\n"
+	src := source.NewSource([]byte(provider), "lib.tup")
+	module, err := parse.Module(src, ast.NewModule("lib"))
+	if err != nil || len(module.TopLevelItems) != 1 {
+		t.Fatalf("parser rejected overflow float literal: module=%v err=%v", module, err)
+	}
+	export, ok := module.TopLevelItems[0].(*ast.ExportAssignment)
+	if !ok {
+		t.Fatalf("unexpected top-level item for overflow float literal: %#v", module.TopLevelItems[0])
+	}
+	literal, ok := export.Assignment.Right.(*ast.FloatLiteral)
+	if !ok || !math.IsInf(literal.FloatValue, 1) {
+		t.Fatalf("unexpected parser overflow result: %#v", export.Assignment.Right)
+	}
+
+	p, report := buildSelectiveFunctions(t, "lib", provider, "(pick: answer) = import(\"lib\")\n")
+	if len(report.Diagnostics) == 0 {
+		t.Fatalf("overflow float literal template was accepted: diag=%v dump=%s", report.Diagnostics, p.Dump())
 	}
 }
 
