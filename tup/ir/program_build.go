@@ -43,9 +43,10 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	for _, module := range program.Modules {
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID], false)
 	}
+	var bodies []parsedValueBodyReference
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil && !blockedFunctions[module.ID] {
-			CompileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations))
+			compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies)
 		}
 	}
 	for i := range program.Scopes {
@@ -59,6 +60,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	for _, module := range program.Modules {
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], CollectedTypeDeclarations{}, true)
 	}
+	program.lowerParsedValueBodyReferences(bodies)
 }
 
 // Collect in inventory order to allocate stable identities, then install each

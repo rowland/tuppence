@@ -3,7 +3,7 @@ package ir
 import "slices"
 
 // IndexedProgram is the first semantic snapshot: source identities have been
-// collected into validated lexical tables, but expressions are not analyzed yet.
+// collected into validated lexical tables, with limited direct reference lowering.
 type IndexedProgram struct {
 	Modules          ModuleTable
 	SourceFiles      SourceFileTable
@@ -77,6 +77,11 @@ func (p IndexedProgram) Valid() bool {
 		if scope.Parent.Valid() {
 			parent, ok := p.Scopes.Find(scope.Parent)
 			if !ok || parent.Module != scope.Module {
+				return false
+			}
+		}
+		if scope.Function.Valid() {
+			if _, ok := p.bodyScopeFunction(scope); !ok {
 				return false
 			}
 		}
@@ -279,6 +284,7 @@ func (p IndexedProgram) Valid() bool {
 	if !typeAliasDependenciesAcyclic(aliasDependencies) {
 		return false
 	}
+	bodyReferences := make(map[ExprID]bool)
 	for i, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
 		if !ok || declaration.Kind != DeclFunction {
@@ -287,6 +293,17 @@ func (p IndexedProgram) Valid() bool {
 		declarationScope, ok := p.Scopes.Find(declaration.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, function.Origin) {
 			return false
+		}
+		if id := function.BodyReference; id.Valid() {
+			expr, found := p.Expressions.Find(id)
+			scope, scoped := p.Scopes.Find(expr.Scope)
+			owner, span := declaration.Origin.Primary, expr.Origin.Primary
+			if bodyReferences[id] || !found || expr.Name == "" || !scoped || function.Generic || declaration.Exported || !declarationScope.Initial ||
+				scope.Function != function.ID || len(scope.Entries) != 0 ||
+				!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End {
+				return false
+			}
+			bodyReferences[id] = true
 		}
 		bindings := genericNames[function.Declaration]
 		if len(bindings) != len(function.GenericParameters) {
@@ -304,10 +321,12 @@ func (p IndexedProgram) Valid() bool {
 			if !parameter.Valid() {
 				return false
 			}
-			if _, exists := seenParameterNames[parameter.Name]; exists {
-				return false
+			if parameter.Name != "" {
+				if _, exists := seenParameterNames[parameter.Name]; exists {
+					return false
+				}
+				seenParameterNames[parameter.Name] = struct{}{}
 			}
-			seenParameterNames[parameter.Name] = struct{}{}
 			if !p.validTypeForGenericOwner(parameter.Type, function.Declaration, seenTypes, false) {
 				return false
 			}
@@ -369,6 +388,14 @@ func (p IndexedProgram) Valid() bool {
 		return false
 	}
 	for _, expression := range p.Expressions {
+		if expression.Name != "" {
+			scope, _ := p.Scopes.Find(expression.Scope)
+			id, ok := p.resolveImportedBodyValue(scope, expression.Name)
+			if !bodyReferences[expression.ID] || !ok || id != expression.Declaration {
+				return false
+			}
+			continue
+		}
 		declaration, ok := p.Declarations.Find(expression.Declaration)
 		if !ok {
 			return false
@@ -378,7 +405,11 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		declarationScope, ok := p.Scopes.Find(declaration.Scope)
-		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) || (referenceScope.Module != declarationScope.Module && (!declaration.Exported || !moduleImports(p.Modules, referenceScope.Module, declarationScope.Module))) {
+		// A foreign integer template needs the selective body-reference path,
+		// even if a named import would authorize a legacy reference.
+		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) ||
+			(referenceScope.Module != declarationScope.Module && (declaration.IntegerLiteral != nil ||
+				!declaration.Exported || !moduleImports(p.Modules, referenceScope.Module, declarationScope.Module))) {
 			return false
 		}
 		if !moduleOwnsOrigin(p.Modules, referenceScope.Module, expression.Origin) {

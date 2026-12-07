@@ -15,15 +15,27 @@ func (e EffectKind) Valid() bool {
 	return e >= EffectPure && e <= Effectful
 }
 
-// FunctionParameter describes one named parameter in declaration order.
+// FunctionParameter describes one parameter in declaration order.
 type FunctionParameter struct {
-	Name string
+	Name string // Source label; empty for a positional-only formal.
 	Type TypeID
 }
 
-// Valid reports whether the parameter has a name and type.
+// Valid reports whether the parameter has a type and any label is usable.
 func (p FunctionParameter) Valid() bool {
-	return strings.TrimSpace(p.Name) != "" && p.Type.Valid()
+	return p.Type.Valid() && (p.Name == "" || p.Name != "_" && strings.TrimSpace(p.Name) != "")
+}
+
+// namedParameterIndex never treats a positional-only formal as named.
+func namedParameterIndex(parameters []FunctionParameter, name string) int {
+	if name != "" && name != "_" {
+		for i, parameter := range parameters {
+			if parameter.Name == name {
+				return i
+			}
+		}
+	}
+	return -1
 }
 
 // OperationRequirement is a compile-time function signature a generic
@@ -81,6 +93,7 @@ type Function struct {
 	FieldRequirements []FieldProjectionRequirement
 	Any               bool // Set when a parsed formal parameter has the open any type.
 	Cast              bool
+	BodyReference     ExprID // Direct imported value use; not a lowered return or result type.
 	Origin            Origin
 }
 

@@ -28,9 +28,9 @@ type Scope struct {
 	Entries []ScopeEntry
 	Origin  Origin
 
-	// ParameterShadows are source-named formals of a function body whose
-	// parameter bindings are not lowered yet. They only stop value lookup.
-	ParameterShadows []string
+	// Function owns an attached function body scope. Its named formals stop
+	// value lookup until parameter bindings are lowered.
+	Function FunctionID
 }
 
 // Valid reports whether the scope has the required identity and kind.
@@ -41,10 +41,8 @@ func (s Scope) Valid() bool {
 	if s.Initial && s.Kind != ScopeModule {
 		return false
 	}
-	for _, name := range s.ParameterShadows {
-		if s.Kind != ScopeFunction || name == "" || name == "_" {
-			return false
-		}
+	if s.Function.Valid() != (s.Kind == ScopeFunction && s.Parent.Valid()) {
+		return false
 	}
 	for _, entry := range s.Entries {
 		if !entry.Valid() {

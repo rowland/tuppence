@@ -35,6 +35,22 @@ func TestCallBoundaryRejectsUnspecializedGenericArguments(t *testing.T) {
 	}
 }
 
+func TestGenericBindingUsesOnlySourceFormalLabels(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, "named[t] = fn(arg0: t) t { arg0 }\nordinal[t] = fn(t) t { 1 }\n")
+	if !p.Valid() || len(p.Functions) != 2 {
+		t.Fatal(p.Dump())
+	}
+	for i, name := range []string{"named", "ordinal"} {
+		for _, label := range []string{"", "arg0"} {
+			call := CallExpr{ID: 1, Scope: 1, Name: name, Origin: testOrigin(), Arguments: []CallArgument{{Name: label, Type: 99}}}
+			want := i == 0 || label == ""
+			if _, ok := p.BindGenericCallArguments(call, p.Functions[i].ID); ok != want {
+				t.Errorf("%s label %q: bound %t, want %t", name, label, ok, want)
+			}
+		}
+	}
+}
+
 func TestCallQueriesPreserveOpaqueArgumentTypeIDs(t *testing.T) {
 	program := buildParsedSignatureTestProgram(t, "pick = fn(value: any) _ { value }\n")
 	if len(program.Functions) != 1 || !program.Valid() {

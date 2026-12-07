@@ -23,7 +23,11 @@ func Block(tokens []tok.Token) (expr *ast.Block, remainder []tok.Token, err erro
 		return nil, remainder, errorExpectingTokenType(tok.TokCloseBrace, remainder)
 	}
 
-	return ast.NewBlock(body), remainder, nil
+	block := ast.NewBlock(body)
+	first := skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	block.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return block, remainder, nil
 }
 
 // block_body = { statement } expression .

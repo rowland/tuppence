@@ -255,8 +255,7 @@ func parsedFieldBoundCall(expression ast.Expression, formal string, files Source
 	return operation, true
 }
 
-// Check coverage against the already validated contract's source labels,
-// not synthetic names for ordinal parameters or the eventual provider's labels.
+// Check coverage against the contract's source labels, not the eventual provider's.
 func matchesContractArgumentNames(bound *ast.TypeDeclaration, operation ParsedOperatorCall) bool {
 	var arguments [2]CallArgument
 	for i, name := range operation.argumentNames {
@@ -270,9 +269,7 @@ func matchesContractArgumentNames(bound *ast.TypeDeclaration, operation ParsedOp
 		}
 		var parameters [2]FunctionParameter
 		for i, parameter := range member.Type.Parameters {
-			if labeled, ok := parameter.(*ast.LabeledParameter); ok && labeled.Identifier != nil && labeled.Identifier.Name != "_" {
-				parameters[i].Name = labeled.Identifier.Name
-			}
+			parameters[i].Name, _ = parsedFunctionParameter(parameter)
 		}
 		if matchCallArguments(call, parameters[:], func(CallArgument, FunctionParameter) bool { return true }) {
 			return true
@@ -421,8 +418,8 @@ func lowerExplicitOperations(bound *ast.TypeDeclaration, term TypeID, files Sour
 		if len(selector) != 1 || selector[0].Name != name || len(member.LHS.ParameterTypes.Parameters) != 1 {
 			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation selector", origin)
 		}
-		for i, arg := range member.Type.Parameters {
-			_, node := parsedFunctionParameter(arg, i)
+		for _, arg := range member.Type.Parameters {
+			_, node := parsedFunctionParameter(arg)
 			if parsedBareName(node) != name {
 				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation input", origin)
 			}

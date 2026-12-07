@@ -354,10 +354,14 @@ func callMatchesFunction(program IndexedProgram, call CallExpr, function Functio
 }
 
 func matchCallArguments(call CallExpr, parameters []FunctionParameter, match func(CallArgument, FunctionParameter) bool) bool {
-	if !call.Curry && len(call.Arguments) != len(parameters) {
-		return false
-	}
-	if len(call.Arguments) > len(parameters) {
+	return mapCallArgumentSlots(call, parameters, func(argument CallArgument, index int) bool {
+		return match(argument, parameters[index])
+	})
+}
+
+// mapCallArgumentSlots visits each actual argument in source order, with its formal slot.
+func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit func(CallArgument, int) bool) bool {
+	if !call.Curry && len(call.Arguments) != len(parameters) || len(call.Arguments) > len(parameters) {
 		return false
 	}
 	matched := make([]bool, len(parameters))
@@ -365,27 +369,14 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 	for _, argument := range call.Arguments {
 		index := positional
 		if argument.Name != "" {
-			index = -1
-			for i, parameter := range parameters {
-				if parameter.Name == argument.Name {
-					index = i
-					break
-				}
-			}
+			index = namedParameterIndex(parameters, argument.Name)
 		} else {
 			positional++
 		}
-		if index < 0 || index >= len(parameters) || matched[index] || !match(argument, parameters[index]) {
+		if index < 0 || index >= len(parameters) || matched[index] || !visit(argument, index) {
 			return false
 		}
 		matched[index] = true
-	}
-	if !call.Curry {
-		for _, present := range matched {
-			if !present {
-				return false
-			}
-		}
 	}
 	return true
 }

@@ -3,7 +3,6 @@ package ir
 import (
 	"fmt"
 	"slices"
-	"strconv"
 	"unicode"
 	"unicode/utf8"
 
@@ -71,6 +70,10 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 // bodies, but not private declarations in exported bodies. It binds generic
 // type references and collects supported body requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
+	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil)
+}
+
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
@@ -119,6 +122,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	var nextScope ScopeID = 1
 	var bodies []parsedFunctionBodyScope
+	bodyScopeIndices := make(map[*ast.FunctionDeclaration]int)
 	addBodyScope := func(parent ScopeID, owner *ast.FunctionDeclaration) ScopeID {
 		for _, stmt := range owner.Body.Body.Statements {
 			if decl, ok := stmt.(*ast.TypeDeclaration); ok && decl != nil {
@@ -136,10 +140,10 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		id := nextScope
 		nextScope++
 		scopeIndices[id] = len(staged.Scopes)
+		bodyScopeIndices[owner] = len(staged.Scopes)
 		bodies = append(bodies, parsedFunctionBodyScope{index: len(staged.Scopes), owner: owner})
 		// Block nodes don't carry parser spans; use the owning declaration.
-		staged.Scopes = append(staged.Scopes, Scope{ID: id, Parent: parent, Module: moduleID, Kind: ScopeFunction, Origin: parsedFunctionOriginNode(owner, files),
-			ParameterShadows: parsedParameterShadows(owner.Type)})
+		staged.Scopes = append(staged.Scopes, Scope{ID: id, Parent: parent, Module: moduleID, Kind: ScopeFunction, Origin: parsedFunctionOriginNode(owner, files)})
 		return id
 	}
 	var declarations []scopedParsedFunction
@@ -286,8 +290,8 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			if declaration.Type.HasSideEffects {
 				candidate.function.Effect = Effectful
 			}
-			for index, parameter := range declaration.Type.Parameters {
-				name, node := parsedFunctionParameter(parameter, index)
+			for _, parameter := range declaration.Type.Parameters {
+				name, node := parsedFunctionParameter(parameter)
 				spec, ok := parsedFunctionTypeSpec(node, scope, files)
 				if !ok {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
@@ -475,6 +479,15 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		staged.Scopes[i].Entries = append(staged.Scopes[i].Entries, candidate.entry)
 		staged.Declarations = append(staged.Declarations, candidate.declaration)
 		if candidate.function.ID.Valid() {
+			if bodiesToLower != nil && candidate.declaration.Scope == rootScope && !candidate.declaration.Exported && !candidate.function.Generic {
+				if body, ok := parsedDirectValueBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok {
+					body.function = len(staged.Functions)
+					*bodiesToLower = append(*bodiesToLower, body)
+				}
+			}
+			if index, ok := bodyScopeIndices[candidate.parsed]; ok {
+				staged.Scopes[index].Function = candidate.function.ID
+			}
 			staged.Functions = append(staged.Functions, candidate.function)
 		}
 	}
@@ -488,12 +501,12 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 	if signature == nil {
 		return false
 	}
-	for i, parameter := range signature.Parameters {
+	for _, parameter := range signature.Parameters {
 		switch parameter.(type) {
 		case *ast.RestParameter, *ast.LabeledRestParameter:
 			return true
 		}
-		_, node := parsedFunctionParameter(parameter, i)
+		_, node := parsedFunctionParameter(parameter)
 		if _, ok := parsedFunctionTypeSpec(node, scope, files); !ok {
 			return true
 		}
@@ -681,19 +694,6 @@ func duplicateParsedFormalName(signature *ast.FunctionDeclarationType) *ast.Iden
 	return nil
 }
 
-func parsedParameterShadows(signature *ast.FunctionDeclarationType) []string {
-	if signature == nil {
-		return nil
-	}
-	var names []string
-	for _, parameter := range signature.Parameters {
-		if identifier := parsedFormalIdentifier(parameter); identifier != nil && identifier.Name != "" && identifier.Name != "_" {
-			names = append(names, identifier.Name)
-		}
-	}
-	return names
-}
-
 func parsedFormalIdentifier(parameter ast.FunctionTypeParameter) *ast.Identifier {
 	switch parameter := parameter.(type) {
 	case *ast.LabeledParameter:
@@ -705,23 +705,24 @@ func parsedFormalIdentifier(parameter ast.FunctionTypeParameter) *ast.Identifier
 	}
 }
 
-func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {
+func parsedFunctionParameter(parameter ast.FunctionTypeParameter) (string, ast.Node) {
+	var name string
+	if identifier := parsedFormalIdentifier(parameter); identifier != nil && identifier.Name != "_" {
+		name = identifier.Name
+	}
 	switch parameter := parameter.(type) {
 	case *ast.Parameter:
-		return "arg" + strconv.Itoa(index), parameter.Type
+		return name, parameter.Type
 	case *ast.LabeledParameter:
-		if parameter.Identifier != nil {
-			return parameter.Identifier.Name, parameter.Type
-		}
-		return "arg" + strconv.Itoa(index), parameter.Type
+		return name, parameter.Type
 	case *ast.RestParameter:
-		return "arg" + strconv.Itoa(index), parameter.Type
+		return name, parameter.Type
 	case *ast.LabeledRestParameter:
 		if parameter.Identifier != nil && parameter.RestType != nil {
-			return parameter.Identifier.Name, parameter.RestType.Type
+			return name, parameter.RestType.Type
 		}
 	}
-	return "arg" + strconv.Itoa(index), nil
+	return name, nil
 }
 
 func parsedFunctionTypeReference(node ast.Node, scope ScopeID, files SourceFileTable) (TypeReference, bool) {

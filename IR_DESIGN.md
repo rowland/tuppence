@@ -393,10 +393,19 @@ original declaration through the local spelling without creating a consumer
 declaration, binding, or storage. The first source-backed slice represents
 single-name immutable exports initialized by an integer literal. The original
 declaration retains the exact literal spelling and span as an untyped template.
-Other export initializers are diagnosed and cannot be selected. The lexical
-value query checks the alias and respects indexed shadowing; it does not lower
-function bodies, instantiate templates, or schedule module initialization.
-Type lists remain separate from lowercase lists in this lowering.
+Other export initializers are diagnosed and cannot be selected. After selection
+lists publish, a plain, non-exported, non-generic module function with no body
+statements can record a bare tail or `return name` as a direct reference to the
+original value declaration. The reference retains the local spelling and
+identifier span in the function's body scope. Grouped expressions are outside
+this slice. The body scope reads source labels from its owning function, just as
+named calls do. An unlabeled formal has only a positional slot and does not
+shadow a name. The source-free snapshot checks this agreement, not the original
+spelling of a replaced formal. These foreign templates require the owned
+selective reference even when a named module import also resolves to their provider.
+This does not lower the return itself, infer a type, instantiate a template, or
+schedule module initialization. Type lists remain separate from lowercase lists
+in this lowering.
 
 ### Tuple schemas and construction
 

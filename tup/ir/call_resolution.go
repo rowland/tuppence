@@ -47,30 +47,8 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 	if _, visible := p.callVisibilityDistance(call, declaration); !visible {
 		return ResolvedCallPlan{}, false
 	}
-	if !call.Curry && len(call.Arguments) != len(function.Parameters) || len(call.Arguments) > len(function.Parameters) {
-		return ResolvedCallPlan{}, false
-	}
-
-	matched := make([]bool, len(function.Parameters))
-	positional := 0
 	plan := ResolvedCallPlan{Function: functionID, Arguments: make([]ResolvedCallArgument, 0, len(call.Arguments))}
-	for _, argument := range call.Arguments {
-		index := positional
-		if argument.Name != "" {
-			index = -1
-			for i, parameter := range function.Parameters {
-				if parameter.Name == argument.Name {
-					index = i
-					break
-				}
-			}
-		} else {
-			positional++
-		}
-		if index < 0 || index >= len(function.Parameters) || matched[index] {
-			return ResolvedCallPlan{}, false
-		}
-
+	if !mapCallArgumentSlots(call, function.Parameters, func(argument CallArgument, index int) bool {
 		parameter := function.Parameters[index]
 		resolved := ResolvedCallArgument{Parameter: index, Source: argument}
 		if argument.Type.Valid() && argument.Type == parameter.Type {
@@ -78,19 +56,19 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		} else if argument.Type.Valid() {
 			casts := p.FindCastFunctions(call.Scope, argument.Type, parameter.Type)
 			if len(casts) != 1 {
-				return ResolvedCallPlan{}, false
+				return false
 			}
 			resolved.Adaptation = AdaptCast
 			resolved.Cast = casts[0]
 		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
 			defaultType := p.LiteralDefaults.Int
 			if defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange); !ok {
-				return ResolvedCallPlan{}, false
+				return false
 			} else if defaultKind == LiteralDefaultFloat {
 				defaultType = p.LiteralDefaults.Float
 			}
 			if !defaultType.Valid() {
-				return ResolvedCallPlan{}, false
+				return false
 			}
 			resolved.ResolvedType = defaultType
 			if defaultType == parameter.Type {
@@ -98,7 +76,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			} else {
 				casts := p.FindCastFunctions(call.Scope, defaultType, parameter.Type)
 				if len(casts) != 1 {
-					return ResolvedCallPlan{}, false
+					return false
 				}
 				resolved.Adaptation = AdaptCast
 				resolved.Cast = casts[0]
@@ -112,22 +90,17 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			}
 			storage, ok := SelectLiteralStorage(argument.Literal, admissible)
 			if !ok {
-				return ResolvedCallPlan{}, false
+				return false
 			}
 			resolved.Adaptation = AdaptLiteral
 			resolved.Storage = storage
 		} else {
-			return ResolvedCallPlan{}, false
+			return false
 		}
-		matched[index] = true
 		plan.Arguments = append(plan.Arguments, resolved)
-	}
-	if !call.Curry {
-		for _, present := range matched {
-			if !present {
-				return ResolvedCallPlan{}, false
-			}
-		}
+		return true
+	}) {
+		return ResolvedCallPlan{}, false
 	}
 	return plan, true
 }

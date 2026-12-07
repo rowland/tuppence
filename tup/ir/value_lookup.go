@@ -1,11 +1,22 @@
 package ir
 
-import "slices"
+func (p IndexedProgram) bodyScopeFunction(scope Scope) (Function, bool) {
+	fn, ok := p.Functions.Find(scope.Function)
+	if !ok {
+		return Function{}, false
+	}
+	decl, ok := p.Declarations.Find(fn.Declaration)
+	return fn, ok && decl.Kind == DeclFunction && decl.Scope == scope.Parent &&
+		decl.Origin.Primary == scope.Origin.Primary && fn.Origin.Primary == scope.Origin.Primary
+}
 
 // ResolveValueReference resolves a bare value name in the indexed lexical
 // environment. A selective import returns the original declaration, not a
 // consumer binding. A nearer indexed name blocks lookup in parent scopes.
 func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclID, bool) {
+	if name == "" {
+		return 0, false
+	}
 	current, ok := p.Scopes.Find(scope)
 	module := current.Module
 	for steps := 0; ok && current.Module == module && steps < len(p.Scopes); steps++ {
@@ -24,8 +35,14 @@ func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclI
 		if local.Valid() {
 			return local, true
 		}
-		if slices.Contains(current.ParameterShadows, name) {
-			return 0, false
+		if current.Function.Valid() {
+			fn, ok := p.bodyScopeFunction(current)
+			if !ok {
+				return 0, false
+			}
+			if namedParameterIndex(fn.Parameters, name) >= 0 {
+				return 0, false
+			}
 		}
 		for _, alias := range p.ImportAliases {
 			if alias.Scope != current.ID || alias.LocalName != name {

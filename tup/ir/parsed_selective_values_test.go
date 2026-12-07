@@ -34,6 +34,226 @@ func TestParsedSelectiveValueImport(t *testing.T) {
 	}
 }
 
+func TestParsedSelectiveValueBodyReference(t *testing.T) {
+	for _, provider := range []string{"alib", "zlib"} {
+		t.Run(provider, func(t *testing.T) {
+			consumer := fmt.Sprintf(`(pick: answer, arg0: answer) = import(%q)
+tail = fn() _ { pick }
+explicit = fn(other: any) _ { return pick }
+positional = fn(any) _ { arg0 }
+hidden = fn() _ { answer }
+formal = fn(pick: any) _ { return pick }
+labeled = fn(arg0: any) _ { arg0 }
+local = fn() _ {
+    pick = 1
+    pick
+}
+`, provider)
+			p, report := buildSelectiveFunctions(t, provider, "answer: 0x2_a\n", consumer)
+			if len(report.Diagnostics) != 0 || len(p.Expressions) != 3 || len(p.Bindings) != 0 || len(p.Calls) != 0 || len(p.Declarations) != len(p.Functions)+1 {
+				t.Fatal(p.Dump())
+			}
+			main, _ := p.Modules.Find(p.PrimaryModule)
+			for _, tc := range []struct{ function, syntax, name string }{
+				{"tail", "{ pick }", "pick"}, {"explicit", "{ return pick }", "pick"}, {"positional", "{ arg0 }", "arg0"},
+			} {
+				start := uint32(strings.Index(consumer, tc.syntax) + strings.Index(tc.syntax, tc.name))
+				want := Span{File: main.Files[0], Start: start, End: start + uint32(len(tc.name))}
+				i := slices.IndexFunc(p.Expressions, func(e ReferenceExpr) bool { return e.Origin.Primary == want })
+				if i < 0 {
+					t.Fatalf("missing %s reference at %+v:\n%s", tc.function, want, p.Dump())
+				}
+				expr := p.Expressions[i]
+				alias := p.ImportAliases[slices.IndexFunc(p.ImportAliases, func(a ImportAlias) bool { return a.LocalName == tc.name })]
+				scope, _ := p.Scopes.Find(expr.Scope)
+				owner := slices.IndexFunc(p.Functions, func(fn Function) bool { return fn.BodyReference == expr.ID })
+				if owner < 0 || expr.Name != tc.name || expr.Declaration != alias.Declaration || expr.Function.Valid() || expr.Value.Valid() ||
+					scope.Kind != ScopeFunction || scope.Parent != alias.Scope || scope.Module != main.ID {
+					t.Fatal(p.Dump())
+				}
+				fn := p.Functions[owner]
+				decl, _ := p.Declarations.Find(fn.Declaration)
+				if decl.Name != tc.function || !fn.ResultPending || fn.Result.Valid() {
+					t.Fatal(p.Dump())
+				}
+			}
+		})
+	}
+}
+
+func TestParsedSelectiveValueBodyReferenceProvenance(t *testing.T) {
+	const consumer = `library = import("zlib")
+(pick: answer) = import("zlib")
+use = fn(other: any) _ { pick }
+sibling = fn() _ { nope }
+`
+	p, report := buildSelectiveFunctions(t, "zlib", "answer: 42\nother: 99\n", consumer)
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || len(p.Functions) != 2 || len(p.ImportAliases) != 1 {
+		t.Fatal(p.Dump())
+	}
+	expr := p.Expressions[0]
+	scopeIndex := slices.IndexFunc(p.Scopes, func(s Scope) bool { return s.ID == expr.Scope })
+	other := slices.IndexFunc(p.Declarations, func(d Declaration) bool { return d.Kind == DeclValue && d.Name == "other" })
+	if scopeIndex < 0 || other < 0 || p.Declarations[other].ID == expr.Declaration {
+		t.Fatal(p.Dump())
+	}
+	for _, tc := range []struct {
+		name string
+		edit func(*IndexedProgram)
+	}{
+		{"missing expression", func(p *IndexedProgram) { p.Expressions = nil }},
+		{"missing owner", func(p *IndexedProgram) { p.Functions[0].BodyReference = 0 }},
+		{"missing spelling", func(p *IndexedProgram) { p.Expressions[0].Name = "" }},
+		{"legacy fallback despite named import", func(p *IndexedProgram) {
+			p.Functions[0].BodyReference = 0
+			p.Expressions[0].Name = ""
+		}},
+		{"legacy fallback without selective alias", func(p *IndexedProgram) {
+			p.Functions[0].BodyReference = 0
+			p.Expressions[0].Name = ""
+			p.ImportAliases = nil
+		}},
+		{"missing selective alias despite named import", func(p *IndexedProgram) { p.ImportAliases = nil }},
+		{"unbound spelling", func(p *IndexedProgram) { p.Expressions[0].Name = "nope" }},
+		{"different export", func(p *IndexedProgram) { p.Expressions[0].Declaration = p.Declarations[other].ID }},
+		{"module scope", func(p *IndexedProgram) { p.Expressions[0].Scope = p.ImportAliases[0].Scope }},
+		{"sibling function span", func(p *IndexedProgram) {
+			span := &p.Expressions[0].Origin.Primary
+			span.Start = uint32(strings.Index(consumer, "nope"))
+			span.End = span.Start + 4
+		}},
+		{"shadowing formal", func(p *IndexedProgram) {
+			p.Functions[0].Parameters = slices.Clone(p.Functions[0].Parameters)
+			p.Functions[0].Parameters[0].Name = "pick"
+		}},
+		{"missing scope owner", func(p *IndexedProgram) { p.Scopes[scopeIndex].Function = 0 }},
+		{"sibling scope owner", func(p *IndexedProgram) { p.Scopes[scopeIndex].Function = p.Functions[1].ID }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			forged := p
+			forged.Expressions = slices.Clone(p.Expressions)
+			forged.Functions = slices.Clone(p.Functions)
+			forged.Scopes = slices.Clone(p.Scopes)
+			tc.edit(&forged)
+			if forged.Valid() {
+				t.Fatal(forged.Dump())
+			}
+		})
+	}
+}
+
+func TestParsedSelectiveValueBodyReferenceRequiresBareSyntax(t *testing.T) {
+	for _, tc := range []struct {
+		name, body string
+		want       int
+	}{
+		{"grouped tail", "{ (pick) }", 0},
+		{"grouped return operand", "{ return (pick) }", 0},
+		{"tail with trivia", "{ # (\n pick; # )\n }", 1},
+		{"return with trivia", "{ # (\n return pick # )\n }", 1},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			consumer := "(pick: answer) = import(\"lib\")\nuse = fn() _ " + tc.body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", consumer)
+			if len(report.Diagnostics) != 0 || len(p.Functions) != 1 || len(p.Expressions) != tc.want ||
+				p.Functions[0].BodyReference.Valid() != (tc.want != 0) {
+				t.Fatal(p.Dump())
+			}
+		})
+	}
+}
+
+func TestIndexedProgramAllowsLocalIntegerTemplateLegacyReference(t *testing.T) {
+	p, _ := buildSelectiveFunctions(t, "lib", "answer: 42\n", "")
+	if len(p.Declarations) != 1 || p.Declarations[0].IntegerLiteral == nil {
+		t.Fatal(p.Dump())
+	}
+	decl := p.Declarations[0]
+	p.Expressions = ExpressionTable{{ID: 1, Scope: decl.Scope, Declaration: decl.ID, Origin: decl.Origin}}
+	if !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+}
+
+func TestParsedSelectiveValueBodyReferenceCannotBypassFormal(t *testing.T) {
+	for _, name := range []string{"hide", "arg0"} {
+		t.Run(name, func(t *testing.T) {
+			consumer := fmt.Sprintf("(%[1]s: answer) = import(\"lib\")\nuse = fn(%[1]s: any) _ { %[1]s }\n", name)
+			p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", consumer)
+			if len(report.Diagnostics) != 0 || len(p.Expressions) != 0 || len(p.Functions) != 1 || len(p.ImportAliases) != 1 {
+				t.Fatal(p.Dump())
+			}
+			fn := &p.Functions[0]
+			alias := p.ImportAliases[0]
+			start := uint32(strings.LastIndex(consumer, name))
+			scope := Scope{ID: 3, Module: p.PrimaryModule, Parent: alias.Scope, Kind: ScopeFunction, Origin: fn.Origin, Function: fn.ID}
+			if _, exists := p.Scopes.Find(scope.ID); exists {
+				t.Fatal("fixture scope ID already in use")
+			}
+			p.Scopes = append(p.Scopes, scope)
+			fn.BodyReference = 1
+			p.Expressions = ExpressionTable{{ID: fn.BodyReference, Scope: scope.ID, Declaration: alias.Declaration, Name: name,
+				Origin: Origin{Primary: Span{File: fn.Origin.Primary.File, Start: start, End: start + uint32(len(name))}}}}
+			if p.Valid() {
+				t.Fatal("an imported value bypassed a source formal")
+			}
+		})
+	}
+}
+
+func TestParsedFormalVisibilityAgreesWithCallMapping(t *testing.T) {
+	const consumer = `(arg0: answer) = import("lib")
+named = fn(arg0: any) _ { arg0 }
+ordinal = fn(any) _ { arg0 }
+`
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", consumer)
+	if len(report.Diagnostics) != 0 || len(p.Functions) != 2 || len(p.Expressions) != 1 || len(p.ImportAliases) != 1 {
+		t.Fatal(p.Dump())
+	}
+	named, ordinal := &p.Functions[0], &p.Functions[1]
+	if named.BodyReference.Valid() || ordinal.BodyReference != p.Expressions[0].ID {
+		t.Fatal(p.Dump())
+	}
+	alias := p.ImportAliases[0]
+	checkCalls := func(name string, fn Function, acceptsLabel bool) {
+		t.Helper()
+		for _, label := range []string{"", "arg0"} {
+			want := label == "" || acceptsLabel
+			call := CallExpr{ID: 2, Scope: alias.Scope, Name: name, Origin: fn.Origin,
+				Arguments: []CallArgument{{Name: label, Type: fn.Parameters[0].Type}}}
+			var candidates []FunctionID
+			if want {
+				candidates = []FunctionID{fn.ID}
+			}
+			if got := p.FindCallCandidates(call); !slices.Equal(got, candidates) {
+				t.Errorf("%s label %q: candidates %v, want %v", name, label, got, candidates)
+			}
+			if plan, ok := p.ResolveCallPlan(call, fn.ID); ok != want || ok && (len(plan.Arguments) != 1 || plan.Arguments[0].Parameter != 0) {
+				t.Errorf("%s label %q: plan %+v, ok %t, want match %t", name, label, plan, ok, want)
+			}
+		}
+	}
+	checkCalls("named", *named, true)
+	checkCalls("ordinal", *ordinal, false)
+
+	// Build a source-free snapshot whose explicit formal metadata has been
+	// replaced with that of an ordinal formal, and give it the imported use.
+	scopeIndex := slices.IndexFunc(p.Scopes, func(s Scope) bool { return s.ID == p.Expressions[0].Scope })
+	p.Scopes[scopeIndex].Origin = named.Origin
+	p.Scopes[scopeIndex].Function = named.ID
+	start := uint32(strings.Index(consumer, "{ arg0 }") + len("{ "))
+	p.Expressions[0].Origin.Primary.Start, p.Expressions[0].Origin.Primary.End = start, start+uint32(len("arg0"))
+	named.Parameters = slices.Clone(ordinal.Parameters)
+	named.BodyReference, ordinal.BodyReference = ordinal.BodyReference, 0
+	if !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	if got, ok := p.ResolveValueReference(p.Expressions[0].Scope, "arg0"); !ok || got != alias.Declaration {
+		t.Fatal(p.Dump())
+	}
+	checkCalls("named", *named, false)
+}
+
 func TestParsedSelectiveValueImportLexicalLookup(t *testing.T) {
 	const consumer = `lib = import("zlib")
 (pick: answer) = import("zlib")
@@ -102,6 +322,28 @@ use = fn(pick: any) _ {
 				t.Errorf("scope %d: %s got %d, %t; want %d", scope, name, got, ok, alias.Declaration)
 			}
 		}
+	}
+}
+
+func TestNestedValueLookupUsesOwningFormalLabels(t *testing.T) {
+	const consumer = `(pick: answer, keep: answer) = import("lib")
+outer = fn(pick: any) _ {
+    local = fn() _ { 1 }
+    pick
+}
+`
+	p, _ := buildSelectiveFunctions(t, "lib", "answer: 42\n", consumer)
+	outer, local := p.Functions[0], p.Functions[1]
+	decl, _ := p.Declarations.Find(local.Declaration)
+	outer.Parameters[0].Name = "keep"
+	if !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	if got, ok := p.ResolveValueReference(decl.Scope, "pick"); !ok || got != p.ImportAliases[0].Declaration {
+		t.Errorf("renamed formal still shadows pick: got %d, %t", got, ok)
+	}
+	if got, ok := p.ResolveValueReference(decl.Scope, "keep"); ok || got != 0 {
+		t.Errorf("renamed formal should shadow keep: got %d, %t", got, ok)
 	}
 }
 
