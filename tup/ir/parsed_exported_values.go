@@ -41,7 +41,10 @@ func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *
 			rhs = origin // Some unsupported expression nodes have no parser span.
 		}
 		if literal, ok := export.Right.(*ast.IntegerLiteral); ok {
-			decl.IntegerLiteral = &IntegerLiteralTemplate{Text: literal.Value, Origin: rhs}
+			sign, base, magnitude, factsOK := integerLiteralFacts(literal.Value)
+			if factsOK {
+				decl.IntegerLiteral = &IntegerLiteralTemplate{Text: literal.Value, Origin: rhs, Sign: sign, Base: base, Magnitude: magnitude}
+			}
 		}
 		if literal, ok := export.Right.(*ast.FloatLiteral); ok {
 			decl.FloatLiteral = &FloatLiteralTemplate{Text: literal.Value, Origin: rhs}

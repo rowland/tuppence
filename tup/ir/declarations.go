@@ -1,6 +1,8 @@
 package ir
 
 import (
+	"bytes"
+	"math/big"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/parse"
@@ -42,9 +44,22 @@ type Declaration struct {
 // IntegerLiteralTemplate preserves the exact spelling for contextual typing at
 // use sites, without assigning a runtime type or allocating storage.
 type IntegerLiteralTemplate struct {
-	Text   string
-	Origin Origin
+	Text      string
+	Origin    Origin
+	Sign      IntegerLiteralSign
+	Base      int
+	Magnitude []byte
 }
+
+// IntegerLiteralSign records the source sign accepted by the integer-literal
+// production. Unary minus is a separate expression, so parsed integer literals
+// currently always have the positive sign.
+type IntegerLiteralSign int8
+
+const (
+	IntegerLiteralSignNegative IntegerLiteralSign = -1
+	IntegerLiteralSignPositive IntegerLiteralSign = 1
+)
 
 // StringLiteralTemplate preserves both the decoded value and exact source
 // spelling for contextual typing at use sites, without assigning a runtime type
@@ -72,6 +87,34 @@ func isIntegerLiteralSpelling(text string) bool {
 	}
 	literal, remainder, err := parse.IntegerLiteral(tokens)
 	return err == nil && literal != nil && literal.Value == text && len(remainder) == 1 && remainder[0].Type == tok.TokEOF
+}
+
+// integerLiteralFacts derives an exact, representation-independent magnitude
+// from the parser's accepted spelling. Magnitudes are minimal big-endian bytes;
+// zero is represented as []byte{0}.
+func integerLiteralFacts(text string) (sign IntegerLiteralSign, base int, magnitude []byte, ok bool) {
+	tokens, err := tok.Tokenize([]byte(text), "")
+	if err != nil {
+		return 0, 0, nil, false
+	}
+	literal, remainder, err := parse.IntegerLiteral(tokens)
+	if err != nil || literal == nil || literal.Value != text || len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+		return 0, 0, nil, false
+	}
+	digits := literal.Value
+	if literal.Base != 10 {
+		digits = digits[2:]
+	}
+	digits = strings.ReplaceAll(digits, "_", "")
+	value, parsed := new(big.Int).SetString(digits, literal.Base)
+	if !parsed {
+		return 0, 0, nil, false
+	}
+	magnitude = value.Bytes()
+	if len(magnitude) == 0 {
+		magnitude = []byte{0}
+	}
+	return IntegerLiteralSignPositive, literal.Base, magnitude, true
 }
 
 func isStringLiteralSpelling(text string) bool {
@@ -130,9 +173,10 @@ func (d Declaration) Valid() bool {
 			return false
 		}
 		span := literal.Origin.Primary
+		sign, base, magnitude, factsOK := integerLiteralFacts(literal.Text)
 		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
 			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
-			d.Origin.Primary.contains(span) && isIntegerLiteralSpelling(literal.Text)
+			d.Origin.Primary.contains(span) && factsOK && literal.Sign == sign && literal.Base == base && bytes.Equal(literal.Magnitude, magnitude)
 	}
 	if literal := d.StringLiteral; literal != nil {
 		span := literal.Origin.Primary

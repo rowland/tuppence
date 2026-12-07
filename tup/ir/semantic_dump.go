@@ -78,7 +78,7 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "  %d scope=%d kind=%d name=%s owner_type=%d exported=%t", declaration.ID, declaration.Scope, declaration.Kind, declaration.Name, declaration.OwnerType, declaration.Exported)
 		if literal := declaration.IntegerLiteral; literal != nil {
 			span := literal.Origin.Primary
-			fmt.Fprintf(&out, " integer_literal=%q origin_file=%d origin_start=%d origin_end=%d", literal.Text, span.File, span.Start, span.End)
+			fmt.Fprintf(&out, " integer_literal=%q sign=%d base=%d magnitude=%x origin_file=%d origin_start=%d origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)
 		}
 		if literal := declaration.StringLiteral; literal != nil {
 			span := literal.Origin.Primary
