@@ -6,9 +6,11 @@ import (
 )
 
 type parsedValueBodyReference struct {
-	function int // Index in the installed function table.
-	name     string
-	origin   Origin
+	function        int // Index in the installed function table.
+	qualifier       string
+	qualifierOrigin Origin
+	name            string
+	origin          Origin
 }
 
 func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedValueBodyReference, bool) {
@@ -20,29 +22,54 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 	if returned {
 		expr = ret.Expression
 	}
-	var name string
+	var qualifier, name string
+	memberExpr := expr
 	switch expr := expr.(type) {
 	case *ast.FunctionIdentifier:
 		name = expr.Name
 	case *ast.Identifier:
 		name = expr.Name
+	case *ast.MemberAccess:
+		var ok bool
+		qualifier, ok = directValueIdentifier(expr.Object)
+		member, memberOK := expr.Member.(*ast.Identifier)
+		if !ok || !memberOK {
+			return parsedValueBodyReference{}, false
+		}
+		name = member.Name
+		memberExpr = member
 	default:
 		return parsedValueBodyReference{}, false
 	}
-	origin := parsedFunctionOriginNode(expr, files)
+	origin := parsedFunctionOriginNode(memberExpr, files)
+	qualifierOrigin := Origin{}
+	if qualifier != "" {
+		qualifierOrigin = parsedFunctionOriginNode(expr.(*ast.MemberAccess).Object, files)
+	}
 	span := origin.Primary
 	file, indexed := files.Find(span.File)
-	if name == "" || name == "_" || !indexed || file.Path != expr.Pos().Filename ||
+	if name == "" || name == "_" || qualifier == "_" || !indexed || file.Path != memberExpr.Pos().Filename ||
 		file.Path != fn.Pos().Filename || !owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End ||
-		!matchesDirectValueBodyTokens(fn.Body, span, name, returned) {
+		!matchesDirectValueBodyTokens(fn.Body, span, qualifier, name, returned) {
 		return parsedValueBodyReference{}, false
 	}
-	return parsedValueBodyReference{name: name, origin: origin}, true
+	return parsedValueBodyReference{qualifier: qualifier, qualifierOrigin: qualifierOrigin, name: name, origin: origin}, true
 }
 
 // Check the original block tokens: a direct reference permits only balanced
 // grouping around the identifier, not other parenthesized expressions.
-func matchesDirectValueBodyTokens(block *ast.Block, span Span, name string, returned bool) bool {
+func directValueIdentifier(node ast.Node) (string, bool) {
+	switch node := node.(type) {
+	case *ast.Identifier:
+		return node.Name, true
+	case *ast.FunctionIdentifier:
+		return node.Name, true
+	default:
+		return "", false
+	}
+}
+
+func matchesDirectValueBodyTokens(block *ast.Block, span Span, qualifier, name string, returned bool) bool {
 	if block.Source == nil || block.StartOffset < 0 || block.Length <= 0 {
 		return false
 	}
@@ -69,7 +96,19 @@ func matchesDirectValueBodyTokens(block *ast.Block, span Span, name string, retu
 		ident = next()
 	}
 	if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) ||
-		uint32(start+int(ident.Offset)) != span.Start || uint32(start+int(ident.Offset+ident.Length)) != span.End || ident.Value() != name {
+		(qualifier == "" && ident.Value() != name) {
+		return false
+	}
+	if qualifier != "" {
+		if ident.Value() != qualifier || next().Type != tok.TokDot {
+			return false
+		}
+		ident = next()
+		if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) {
+			return false
+		}
+	}
+	if uint32(start+int(ident.Offset)) != span.Start || uint32(start+int(ident.Offset+ident.Length)) != span.End || ident.Value() != name {
 		return false
 	}
 	tail := next()
@@ -106,8 +145,16 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 		scope := Scope{ID: nextScope, Parent: parent.ID, Module: parent.Module, Kind: ScopeFunction,
 			Origin: fn.Origin, Function: fn.ID}
 		p.Scopes = append(p.Scopes, scope)
-		target, ok := p.resolveImportedBodyValue(scope, body.name)
-		expr := ReferenceExpr{ID: nextExpr, Scope: scope.ID, Declaration: target, Name: body.name, Origin: body.origin}
+		target, ok := p.resolveImportedBodyValue(scope, body.qualifier, body.name)
+		importModule := p.qualifiedImportTarget(scope.ID, body.qualifier)
+		var importBinding BindingID
+		var importOrigin Origin
+		if binding, found := p.qualifiedImportBinding(scope.ID, body.qualifier); found {
+			importBinding = binding.ID
+			importOrigin = binding.Origin
+		}
+		expr := ReferenceExpr{ID: nextExpr, Scope: scope.ID, Declaration: target, Name: body.name, Qualifier: body.qualifier,
+			QualifierOrigin: body.qualifierOrigin, ImportBinding: importBinding, ImportModule: importModule, ImportOrigin: importOrigin, Origin: body.origin}
 		if !ok || !expr.Valid() {
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
 			continue
@@ -119,9 +166,24 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 	}
 }
 
-// ResolveValueReference exposes a foreign value only through a validated
-// selective alias; neither canonical spelling nor a named import suffices.
-func (p IndexedProgram) resolveImportedBodyValue(scope Scope, name string) (DeclID, bool) {
+func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, name string) (DeclID, bool) {
+	if qualifier != "" {
+		if fn, ok := p.bodyScopeFunction(scope); ok && namedParameterIndex(fn.Parameters, qualifier) >= 0 {
+			return 0, false
+		}
+		if _, blocked := p.ResolveValueReference(scope.ID, qualifier); blocked {
+			return 0, false
+		}
+		target := p.qualifiedImportTarget(scope.ID, qualifier)
+		if !target.Valid() {
+			return 0, false
+		}
+		decl, ok := p.findExportedModuleValue(target, name)
+		if !ok || decl.IntegerLiteral == nil {
+			return 0, false
+		}
+		return decl.ID, true
+	}
 	id, ok := p.ResolveValueReference(scope.ID, name)
 	if !ok {
 		return 0, false

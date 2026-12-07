@@ -5,7 +5,177 @@ import (
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
+	"github.com/rowland/tuppence/tup/source"
 )
+
+func TestParsedNamedModuleValueBodyReference(t *testing.T) {
+	for _, provider := range []string{"alib", "zlib"} {
+		t.Run(provider, func(t *testing.T) {
+			consumer := fmt.Sprintf("lib = import(%q)\nuse = fn() _ { return lib.answer }\n", provider)
+			p, report := buildSelectiveFunctions(t, provider, "answer: 42\n", consumer)
+			if len(report.Diagnostics) != 0 || len(p.Functions) != 1 || len(p.Expressions) != 1 || len(p.ImportAliases) != 0 {
+				t.Fatalf("named module value reference not lowered: %s", p.Dump())
+			}
+			expr := p.Expressions[0]
+			fn := p.Functions[0]
+			main, _ := p.Modules.Find(p.PrimaryModule)
+			start := uint32(strings.LastIndex(consumer, "answer"))
+			provider := slices.IndexFunc(p.Declarations, func(decl Declaration) bool { return decl.Name == "answer" })
+			qualifierStart := uint32(strings.Index(consumer, "lib.answer"))
+			if provider < 0 || expr.Name != "answer" || expr.Declaration != p.Declarations[provider].ID ||
+				expr.Origin.Primary != (Span{File: main.Files[0], Start: start, End: start + 6}) ||
+				expr.QualifierOrigin.Primary != (Span{File: main.Files[0], Start: qualifierStart, End: qualifierStart + 3}) ||
+				expr.ImportOrigin.Primary != main.Imports[0].Origin.Primary || fn.BodyReference != expr.ID ||
+				!strings.Contains(p.Dump(), "qualifier=lib") || !p.Valid() {
+				t.Fatalf("incorrect named module value reference: %s", p.Dump())
+			}
+		})
+	}
+}
+
+func TestParsedNamedModuleValueBodyReferenceRequiresIntegerExport(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "lib = import(\"lib\")\nuse = fn() _ { lib.answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	provider := slices.IndexFunc(p.Declarations, func(decl Declaration) bool { return decl.Name == "answer" })
+	if provider < 0 {
+		t.Fatal(p.Dump())
+	}
+	p.Declarations[provider].IntegerLiteral = nil
+	if p.Valid() {
+		t.Fatal("qualified reference accepted an exported non-integer value")
+	}
+}
+
+func TestParsedNamedModuleValueBodyReferenceSyntaxAndVisibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, library, body string
+		want                int
+	}{
+		{"bare", "answer: 42\n", "{ lib.answer }", 1},
+		{"grouped", "answer: 42\n", "{ return ((lib.answer)) }", 1},
+		{"call", "answer: 42\n", "{ lib.answer() }", 0},
+		{"arithmetic", "answer: 42\n", "{ return lib.answer + lib.answer }", 0},
+		{"extra member", "answer: 42\n", "{ return lib.answer.more }", 0},
+		{"private", "answer = 42\n", "{ return lib.answer }", 0},
+		{"missing", "other: 42\n", "{ return lib.answer }", 0},
+		{"formal shadows qualifier", "answer: 42\n", "{ return lib.answer }", 0},
+		{"local shadows qualifier", "answer: 42\n", "{ lib = 1\n return lib.answer }", 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			consumer := fmt.Sprintf("lib = import(\"lib\")\nuse = fn(%s) _ %s\n", map[bool]string{true: "lib: any", false: ""}[tc.name == "formal shadows qualifier"], tc.body)
+			p, report := buildSelectiveFunctions(t, "lib", tc.library, consumer)
+			if len(report.Diagnostics) != 0 || len(p.Expressions) != tc.want || !p.Valid() {
+				t.Fatalf("unexpected named module reference result: %s", p.Dump())
+			}
+		})
+	}
+}
+
+func TestParsedNamedModuleValueBodyReferenceRejectsForgedProvenance(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "lib = import(\"lib\")\nuse = fn() _ { lib.answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	mainIndex := slices.IndexFunc(p.Modules, func(module Module) bool { return module.ID == p.PrimaryModule })
+	for _, edit := range []func(*IndexedProgram){
+		func(p *IndexedProgram) { p.Expressions[0].Qualifier = "other" },
+		func(p *IndexedProgram) { p.Modules[mainIndex].Imports[0].Target = p.PrimaryModule },
+		func(p *IndexedProgram) { p.Expressions[0].Declaration = 0 },
+	} {
+		forged := p
+		forged.Expressions = slices.Clone(p.Expressions)
+		forged.Modules = slices.Clone(p.Modules)
+		forged.Modules[mainIndex].Imports = slices.Clone(p.Modules[mainIndex].Imports)
+		edit(&forged)
+		if forged.Valid() {
+			t.Fatal(forged.Dump())
+		}
+	}
+}
+
+func TestParsedNamedModuleValueBodyReferenceRejectsForgedQualifierSpan(t *testing.T) {
+	consumer := "lib = import(\"lib\")\nuse = fn() _ { lib.answer }\n"
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", consumer)
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	expr := p.Expressions[0]
+	file := expr.Origin.Primary.File
+	forged := p
+	forged.Expressions = slices.Clone(p.Expressions)
+	forged.Expressions[0].QualifierOrigin = Origin{Primary: Span{File: file, Start: uint32(strings.Index(consumer, "use")), End: uint32(strings.Index(consumer, "use") + 3)}}
+	if forged.Valid() {
+		t.Fatal("qualified reference accepted a qualifier origin from another same-file span")
+	}
+}
+
+func TestParsedNamedModuleValueBodyReferenceRejectsAnotherValidModuleQualifier(t *testing.T) {
+	texts := map[string]string{
+		"lib":   "answer: 42\n",
+		"main":  "lib = import(\"lib\")\nfoo = import(\"other\")\nuse = fn() _ { lib.answer }\n",
+		"other": "answer: 42\n",
+	}
+	names := []string{"lib", "main", "other"}
+	var filenames []string
+	parsed := make(map[ModuleID]*ast.Module)
+	sources := make(map[FileID]*source.Source)
+	for i, name := range names {
+		filename := name + ".tup"
+		filenames = append(filenames, filename)
+		id := ModuleID(i + 1)
+		sources[FileID(id)] = source.NewSource([]byte(texts[name]), filename)
+		var err error
+		parsed[id], err = parse.Module(sources[FileID(id)], ast.NewModule(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, report, invalid := BuildIndexedProgramWithParsedModulesReport(filenames, CompilationTarget{
+		OS: "linux", Architecture: "amd64", PrimaryPath: "main",
+	}, PrologConfig{}, parsed, sources)
+	if len(invalid) != 0 || len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+		t.Fatalf("invalid setup: %v, %s", invalid, p.Dump())
+	}
+	p.Expressions[0].Qualifier = "foo"
+	mainIndex := slices.IndexFunc(p.Modules, func(module Module) bool { return module.ID == p.PrimaryModule })
+	if mainIndex < 0 {
+		t.Fatal(p.Dump())
+	}
+	otherImport := slices.IndexFunc(p.Modules[mainIndex].Imports, func(binding ImportBinding) bool { return binding.LocalName == "foo" })
+	if otherImport < 0 {
+		t.Fatal(p.Dump())
+	}
+	otherIndex := slices.IndexFunc(p.Modules, func(module Module) bool { return module.Name == "other" })
+	if otherIndex < 0 {
+		t.Fatal(p.Dump())
+	}
+	otherAnswer, ok := p.findExportedModuleValue(p.Modules[otherIndex].ID, "answer")
+	if !ok {
+		t.Fatal(p.Dump())
+	}
+	p.Expressions[0].ImportModule = p.Modules[mainIndex].Imports[otherImport].Target
+	p.Expressions[0].ImportOrigin = p.Modules[mainIndex].Imports[otherImport].Origin
+	p.Expressions[0].Declaration = otherAnswer.ID
+	if p.Valid() {
+		t.Fatal("qualified reference accepted a different valid imported module")
+	}
+}
+
+func TestParsedNamedModuleValueBodyReferenceRollback(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: 42\n", "lib = import(\"lib\")\nuse = fn() _ { lib.answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || len(p.Functions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	p, report = buildSelectiveFunctions(t, "lib", "answer: 42\nbroken = 1 + 2\n", "lib = import(\"lib\")\nuse = fn() _ { lib.answer }\n")
+	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || len(p.Functions) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+}
 
 func TestParsedSelectiveValueImport(t *testing.T) {
 	const library = "answer: 0x2_a\n"

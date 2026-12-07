@@ -298,13 +298,21 @@ func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier
 }
 
 func (p IndexedProgram) qualifiedImportTarget(callScope ScopeID, qualifier string) ModuleID {
+	binding, ok := p.qualifiedImportBinding(callScope, qualifier)
+	if !ok || binding.Target == p.scopeModule(callScope) {
+		return 0
+	}
+	return binding.Target
+}
+
+func (p IndexedProgram) qualifiedImportBinding(callScope ScopeID, qualifier string) (ImportBinding, bool) {
 	caller, ok := p.Scopes.Find(callScope)
 	if !ok {
-		return 0
+		return ImportBinding{}, false
 	}
 	module, ok := p.Modules.Find(caller.Module)
 	if !ok {
-		return 0
+		return ImportBinding{}, false
 	}
 	var imported *ImportBinding
 	for i := range module.Imports {
@@ -313,14 +321,39 @@ func (p IndexedProgram) qualifiedImportTarget(callScope ScopeID, qualifier strin
 			continue
 		}
 		if imported != nil {
-			return 0
+			return ImportBinding{}, false
 		}
 		imported = binding
 	}
-	if imported == nil || imported.Target == caller.Module {
+	if imported == nil {
+		return ImportBinding{}, false
+	}
+	return *imported, true
+}
+
+func (p IndexedProgram) qualifiedImportBindingByID(callScope ScopeID, id BindingID) (ImportBinding, bool) {
+	caller, ok := p.Scopes.Find(callScope)
+	if !ok {
+		return ImportBinding{}, false
+	}
+	module, ok := p.Modules.Find(caller.Module)
+	if !ok {
+		return ImportBinding{}, false
+	}
+	for _, binding := range module.Imports {
+		if binding.ID == id {
+			return binding, true
+		}
+	}
+	return ImportBinding{}, false
+}
+
+func (p IndexedProgram) scopeModule(scopeID ScopeID) ModuleID {
+	scope, ok := p.Scopes.Find(scopeID)
+	if !ok {
 		return 0
 	}
-	return imported.Target
+	return scope.Module
 }
 
 func (p IndexedProgram) selectCandidateTier(candidates []FunctionID) []FunctionID {

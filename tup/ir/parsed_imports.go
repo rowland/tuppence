@@ -68,6 +68,7 @@ func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleT
 			continue
 		}
 		bindings = append(bindings, ImportBinding{
+			ID:        BindingID(len(bindings) + 1),
 			LocalName: name,
 			Path:      requested,
 			Target:    target,

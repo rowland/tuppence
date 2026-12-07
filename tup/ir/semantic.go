@@ -390,7 +390,21 @@ func (p IndexedProgram) Valid() bool {
 	for _, expression := range p.Expressions {
 		if expression.Name != "" {
 			scope, _ := p.Scopes.Find(expression.Scope)
-			id, ok := p.resolveImportedBodyValue(scope, expression.Name)
+			if expression.Qualifier != "" {
+				qualifierSpan := expression.QualifierOrigin.Primary
+				memberSpan := expression.Origin.Primary
+				binding, bindingOK := p.qualifiedImportBindingByID(expression.Scope, expression.ImportBinding)
+				if !expression.QualifierOrigin.Valid() || !expression.ImportModule.Valid() || !expression.ImportOrigin.Valid() ||
+					!moduleOwnsOrigin(p.Modules, scope.Module, expression.QualifierOrigin) || !moduleOwnsOrigin(p.Modules, scope.Module, expression.ImportOrigin) ||
+					!scope.Origin.Primary.contains(qualifierSpan) || qualifierSpan.File != memberSpan.File ||
+					qualifierSpan.Start >= qualifierSpan.End || qualifierSpan.End+1 != memberSpan.Start ||
+					uint32(len(expression.Qualifier)) != qualifierSpan.End-qualifierSpan.Start ||
+					!bindingOK || binding.LocalName != expression.Qualifier || binding.Target != expression.ImportModule || binding.Origin.Primary != expression.ImportOrigin.Primary ||
+					p.qualifiedImportTarget(scope.ID, expression.Qualifier) != expression.ImportModule {
+					return false
+				}
+			}
+			id, ok := p.resolveImportedBodyValue(scope, expression.Qualifier, expression.Name)
 			if !bodyReferences[expression.ID] || !ok || id != expression.Declaration {
 				return false
 			}

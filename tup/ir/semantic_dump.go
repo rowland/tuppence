@@ -133,7 +133,11 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "  %d scope=%d declaration=%d function=%d value=%d", expression.ID, expression.Scope, expression.Declaration, expression.Function, expression.Value)
 		if expression.Name != "" {
 			span := expression.Origin.Primary
-			fmt.Fprintf(&out, " name=%q origin_file=%d origin_start=%d origin_end=%d", expression.Name, span.File, span.Start, span.End)
+			fmt.Fprintf(&out, " name=%q", expression.Name)
+			if expression.Qualifier != "" {
+				fmt.Fprintf(&out, " qualifier=%s", expression.Qualifier)
+			}
+			fmt.Fprintf(&out, " origin_file=%d origin_start=%d origin_end=%d", span.File, span.Start, span.End)
 		}
 		out.WriteByte('\n')
 	}
