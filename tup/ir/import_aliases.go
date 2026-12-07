@@ -51,6 +51,9 @@ func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
 		if len(alias.Overloads) != 0 {
 			return p.validSelectiveFunctionAlias(scope, alias)
 		}
+		if decl, ok := p.Declarations.Find(alias.Declaration); ok && decl.Kind == DeclValue {
+			return p.validSelectiveValueAlias(scope, alias)
+		}
 		_, ok := p.selectiveTypeAliasTarget(scope, alias)
 		return ok
 	}
@@ -110,6 +113,39 @@ func (p IndexedProgram) validSelectiveFunctionAlias(scope Scope, alias ImportAli
 	}
 	members, complete := p.findExportedModuleFunctionDeclarations(alias.Module, alias.ExportName)
 	return complete && slices.Equal(alias.Overloads, members)
+}
+
+func (p IndexedProgram) validSelectiveValueAlias(scope Scope, alias ImportAlias) bool {
+	if !p.validSelectiveAliasSite(scope, alias) || !p.unambiguousImportAlias(alias) {
+		return false
+	}
+	owner, ok := p.Modules.Find(scope.Module)
+	if !ok || slices.ContainsFunc(owner.Imports, func(binding ImportBinding) bool { return binding.LocalName == alias.LocalName }) {
+		return false
+	}
+	decl, ok := p.findExportedModuleValue(alias.Module, alias.ExportName)
+	return ok && decl.ID == alias.Declaration && decl.IntegerLiteral != nil
+}
+
+func (p IndexedProgram) findExportedModuleValue(module ModuleID, name string) (Declaration, bool) {
+	var found Declaration
+	for _, owner := range p.Scopes {
+		if owner.Module != module || owner.Kind != ScopeModule || !owner.Initial {
+			continue
+		}
+		for _, entry := range owner.Entries {
+			if entry.Name != name {
+				continue
+			}
+			decl, ok := p.Declarations.Find(entry.Declaration)
+			if found.ID.Valid() || !ok || decl.Scope != owner.ID || decl.Name != name || decl.Kind != DeclValue || !decl.Exported ||
+				decl.OwnerType.Valid() || !decl.Valid() || !moduleOwnsOrigin(p.Modules, module, decl.Origin) {
+				return Declaration{}, false
+			}
+			found = decl
+		}
+	}
+	return found, found.ID.Valid()
 }
 
 // A binding's spelling must be unambiguous regardless of the competing row's

@@ -385,8 +385,18 @@ locals in an exported body. Unsupported syntax diagnosed by body preflight
 also makes just that export uncallable. Other functions still lower; selection
 of the incomplete overload set rejects the whole list. A module import
 qualifier that conflicts with an exported function is diagnosed and not
-installed. This lowering requires separate type and function lists, and does
-not support value selections or additional structural type targets.
+installed.
+
+Lowercase selections can also name exported values, including alongside
+functions in the same atomic list. A value selection references the exporter’s
+original declaration through the local spelling without creating a consumer
+declaration, binding, or storage. The first source-backed slice represents
+single-name immutable exports initialized by an integer literal. The original
+declaration retains the exact literal spelling and span as an untyped template.
+Other export initializers are diagnosed and cannot be selected. The lexical
+value query checks the alias and respects indexed shadowing; it does not lower
+function bodies, instantiate templates, or schedule module initialization.
+Type lists remain separate from lowercase lists in this lowering.
 
 ### Tuple schemas and construction
 

@@ -9,16 +9,16 @@ import (
 )
 
 type parsedSelectiveImport struct {
-	path      string
-	members   []ImportAlias
-	functions bool
+	path        string
+	members     []ImportAlias
+	identifiers bool
 }
 
-func parsedModuleDeclaredNames(syntax *ast.Module) map[string]bool {
-	names := make(map[string]bool)
+func parsedModuleDeclaredNames(syntax *ast.Module) map[string]int {
+	names := make(map[string]int)
 	for _, item := range syntax.TopLevelItems {
 		if fn, _ := parsedModuleFunction(item); fn != nil && fn.LHS != nil && fn.LHS.Name != nil {
-			names[fn.LHS.Name.Name] = true
+			names[fn.LHS.Name.Name]++
 		}
 		var name *ast.TypeIdentifier
 		var assignment *ast.Assignment
@@ -37,18 +37,18 @@ func parsedModuleDeclaredNames(syntax *ast.Module) map[string]bool {
 			assignment = &item.Assignment
 		}
 		if name != nil {
-			names[name.Name] = true
+			names[name.Name]++
 		}
 		if assignment != nil {
 			switch lhs := assignment.Left.(type) {
 			case *ast.OrdinalAssignmentLHS:
 				for _, ident := range lhs.Identifiers {
-					names[ident.Name] = true
+					names[ident.Name]++
 				}
 			case *ast.LabeledAssignmentLHS:
 				if _, selective := assignment.Right.(*ast.ImportExpression); !selective {
 					for _, rename := range lhs.Renames {
-						names[rename.Name()] = true
+						names[rename.Name()]++
 					}
 				}
 			}
@@ -83,12 +83,12 @@ func collectSelectiveImports(syntax *ast.Module, scope ScopeID, files SourceFile
 		}
 		if !assignment.Mut {
 			if len(lhs.Renames) != 0 {
-				_, list.functions = lhs.Renames[0].(*ast.RenameIdentifier)
+				_, list.identifiers = lhs.Renames[0].(*ast.RenameIdentifier)
 			}
 			for _, rename := range lhs.Renames {
 				switch member := rename.(type) {
 				case *ast.RenameType:
-					if list.functions || member.Identifier == nil {
+					if list.identifiers || member.Identifier == nil {
 						continue
 					}
 					origin, export := parsedImportOrigin(member.Identifier, files), member.Identifier.Name
@@ -98,7 +98,7 @@ func collectSelectiveImports(syntax *ast.Module, scope ScopeID, files SourceFile
 					}
 					appendMember(member.Identifier.Name, export, origin)
 				case *ast.RenameIdentifier:
-					if !list.functions || member.Identifier == nil {
+					if !list.identifiers || member.Identifier == nil {
 						continue
 					}
 					origin, export := parsedImportOrigin(member.Identifier, files), member.Identifier.Name
@@ -112,7 +112,7 @@ func collectSelectiveImports(syntax *ast.Module, scope ScopeID, files SourceFile
 		}
 		if len(list.members) == 0 || len(list.members) != len(lhs.Renames) {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "SELECTIVE_IMPORT_UNSUPPORTED",
-				Message: "selective imports require an immutable list of only types or only functions; mixed lists and value imports are not supported", Origin: parsedImportOrigin(rhs.Path, files)})
+				Message: "selective imports require an immutable list; mixing types with functions or values is not supported", Origin: parsedImportOrigin(rhs.Path, files)})
 			continue
 		}
 		lists = append(lists, list)
@@ -120,7 +120,7 @@ func collectSelectiveImports(syntax *ast.Module, scope ScopeID, files SourceFile
 	return lists, diagnostics
 }
 
-func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsedSelectiveImport, declaredNames map[string]bool, batch CollectedTypeDeclarations, functions bool) {
+func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsedSelectiveImport, declaredNames map[string]int, batch CollectedTypeDeclarations, identifiers bool) {
 	counts := make(map[string]int)
 	for _, list := range lists {
 		for _, member := range list.members {
@@ -128,7 +128,7 @@ func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsed
 		}
 	}
 	for _, list := range lists {
-		if list.functions != functions {
+		if list.identifiers != identifiers {
 			continue
 		}
 		origin := list.members[0].Origin
@@ -152,7 +152,7 @@ func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsed
 		}
 		var staged ImportAliasTable
 		for _, member := range list.members {
-			if counts[member.LocalName] > 1 || declaredNames[member.LocalName] ||
+			if counts[member.LocalName] > 1 || declaredNames[member.LocalName] != 0 ||
 				slices.ContainsFunc(p.Declarations, func(decl Declaration) bool { return decl.Scope == member.Scope && decl.Name == member.LocalName }) ||
 				slices.ContainsFunc(p.ImportAliases, func(alias ImportAlias) bool {
 					return alias.Scope == member.Scope && alias.LocalName == member.LocalName
@@ -161,7 +161,7 @@ func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsed
 				continue
 			}
 			member.Module = target
-			if functions {
+			if identifiers {
 				overloads, complete := p.findExportedModuleFunctionDeclarations(target, member.ExportName)
 				if !complete {
 					diagnose("SELECTIVE_IMPORT_FUNCTION_UNSUPPORTED", fmt.Sprintf("cannot select %q in module %q: not all exported overload signatures are representable", member.ExportName, list.path), member.Origin)
@@ -169,8 +169,16 @@ func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsed
 				}
 				member.Overloads = overloads
 				if len(member.Overloads) == 0 {
-					diagnose("SELECTIVE_IMPORT_FUNCTION_NOT_FOUND", fmt.Sprintf("expected an exported function %q in module %q; value imports are not supported", member.ExportName, list.path), member.Origin)
-					continue
+					value, ok := p.findExportedModuleValue(target, member.ExportName)
+					if !ok {
+						diagnose("SELECTIVE_IMPORT_FUNCTION_NOT_FOUND", fmt.Sprintf("expected an exported function or value %q in module %q", member.ExportName, list.path), member.Origin)
+						continue
+					}
+					if value.IntegerLiteral == nil {
+						diagnose("SELECTIVE_IMPORT_VALUE_UNSUPPORTED", fmt.Sprintf("exported value %q in module %q has an unsupported initializer", member.ExportName, list.path), member.Origin)
+						continue
+					}
+					member.Declaration = value.ID
 				}
 			} else {
 				members := p.findExportedModuleTypeDeclarations(target, member.ExportName)
@@ -190,7 +198,7 @@ func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsed
 			}
 			staged = append(staged, member)
 		}
-		if len(staged) == len(list.members) && (functions || p.checkSelectiveTypeRHS(batch, staged)) {
+		if len(staged) == len(list.members) && (identifiers || p.checkSelectiveTypeRHS(batch, staged)) {
 			p.ImportAliases = append(p.ImportAliases, staged...)
 		}
 	}

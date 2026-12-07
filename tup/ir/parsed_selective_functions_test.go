@@ -230,12 +230,11 @@ func TestParsedSelectiveFunctionImportRollback(t *testing.T) {
 	const library = `Unit: type ()
 take: fn() _ { 1 }
 private = fn() _ { 1 }
-value: 42
 `
 	for _, tc := range []struct{ name, consumer, code string }{
 		{"private", `(take, private) = import("zlib")`, "SELECTIVE_IMPORT_FUNCTION_NOT_FOUND"},
 		{"missing", `(take, missing) = import("zlib")`, "SELECTIVE_IMPORT_FUNCTION_NOT_FOUND"},
-		{"value", `(take, value) = import("zlib")`, "SELECTIVE_IMPORT_FUNCTION_NOT_FOUND"},
+
 		{"mixed type first", `(Unit, take) = import("zlib")`, "SELECTIVE_IMPORT_UNSUPPORTED"},
 		{"mixed function first", `(take, Unit) = import("zlib")`, "SELECTIVE_IMPORT_UNSUPPORTED"},
 		{"duplicate", `(take, take) = import("zlib")`, "IMPORT_NAME_DUPLICATE"},

@@ -27,6 +27,10 @@ type Scope struct {
 	Initial bool
 	Entries []ScopeEntry
 	Origin  Origin
+
+	// ParameterShadows are source-named formals of a function body whose
+	// parameter bindings are not lowered yet. They only stop value lookup.
+	ParameterShadows []string
 }
 
 // Valid reports whether the scope has the required identity and kind.
@@ -36,6 +40,11 @@ func (s Scope) Valid() bool {
 	}
 	if s.Initial && s.Kind != ScopeModule {
 		return false
+	}
+	for _, name := range s.ParameterShadows {
+		if s.Kind != ScopeFunction || name == "" || name == "_" {
+			return false
+		}
 	}
 	for _, entry := range s.Entries {
 		if !entry.Valid() {

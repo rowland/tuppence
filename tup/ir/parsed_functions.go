@@ -138,7 +138,8 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		scopeIndices[id] = len(staged.Scopes)
 		bodies = append(bodies, parsedFunctionBodyScope{index: len(staged.Scopes), owner: owner})
 		// Block nodes don't carry parser spans; use the owning declaration.
-		staged.Scopes = append(staged.Scopes, Scope{ID: id, Parent: parent, Module: moduleID, Kind: ScopeFunction, Origin: parsedFunctionOriginNode(owner, files)})
+		staged.Scopes = append(staged.Scopes, Scope{ID: id, Parent: parent, Module: moduleID, Kind: ScopeFunction, Origin: parsedFunctionOriginNode(owner, files),
+			ParameterShadows: parsedParameterShadows(owner.Type)})
 		return id
 	}
 	var declarations []scopedParsedFunction
@@ -670,14 +671,7 @@ func duplicateParsedFormalName(signature *ast.FunctionDeclarationType) *ast.Iden
 	}
 	seen := make(map[string]bool, len(signature.Parameters))
 	for _, parameter := range signature.Parameters {
-		var name *ast.Identifier
-		switch parameter := parameter.(type) {
-		case *ast.LabeledParameter:
-			name = parameter.Identifier
-		case *ast.LabeledRestParameter:
-			name = parameter.Identifier
-		}
-		if name != nil {
+		if name := parsedFormalIdentifier(parameter); name != nil {
 			if seen[name.Name] {
 				return name
 			}
@@ -685,6 +679,30 @@ func duplicateParsedFormalName(signature *ast.FunctionDeclarationType) *ast.Iden
 		}
 	}
 	return nil
+}
+
+func parsedParameterShadows(signature *ast.FunctionDeclarationType) []string {
+	if signature == nil {
+		return nil
+	}
+	var names []string
+	for _, parameter := range signature.Parameters {
+		if identifier := parsedFormalIdentifier(parameter); identifier != nil && identifier.Name != "" && identifier.Name != "_" {
+			names = append(names, identifier.Name)
+		}
+	}
+	return names
+}
+
+func parsedFormalIdentifier(parameter ast.FunctionTypeParameter) *ast.Identifier {
+	switch parameter := parameter.(type) {
+	case *ast.LabeledParameter:
+		return parameter.Identifier
+	case *ast.LabeledRestParameter:
+		return parameter.Identifier
+	default:
+		return nil
+	}
 }
 
 func parsedFunctionParameter(parameter ast.FunctionTypeParameter, index int) (string, ast.Node) {

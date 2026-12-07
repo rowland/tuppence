@@ -66,12 +66,21 @@ func (p IndexedProgram) Dump() string {
 			}
 			fmt.Fprintf(&out, "%s:%d", entry.Name, entry.Declaration)
 		}
-		out.WriteString("]\n")
+		out.WriteByte(']')
+		if len(scope.ParameterShadows) != 0 {
+			fmt.Fprintf(&out, " parameter_shadows=%q", scope.ParameterShadows)
+		}
+		out.WriteByte('\n')
 	}
 
 	out.WriteString("declarations:\n")
 	for _, declaration := range p.Declarations {
-		fmt.Fprintf(&out, "  %d scope=%d kind=%d name=%s owner_type=%d exported=%t\n", declaration.ID, declaration.Scope, declaration.Kind, declaration.Name, declaration.OwnerType, declaration.Exported)
+		fmt.Fprintf(&out, "  %d scope=%d kind=%d name=%s owner_type=%d exported=%t", declaration.ID, declaration.Scope, declaration.Kind, declaration.Name, declaration.OwnerType, declaration.Exported)
+		if literal := declaration.IntegerLiteral; literal != nil {
+			span := literal.Origin.Primary
+			fmt.Fprintf(&out, " integer_literal=%q origin_file=%d origin_start=%d origin_end=%d", literal.Text, span.File, span.Start, span.End)
+		}
+		out.WriteByte('\n')
 	}
 
 	out.WriteString("bindings:\n")

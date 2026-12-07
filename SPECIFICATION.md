@@ -296,6 +296,10 @@ For example, `(local_bar: bar) = import("foo")` binds the exported `bar`
 overloads as `local_bar`. This does not also bind `bar` or a `foo` qualifier,
 and the functions still resolve their own dependencies where they were defined.
 
+Selecting a value binds a local name for the original exported value, without
+copying it. `(answer) = import("foo")` keeps the exported name; `(local_answer:
+answer) = import("foo")` binds only `local_answer`.
+
 The compiler normally provides a prolog import for the core standard library. From
 source, this behaves like a controlled `include`: the selected core exports and
 aliases are available from a synthetic lexical scope immediately outside the

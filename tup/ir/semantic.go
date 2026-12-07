@@ -413,6 +413,12 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, declaration.Origin) {
 			return false
 		}
+		if declaration.IntegerLiteral != nil {
+			export, ok := p.findExportedModuleValue(scope.Module, declaration.Name)
+			if !ok || export.ID != declaration.ID {
+				return false
+			}
+		}
 		if declaration.OwnerType.Valid() {
 			owner, ok := p.Declarations.Find(declaration.OwnerType)
 			if !ok || owner.Kind != DeclType || owner.Scope != declaration.Scope {

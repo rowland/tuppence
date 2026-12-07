@@ -25,13 +25,15 @@ func BuildIndexedProgramWithParsedModulesReport(filenames []string, target Compi
 func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module) {
 	program.collectParsedImports(parsed)
 	selections := make(map[ModuleID][]parsedSelectiveImport)
-	declaredNames := make(map[ModuleID]map[string]bool)
+	declaredNames := make(map[ModuleID]map[string]int)
 	for _, module := range program.Modules {
 		syntax := parsed[module.ID]
 		lists, diagnostics := collectSelectiveImports(syntax, ScopeID(module.ID), program.SourceFiles)
 		program.Diagnostics = append(program.Diagnostics, diagnostics...)
 		if len(lists) != 0 {
 			selections[module.ID] = lists
+		}
+		if syntax != nil {
 			declaredNames[module.ID] = parsedModuleDeclaredNames(syntax)
 		}
 	}
@@ -46,8 +48,14 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 			CompileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations))
 		}
 	}
-	// Function imports are not needed to lower signatures or collect generic
-	// requirements. Publish only after every provider's signature batch ran.
+	for i := range program.Scopes {
+		scope := &program.Scopes[i]
+		if scope.Initial {
+			program.collectParsedExportedValues(parsed[scope.Module], scope, declaredNames[scope.Module])
+		}
+	}
+	// Lowercase selections can refer to either values or functions. Publish
+	// whole lists only after every provider's declarations are available.
 	for _, module := range program.Modules {
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], CollectedTypeDeclarations{}, true)
 	}
