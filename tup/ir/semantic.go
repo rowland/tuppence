@@ -298,7 +298,7 @@ func (p IndexedProgram) Valid() bool {
 			expr, found := p.Expressions.Find(id)
 			scope, scoped := p.Scopes.Find(expr.Scope)
 			owner, span := declaration.Origin.Primary, expr.Origin.Primary
-			if bodyReferences[id] || !found || expr.Name == "" || !scoped || function.Generic || declaration.Exported || !declarationScope.Initial ||
+			if bodyReferences[id] || !found || expr.Name == "" || !scoped || function.Generic || !declarationScope.Initial ||
 				scope.Function != function.ID || len(scope.Entries) != 0 ||
 				!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End {
 				return false

@@ -394,7 +394,7 @@ declaration, binding, or storage. The first source-backed slice represents
 single-name immutable exports initialized by an integer literal. The original
 declaration retains the exact literal spelling and span as an untyped template.
 Other export initializers are diagnosed and cannot be selected. After selection
-lists publish, a plain, non-exported, non-generic module function with no body
+lists publish, a non-generic module function, exported or private, with no body
 statements can record a bare tail or `return name` as a direct reference to the
 original value declaration. The reference retains the local spelling and
 identifier span in the function's body scope. Grouped expressions are outside

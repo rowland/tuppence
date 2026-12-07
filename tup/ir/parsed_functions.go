@@ -479,7 +479,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		staged.Scopes[i].Entries = append(staged.Scopes[i].Entries, candidate.entry)
 		staged.Declarations = append(staged.Declarations, candidate.declaration)
 		if candidate.function.ID.Valid() {
-			if bodiesToLower != nil && candidate.declaration.Scope == rootScope && !candidate.declaration.Exported && !candidate.function.Generic {
+			if bodiesToLower != nil && candidate.declaration.Scope == rootScope && !candidate.function.Generic {
 				if body, ok := parsedDirectValueBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok {
 					body.function = len(staged.Functions)
 					*bodiesToLower = append(*bodiesToLower, body)

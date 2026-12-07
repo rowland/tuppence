@@ -81,6 +81,48 @@ local = fn() _ {
 	}
 }
 
+func TestParsedExportedSelectiveValueBodyReference(t *testing.T) {
+	for _, provider := range []string{"alib", "zlib"} {
+		t.Run(provider, func(t *testing.T) {
+			consumer := fmt.Sprintf(`(pick: answer) = import(%q)
+tail: fn() _ { pick }
+explicit: fn(other: any) _ { return pick }
+hidden: fn() _ { answer }
+formal: fn(pick: any) _ { pick }
+grouped: fn() _ { return (pick) }
+generic[t]: fn(other: t) _ { pick }
+`, provider)
+			p, report := buildSelectiveFunctions(t, provider, "answer: 42\n", consumer)
+			if len(report.Diagnostics) != 0 || len(p.Functions) != 6 || len(p.Expressions) != 2 || len(p.Bindings) != 0 || len(p.ImportAliases) != 1 {
+				t.Fatal(p.Dump())
+			}
+			alias := p.ImportAliases[0]
+			main, _ := p.Modules.Find(p.PrimaryModule)
+			for _, fn := range p.Functions {
+				decl, _ := p.Declarations.Find(fn.Declaration)
+				syntax := map[string]string{"tail": "{ pick }", "explicit": "{ return pick }"}[decl.Name]
+				if !decl.Exported {
+					t.Fatal(p.Dump())
+				}
+				if syntax == "" {
+					if fn.BodyReference.Valid() {
+						t.Fatal(p.Dump())
+					}
+					continue
+				}
+				start := uint32(strings.Index(consumer, syntax) + strings.Index(syntax, "pick"))
+				want := Span{File: main.Files[0], Start: start, End: start + 4}
+				expr, ok := p.Expressions.Find(fn.BodyReference)
+				scope, _ := p.Scopes.Find(expr.Scope)
+				if !ok || expr.Origin.Primary != want || expr.Name != "pick" || expr.Declaration != alias.Declaration ||
+					scope.Function != fn.ID || scope.Parent != alias.Scope || scope.Module != main.ID || !fn.ResultPending || fn.Result.Valid() {
+					t.Fatal(p.Dump())
+				}
+			}
+		})
+	}
+}
+
 func TestParsedSelectiveValueBodyReferenceProvenance(t *testing.T) {
 	const consumer = `library = import("zlib")
 (pick: answer) = import("zlib")
