@@ -1,5 +1,7 @@
 package ir
 
+import "math/big"
+
 // LiteralKind identifies the source-level numeric literal category.
 type LiteralKind uint8
 
@@ -46,6 +48,98 @@ func SelectLiteralStorage(kind LiteralKind, admissible []StorageKind) (StorageKi
 		}
 	}
 	return 0, false
+}
+
+// StorageKindSet is a bitset of storage kinds that can represent a literal.
+// It describes applicability only; it does not select a semantic type or
+// allocate a runtime representation.
+type StorageKindSet uint32
+
+// IntegerLiteralApplicability keeps positive and negated possibilities
+// separate. Negation is an expression-level operation, so unsigned storage is
+// never applicable to the negated form.
+type IntegerLiteralApplicability struct {
+	Positive StorageKindSet
+	Negated  StorageKindSet
+}
+
+// Has reports whether the set contains a storage kind.
+func (s StorageKindSet) Has(kind StorageKind) bool {
+	return kind.Valid() && kind < 32 && s&(StorageKindSet(1)<<kind) != 0
+}
+
+// Allows reports whether storage is applicable to a positive or negated form.
+func (a IntegerLiteralApplicability) Allows(negated bool, kind StorageKind) bool {
+	if negated {
+		return a.Negated.Has(kind)
+	}
+	return a.Positive.Has(kind)
+}
+
+// IntegerLiteralApplicabilityForMagnitude derives exact machine-storage facts
+// from a minimal big-endian unsigned magnitude. Nil and empty magnitudes are
+// treated as zero, while StorageBytes remains the arbitrary-size fallback for
+// every magnitude.
+func IntegerLiteralApplicabilityForMagnitude(magnitude []byte) IntegerLiteralApplicability {
+	value := new(big.Int).SetBytes(magnitude)
+	applicability := IntegerLiteralApplicability{
+		Positive: storageKindBit(StorageBytes),
+		Negated:  storageKindBit(StorageBytes),
+	}
+	for _, width := range []struct {
+		signedBits   int
+		unsignedBits int
+		signed       StorageKind
+		unsigned     StorageKind
+	}{
+		{7, 8, StorageI8, StorageU8},
+		{15, 16, StorageI16, StorageU16},
+		{31, 32, StorageI32, StorageU32},
+		{63, 64, StorageI64, StorageU64},
+	} {
+		if value.Cmp(maxUnsigned(width.unsignedBits)) <= 0 {
+			applicability.Positive |= storageKindBit(width.unsigned)
+		}
+		if value.Cmp(maxUnsigned(width.signedBits)) <= 0 {
+			applicability.Positive |= storageKindBit(width.signed)
+		}
+		if value.Cmp(maxNegativeMagnitude(width.signedBits)) <= 0 {
+			applicability.Negated |= storageKindBit(width.signed)
+		}
+	}
+	for _, floating := range []struct {
+		kind StorageKind
+		max  *big.Int
+	}{
+		{StorageF16, big.NewInt(65504)},
+		{StorageF32, maxBinaryFloatInteger(128, 104)},
+		{StorageF64, maxBinaryFloatInteger(1024, 971)},
+	} {
+		if value.Cmp(floating.max) <= 0 {
+			applicability.Positive |= storageKindBit(floating.kind)
+			applicability.Negated |= storageKindBit(floating.kind)
+		}
+	}
+	return applicability
+}
+
+func storageKindBit(kind StorageKind) StorageKindSet {
+	return StorageKindSet(1) << kind
+}
+
+func maxUnsigned(bits int) *big.Int {
+	return new(big.Int).Sub(new(big.Int).Lsh(big.NewInt(1), uint(bits)), big.NewInt(1))
+}
+
+func maxNegativeMagnitude(bits int) *big.Int {
+	return new(big.Int).Lsh(big.NewInt(1), uint(bits))
+}
+
+func maxBinaryFloatInteger(exponentBits, ulpExponent int) *big.Int {
+	return new(big.Int).Sub(
+		new(big.Int).Lsh(big.NewInt(1), uint(exponentBits)),
+		new(big.Int).Lsh(big.NewInt(1), uint(ulpExponent)),
+	)
 }
 
 // LiteralDefaultKind identifies the semantic default selected when a literal

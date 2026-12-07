@@ -51,6 +51,13 @@ type IntegerLiteralTemplate struct {
 	Magnitude []byte
 }
 
+// Applicability derives storage facts for this untyped integer template. The
+// returned facts retain separate positive and negated possibilities; no type or
+// runtime representation is assigned.
+func (l IntegerLiteralTemplate) Applicability() IntegerLiteralApplicability {
+	return IntegerLiteralApplicabilityForMagnitude(l.Magnitude)
+}
+
 // IntegerLiteralSign records the source sign accepted by the integer-literal
 // production. Unary minus is a separate expression, so parsed integer literals
 // currently always have the positive sign.
