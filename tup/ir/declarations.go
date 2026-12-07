@@ -62,19 +62,16 @@ type FloatLiteralTemplate struct {
 	Origin Origin
 }
 
-// Match the same non-invalid single token as the parser's integer production.
-// Requiring full coverage also rejects trivia around an otherwise valid token.
+// Match the parser's integer-literal production without treating machine-sized
+// conversion as syntax validation. The exact spelling and EOF remainder prevent
+// integers with trailing trivia or tokens from being accepted as templates.
 func isIntegerLiteralSpelling(text string) bool {
-	token := tok.NewTokenizer([]byte(text), "").Next()
-	if token.Invalid || token.Offset != 0 || int(token.Length) != len(text) {
+	tokens, err := tok.Tokenize([]byte(text), "")
+	if err != nil {
 		return false
 	}
-	switch token.Type {
-	case tok.TokBinLit, tok.TokOctLit, tok.TokDecLit, tok.TokHexLit:
-		return true
-	default:
-		return false
-	}
+	literal, remainder, err := parse.IntegerLiteral(tokens)
+	return err == nil && literal != nil && literal.Value == text && len(remainder) == 1 && remainder[0].Type == tok.TokEOF
 }
 
 func isStringLiteralSpelling(text string) bool {

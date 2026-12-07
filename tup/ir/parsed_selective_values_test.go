@@ -951,6 +951,9 @@ func TestParsedSelectiveValueImportIntegerLiteralSyntax(t *testing.T) {
 		{"0b1_0", []string{"0b1_2"}},
 		{"0o5_2", []string{"0o5_8"}},
 		{"0x2_a", []string{"0x2_z", "0x_2a"}},
+		{"184467440737095516161844674407370955161", nil},
+		{"0xffffffffffffffffffffffffffffffff", nil},
+		{"0b1111111111111111111111111111111111111111111111111111111111111111", nil},
 	} {
 		t.Run(tc.valid, func(t *testing.T) {
 			p, report := buildSelectiveFunctions(t, "lib", "answer: "+tc.valid+"\n", "(pick: answer) = import(\"lib\")\n")
