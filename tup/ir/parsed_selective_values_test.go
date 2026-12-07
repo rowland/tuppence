@@ -770,6 +770,81 @@ func TestParsedSelectiveValueImportProvenance(t *testing.T) {
 	}
 }
 
+func TestParsedSelectiveValueImportStringLiteralTemplate(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: \"hello\\nworld\"\n", "(pick: answer) = import(\"lib\")\n")
+	if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 1 || len(p.Declarations) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	decl := p.Declarations[0]
+	if decl.StringLiteral == nil || decl.StringLiteral.Text != `"hello\nworld"` || decl.StringLiteral.Value != "hello\nworld" {
+		t.Fatal(p.Dump())
+	}
+	if got, ok := p.ResolveValueReference(p.ImportAliases[0].Scope, "pick"); !ok || got != decl.ID {
+		t.Fatal(p.Dump())
+	}
+}
+
+func TestParsedSelectiveValueImportRejectsForgedStringDecodedValue(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "answer: \"a\"\n", "(pick: answer) = import(\"lib\")\n")
+	if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 1 || len(p.Declarations) != 1 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	template := *p.Declarations[0].StringLiteral
+	template.Value = "b"
+	p.Declarations[0].StringLiteral = &template
+	if p.Valid() {
+		t.Fatal("forged string template decoded value was accepted")
+	}
+	if got, ok := p.ResolveValueReference(p.ImportAliases[0].Scope, "pick"); ok || got != 0 {
+		t.Fatalf("forged string template resolved through refs: got %d, %t", got, ok)
+	}
+}
+
+func TestParsedNamedAndInlineStringValueBodyReferences(t *testing.T) {
+	for _, provider := range []string{"alib", "zlib"} {
+		t.Run(provider, func(t *testing.T) {
+			for _, tc := range []struct {
+				name, consumer string
+			}{
+				{"named", fmt.Sprintf("lib = import(%q)\nuse = fn() _ { return lib.answer }\n", provider)},
+				{"inline", fmt.Sprintf("use = fn() _ { return import(%q).answer }\n", provider)},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					p, report := buildSelectiveFunctions(t, provider, "answer: \"hello\\tworld\"\n", tc.consumer)
+					if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || !p.Valid() {
+						t.Fatal(p.Dump())
+					}
+					decl, ok := p.Declarations.Find(p.Expressions[0].Declaration)
+					if !ok || decl.StringLiteral == nil || decl.StringLiteral.Value != "hello\tworld" {
+						t.Fatal(p.Dump())
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestParsedExportedValueStringTemplateRejectsUnsupportedLiteralForms(t *testing.T) {
+	for _, library := range []string{
+		"answer: `hello`\n",
+		"answer: \"hello\\(name)\"\n",
+	} {
+		p, report := buildSelectiveFunctions(t, "lib", library, "")
+		if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "EXPORTED_VALUE_INITIALIZER_UNSUPPORTED" || len(p.Declarations) != 1 || p.Declarations[0].hasSupportedValueTemplate() {
+			t.Fatalf("unexpected unsupported literal result: %s", p.Dump())
+		}
+	}
+}
+
+func TestParsedExportedValueStringTemplateRejectsMalformedStringControls(t *testing.T) {
+	for _, input := range []string{"answer: \"bad\\q\"\n", "answer: \"bad\nvalue\"\n"} {
+		src := source.NewSource([]byte(input), "lib.tup")
+		if _, err := parse.Module(src, ast.NewModule("lib")); err == nil {
+			t.Fatalf("malformed string control was accepted: %q", input)
+		}
+	}
+}
+
 func TestParsedSelectiveValueImportIntegerLiteralSyntax(t *testing.T) {
 	for _, tc := range []struct {
 		valid   string

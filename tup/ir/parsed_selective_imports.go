@@ -174,7 +174,7 @@ func (p *IndexedProgram) installSelectiveImports(module ModuleID, lists []parsed
 						diagnose("SELECTIVE_IMPORT_FUNCTION_NOT_FOUND", fmt.Sprintf("expected an exported function or value %q in module %q", member.ExportName, list.path), member.Origin)
 						continue
 					}
-					if value.IntegerLiteral == nil {
+					if !value.hasSupportedValueTemplate() {
 						diagnose("SELECTIVE_IMPORT_VALUE_UNSUPPORTED", fmt.Sprintf("exported value %q in module %q has an unsupported initializer", member.ExportName, list.path), member.Origin)
 						continue
 					}

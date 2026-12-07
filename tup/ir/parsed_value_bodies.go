@@ -201,7 +201,7 @@ func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importP
 			return 0, false
 		}
 		decl, ok := p.findExportedModuleValue(target, name)
-		return decl.ID, ok && decl.IntegerLiteral != nil
+		return decl.ID, ok && decl.hasSupportedValueTemplate()
 	}
 	if qualifier != "" {
 		if fn, ok := p.bodyScopeFunction(scope); ok && namedParameterIndex(fn.Parameters, qualifier) >= 0 {
@@ -215,7 +215,7 @@ func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importP
 			return 0, false
 		}
 		decl, ok := p.findExportedModuleValue(target, name)
-		if !ok || decl.IntegerLiteral == nil {
+		if !ok || !decl.hasSupportedValueTemplate() {
 			return 0, false
 		}
 		return decl.ID, true
@@ -226,5 +226,5 @@ func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importP
 	}
 	decl, _ := p.Declarations.Find(id)
 	owner, ok := p.Scopes.Find(decl.Scope)
-	return id, ok && owner.Module != scope.Module && decl.IntegerLiteral != nil
+	return id, ok && owner.Module != scope.Module && decl.hasSupportedValueTemplate()
 }

@@ -3,6 +3,7 @@ package ir
 import (
 	"strings"
 
+	"github.com/rowland/tuppence/tup/parse"
 	"github.com/rowland/tuppence/tup/tok"
 )
 
@@ -32,12 +33,23 @@ type Declaration struct {
 	Origin    Origin
 	// IntegerLiteral is present only for a supported exported value template.
 	IntegerLiteral *IntegerLiteralTemplate
+	// StringLiteral is present only for a supported exported value template.
+	StringLiteral *StringLiteralTemplate
 }
 
 // IntegerLiteralTemplate preserves the exact spelling for contextual typing at
 // use sites, without assigning a runtime type or allocating storage.
 type IntegerLiteralTemplate struct {
 	Text   string
+	Origin Origin
+}
+
+// StringLiteralTemplate preserves both the decoded value and exact source
+// spelling for contextual typing at use sites, without assigning a runtime type
+// or allocating storage.
+type StringLiteralTemplate struct {
+	Text   string
+	Value  string
 	Origin Origin
 }
 
@@ -56,16 +68,47 @@ func isIntegerLiteralSpelling(text string) bool {
 	}
 }
 
+func isStringLiteralSpelling(text string) bool {
+	token := tok.NewTokenizer([]byte(text), "").Next()
+	return !token.Invalid && token.Offset == 0 && int(token.Length) == len(text) && token.Type == tok.TokStrLit
+}
+
+func decodeStringLiteral(text string) (string, bool) {
+	tokens, err := tok.Tokenize([]byte(text), "")
+	if err != nil {
+		return "", false
+	}
+	literal, remainder, err := parse.StringLiteral(tokens)
+	if err != nil || literal == nil || literal.Value != text || len(remainder) != 1 || remainder[0].Type != tok.TokEOF {
+		return "", false
+	}
+	return literal.StringValue, true
+}
+
+func (d Declaration) hasSupportedValueTemplate() bool {
+	return d.IntegerLiteral != nil || d.StringLiteral != nil
+}
+
 // Valid reports whether the declaration has the required identity and source data.
 func (d Declaration) Valid() bool {
 	if !d.ID.Valid() || !d.Scope.Valid() || strings.TrimSpace(d.Name) == "" || !d.Kind.Valid() || !d.Origin.Valid() {
 		return false
 	}
 	if literal := d.IntegerLiteral; literal != nil {
+		if d.StringLiteral != nil {
+			return false
+		}
 		span := literal.Origin.Primary
 		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
 			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
 			d.Origin.Primary.contains(span) && isIntegerLiteralSpelling(literal.Text)
+	}
+	if literal := d.StringLiteral; literal != nil {
+		span := literal.Origin.Primary
+		decoded, decodedOK := decodeStringLiteral(literal.Text)
+		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
+			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
+			d.Origin.Primary.contains(span) && isStringLiteralSpelling(literal.Text) && decodedOK && decoded == literal.Value
 	}
 	return true
 }

@@ -396,7 +396,7 @@ func (p IndexedProgram) Valid() bool {
 				resolved, resolvedOK := p.Modules.ResolveImport(scope.Module, expression.ImportPath, p.ModuleResolution)
 				pathSpan := expression.ImportOrigin.Primary
 				memberSpan := expression.Origin.Primary
-				if expression.Qualifier != "" || expression.ImportBinding.Valid() || scope.Module == expression.ImportModule || !declarationOK || !ownerOK || !declaration.Exported || declaration.IntegerLiteral == nil ||
+				if expression.Qualifier != "" || expression.ImportBinding.Valid() || scope.Module == expression.ImportModule || !declarationOK || !ownerOK || !declaration.Exported || !declaration.hasSupportedValueTemplate() ||
 					resolved != expression.ImportModule || !resolvedOK || !expression.ImportOrigin.Valid() || !moduleOwnsOrigin(p.Modules, scope.Module, expression.ImportOrigin) ||
 					pathSpan.File != memberSpan.File || pathSpan.Start >= pathSpan.End || pathSpan.End >= memberSpan.Start || owner.Module != expression.ImportModule {
 					return false
@@ -430,10 +430,10 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		declarationScope, ok := p.Scopes.Find(declaration.Scope)
-		// A foreign integer template needs the selective body-reference path,
+		// A foreign literal template needs the selective body-reference path,
 		// even if a named import would authorize a legacy reference.
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) ||
-			(referenceScope.Module != declarationScope.Module && (declaration.IntegerLiteral != nil ||
+			(referenceScope.Module != declarationScope.Module && (declaration.hasSupportedValueTemplate() ||
 				!declaration.Exported || !moduleImports(p.Modules, referenceScope.Module, declarationScope.Module))) {
 			return false
 		}
@@ -469,7 +469,7 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, declaration.Origin) {
 			return false
 		}
-		if declaration.IntegerLiteral != nil {
+		if declaration.hasSupportedValueTemplate() {
 			export, ok := p.findExportedModuleValue(scope.Module, declaration.Name)
 			if !ok || export.ID != declaration.ID {
 				return false

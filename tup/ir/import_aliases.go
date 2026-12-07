@@ -124,7 +124,7 @@ func (p IndexedProgram) validSelectiveValueAlias(scope Scope, alias ImportAlias)
 		return false
 	}
 	decl, ok := p.findExportedModuleValue(alias.Module, alias.ExportName)
-	return ok && decl.ID == alias.Declaration && decl.IntegerLiteral != nil
+	return ok && decl.ID == alias.Declaration && decl.hasSupportedValueTemplate()
 }
 
 func (p IndexedProgram) findExportedModuleValue(module ModuleID, name string) (Declaration, bool) {

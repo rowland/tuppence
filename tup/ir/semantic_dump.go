@@ -80,6 +80,10 @@ func (p IndexedProgram) Dump() string {
 			span := literal.Origin.Primary
 			fmt.Fprintf(&out, " integer_literal=%q origin_file=%d origin_start=%d origin_end=%d", literal.Text, span.File, span.Start, span.End)
 		}
+		if literal := declaration.StringLiteral; literal != nil {
+			span := literal.Origin.Primary
+			fmt.Fprintf(&out, " string_literal=%q string_value=%q origin_file=%d origin_start=%d origin_end=%d", literal.Text, literal.Value, span.File, span.Start, span.End)
+		}
 		out.WriteByte('\n')
 	}
 

@@ -6,7 +6,7 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
-// Only single, immutable exported integer literals have a value representation
+// Only single, immutable exported literal values have a value representation
 // here. Keep declaration identities for unsupported single-name initializers so
 // selection can distinguish an incomplete export from a missing one.
 func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *Scope, names map[string]int) {
@@ -43,12 +43,15 @@ func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *
 		if literal, ok := export.Right.(*ast.IntegerLiteral); ok {
 			decl.IntegerLiteral = &IntegerLiteralTemplate{Text: literal.Value, Origin: rhs}
 		}
+		if literal, ok := export.Right.(*ast.StringLiteral); ok {
+			decl.StringLiteral = &StringLiteralTemplate{Text: literal.Value, Value: literal.StringValue, Origin: rhs}
+		}
 		if !decl.Valid() {
 			continue
 		}
-		if decl.IntegerLiteral == nil {
+		if !decl.hasSupportedValueTemplate() {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "EXPORTED_VALUE_INITIALIZER_UNSUPPORTED",
-				Message: "only direct integer literal export initializers are supported", Origin: rhs})
+				Message: "only direct integer or string literal export initializers are supported", Origin: rhs})
 		}
 		p.Declarations = append(p.Declarations, decl)
 		scope.Entries = append(scope.Entries, ScopeEntry{Name: name, Declaration: next, Offset: origin.Primary.Start})
