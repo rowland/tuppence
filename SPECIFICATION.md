@@ -291,6 +291,11 @@ are instead imported into local names explicitly:
 
     (Foo, cast) = import("foo")
 
+Selecting a function name binds its exported overloads, not its private ones.
+For example, `(local_bar: bar) = import("foo")` binds the exported `bar`
+overloads as `local_bar`. This does not also bind `bar` or a `foo` qualifier,
+and the functions still resolve their own dependencies where they were defined.
+
 The compiler normally provides a prolog import for the core standard library. From
 source, this behaves like a controlled `include`: the selected core exports and
 aliases are available from a synthetic lexical scope immediately outside the

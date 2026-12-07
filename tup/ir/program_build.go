@@ -32,19 +32,24 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 		program.Diagnostics = append(program.Diagnostics, diagnostics...)
 		if len(lists) != 0 {
 			selections[module.ID] = lists
-			declaredNames[module.ID] = parsedModuleTypeNames(syntax)
+			declaredNames[module.ID] = parsedModuleDeclaredNames(syntax)
 		}
 	}
 	blockedFunctions, batches := program.compileParsedModuleTypes(parsed)
 	// Check whole lists against the installed exports before considering
 	// their RHS uses. A rejected list must not affect type-batch resolution.
 	for _, module := range program.Modules {
-		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID])
+		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID], false)
 	}
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil && !blockedFunctions[module.ID] {
 			CompileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations))
 		}
+	}
+	// Function imports are not needed to lower signatures or collect generic
+	// requirements. Publish only after every provider's signature batch ran.
+	for _, module := range program.Modules {
+		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], CollectedTypeDeclarations{}, true)
 	}
 }
 

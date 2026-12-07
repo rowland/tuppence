@@ -68,12 +68,17 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 
 // CompileParsedModuleFunctionDeclarations installs parsed function signatures,
 // including direct declarations and type aliases in modeled plain function
-// bodies. It binds generic type references and collects supported body
-// requirements, not body IR.
-func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (bool, []Diagnostic) {
+// bodies, but not private declarations in exported bodies. It binds generic
+// type references and collects supported body requirements, not body IR.
+func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
+	var exportDiagnostics []Diagnostic
+	defer func() {
+		reported = append(exportDiagnostics, reported...)
+		program.Diagnostics = append(program.Diagnostics, reported...)
+	}()
 	var pending []pendingFunction
 	var diagnostics []Diagnostic
 	contracts := make(map[string][]*ast.TypeDeclaration)
@@ -139,28 +144,42 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	var declarations []scopedParsedFunction
 	for _, item := range module.TopLevelItems {
 		first := len(declarations)
-		declaration, _ := item.(*ast.FunctionDeclaration)
-		declarations = collectScopedParsedFunctions(declarations, declaration, rootScope, addBodyScope)
+		declaration, exported := parsedModuleFunction(item)
+		if !exported {
+			declarations = collectScopedParsedFunctions(declarations, declaration, rootScope, addBodyScope)
+		}
 		supported := make(map[*ast.FunctionDeclarationLHS]bool)
 		for _, scoped := range declarations[first:] {
 			supported[scoped.declaration.LHS] = true
 		}
-		// Preflight even items that aren't lowered (e.g. wrapped declarations,
-		// contracts and declarations in blocks outside direct function bodies).
+		// Preflight even syntax that isn't lowered. In particular, walking an
+		// export's body here must not make its private locals part of the batch.
+		var preflight []Diagnostic
 		walkParsedSyntax(item, func(node ast.Node) {
 			switch node := node.(type) {
 			case *ast.FunctionDeclarationLHS:
 				if len(mixedBoundedSelectors(node)) != 0 && !supported[node] {
-					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
+					preflight = append(preflight, Diagnostic{Severity: SeverityError, Code: "BOUNDED_SELECTOR_UNSUPPORTED",
 						Message: "overload selectors on a constrained generic declaration are not supported in this context", Origin: parsedFunctionOriginNode(node.BoundedTypeParameter.Name, files)})
 				}
 			case *ast.InlineImportTypeReference:
 				if !knownInlineAliases[node] {
-					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
+					preflight = append(preflight, Diagnostic{Severity: SeverityError, Code: "INLINE_IMPORT_TYPE_ALIAS_UNSUPPORTED",
 						Message: "inline import type aliases require a module assignment or a plain function-body scope modeled for local signatures", Origin: parsedFunctionOriginNode(node, files)})
 				}
 			}
 		})
+		if exported && declaration != nil && declaration.LHS != nil && declaration.LHS.Name != nil {
+			// Keep the declaration even when preflight or signature shape makes
+			// this overload uncallable. Selection must see the incomplete set.
+			declarations = append(declarations, scopedParsedFunction{
+				declaration: declaration, scope: rootScope, exported: true,
+				declarationOnly: len(preflight) != 0 || unsupportedExportSignature(declaration.Type, rootScope, files),
+			})
+			exportDiagnostics = append(exportDiagnostics, preflight...)
+		} else {
+			diagnostics = append(diagnostics, preflight...)
+		}
 	}
 	usedReferences := make(map[TypeReferenceID]bool, len(program.TypeReferences))
 	for _, reference := range program.TypeReferences {
@@ -178,7 +197,6 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	nextDecl := first
 	if localTypeDiagnostics := staged.stageParsedLocalAliases(bodies, files, &nextDecl, allocateRef); len(localTypeDiagnostics) != 0 {
 		diagnostics = append(diagnostics, localTypeDiagnostics...)
-		program.Diagnostics = append(program.Diagnostics, diagnostics...)
 		return false, diagnostics
 	}
 	for _, aliasDecl := range staged.Declarations[len(program.Declarations):] {
@@ -202,19 +220,31 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	for _, scoped := range declarations {
 		declaration, scope := scoped.declaration, scoped.scope
 		origin := parsedFunctionOriginNode(declaration, files)
+		candidate := pendingFunction{
+			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Exported: scoped.exported, Origin: origin},
+			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
+			parsed:      declaration,
+		}
+		if scoped.declarationOnly {
+			pending = append(pending, candidate)
+			nextDecl++
+			continue
+		}
 		genericParameters := parsedFunctionGenericParameters(declaration.LHS)
 		shadowed := func(name string) bool { return staged.findFunctionScopedTypeDeclaration(scope, name).Valid() }
 		bound, selector, explicit := localExplicitBound(declaration.LHS, contracts, shadowed)
 		if binder := declaration.LHS.BoundedTypeParameter; binder != nil {
 			matches := contracts[binder.Contract.Name]
 			if shadowed(binder.Contract.Name) || len(matches) != 1 || matches[0].LHS.TypeParameters == nil {
-				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BOUND_UNSUPPORTED",
-					Message: "expected one unambiguous local operation contract", Origin: parsedFunctionOriginNode(binder.Contract, files)})
-				continue
-			}
-			if duplicate := duplicateParsedFormalName(declaration.Type); duplicate != nil {
-				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_PARAMETER",
-					Message: fmt.Sprintf("duplicate function parameter %q", duplicate.Name), Origin: parsedFunctionOriginNode(duplicate, files)})
+				diagnostic := Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BOUND_UNSUPPORTED",
+					Message: "expected one unambiguous local operation contract", Origin: parsedFunctionOriginNode(binder.Contract, files)}
+				if scoped.exported {
+					exportDiagnostics = append(exportDiagnostics, diagnostic)
+					pending = append(pending, candidate)
+					nextDecl++
+				} else {
+					diagnostics = append(diagnostics, diagnostic)
+				}
 				continue
 			}
 			bound = matches[0]
@@ -226,6 +256,13 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			genericParameters = []*ast.Identifier{ast.NewIdentifier(selector.Name, selector.Source, selector.StartOffset, selector.Length)}
 		}
+		if scoped.exported || declaration.LHS.BoundedTypeParameter != nil {
+			if duplicate := duplicateParsedFormalName(declaration.Type); duplicate != nil {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_PARAMETER",
+					Message: fmt.Sprintf("duplicate function parameter %q", duplicate.Name), Origin: parsedFunctionOriginNode(duplicate, files)})
+				continue
+			}
+		}
 		if len(genericParameters) != 0 {
 			name := declaration.LHS.Name
 			key := scopedName{scope, name.Name}
@@ -236,14 +273,9 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			genericNamesInScope[key] = true
 		}
-		candidate := pendingFunction{
-			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Origin: origin},
-			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
-			function:    Function{ID: nextFunction, Declaration: nextDecl, Effect: EffectPure, Origin: origin, Generic: len(genericParameters) != 0},
-			parsed:      declaration,
-			bound:       bound,
-			generics:    genericParameters,
-		}
+		candidate.function = Function{ID: nextFunction, Declaration: nextDecl, Effect: EffectPure, Origin: origin, Generic: len(genericParameters) != 0}
+		candidate.bound = bound
+		candidate.generics = genericParameters
 		for _, parameter := range genericParameters {
 			candidate.function.GenericParameters = append(candidate.function.GenericParameters, parameter.Name)
 		}
@@ -266,10 +298,7 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				}
 			}
 			if declaration.Type.ReturnType != nil {
-				spec, ok := parsedFunctionTypeSpec(declaration.Type.ReturnType, scope, files)
-				if _, fallible := declaration.Type.ReturnType.(*ast.FallibleType); fallible {
-					ok = false
-				}
+				spec, ok := parsedFunctionResultSpec(declaration.Type.ReturnType, scope, files)
 				if !ok && !declaration.Type.InferredReturn {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function result type is not representable", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
 				}
@@ -283,7 +312,6 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		nextFunction++
 	}
 	if len(diagnostics) != 0 {
-		program.Diagnostics = append(program.Diagnostics, diagnostics...)
 		return false, diagnostics
 	}
 	if len(pending) == 0 {
@@ -305,16 +333,23 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		stagedTypes = append(stagedTypes, typ)
 		return typ.ID
 	}
-	var references []TypeReference
-	genericBindings := make(map[TypeReferenceID]Type)
+	var resolved []ResolvedTypeReference
+	var resolutionDiagnostics []Diagnostic
+	privateResolutionFailed := false
 	for i := range pending {
 		candidate := &pending[i]
+		if !candidate.function.ID.Valid() {
+			continue
+		}
+		firstType := len(stagedTypes)
 		bindings := make(map[string]Type, len(candidate.generics))
 		for _, parameter := range candidate.generics {
 			typ := Type{Kind: TypeGenericParameter, Name: parameter.Name, Declaration: candidate.declaration.ID, Origin: parsedFunctionOriginNode(parameter, files)}
 			typ.ID = addType(typ)
 			bindings[typ.Name] = typ
 		}
+		var references []TypeReference
+		genericBindings := make(map[TypeReferenceID]Type)
 		collect := func(spec *pendingFunctionType) {
 			for _, ref := range spec.references() {
 				ref.ID = allocateRef()
@@ -330,12 +365,25 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if candidate.result != nil {
 			collect(candidate.result)
 		}
+		candidateResolved, failures := staged.resolveTypeReferences(references, genericBindings)
+		if len(failures) != 0 {
+			resolutionDiagnostics = append(resolutionDiagnostics, failures...)
+			if candidate.declaration.Exported {
+				// Keep only the export identity; none of this overload's signature
+				// types or references may be published.
+				candidate.function = Function{}
+				stagedTypes = stagedTypes[:firstType]
+			} else {
+				privateResolutionFailed = true
+			}
+			continue
+		}
+		resolved = append(resolved, candidateResolved...)
 	}
-	resolved, resolutionDiagnostics := staged.resolveTypeReferences(references, genericBindings)
-	if len(resolutionDiagnostics) != 0 {
-		program.Diagnostics = append(program.Diagnostics, resolutionDiagnostics...)
+	if privateResolutionFailed {
 		return false, resolutionDiagnostics
 	}
+	exportDiagnostics = append(exportDiagnostics, resolutionDiagnostics...)
 	resolvedByID := make(map[TypeReferenceID]TypeID, len(resolved))
 	for _, reference := range resolved {
 		resolvedByID[reference.Reference.ID] = reference.Type
@@ -352,39 +400,43 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		return addType(term)
 	}
-	// Every local declaring scope is newly staged, so only the pending batch
-	// can contain a competing signature in that scope.
-	localSignatures := make(map[scopedName][][]Type)
+	type parsedSignature struct {
+		parameters []Type
+		exported   bool
+	}
+	signatures := make(map[scopedName][]parsedSignature)
 	for i := range pending {
 		candidate := &pending[i]
+		if !candidate.function.ID.Valid() {
+			continue
+		}
 		decl := candidate.declaration
 		var signature []Type
 		for _, parameter := range candidate.parameters {
 			term := resolveTerm(parameter.spec)
 			typeID := materialize(term)
 			candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
-			if decl.Scope != rootScope {
-				// Keep tuple labels in the comparison without changing stored types.
-				if parameter.spec.structured != nil {
-					term.ElementNames = parameter.spec.structured.elementNames
-				}
-				signature = append(signature, term)
+			// Keep tuple labels in the comparison without changing stored types.
+			if parameter.spec.structured != nil {
+				term.ElementNames = parameter.spec.structured.elementNames
 			}
+			signature = append(signature, term)
 		}
 		if candidate.result != nil {
 			candidate.function.Result = materialize(resolveTerm(*candidate.result))
 		}
-		if decl.Scope != rootScope {
-			key := scopedName{decl.Scope, decl.Name}
-			if slices.ContainsFunc(localSignatures[key], func(previous []Type) bool {
-				return slices.EqualFunc(previous, signature, sameLocalSignatureTerm)
-			}) {
-				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
-					Message: fmt.Sprintf("function %q is already declared with these parameter types in this scope", decl.Name), Origin: parsedFunctionOriginNode(candidate.parsed.LHS.Name, files)})
-				continue
-			}
-			localSignatures[key] = append(localSignatures[key], signature)
+		key := scopedName{decl.Scope, decl.Name}
+		// In addition to modeled local functions, check module overloads
+		// involving an export before they become selectable by other modules.
+		if slices.ContainsFunc(signatures[key], func(previous parsedSignature) bool {
+			return (decl.Scope != rootScope || decl.Exported || previous.exported) &&
+				slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
+		}) {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
+				Message: fmt.Sprintf("function %q is already declared with these parameter types in this scope", decl.Name), Origin: parsedFunctionOriginNode(candidate.parsed.LHS.Name, files)})
+			continue
 		}
+		signatures[key] = append(signatures[key], parsedSignature{signature, decl.Exported})
 		selectors := mixedBoundedSelectors(candidate.parsed.LHS)
 		if len(selectors) != 0 {
 			if diagnostic := checkBoundedSelectors(staged, candidate, selectors, files); diagnostic != nil {
@@ -406,7 +458,6 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 	}
 	if len(diagnostics) != 0 {
-		program.Diagnostics = append(program.Diagnostics, diagnostics...)
 		return false, diagnostics
 	}
 	for _, candidate := range pending {
@@ -422,12 +473,42 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		i := scopeIndices[candidate.declaration.Scope]
 		staged.Scopes[i].Entries = append(staged.Scopes[i].Entries, candidate.entry)
 		staged.Declarations = append(staged.Declarations, candidate.declaration)
-		staged.Functions = append(staged.Functions, candidate.function)
+		if candidate.function.ID.Valid() {
+			staged.Functions = append(staged.Functions, candidate.function)
+		}
 	}
 	staged.Types = append(staged.Types, stagedTypes...)
 	staged.TypeReferences = append(staged.TypeReferences, resolved...)
 	*program = staged
 	return true, nil
+}
+
+func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope ScopeID, files SourceFileTable) bool {
+	if signature == nil {
+		return false
+	}
+	for i, parameter := range signature.Parameters {
+		switch parameter.(type) {
+		case *ast.RestParameter, *ast.LabeledRestParameter:
+			return true
+		}
+		_, node := parsedFunctionParameter(parameter, i)
+		if _, ok := parsedFunctionTypeSpec(node, scope, files); !ok {
+			return true
+		}
+	}
+	if signature.ReturnType != nil && !signature.InferredReturn {
+		_, ok := parsedFunctionResultSpec(signature.ReturnType, scope, files)
+		return !ok
+	}
+	return false
+}
+
+func parsedFunctionResultSpec(node ast.Node, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
+	if _, fallible := node.(*ast.FallibleType); fallible {
+		return pendingFunctionType{}, false
+	}
+	return parsedFunctionTypeSpec(node, scope, files)
 }
 
 // Only inline annotations are structural. References (including generic

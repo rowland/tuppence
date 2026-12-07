@@ -137,16 +137,10 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 candidates:
 	for _, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
-		if !ok || declaration.Name != call.Name {
+		if !ok {
 			continue
 		}
-		var distance int
-		var visible bool
-		if call.Qualifier == "" {
-			distance, visible = p.functionVisibilityDistance(call.Scope, declaration)
-		} else {
-			visible = p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
-		}
+		distance, visible := p.callVisibilityDistance(call, declaration)
 		if !visible || distance > bestDistance {
 			continue
 		}
@@ -229,7 +223,11 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 	current, ok := p.Scopes.Find(scope)
 	for ok {
 		for _, alias := range p.ImportAliases {
-			if alias.Scope == current.ID && alias.Declaration == declaration {
+			if alias.Scope != current.ID {
+				continue
+			}
+			if (alias.Source != ImportAliasSourceSelective && alias.Declaration == declaration && p.validImportAliasBinding(alias)) ||
+				(slices.Contains(alias.Overloads, declaration) && p.validSelectiveFunctionAlias(current, alias)) {
 				return true
 			}
 		}
@@ -241,35 +239,32 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 	return false
 }
 
-func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, declaration Declaration) (int, bool) {
+func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declaration) (int, bool) {
+	if call.Qualifier != "" {
+		return 0, declaration.Name == call.Name && p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
+	}
+	return p.functionVisibilityDistance(call.Scope, call.Name, declaration)
+}
+
+func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name string, declaration Declaration) (int, bool) {
 	caller, callerOK := p.Scopes.Find(callScope)
 	declScope, declOK := p.Scopes.Find(declaration.Scope)
+	canonical := name == declaration.Name
 	if !callerOK || !declOK {
-		return 0, declaration.Scope == callScope
+		return 0, canonical && declaration.Scope == callScope
 	}
-	if caller.Module != declScope.Module {
-		for distance := 0; ; distance++ {
-			for _, alias := range p.ImportAliases {
-				if alias.Source != ImportAliasSourceSelective && alias.Scope == caller.ID && alias.Declaration == declaration.ID {
-					return distance, true
-				}
-			}
-			if !caller.Parent.Valid() {
-				return 0, false
-			}
-			next, ok := p.Scopes.Find(caller.Parent)
-			if !ok {
-				return 0, false
-			}
-			caller = next
-		}
-	}
+	sameModule := caller.Module == declScope.Module
 	for distance := 0; ; distance++ {
-		if caller.ID == declScope.ID {
+		if sameModule && canonical && caller.ID == declScope.ID {
 			return distance, true
 		}
 		for _, alias := range p.ImportAliases {
-			if alias.Source != ImportAliasSourceSelective && alias.Scope == caller.ID && alias.Declaration == declaration.ID {
+			if alias.Scope != caller.ID {
+				continue
+			}
+			if (alias.Source != ImportAliasSourceSelective && canonical && alias.Declaration == declaration.ID &&
+				(declaration.Kind != DeclFunction || p.validImportAliasBinding(alias))) ||
+				(alias.LocalName == name && slices.Contains(alias.Overloads, declaration.ID) && p.validSelectiveFunctionAlias(caller, alias)) {
 				return distance, true
 			}
 		}
@@ -285,7 +280,7 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, declaratio
 }
 
 func (p IndexedProgram) functionVisible(scope ScopeID, declaration Declaration) bool {
-	_, ok := p.functionVisibilityDistance(scope, declaration)
+	_, ok := p.functionVisibilityDistance(scope, declaration.Name, declaration)
 	return ok
 }
 
@@ -444,7 +439,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 		if !ok {
 			continue
 		}
-		distance, visible := p.functionVisibilityDistance(scope, declaration)
+		distance, visible := p.functionVisibilityDistance(scope, name, declaration)
 		if !visible {
 			continue
 		}

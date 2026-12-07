@@ -105,7 +105,7 @@ func TestParsedSelectiveTypeImportRollback(t *testing.T) {
 		{"missing", `(Count, Missing) = import("alib")`, "SELECTIVE_IMPORT_TYPE_NOT_FOUND"},
 		{"array", `(Count, Rows) = import("alib")`, "SELECTIVE_IMPORT_TARGET_UNSUPPORTED"},
 		{"mixed", `(Count, take) = import("alib")`, "SELECTIVE_IMPORT_UNSUPPORTED"},
-		{"values", `(thing, take) = import("alib")`, "SELECTIVE_IMPORT_UNSUPPORTED"},
+		{"unresolved identifiers", `(thing, take) = import("alib")`, "SELECTIVE_IMPORT_FUNCTION_NOT_FOUND"},
 		{"duplicate wording", `(Here: Count, Here: Other) = import("alib")`, "IMPORT_NAME_DUPLICATE"},
 		{"duplicate across lists", "(Here: Count) = import(\"alib\")\n(Here: Other, Count) = import(\"alib\")", "IMPORT_NAME_DUPLICATE"},
 		{"declared", "(Local: Count, Other) = import(\"alib\")\nLocal = type (x: Count, y: Count)", "IMPORT_NAME_DUPLICATE"},

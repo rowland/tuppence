@@ -51,11 +51,11 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 	var ambiguous, deferred bool
 	for _, candidate := range p.Functions {
 		decl, ok := p.Declarations.Find(candidate.Declaration)
-		if !ok || decl.Name != operation.Name || candidate.Effect != requirement.Effect {
+		if !ok || candidate.Effect != requirement.Effect {
 			continue
 		}
-		distance, visible := p.functionVisibilityDistance(scope, decl)
-		if receiverModule.Valid() && p.receiverModuleProviderVisible(scope, receiverModule, decl) {
+		distance, visible := p.functionVisibilityDistance(scope, operation.Name, decl)
+		if decl.Name == operation.Name && receiverModule.Valid() && p.receiverModuleProviderVisible(scope, receiverModule, decl) {
 			// Receiver-module candidates are tried before any lexical distance.
 			distance, visible = -1, true
 		}

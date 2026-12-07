@@ -9,8 +9,21 @@ import (
 )
 
 type scopedParsedFunction struct {
-	declaration *ast.FunctionDeclaration
-	scope       ScopeID
+	declaration     *ast.FunctionDeclaration
+	scope           ScopeID
+	exported        bool
+	declarationOnly bool
+}
+
+func parsedModuleFunction(item ast.TopLevelItem) (*ast.FunctionDeclaration, bool) {
+	switch item := item.(type) {
+	case *ast.FunctionDeclaration:
+		return item, false
+	case *ast.ExportFunctionDeclaration:
+		return item.Function, true
+	default:
+		return nil, false
+	}
 }
 
 // Only plain functions reached through other plain functions' direct body
@@ -19,7 +32,7 @@ func collectScopedParsedFunctions(out []scopedParsedFunction, declaration *ast.F
 	if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
 		return out
 	}
-	out = append(out, scopedParsedFunction{declaration, scope})
+	out = append(out, scopedParsedFunction{declaration: declaration, scope: scope})
 	if declaration.Body == nil || declaration.Body.Body == nil {
 		return out
 	}

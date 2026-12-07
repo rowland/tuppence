@@ -54,9 +54,11 @@ func ExportFunctionDeclaration(tokens []tok.Token) (*ast.ExportFunctionDeclarati
 		return nil, remainder, err
 	}
 
-	return ast.NewExportFunctionDeclaration(
-		ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body),
-	), remainder, nil
+	declaration := ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body)
+	first := skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return ast.NewExportFunctionDeclaration(declaration), remainder, nil
 }
 
 // export_function_type_declaration = function_type_declaration_lhs ":" function_type .

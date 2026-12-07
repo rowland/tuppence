@@ -41,7 +41,10 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		return ResolvedCallPlan{}, false
 	}
 	declaration, ok := p.Declarations.Find(function.Declaration)
-	if !ok || declaration.Scope != call.Scope || declaration.Name != call.Name {
+	if !ok {
+		return ResolvedCallPlan{}, false
+	}
+	if _, visible := p.callVisibilityDistance(call, declaration); !visible {
 		return ResolvedCallPlan{}, false
 	}
 	if !call.Curry && len(call.Arguments) != len(function.Parameters) || len(call.Arguments) > len(function.Parameters) {

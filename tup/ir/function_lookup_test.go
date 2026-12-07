@@ -173,6 +173,10 @@ func TestIndexedProgramFindsOuterLexicalFunction(t *testing.T) {
 
 func TestIndexedProgramFindsQualifiedAliasAsUnqualifiedFunction(t *testing.T) {
 	program := IndexedProgram{
+		Modules: ModuleTable{
+			{ID: ModuleID(1), Name: "main", Files: []FileID{1}, Imports: []ImportBinding{{LocalName: "core", Path: "core", Target: ModuleID(2), Origin: testOrigin()}}, Origin: testOrigin()},
+			{ID: ModuleID(2), Name: "core", Files: []FileID{2}, Origin: Origin{Primary: Span{File: 2, End: 1}}},
+		},
 		ImportAliases: ImportAliasTable{{Scope: ScopeID(1), LocalName: "cast", Module: ModuleID(2), Declaration: DeclID(1), Origin: testOrigin()}},
 		Scopes:        ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Origin: testOrigin()}, {ID: ScopeID(2), Module: ModuleID(2), Kind: ScopeModule, Origin: testOrigin()}},
 		Declarations:  DeclarationTable{{ID: DeclID(1), Scope: ScopeID(2), Name: "cast", Kind: DeclFunction, Exported: true, Origin: testOrigin()}},

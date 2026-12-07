@@ -1,8 +1,11 @@
 package ir
 
-import "strings"
+import (
+	"slices"
+	"strings"
+)
 
-// ImportAlias binds one exported member of an imported module into a local scope.
+// ImportAlias binds one exported member or overload set into a local scope.
 type ImportAlias struct {
 	Scope       ScopeID
 	LocalName   string
@@ -10,19 +13,28 @@ type ImportAlias struct {
 	Declaration DeclID
 	Source      ImportAliasSource
 	Origin      Origin
-	ImportPath  string // Decoded path, for a selective import.
-	ExportName  string // Source member spelling, before local renaming.
+	ImportPath  string   // Decoded path, for a selective import.
+	ExportName  string   // Source member spelling, before local renaming.
+	Overloads   []DeclID // Canonical declarations of a selective function import, in declaration order.
 }
 
 // Valid reports whether the alias has valid identity and provenance.
 func (a ImportAlias) Valid() bool {
-	if !a.Scope.Valid() || strings.TrimSpace(a.LocalName) == "" || !a.Module.Valid() || !a.Declaration.Valid() || !a.Source.Valid() || !a.Origin.Valid() {
+	if !a.Scope.Valid() || strings.TrimSpace(a.LocalName) == "" || !a.Module.Valid() || !a.Source.Valid() || !a.Origin.Valid() {
 		return false
 	}
 	if a.Source == ImportAliasSourceSelective {
-		return strings.TrimSpace(a.ImportPath) != "" && strings.TrimSpace(a.ExportName) != "" && a.Origin.Primary.Start < a.Origin.Primary.End
+		if a.Declaration.Valid() == (len(a.Overloads) != 0) || strings.TrimSpace(a.ImportPath) == "" || strings.TrimSpace(a.ExportName) == "" || a.Origin.Primary.Start >= a.Origin.Primary.End {
+			return false
+		}
+		for i, id := range a.Overloads {
+			if !id.Valid() || slices.Contains(a.Overloads[:i], id) {
+				return false
+			}
+		}
+		return true
 	}
-	return a.ImportPath == "" && a.ExportName == ""
+	return a.Declaration.Valid() && len(a.Overloads) == 0 && a.ImportPath == "" && a.ExportName == ""
 }
 
 func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
@@ -36,8 +48,14 @@ func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
 		}
 	}
 	if alias.Source == ImportAliasSourceSelective {
+		if len(alias.Overloads) != 0 {
+			return p.validSelectiveFunctionAlias(scope, alias)
+		}
 		_, ok := p.selectiveTypeAliasTarget(scope, alias)
 		return ok
+	}
+	if !p.unambiguousImportAlias(alias) {
+		return false
 	}
 	if alias.Source == ImportAliasSourceProlog {
 		if !p.Prolog.Enabled || !p.Prolog.Includes(alias.Module) || scope.Kind != ScopeProlog {
@@ -56,23 +74,79 @@ func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
 
 // Check the selected export, not the canonical type's name or home module.
 func (p IndexedProgram) selectiveTypeAliasTarget(scope Scope, alias ImportAlias) (TypeID, bool) {
-	if alias.Source != ImportAliasSourceSelective || !alias.Valid() || scope.ID != alias.Scope || scope.Kind != ScopeModule || !scope.Initial || !moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin) {
+	if !alias.Declaration.Valid() || !p.validSelectiveAliasSite(scope, alias) {
 		return 0, false
 	}
-	target, ok := p.Modules.ResolveImport(scope.Module, alias.ImportPath, p.ModuleResolution)
-	if !ok || target == scope.Module || target != alias.Module {
-		return 0, false
-	}
-	for _, decl := range p.Declarations {
-		if decl.Scope == scope.ID && decl.Name == alias.LocalName {
-			return 0, false
-		}
-	}
-	members := p.findExportedModuleTypeDeclarations(target, alias.ExportName)
+	members := p.findExportedModuleTypeDeclarations(alias.Module, alias.ExportName)
 	if len(members) != 1 || members[0] != alias.Declaration {
 		return 0, false
 	}
-	return p.selectiveExportTarget(members[0])
+	return p.selectiveExportTarget(alias.Declaration)
+}
+
+func (p IndexedProgram) validSelectiveAliasSite(scope Scope, alias ImportAlias) bool {
+	if alias.Source != ImportAliasSourceSelective || !alias.Valid() || scope.ID != alias.Scope || scope.Kind != ScopeModule || !scope.Initial || !moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin) {
+		return false
+	}
+	target, ok := p.Modules.ResolveImport(scope.Module, alias.ImportPath, p.ModuleResolution)
+	if !ok || target == scope.Module || target != alias.Module {
+		return false
+	}
+	for _, decl := range p.Declarations {
+		if decl.Scope == scope.ID && decl.Name == alias.LocalName {
+			return false
+		}
+	}
+	return true
+}
+
+func (p IndexedProgram) validSelectiveFunctionAlias(scope Scope, alias ImportAlias) bool {
+	if len(alias.Overloads) == 0 || !p.validSelectiveAliasSite(scope, alias) || !p.unambiguousImportAlias(alias) {
+		return false
+	}
+	owner, ok := p.Modules.Find(scope.Module)
+	if !ok || slices.ContainsFunc(owner.Imports, func(binding ImportBinding) bool { return binding.LocalName == alias.LocalName }) {
+		return false
+	}
+	members, complete := p.findExportedModuleFunctionDeclarations(alias.Module, alias.ExportName)
+	return complete && slices.Equal(alias.Overloads, members)
+}
+
+// A binding's spelling must be unambiguous regardless of the competing row's
+// source. A selective overload set is stored in one row, not one per overload.
+func (p IndexedProgram) unambiguousImportAlias(alias ImportAlias) bool {
+	matches := 0
+	for _, binding := range p.ImportAliases {
+		if binding.Scope == alias.Scope && binding.LocalName == alias.LocalName {
+			matches++
+			if matches > 1 {
+				return false
+			}
+		}
+	}
+	return true
+}
+
+// The completeness flag distinguishes an absent export from one whose
+// declarations exist but do not all have usable signatures.
+func (p IndexedProgram) findExportedModuleFunctionDeclarations(module ModuleID, name string) ([]DeclID, bool) {
+	var members []DeclID
+	for _, decl := range p.Declarations {
+		if decl.Kind != DeclFunction || !decl.Exported || decl.Name != name {
+			continue
+		}
+		owner, ok := p.Scopes.Find(decl.Scope)
+		if !ok || owner.Module != module || owner.Kind != ScopeModule || !owner.Initial {
+			continue
+		}
+		if !moduleOwnsOrigin(p.Modules, module, decl.Origin) || !slices.ContainsFunc(p.Functions, func(fn Function) bool {
+			return fn.Declaration == decl.ID && fn.Valid() && moduleOwnsOrigin(p.Modules, module, fn.Origin)
+		}) {
+			return nil, false
+		}
+		members = append(members, decl.ID)
+	}
+	return members, true
 }
 
 func (p IndexedProgram) selectiveExportTarget(decl DeclID) (TypeID, bool) {

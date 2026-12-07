@@ -5,12 +5,17 @@ import "testing"
 func TestIndexedProgramLookupFallsThroughToPrologAndAllowsModuleShadowing(t *testing.T) {
 	prolog := ScopeID(0x80000001)
 	base := IndexedProgram{
+		Modules: ModuleTable{
+			{ID: ModuleID(1), Name: "main", Files: []FileID{1}, Origin: testOrigin()},
+			{ID: ModuleID(2), Name: "core", Files: []FileID{2}, Origin: Origin{Primary: Span{File: 2, End: 1}}},
+		},
+		Prolog: PrologConfig{Enabled: true, Modules: []ModuleID{2}, Architecture: "amd64"},
 		Scopes: ScopeTable{
 			{ID: prolog, Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()},
 			{ID: ScopeID(1), Parent: prolog, Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()},
 			{ID: ScopeID(2), Module: ModuleID(2), Kind: ScopeModule, Origin: testOrigin()},
 		},
-		ImportAliases: ImportAliasTable{{Scope: prolog, LocalName: "take", Module: ModuleID(2), Declaration: DeclID(1), Origin: testOrigin()}},
+		ImportAliases: ImportAliasTable{{Scope: prolog, LocalName: "take", Module: ModuleID(2), Declaration: DeclID(1), Source: ImportAliasSourceProlog, Origin: testOrigin()}},
 		Declarations:  DeclarationTable{{ID: DeclID(1), Scope: ScopeID(2), Name: "take", Kind: DeclFunction, Exported: true, Origin: testOrigin()}},
 		Functions:     FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(10)}}, Effect: EffectPure, Origin: testOrigin()}},
 	}

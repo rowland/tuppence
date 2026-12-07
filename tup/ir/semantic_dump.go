@@ -128,6 +128,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("import_aliases:\n")
 	for _, alias := range p.ImportAliases {
 		fmt.Fprintf(&out, "  scope=%d name=%s module=%d declaration=%d source=%d", alias.Scope, alias.LocalName, alias.Module, alias.Declaration, alias.Source)
+		if len(alias.Overloads) != 0 {
+			fmt.Fprintf(&out, " overloads=%v", alias.Overloads)
+		}
 		if alias.Source == ImportAliasSourceSelective {
 			span := alias.Origin.Primary
 			fmt.Fprintf(&out, " import_path=%q export=%q origin_file=%d origin_start=%d origin_end=%d", alias.ImportPath, alias.ExportName, span.File, span.Start, span.End)

@@ -366,13 +366,27 @@ is the new name and `Other` is the export. Each binding retains the requested
 path, resolved module, export spelling and declaration, and source span.
 Nominal types, public aliases to them, and declared tuple roots (including the
 empty tuple) keep their canonical type IDs. The local spelling makes a nominal
-type's literal constructors visible unless shadowed; a rename introduces neither
-the original spelling nor other exports or a module qualifier. Lists are atomic:
-mixed type/function/value lists and other structural targets are not lowered.
-Selection happens after module type RHSs and before function signatures. Rejected
-lists cannot affect RHS resolution. An unresolved RHS that names a validated
-selection receives an explicit unsupported diagnostic; a list that would shadow
-an already resolved RHS binding is rejected with the same diagnostic.
+type's literal constructors visible unless shadowed. Type selections happen after
+module type RHSs and before function signatures. Rejected lists cannot affect RHS
+resolution. An unresolved RHS that names a validated selection receives an
+explicit unsupported diagnostic; a list that would shadow an already resolved
+RHS binding is rejected with the same diagnostic.
+
+Function selections such as `(pick: take, drop) = import("lib")` bind each
+name to its complete exported overload set after all module signature batches.
+The binding records the canonical declarations; it creates neither new functions
+nor new declaration scopes. The usual nearest-applicable-scope and overload-tier
+rules apply, and generic requirements still resolve at the definition site. A
+rename does not introduce the original spelling; neither form adds other exports
+or a module qualifier. Each list is atomic. An export with an unsupported
+signature (including a rest parameter) retains its declaration but has no
+callable signature in the snapshot. The signature pass does not lower private
+locals in an exported body. Unsupported syntax diagnosed by body preflight
+also makes just that export uncallable. Other functions still lower; selection
+of the incomplete overload set rejects the whole list. A module import
+qualifier that conflicts with an exported function is diagnosed and not
+installed. This lowering requires separate type and function lists, and does
+not support value selections or additional structural type targets.
 
 ### Tuple schemas and construction
 

@@ -17,6 +17,12 @@ func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleT
 	var bindings []ImportBinding
 	var diagnostics []Diagnostic
 	nameCounts := make(map[string]int)
+	exportedFunctions := make(map[string]bool)
+	for _, item := range module.TopLevelItems {
+		if fn, exported := parsedModuleFunction(item); exported && fn != nil && fn.LHS != nil && fn.LHS.Name != nil {
+			exportedFunctions[fn.LHS.Name.Name] = true
+		}
+	}
 	for _, item := range module.TopLevelItems {
 		assignment, ok := item.(*ast.Assignment)
 		if !ok {
@@ -41,6 +47,8 @@ func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleT
 		nameCounts[name]++
 		if nameCounts[name] > 1 {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_NAME_DUPLICATE", Message: fmt.Sprintf("duplicate module import name %q", name), Origin: origin})
+		} else if exportedFunctions[name] {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_NAME_DUPLICATE", Message: fmt.Sprintf("module import name %q conflicts with an exported function", name), Origin: origin})
 		}
 		if strings.TrimSpace(requested) == "" {
 			pathOrigin := parsedImportOrigin(importExpression.Path, files)
@@ -66,9 +74,10 @@ func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleT
 			Origin:    origin,
 		})
 	}
-	// A repeated name has no binding, even if only one path resolved.
+	// A repeated name has no binding, even if only one path resolved. Keep
+	// exported declarations rather than installing a conflicting qualifier.
 	return slices.DeleteFunc(bindings, func(binding ImportBinding) bool {
-		return nameCounts[binding.LocalName] > 1
+		return nameCounts[binding.LocalName] > 1 || exportedFunctions[binding.LocalName]
 	}), diagnostics
 }
 
