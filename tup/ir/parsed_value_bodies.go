@@ -34,15 +34,15 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 	file, indexed := files.Find(span.File)
 	if name == "" || name == "_" || !indexed || file.Path != expr.Pos().Filename ||
 		file.Path != fn.Pos().Filename || !owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End ||
-		!matchesBareBodyTokens(fn.Body, span, name, returned) {
+		!matchesDirectValueBodyTokens(fn.Body, span, name, returned) {
 		return parsedValueBodyReference{}, false
 	}
 	return parsedValueBodyReference{name: name, origin: origin}, true
 }
 
-// Grouping is transparent in the expression AST. Check the original block
-// tokens here, while the source is available, without retaining it in the IR.
-func matchesBareBodyTokens(block *ast.Block, span Span, name string, returned bool) bool {
+// Check the original block tokens: a direct reference permits only balanced
+// grouping around the identifier, not other parenthesized expressions.
+func matchesDirectValueBodyTokens(block *ast.Block, span Span, name string, returned bool) bool {
 	if block.Source == nil || block.StartOffset < 0 || block.Length <= 0 {
 		return false
 	}
@@ -63,11 +63,22 @@ func matchesBareBodyTokens(block *ast.Block, span Span, name string, returned bo
 		return false
 	}
 	ident := next()
+	depth := 0
+	for ident.Type == tok.TokOpenParen {
+		depth++
+		ident = next()
+	}
 	if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) ||
 		uint32(start+int(ident.Offset)) != span.Start || uint32(start+int(ident.Offset+ident.Length)) != span.End || ident.Value() != name {
 		return false
 	}
 	tail := next()
+	for ; depth > 0; depth-- {
+		if tail.Type != tok.TokCloseParen {
+			return false
+		}
+		tail = next()
+	}
 	for tail.Type == tok.TokSemiColon {
 		tail = next()
 	}

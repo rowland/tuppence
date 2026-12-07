@@ -395,10 +395,11 @@ single-name immutable exports initialized by an integer literal. The original
 declaration retains the exact literal spelling and span as an untyped template.
 Other export initializers are diagnosed and cannot be selected. After selection
 lists publish, a non-generic module function, exported or private, with no body
-statements can record a bare tail or `return name` as a direct reference to the
-original value declaration. The reference retains the local spelling and
-identifier span in the function's body scope. Grouped expressions are outside
-this slice. The body scope reads source labels from its owning function, just as
+statements can record a tail identifier or `return name` as a direct reference
+to the original value declaration. Either form permits balanced grouping around
+the identifier, but not other expressions. The reference retains the local spelling
+and identifier span in the function's body scope. The body scope reads source
+labels from its owning function, just as
 named calls do. An unlabeled formal has only a positional slot and does not
 shadow a name. The source-free snapshot checks this agreement, not the original
 spelling of a replaced formal. These foreign templates require the owned

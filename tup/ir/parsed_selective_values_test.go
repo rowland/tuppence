@@ -93,14 +93,14 @@ grouped: fn() _ { return (pick) }
 generic[t]: fn(other: t) _ { pick }
 `, provider)
 			p, report := buildSelectiveFunctions(t, provider, "answer: 42\n", consumer)
-			if len(report.Diagnostics) != 0 || len(p.Functions) != 6 || len(p.Expressions) != 2 || len(p.Bindings) != 0 || len(p.ImportAliases) != 1 {
+			if len(report.Diagnostics) != 0 || len(p.Functions) != 6 || len(p.Expressions) != 3 || len(p.Bindings) != 0 || len(p.ImportAliases) != 1 {
 				t.Fatal(p.Dump())
 			}
 			alias := p.ImportAliases[0]
 			main, _ := p.Modules.Find(p.PrimaryModule)
 			for _, fn := range p.Functions {
 				decl, _ := p.Declarations.Find(fn.Declaration)
-				syntax := map[string]string{"tail": "{ pick }", "explicit": "{ return pick }"}[decl.Name]
+				syntax := map[string]string{"tail": "{ pick }", "explicit": "{ return pick }", "grouped": "{ return (pick) }"}[decl.Name]
 				if !decl.Exported {
 					t.Fatal(p.Dump())
 				}
@@ -184,13 +184,16 @@ sibling = fn() _ { nope }
 	}
 }
 
-func TestParsedSelectiveValueBodyReferenceRequiresBareSyntax(t *testing.T) {
+func TestParsedSelectiveValueBodyReferenceRequiresDirectSyntax(t *testing.T) {
 	for _, tc := range []struct {
 		name, body string
 		want       int
 	}{
-		{"grouped tail", "{ (pick) }", 0},
-		{"grouped return operand", "{ return (pick) }", 0},
+		{"grouped tail", "{ (pick) }", 1},
+		{"grouped return operand", "{ return (pick) }", 1},
+		{"nested grouping", "{ return (( pick )) }", 1},
+		{"grouped operation", "{ return (pick + pick) }", 0},
+		{"call", "{ pick() }", 0},
 		{"tail with trivia", "{ # (\n pick; # )\n }", 1},
 		{"return with trivia", "{ # (\n return pick # )\n }", 1},
 	} {
@@ -200,6 +203,15 @@ func TestParsedSelectiveValueBodyReferenceRequiresBareSyntax(t *testing.T) {
 			if len(report.Diagnostics) != 0 || len(p.Functions) != 1 || len(p.Expressions) != tc.want ||
 				p.Functions[0].BodyReference.Valid() != (tc.want != 0) {
 				t.Fatal(p.Dump())
+			}
+			if tc.want != 0 {
+				main, _ := p.Modules.Find(p.PrimaryModule)
+				start := uint32(strings.LastIndex(consumer, "pick"))
+				expr := p.Expressions[0]
+				if expr.Origin.Primary != (Span{File: main.Files[0], Start: start, End: start + 4}) ||
+					expr.Name != "pick" || expr.Declaration != p.ImportAliases[0].Declaration {
+					t.Fatal(p.Dump())
+				}
 			}
 		})
 	}
