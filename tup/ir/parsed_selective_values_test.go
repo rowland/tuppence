@@ -2,7 +2,6 @@ package ir
 
 import (
 	"fmt"
-	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -774,11 +773,15 @@ func TestParsedSelectiveValueImportProvenance(t *testing.T) {
 func TestParsedSelectiveValueImportFloatLiteralTemplate(t *testing.T) {
 	for _, tc := range []struct {
 		name, literal string
-		value         float64
 	}{
-		{"decimal", "123_456.789", 123456.789},
-		{"exponent", "6.02214076e23", 6.02214076e23},
-		{"exponent_only", "3e5", 3e5},
+		{"decimal", "123_456.789"},
+		{"positive_exponent", "1e1"},
+		{"zero_exponent", "0e1"},
+		{"zero_exponent_overflow", "0e309"},
+		{"exponent", "6.02214076e23"},
+		{"exponent_only", "3e5"},
+		{"overflow", "1e309"},
+		{"much_larger_overflow", "9.99e999999999999999999999999999999999999999999999999999999999"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			for _, provider := range []string{"alib", "zlib"} {
@@ -798,7 +801,7 @@ func TestParsedSelectiveValueImportFloatLiteralTemplate(t *testing.T) {
 						providerFile = 2
 					}
 					if decl.ID != p.ImportAliases[0].Declaration || p.Expressions[0].Declaration != decl.ID ||
-						decl.FloatLiteral == nil || decl.FloatLiteral.Text != tc.literal || decl.FloatLiteral.Value != tc.value ||
+						decl.FloatLiteral == nil || decl.FloatLiteral.Text != tc.literal ||
 						decl.FloatLiteral.Origin.Primary != (Span{File: providerFile, Start: 8, End: 8 + uint32(len(tc.literal))}) {
 						t.Fatalf("float template identity/provenance mismatch: %s", p.Dump())
 					}
@@ -817,7 +820,7 @@ func TestParsedNamedModuleFloatValueBodyReference(t *testing.T) {
 				t.Fatal(p.Dump())
 			}
 			decl, ok := p.Declarations.Find(p.Expressions[0].Declaration)
-			if !ok || decl.FloatLiteral == nil || decl.FloatLiteral.Text != "1.0e2" || decl.FloatLiteral.Value != 1.0e2 ||
+			if !ok || decl.FloatLiteral == nil || decl.FloatLiteral.Text != "1.0e2" ||
 				p.Expressions[0].Qualifier != "lib" {
 				t.Fatal(p.Dump())
 			}
@@ -832,10 +835,10 @@ func TestParsedSelectiveValueImportRejectsForgedFloatLiteralTemplate(t *testing.
 	}
 	decl := &p.Declarations[0]
 	template := *decl.FloatLiteral
-	template.Value = 2.0
+	template.Text = "2"
 	decl.FloatLiteral = &template
 	if p.Valid() {
-		t.Fatal("forged float template decoded value was accepted")
+		t.Fatal("forged float template spelling was accepted")
 	}
 	if got, ok := p.ResolveValueReference(p.ImportAliases[0].Scope, p.ImportAliases[0].LocalName); ok || got != 0 {
 		t.Fatalf("forged float template resolved through refs: got %d, %t", got, ok)
@@ -851,25 +854,15 @@ func TestParsedExportedFloatLiteralRejectsMalformedForms(t *testing.T) {
 	}
 }
 
-func TestParsedSelectiveValueImportRejectsOverflowFloatLiteralTemplate(t *testing.T) {
+func TestParsedSelectiveValueImportAcceptsOverflowFloatLiteralTemplate(t *testing.T) {
 	provider := "answer: 1e309\n"
-	src := source.NewSource([]byte(provider), "lib.tup")
-	module, err := parse.Module(src, ast.NewModule("lib"))
-	if err != nil || len(module.TopLevelItems) != 1 {
-		t.Fatalf("parser rejected overflow float literal: module=%v err=%v", module, err)
-	}
-	export, ok := module.TopLevelItems[0].(*ast.ExportAssignment)
-	if !ok {
-		t.Fatalf("unexpected top-level item for overflow float literal: %#v", module.TopLevelItems[0])
-	}
-	literal, ok := export.Assignment.Right.(*ast.FloatLiteral)
-	if !ok || !math.IsInf(literal.FloatValue, 1) {
-		t.Fatalf("unexpected parser overflow result: %#v", export.Assignment.Right)
-	}
-
 	p, report := buildSelectiveFunctions(t, "lib", provider, "(pick: answer) = import(\"lib\")\n")
-	if len(report.Diagnostics) == 0 {
-		t.Fatalf("overflow float literal template was accepted: diag=%v dump=%s", report.Diagnostics, p.Dump())
+	if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 1 || len(p.Declarations) != 1 || !p.Valid() {
+		t.Fatalf("overflow float literal template was rejected: diag=%v dump=%s", report.Diagnostics, p.Dump())
+	}
+	decl := p.Declarations[0]
+	if decl.FloatLiteral == nil || decl.FloatLiteral.Text != "1e309" {
+		t.Fatalf("overflow float literal spelling was not preserved: %s", p.Dump())
 	}
 }
 

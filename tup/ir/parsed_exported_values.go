@@ -44,7 +44,7 @@ func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *
 			decl.IntegerLiteral = &IntegerLiteralTemplate{Text: literal.Value, Origin: rhs}
 		}
 		if literal, ok := export.Right.(*ast.FloatLiteral); ok {
-			decl.FloatLiteral = &FloatLiteralTemplate{Text: literal.Value, Value: literal.FloatValue, Origin: rhs}
+			decl.FloatLiteral = &FloatLiteralTemplate{Text: literal.Value, Origin: rhs}
 		}
 		if literal, ok := export.Right.(*ast.StringLiteral); ok {
 			decl.StringLiteral = &StringLiteralTemplate{Text: literal.Value, Value: literal.StringValue, Origin: rhs}

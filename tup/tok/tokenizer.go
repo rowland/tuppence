@@ -423,6 +423,9 @@ outer:
 			case c == 'x':
 				tokenType = TokHexLit
 				st = stateHexFirst
+			case c == 'e':
+				tokenType = TokFloatLit
+				st = stateExp
 			case isInvNumLetter(c):
 				markInvalid()
 			default:

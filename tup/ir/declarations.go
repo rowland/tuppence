@@ -1,7 +1,6 @@
 package ir
 
 import (
-	"math"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/parse"
@@ -56,12 +55,10 @@ type StringLiteralTemplate struct {
 	Origin Origin
 }
 
-// FloatLiteralTemplate preserves the exact spelling and parser-decoded value
-// for contextual typing at use sites, without assigning a runtime type or
-// allocating storage.
+// FloatLiteralTemplate preserves the exact spelling for contextual typing at
+// use sites, without assigning a runtime type or allocating storage.
 type FloatLiteralTemplate struct {
 	Text   string
-	Value  float64
 	Origin Origin
 }
 
@@ -85,16 +82,16 @@ func isStringLiteralSpelling(text string) bool {
 	return !token.Invalid && token.Offset == 0 && int(token.Length) == len(text) && token.Type == tok.TokStrLit
 }
 
-func decodeFloatLiteral(text string) (float64, bool) {
+// Match the parser's float-literal production without treating float64 range as
+// syntax validation. The exact spelling and EOF remainder prevent integers or
+// trailing trivia/tokens from being accepted as float templates.
+func isFloatLiteralSpelling(text string) bool {
 	tokens, err := tok.Tokenize([]byte(text), "")
 	if err != nil {
-		return 0, false
+		return false
 	}
 	literal, remainder, err := parse.FloatLiteral(tokens)
-	if err != nil || literal == nil || literal.Value != text || len(remainder) != 1 || remainder[0].Type != tok.TokEOF || math.IsNaN(literal.FloatValue) || math.IsInf(literal.FloatValue, 0) {
-		return 0, false
-	}
-	return literal.FloatValue, true
+	return err == nil && literal != nil && literal.Value == text && len(remainder) == 1 && remainder[0].Type == tok.TokEOF
 }
 
 func decodeStringLiteral(text string) (string, bool) {
@@ -152,10 +149,9 @@ func (d Declaration) Valid() bool {
 			return false
 		}
 		span := literal.Origin.Primary
-		decoded, decodedOK := decodeFloatLiteral(literal.Text)
 		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
 			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
-			d.Origin.Primary.contains(span) && decodedOK && decoded == literal.Value
+			d.Origin.Primary.contains(span) && isFloatLiteralSpelling(literal.Text)
 	}
 	return true
 }
