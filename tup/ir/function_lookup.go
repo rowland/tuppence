@@ -552,7 +552,7 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 	}
 	var admissible []StorageKind
 	for _, constructor := range p.Constructors {
-		if constructor.Type == parameter.Type {
+		if constructor.Type == parameter.Type && literalStorageAllowed(argument, constructor.Storage) {
 			admissible = append(admissible, constructor.Storage)
 		}
 	}

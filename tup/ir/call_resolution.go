@@ -60,14 +60,16 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			}
 			resolved.Adaptation = AdaptCast
 			resolved.Cast = casts[0]
-		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
-			defaultType := p.LiteralDefaults.Int
-			if defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange); !ok {
+		} else if argument.Literal.Valid() && p.literalTargetsGenericParameter(parameter.Type) {
+			defaultType, ok := p.defaultLiteralType(argument)
+			if !ok {
 				return false
-			} else if defaultKind == LiteralDefaultFloat {
-				defaultType = p.LiteralDefaults.Float
 			}
-			if !defaultType.Valid() {
+			resolved.Adaptation = AdaptLiteral
+			resolved.ResolvedType = defaultType
+		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
+			defaultType, ok := p.defaultLiteralType(argument)
+			if !ok {
 				return false
 			}
 			resolved.ResolvedType = defaultType
@@ -84,7 +86,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		} else if argument.Literal.Valid() {
 			var admissible []StorageKind
 			for _, constructor := range p.Constructors {
-				if constructor.Type == parameter.Type {
+				if constructor.Type == parameter.Type && literalStorageAllowed(argument, constructor.Storage) {
 					admissible = append(admissible, constructor.Storage)
 				}
 			}
@@ -103,4 +105,28 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		return ResolvedCallPlan{}, false
 	}
 	return plan, true
+}
+
+func (p IndexedProgram) literalTargetsGenericParameter(typeID TypeID) bool {
+	typ, ok := p.Types.Find(typeID)
+	return ok && typ.Kind == TypeGenericParameter
+}
+
+func (p IndexedProgram) defaultLiteralType(argument CallArgument) (TypeID, bool) {
+	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)
+	if !ok {
+		return 0, false
+	}
+	defaultType := p.LiteralDefaults.Int
+	if defaultKind == LiteralDefaultFloat {
+		defaultType = p.LiteralDefaults.Float
+	}
+	return defaultType, defaultType.Valid()
+}
+
+func literalStorageAllowed(argument CallArgument, storage StorageKind) bool {
+	if argument.Literal != LiteralInteger || (argument.LiteralApplicability.Positive == 0 && argument.LiteralApplicability.Negated == 0) {
+		return true
+	}
+	return argument.LiteralApplicability.Allows(argument.LiteralNegated, storage)
 }

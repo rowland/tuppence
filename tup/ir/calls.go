@@ -10,6 +10,11 @@ type CallArgument struct {
 	LiteralTemplate          bool
 	LiteralAmbiguous         bool
 	LiteralOutOfIntegerRange bool
+	// LiteralApplicability carries exact, representation-independent storage facts
+	// when the caller has them; zero preserves the legacy category-only state.
+	LiteralApplicability IntegerLiteralApplicability
+	// LiteralNegated records unary negation separately from semantic typing.
+	LiteralNegated bool
 }
 
 // Valid reports whether the argument has either a known type or a numeric literal
@@ -25,6 +30,9 @@ func (a CallArgument) Valid() bool {
 		return false
 	}
 	if (a.LiteralAmbiguous || a.LiteralOutOfIntegerRange) && !a.Literal.Valid() {
+		return false
+	}
+	if a.Literal != LiteralInteger && (a.LiteralApplicability.Positive != 0 || a.LiteralApplicability.Negated != 0) {
 		return false
 	}
 	return true
