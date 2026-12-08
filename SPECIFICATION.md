@@ -87,6 +87,14 @@ core selection may then map `Float` to a supported alternative. Code that requir
 a particular width should use `Int8`/`Int16`/`Int32`/`Int64` or
 `Float16`/`Float32`/`Float64` explicitly.
 
+The internal storage descriptors are not blanket compiler-global names. They are
+declared by the compiler's `runtime` module, so library code refers to one as
+`runtime.I8` or introduces a local alias such as `I8 = runtime.I8`; a runtime
+module export list may also be introduced with `(I8, I16, I32, I64) = runtime`.
+The compiler recognizes the storage descriptor behind an ordinary constructor's
+resolved signature, not a library type name such as `Int8`. `Int8`, `Int`, and
+other standard numeric types remain ordinary library declarations.
+
 ## Core Elements
 
 Tuppence is comprised of functions, tuple types and arrays.
