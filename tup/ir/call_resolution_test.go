@@ -136,6 +136,60 @@ func TestIndexedProgramFiltersLiteralConstructorByApplicability(t *testing.T) {
 	}
 }
 
+func TestIndexedProgramPlansConcreteLiteralConstructorFromFunctionStorage(t *testing.T) {
+	program := IndexedProgram{
+		Types: TypeTable{{ID: TypeID(20), Name: "Int8", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()}},
+		Declarations: DeclarationTable{
+			{ID: DeclID(1), Scope: ScopeID(1), Name: "take", Kind: DeclFunction, Origin: testOrigin()},
+			{ID: DeclID(2), Scope: ScopeID(1), Name: "Int8", Kind: DeclFunction, Origin: testOrigin()},
+		},
+		Functions: FunctionTable{
+			{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Effect: EffectPure, Origin: testOrigin()},
+			{ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()},
+		},
+	}
+	for _, tc := range []struct {
+		name      string
+		magnitude []byte
+		negated   bool
+		want      bool
+	}{
+		{name: "positive 128", magnitude: []byte{128}},
+		{name: "negative 128", magnitude: []byte{128}, negated: true, want: true},
+		{name: "negative 129", magnitude: []byte{129}, negated: true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(tc.magnitude), LiteralNegated: tc.negated}
+			call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{argument}, Origin: testOrigin()}
+			plan, ok := program.ResolveCallPlan(call, FunctionID(1))
+			if ok != tc.want {
+				t.Fatalf("ResolveCallPlan ok=%t, want %t; plan=%+v", ok, tc.want, plan)
+			}
+			if tc.want && (plan.Arguments[0].Constructor != FunctionID(2) || plan.Arguments[0].Storage != StorageI8) {
+				t.Fatalf("concrete literal plan=%+v, want constructor %d and storage %d", plan, FunctionID(2), StorageI8)
+			}
+		})
+	}
+}
+
+func TestIndexedProgramRejectsInvalidConcreteLiteralConstructorMetadata(t *testing.T) {
+	program := IndexedProgram{
+		Types: TypeTable{{ID: TypeID(20), Name: "Int8", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()}},
+		Declarations: DeclarationTable{
+			{ID: DeclID(1), Scope: ScopeID(1), Name: "take", Kind: DeclFunction, Origin: testOrigin()},
+			{ID: DeclID(2), Scope: ScopeID(1), Name: "Int8", Kind: DeclFunction, Origin: testOrigin()},
+		},
+		Functions: FunctionTable{
+			{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Effect: EffectPure, Origin: testOrigin()},
+			{ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: Effectful, Storage: StorageI8, Origin: testOrigin()},
+		},
+	}
+	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
+	if _, ok := program.ResolveCallPlan(call, FunctionID(1)); ok {
+		t.Fatal("effectful constructor metadata must not adapt a literal")
+	}
+}
+
 func TestIndexedProgramDefaultsGenericLiteralToSemanticInt(t *testing.T) {
 	program := IndexedProgram{
 		Types:           TypeTable{{ID: TypeID(20), Name: "a", Kind: TypeGenericParameter, Declaration: DeclID(1)}, {ID: TypeID(10), Name: "Int", Kind: TypeNominal, Declaration: DeclID(10), HomeModule: ModuleID(1), Origin: testOrigin()}},

@@ -93,7 +93,8 @@ type Function struct {
 	FieldRequirements []FieldProjectionRequirement
 	Any               bool // Set when a parsed formal parameter has the open any type.
 	Cast              bool
-	BodyReference     ExprID // Direct imported value use; not a lowered return or result type.
+	Storage           StorageKind // Runtime storage descriptor for an ordinary literal constructor.
+	BodyReference     ExprID      // Direct imported value use; not a lowered return or result type.
 	Origin            Origin
 }
 
@@ -101,6 +102,9 @@ type Function struct {
 func (f Function) Valid() bool {
 	if !f.ID.Valid() || !f.Declaration.Valid() || !f.Effect.Valid() || !f.Origin.Valid() ||
 		f.ResultPending && f.Result.Valid() || f.Generic && f.Any || !f.Generic && (len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
+		return false
+	}
+	if f.Storage != 0 && (!f.Storage.Valid() || f.ResultPending || f.Generic || f.Cast || f.Effect != EffectPure || len(f.Parameters) != 1 || !f.Result.Valid() || f.Parameters[0].Type != f.Result) {
 		return false
 	}
 	for _, requirement := range f.Requirements {

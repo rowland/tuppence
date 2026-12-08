@@ -92,18 +92,24 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 				resolved.Cast = casts[0]
 			}
 		} else if argument.Literal.Valid() {
-			var admissible []StorageKind
-			for _, constructor := range p.Constructors {
-				if constructor.Type == parameter.Type && literalStorageAllowed(argument, constructor.Storage) {
-					admissible = append(admissible, constructor.Storage)
+			if constructor, storage, ok := p.literalConstructor(call.Scope, parameter.Type, argument); ok {
+				resolved.Adaptation = AdaptLiteral
+				resolved.Constructor = constructor
+				resolved.Storage = storage
+			} else {
+				var admissible []StorageKind
+				for _, constructor := range p.Constructors {
+					if constructor.Type == parameter.Type && literalStorageAllowed(argument, constructor.Storage) {
+						admissible = append(admissible, constructor.Storage)
+					}
 				}
+				storage, ok := SelectLiteralStorage(argument.Literal, admissible)
+				if !ok {
+					return false
+				}
+				resolved.Adaptation = AdaptLiteral
+				resolved.Storage = storage
 			}
-			storage, ok := SelectLiteralStorage(argument.Literal, admissible)
-			if !ok {
-				return false
-			}
-			resolved.Adaptation = AdaptLiteral
-			resolved.Storage = storage
 		} else {
 			return false
 		}
@@ -113,6 +119,35 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		return ResolvedCallPlan{}, false
 	}
 	return plan, true
+}
+
+func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argument CallArgument) (FunctionID, StorageKind, bool) {
+	byStorage := make(map[StorageKind]FunctionID)
+	var admissible []StorageKind
+	for _, function := range p.Functions {
+		if function.Storage == 0 || !function.Storage.Valid() || !literalStorageAllowed(argument, function.Storage) {
+			continue
+		}
+		if _, ok := p.ordinaryLiteralConstructor(function.ID, target); !ok {
+			continue
+		}
+		declaration, ok := p.Declarations.Find(function.Declaration)
+		if !ok {
+			continue
+		}
+		if _, visible := p.functionCandidateVisibilityDistance(scope, declaration); !visible {
+			continue
+		}
+		if _, exists := byStorage[function.Storage]; !exists {
+			admissible = append(admissible, function.Storage)
+			byStorage[function.Storage] = function.ID
+		}
+	}
+	storage, ok := SelectLiteralStorage(argument.Literal, admissible)
+	if !ok {
+		return 0, 0, false
+	}
+	return byStorage[storage], storage, true
 }
 
 func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallArgument, target TypeID) (FunctionID, bool) {
@@ -135,7 +170,7 @@ func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallAr
 	if !ok {
 		return 0, false
 	}
-	if _, visible := p.functionVisibilityDistance(call.Scope, declaration.Name, declaration); !visible {
+	if _, visible := p.functionCandidateVisibilityDistance(call.Scope, declaration); !visible {
 		return 0, false
 	}
 	return constructor, true
@@ -143,7 +178,7 @@ func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallAr
 
 func (p IndexedProgram) ordinaryLiteralConstructor(id FunctionID, target TypeID) (Function, bool) {
 	function, ok := p.Functions.Find(id)
-	if !ok || function.Generic || function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != target || function.Result != target {
+	if !ok || function.ResultPending || function.Generic || function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != target || function.Result != target {
 		return Function{}, false
 	}
 	declaration, ok := p.Declarations.Find(function.Declaration)

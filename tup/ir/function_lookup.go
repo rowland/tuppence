@@ -262,7 +262,8 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 			if alias.Scope != caller.ID {
 				continue
 			}
-			if (alias.Source != ImportAliasSourceSelective && canonical && alias.Declaration == declaration.ID &&
+			if (alias.Source != ImportAliasSourceSelective && alias.Declaration == declaration.ID &&
+				(canonical || declaration.Kind == DeclFunction && alias.LocalName == name) &&
 				(declaration.Kind != DeclFunction || p.validImportAliasBinding(alias))) ||
 				(alias.LocalName == name && slices.Contains(alias.Overloads, declaration.ID) && p.validSelectiveFunctionAlias(caller, alias)) {
 				return distance, true
@@ -277,6 +278,20 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 		}
 		caller = next
 	}
+}
+
+func (p IndexedProgram) functionCandidateVisibilityDistance(scope ScopeID, declaration Declaration) (int, bool) {
+	if distance, ok := p.functionVisibilityDistance(scope, declaration.Name, declaration); ok {
+		return distance, true
+	}
+	for _, alias := range p.ImportAliases {
+		if alias.Declaration == declaration.ID || slices.Contains(alias.Overloads, declaration.ID) {
+			if distance, ok := p.functionVisibilityDistance(scope, alias.LocalName, declaration); ok {
+				return distance, true
+			}
+		}
+	}
+	return 0, false
 }
 
 func (p IndexedProgram) functionVisible(scope ScopeID, declaration Declaration) bool {
@@ -549,6 +564,9 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 	}
 	if !p.typeVisible(scope, parameter.Type) {
 		return false
+	}
+	if _, _, ok := p.literalConstructor(scope, parameter.Type, argument); ok {
+		return true
 	}
 	var admissible []StorageKind
 	for _, constructor := range p.Constructors {

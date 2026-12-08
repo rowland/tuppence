@@ -8,6 +8,24 @@ func TestFunctionPreservesSignature(t *testing.T) {
 		t.Fatal("function signature must be preserved")
 	}
 }
+func TestFunctionStorageMetadataRequiresOrdinaryPureConstructorSignature(t *testing.T) {
+	base := Function{ID: FunctionID(1), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(3)}}, Result: TypeID(3), Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()}
+	if !base.Valid() {
+		t.Fatal("ordinary pure constructor metadata should be valid")
+	}
+	for name, function := range map[string]Function{
+		"missing result":  {ID: FunctionID(1), Declaration: DeclID(2), Parameters: base.Parameters, Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()},
+		"wrong result":    {ID: FunctionID(1), Declaration: DeclID(2), Parameters: base.Parameters, Result: TypeID(4), Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()},
+		"effectful":       {ID: FunctionID(1), Declaration: DeclID(2), Parameters: base.Parameters, Result: TypeID(3), Effect: Effectful, Storage: StorageI8, Origin: testOrigin()},
+		"generic":         {ID: FunctionID(1), Declaration: DeclID(2), Parameters: base.Parameters, Result: TypeID(3), Effect: EffectPure, Generic: true, Storage: StorageI8, Origin: testOrigin()},
+		"invalid storage": {ID: FunctionID(1), Declaration: DeclID(2), Parameters: base.Parameters, Result: TypeID(3), Effect: EffectPure, Storage: StorageKind(0xff), Origin: testOrigin()},
+	} {
+		if function.Valid() {
+			t.Errorf("%s constructor metadata must be invalid", name)
+		}
+	}
+}
+
 func TestFunctionValidity(t *testing.T) {
 	for _, effect := range []EffectKind{EffectPure, Effectful} {
 		function := Function{

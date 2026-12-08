@@ -138,6 +138,40 @@ other: fn(x: Unit) Unit { x }
 	}
 }
 
+func TestParsedSelectiveFunctionImportRenamedConstructorAdaptsLiteral(t *testing.T) {
+	const library = `(Unit) = import("main")
+constructor: fn(x: Unit) Unit { x }
+`
+	for _, tc := range []struct {
+		name, callName, selection string
+	}{
+		{name: "direct", callName: "constructor", selection: "constructor"},
+		{name: "renamed", callName: "local", selection: "local: constructor"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, report := buildSelectiveFunctions(t, "zlib", library, "Unit: type ()\n("+tc.selection+") = import(\"zlib\")\n")
+			if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 2 || len(p.Functions) != 1 {
+				t.Fatal(p.Dump())
+			}
+			constructor := &p.Functions[0]
+			constructor.Storage = StorageI32
+			unit, _ := p.Types.Find(TypeID(2))
+			unit.Name, unit.Kind, unit.Declaration, unit.HomeModule, unit.Origin = "Unit", TypeNominal, DeclID(2), p.PrimaryModule, p.Modules[0].Origin
+			p.Types[0] = unit
+			main, _ := p.Modules.Find(p.PrimaryModule)
+			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.callName, Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: main.Origin}
+			candidates := p.FindCallCandidates(call)
+			if !slices.Equal(candidates, []FunctionID{constructor.ID}) {
+				t.Fatalf("literal candidates = %v, want %v\n%s", candidates, constructor.ID, p.Dump())
+			}
+			plan, ok := p.ResolveCallPlan(call, constructor.ID)
+			if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Constructor != constructor.ID || plan.Arguments[0].Storage != StorageI32 {
+				t.Fatalf("literal plan = %+v, ok = %t", plan, ok)
+			}
+		})
+	}
+}
+
 func TestParsedSelectiveFunctionImportKeepsLookupRules(t *testing.T) {
 	const library = `(Unit, Other) = import("main")
 take: fn(x: Unit) Unit { x }
