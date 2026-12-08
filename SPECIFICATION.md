@@ -167,8 +167,9 @@ array of bytes, subject to range and representation rules. If one non-generic
 function candidate remains applicable, the compiler tries the candidate's
 parameter type constructor (for example, `Int32()` for storage type `I8`) in the
 specified storage-type priority order. If multiple function candidates remain,
-the literal assumes `Int`, or `Float` when the value is out of integer range, and
-ordinary cast-function insertion is then considered.
+the literal is defaulted as described below, and ordinary cast-function insertion
+is then considered. Generic and `any` consumers also require a default when they
+do not supply a concrete contextual type.
 
 A variable whose concrete type is already known is an exact match only when its
 type equals the parameter type. It may use an existing suitable cast function as
@@ -475,8 +476,37 @@ like tuples and arrays, which are composed of simpler types.
 
 ### Simple Literals
 
-Whether or not a simple literal has been bound to an identifier, it is not coerced to a single precision
-or internal representation and carries no semantics.
+Integer, floating, and string literals remain independent of a single precision
+or internal representation until contextual construction. An immutable direct
+binding to one remains reusable in that way; a value whose concrete type is
+already established does not.
+
+When an integer, floating, or string literal needs a semantic type but its context does not determine one, the
+compiler inserts a construction using the spelling `Int` for an integer literal,
+`Float` for a floating literal, and `String` for a string literal. An integer
+outside integer range instead defaults through `Float`, subject to normal
+representability and constructor resolution. For example, the untyped field
+default in `Foo = type(value: 0)` is contextualized as `Int(0)`; similarly,
+`0.0` and `"text"` default as `Float(0.0)` and `String("text")`.
+
+These are ordinary names looked up lexically at the expression's scope, just as
+if the construction had been written there. For an immutable literal template,
+each use instantiates the literal and resolves its inserted name at that use site,
+not at the original binding. A nearer declaration shadows the
+prolog binding even if it is not a usable type or constructor; lookup or
+construction then fails normally, without bypassing it to reach a core type. An
+alias can choose the target type, including a platform-appropriate `Int` or
+`Float`. Suppressing the prolog does not grant these names special visibility.
+The inserted construction and an explicit `Type(literal)` both resolve the
+ordinary `Type.new` overloads and the literal's admissible storage representation;
+they do not use a compiler-maintained default-constructor identity. This also
+preserves user-defined constructors accepting an admissible storage representation,
+including byte arrays. Defaulting does not first force a literal through a
+machine-sized value.
+
+The precise integer-range boundary for the `Float` fallback remains to be
+specified, including its interaction with a shadowed `Int` and byte-array
+constructors.
 
 #### Integers
 
@@ -505,7 +535,7 @@ each admissible storage type in storage-type priority order. For example, a
 parameter of `Int32` may be reached through `Int32()` applied to an `I8` literal
 representation. If multiple function candidates remain, the literal defaults to
 type `Int`, unless it is out of integer range, in which case it defaults to type
-`Float`.
+`Float`, by inserting and resolving the corresponding construction above.
 
 The literal `-1` cannot be represented by the unsigned internal types, so it canot be
 used in a context like `Bool`. The literal `1000` cannot be represented by an
@@ -556,7 +586,7 @@ The literal `1.0` and an immutable direct binding to that literal begin with the
 same superset of admissible floating storage types and byte arrays. If one
 non-generic function candidate remains applicable, its parameter type constructor
 is tried over those storage types in priority order. If multiple candidates remain,
-the literal defaults to type `Float`.
+the literal defaults through `Float` as described above.
 
 Float literals larger than `65504.0` will not coerce to `Float16`. Other limits
 will apply at higher precisions.
@@ -1078,6 +1108,8 @@ Declaring type-qualified values outside of the scope where the type is defined i
 
 When a type is declared in Tuppence, a default constructor is automatically provided.
 Constructors are declared within the type's namespace, ensuring clarity and preventing name conflicts.
+`Type(...)` selects an ordinary `Type.new` constructor; both explicit constructions
+and compiler-inserted literal defaults use this same resolution path.
 
 When defining a new type, a default constructor is automatically created with 
 parameters matching the fields of the type, including default values:

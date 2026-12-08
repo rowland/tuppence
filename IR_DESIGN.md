@@ -48,7 +48,7 @@ versions, and diagnostics; executable SSA follows once a small typed subset work
 | Parameters | Formal parameters form a tuple definition, including names and defaults. Actual arguments form a tuple construction. Anonymous tuples also have generated types, constructors, and enumerable metadata. |
 | Effect ordering | Invocations of `fx` inside `fx` preserve their source order. Pure calls may be deduplicated and reordered subject to dependencies and the eventual failure/divergence rules. |
 | Literals | An immutable binding whose value is a literal remains a reusable literal template: each use may instantiate it under the same rules as the literal written at that use. Integer and float literals/templates begin with their category's admissible storage-type superset, including byte arrays. Mutable bindings, function-call results, and values with an established concrete type do not behave this way. |
-| Literal defaults | If one non-generic candidate remains applicable, literal/template storage types are tried in the specified priority order through the candidate's type constructors. If multiple candidates remain, the literal/template assumes the configured default, such as `Int` or `Float` when out of range. |
+| Literal defaults | If one non-generic candidate remains applicable, literal/template storage types are tried in the specified priority order through the candidate's ordinary type constructors. When a semantic default is needed, insert `Int`, `Float`, or `String` construction and resolve the spelling lexically at the expression scope. An integer outside integer range defaults through `Float`. |
 | Conversions | A known concrete value is not implicitly converted merely because another parameter type would fit. If a suitable existing cast function is in scope, the compiler may insert a call to it; the compiler does not synthesize the cast function. Anonymous structures may adapt to an expected named type; the reverse is not implicit. |
 | Lookup | UFCS searches the receiver type's home module before lexical scopes. Unqualified calls, including those lowered from operators, search lexical scopes from the inside out. Within a location, candidates are considered in priority tiers: exact concrete matches, generic matches, then `any` matches. A lower tier cannot displace an applicable higher tier. |
 | Module resolution | A relative import path is resolved against the current module, then the program root, then configured module search paths. A leading `/` goes directly to the configured absolute module-path roots rather than applying current-module or program-root-relative lookup. The resolved module identity remains distinct for each path/version, including when local aliases reuse the same name. |
@@ -450,9 +450,10 @@ concrete identity, while a generic type variable or pending inference variable
 does not belong in executable SSA.
 
 Internal primitives have reserved compiler/runtime identities. Standard types are
-ordinary declarations referenced through a proposed `BuiltinRoles` configuration
-(default integer, default float, boolean, string, rune, and required operations).
-Do not infer privileged status solely from a declaration's spelling.
+ordinary declarations. Numeric and string literal defaults are inserted source
+spellings resolved lexically, not identities supplied by `BuiltinRoles`; any
+remaining roles for other operations require separate design. Do not infer a
+privileged declaration from a spelling.
 
 ### Literal handling
 
@@ -482,13 +483,44 @@ floating storage types and an array of bytes, subject to range and representatio
 rules. If one non-generic function candidate remains applicable, resolve the
 candidate's parameter through its type constructor for each admissible storage type
 in the specified storage-type priority order. If multiple function candidates
-remain, default the template to `Int`, or `Float` when the value is out of integer
-range. Generic and `any` consumers use their configured defaults.
+remain, or a generic or `any` consumer does not determine a concrete type, insert
+the default construction: `Int(literal)` for integers, `Float(literal)` for
+floats and out-of-integer-range integers, and `String(literal)` for strings.
+For example, `Foo = type(value: 0)` contextualizes its field default as `Int(0)`;
+`0.0` and `"text"` correspond to `Float(0.0)` and `String("text")`.
+Resolve the inserted spelling in the expression's lexical scope, including normal
+shadowing and normal failure when the nearest binding is unusable. For an
+immutable literal template, use the scope of each instantiation site, not the
+original binding scope; retain that use-site provenance. Do not fall
+back to a hidden core identity. Core aliases, when visible, may select suitable
+platform types. The inserted and explicit `Type(literal)` forms both resolve
+ordinary `Type.new` overloads and literal-to-storage applicability, including
+user-defined constructors accepting byte arrays; preserve exact literal data until
+that selection rather than forcing it through a machine-sized intermediate.
 
 For a function result, independent instantiation does not apply. For a mutable
 binding, every version must agree on one type. A uniquely determined concrete
-consumer provides a constraint; a generic/`any` consumer selects the configured
-default. No allocation is implied by binding a literal.
+consumer provides a constraint; a generic/`any` consumer selects the applicable
+spelled default. No allocation is implied by binding a literal.
+
+#### Migration from the current ID path
+
+The current implementation stores `LiteralDefaults.Int`/`Float` type IDs and
+`IntConstructor`/`FloatConstructor` function IDs, and uses those IDs in call
+resolution and field-default collection. This is existing implementation, not
+the target semantics; it does not establish ordinary storage-accepting
+`Type.new` selection and must not be extended as a string-default mechanism.
+Migrate incrementally: retain literal facts and expression-scope provenance;
+resolve inserted spellings through ordinary lexical lookup; share ordinary
+constructor and storage-applicability resolution with explicit construction; then
+remove default type/constructor ID configuration and its validation, dumps, and
+fixtures as each path is replaced. Resolved call plans may still record the
+ordinary selected declaration/function ID as a result, not as a configured
+default. The separate `Type.DefaultConstructor` association identifies a
+generated field-mirroring constructor and is not the literal-default ID path;
+preserve it and explicit/user-defined overloads. Test shadowing (including an
+unusable nearer binding), missing names and suppressed prolog, aliases, explicit
+versus inserted calls, and user-defined storage constructors at each boundary.
 
 Open: the deterministic meaning of "first use" across control flow, how later
 constraints interact with a default already selected, whether aliases of literal
@@ -537,7 +569,7 @@ type CallPlan struct {
 to logical members. Its member plans have alternatives for supplied value, instantiated literal,
 default expression, rest packing, structural adaptation, and a cast-function call when a suitable existing cast is in scope. The compiler
 may insert that call, but candidate discovery must not invent a cast function. Literal storage-type
-constructors are tried in the configured priority order. This does not permit
+constructors are tried in the specified priority order. This does not permit
 arbitrary implicit numeric conversions.
 
 Proposed resolution algorithm:
@@ -555,8 +587,8 @@ Proposed resolution algorithm:
    literal template is eligible for contextual storage-type instantiation in the
    exact tier. If one non-generic candidate remains, try its type constructor over
    the admissible storage types in priority order. If multiple candidates remain,
-   default the literal template to `Int`, or `Float` when out of integer range, and
-   then consider existing cast functions. Proceed to an outer location only when
+   insert the applicable lexically resolved default construction described above,
+   and then consider existing cast functions. Proceed to an outer location only when
    no candidate is applicable. Ambiguity in a preferred location is a diagnostic,
    not a reason to fall back.
 4. Select argument adaptations, type constructors, cast-function calls, and defaults
@@ -868,7 +900,7 @@ Suggested operations (names are illustrative):
 | Operation | Result |
 | --- | --- |
 | `Index(astModules, sources)` | Indexed semantic snapshot and collection diagnostics. |
-| `Analyze(indexed, builtinRoles)` | Resolutions, constraints, inferred requirements, diagnostics. |
+| `Analyze(indexed, context)` | Resolutions, constraints, inferred requirements, diagnostics; literal default names resolve in expression scope, not through configured identities. |
 | `Check(analyzed, roots)` | Checked reachable program, or diagnostics preventing lowering. |
 | `Specialize(checked, roots)` | Concrete reachable functions and types. |
 | `LowerSSA(monomorphic)` | Typed blocks, values, calls, and effects. |
@@ -1065,7 +1097,7 @@ Review these in small rounds rather than deciding the entire queue at once.
 | Next | Effect ordering, defaults, divergence, and panic | Effectful calls ordered; speculation details open. |
 | Runtime | Strong counts and borrowed/consumed entries | Baseline specified for single-threaded managed storage. Validate against copying, then enable reuse. |
 | Runtime | Observable destruction, cycles, foreign ownership and threading | Open. The managed storage baseline alone does not settle these policies. |
-| Runtime | Literal construction roles and C ABI annotations | Design required before corresponding backend support. |
+| Runtime | Literal construction lowering and C ABI annotations | Ordinary constructor resolution is agreed; backend lowering and C ABI design remain. |
 | Later | Tag width, layout heuristics, split tags, SoA | Keep abstract; measure after a baseline implementation. |
 
 Documentation reconciliation after acceptance: add the exact `mut` scope/type
