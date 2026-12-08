@@ -210,6 +210,45 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 	}
+	generatedAssociations := make(map[DeclID]int)
+	for _, typ := range p.Types {
+		if typ.DefaultConstructor.Valid() {
+			generatedAssociations[typ.DefaultConstructor]++
+		}
+	}
+	for _, function := range p.Functions {
+		if function.GeneratedConstructor && generatedAssociations[function.Declaration] != 1 {
+			return false
+		}
+	}
+	for _, typ := range p.Types {
+		if !typ.DefaultConstructor.Valid() {
+			continue
+		}
+		declaration, ok := p.Declarations.Find(typ.DefaultConstructor)
+		typeDeclaration, typeOK := p.typeDeclaration(typ)
+		if !ok || !typeOK || declaration.Kind != DeclFunction || declaration.Name != "new" || declaration.OwnerType != typeDeclaration.ID {
+			return false
+		}
+		function, ok := p.functionByDeclaration(declaration.ID)
+		if !ok || !function.GeneratedConstructor || function.Result != typ.ID || function.Effect != EffectPure || function.Generic || function.ResultPending {
+			return false
+		}
+		if len(function.GenericParameters) != 0 || len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 || function.Any || function.Cast || function.Storage != 0 || function.BodyReference.Valid() {
+			return false
+		}
+		if typ.Kind != TypeTuple {
+			return false
+		}
+		if len(function.Parameters) != len(typ.Elements) {
+			return false
+		}
+		for i, parameter := range function.Parameters {
+			if parameter.Type != typ.Elements[i] || typ.ElementNames == nil && parameter.Name != "" || typ.ElementNames != nil && parameter.Name != typ.ElementNames[i] {
+				return false
+			}
+		}
+	}
 	seenDefaults := make(map[TypeID]bool)
 	for _, defaultType := range []TypeID{p.LiteralDefaults.Int, p.LiteralDefaults.Float} {
 		if defaultType.Valid() && !p.validTypeForGenericOwner(defaultType, 0, seenDefaults, false) {
@@ -578,6 +617,24 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 		}
 	}
 	return true
+}
+
+func (p IndexedProgram) functionByDeclaration(id DeclID) (Function, bool) {
+	for _, function := range p.Functions {
+		if function.Declaration == id {
+			return function, true
+		}
+	}
+	return Function{}, false
+}
+
+func (p IndexedProgram) typeDeclaration(typ Type) (Declaration, bool) {
+	declarationID := typ.Declaration
+	if !declarationID.Valid() && (typ.Kind == TypeTuple || typ.Kind == TypeArray || typ.Kind == TypeUnion) {
+		declarationID = DeclID(typ.ID)
+	}
+	declaration, ok := p.Declarations.Find(declarationID)
+	return declaration, ok && declaration.Kind == DeclType
 }
 
 func sameTypeIDs(left, right []TypeID) bool {

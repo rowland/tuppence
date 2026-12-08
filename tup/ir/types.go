@@ -66,18 +66,21 @@ func (s StorageType) Valid() bool {
 // Type describes a semantic type or a compile-time type term. For generic
 // parameters and projection terms, Declaration is the owning function.
 type Type struct {
-	ID               TypeID
-	Name             string
-	Kind             TypeKind
-	Declaration      DeclID
-	HomeModule       ModuleID
-	Element          TypeID
-	Elements         []TypeID
-	ElementNames     []string // Tuple only; nil for ordinal tuples, otherwise indexed like Elements.
-	ErrorPlaceholder bool
-	FixedLength      bool
-	Length           uint64
-	Origin           Origin
+	ID          TypeID
+	Name        string
+	Kind        TypeKind
+	Declaration DeclID
+	HomeModule  ModuleID
+	// DefaultConstructor identifies the generated field-matching constructor.
+	// It is a declaration identity; callable shape is checked at the snapshot boundary.
+	DefaultConstructor DeclID
+	Element            TypeID
+	Elements           []TypeID
+	ElementNames       []string // Tuple only; nil for ordinal tuples, otherwise indexed like Elements.
+	ErrorPlaceholder   bool
+	FixedLength        bool
+	Length             uint64
+	Origin             Origin
 }
 
 // Valid reports whether the type has the required identity and source data.

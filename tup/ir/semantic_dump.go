@@ -32,7 +32,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("types:\n")
 	for _, typ := range p.Types {
-		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.Element, typ.Elements, typ.ErrorPlaceholder, typ.FixedLength, typ.Length)
+		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d default_constructor=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.DefaultConstructor, typ.Element, typ.Elements, typ.ErrorPlaceholder, typ.FixedLength, typ.Length)
 		if typ.ElementNames != nil {
 			fmt.Fprintf(&out, " element_names=%q", typ.ElementNames)
 		}
@@ -101,7 +101,7 @@ func (p IndexedProgram) Dump() string {
 			}
 			fmt.Fprintf(&out, "{%q %d}", parameter.Name, parameter.Type)
 		}
-		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GenericParameters, function.Any, function.Cast, function.Storage)
+		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		if function.BodyReference.Valid() {
 			fmt.Fprintf(&out, " body_reference=%d", function.BodyReference)
 		}

@@ -9,6 +9,13 @@ func TestTypeValidity(t *testing.T) {
 	}
 }
 
+func TestTypeDefaultConstructorAssociationValidity(t *testing.T) {
+	typ := Type{ID: TypeID(1), Name: "User", Kind: TypeNominal, Declaration: DeclID(3), HomeModule: ModuleID(4), DefaultConstructor: DeclID(8), Origin: testOrigin()}
+	if !typ.Valid() {
+		t.Fatal("type with a generated constructor association must be valid")
+	}
+}
+
 func TestArrayTypeValidity(t *testing.T) {
 	array := Type{ID: TypeID(1), Kind: TypeArray, Element: TypeID(2), FixedLength: true, Length: 4, Origin: testOrigin()}
 	if !array.Valid() {

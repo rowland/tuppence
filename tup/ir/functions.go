@@ -81,21 +81,22 @@ func (r FieldProjectionRequirement) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
-	ID                FunctionID
-	Declaration       DeclID
-	Parameters        []FunctionParameter
-	Result            TypeID
-	ResultPending     bool // The source requests result inference and no result type is known yet.
-	Effect            EffectKind
-	Generic           bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
-	GenericParameters []string
-	Requirements      []OperationRequirement
-	FieldRequirements []FieldProjectionRequirement
-	Any               bool // Set when a parsed formal parameter has the open any type.
-	Cast              bool
-	Storage           StorageKind // Runtime storage descriptor for an ordinary literal constructor.
-	BodyReference     ExprID      // Direct imported value use; not a lowered return or result type.
-	Origin            Origin
+	ID                   FunctionID
+	Declaration          DeclID
+	Parameters           []FunctionParameter
+	Result               TypeID
+	ResultPending        bool // The source requests result inference and no result type is known yet.
+	Effect               EffectKind
+	Generic              bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
+	GeneratedConstructor bool // Compiler-generated field-mirroring constructor provenance.
+	GenericParameters    []string
+	Requirements         []OperationRequirement
+	FieldRequirements    []FieldProjectionRequirement
+	Any                  bool // Set when a parsed formal parameter has the open any type.
+	Cast                 bool
+	Storage              StorageKind // Runtime storage descriptor for an ordinary literal constructor.
+	BodyReference        ExprID      // Direct imported value use; not a lowered return or result type.
+	Origin               Origin
 }
 
 // Valid reports whether the function and its requirements are locally valid.
