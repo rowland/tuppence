@@ -77,7 +77,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			resolved.ResolvedType = defaultType
 		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
 			defaultType, ok := p.defaultLiteralType(argument)
-			if !ok {
+			if !ok || !p.literalTypeVisible(call.Scope, defaultType) {
 				return false
 			}
 			resolved.ResolvedType = defaultType
@@ -92,6 +92,9 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 				resolved.Cast = casts[0]
 			}
 		} else if argument.Literal.Valid() {
+			if !p.literalTypeVisible(call.Scope, parameter.Type) {
+				return false
+			}
 			if constructor, storage, ok := p.literalConstructor(call.Scope, parameter.Type, argument); ok {
 				resolved.Adaptation = AdaptLiteral
 				resolved.Constructor = constructor
@@ -119,6 +122,135 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		return ResolvedCallPlan{}, false
 	}
 	return plan, true
+}
+
+func (p IndexedProgram) literalTypeVisible(scope ScopeID, typeID TypeID) bool {
+	if !typeID.Valid() {
+		return false
+	}
+	typ, ok := p.Types.Find(typeID)
+	if !ok || !typ.Valid() {
+		return false
+	}
+	targetDeclaration, ok := p.Declarations.Find(typ.Declaration)
+	if !ok || !targetDeclaration.Valid() || targetDeclaration.Kind != DeclType || targetDeclaration.Name != typ.Name {
+		return false
+	}
+	if len(p.Scopes) == 0 {
+		return false
+	}
+	targetScope, ok := p.Scopes.Find(targetDeclaration.Scope)
+	if !ok || targetScope.Module != typ.HomeModule {
+		return false
+	}
+	if !p.typeVisible(scope, typeID) {
+		return false
+	}
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		var entries []ScopeEntry
+		for _, entry := range current.Entries {
+			if entry.Name == typ.Name {
+				entries = append(entries, entry)
+			}
+		}
+		var aliases []ImportAlias
+		for _, alias := range p.ImportAliases {
+			if alias.Scope == current.ID && alias.LocalName == typ.Name {
+				aliases = append(aliases, alias)
+			}
+		}
+		// Select the nearest binding by spelling before checking what it
+		// denotes. A nearer wrong-target alias must shadow an outer match.
+		if len(entries) != 0 || len(aliases) != 0 {
+			if len(entries)+len(aliases) != 1 {
+				return false
+			}
+			if len(entries) == 1 {
+				entry := entries[0]
+				if alias, ok := p.Aliases.Find(entry.Declaration); ok {
+					declaration, declarationOK := p.Declarations.Find(entry.Declaration)
+					switch current.Kind {
+					case ScopeFunction:
+						if !declarationOK || !p.validLocalLiteralAlias(alias, declaration, current, typ) {
+							return false
+						}
+					case ScopeModule:
+						if !declarationOK || !p.validModuleLiteralAlias(alias, declaration, current, typ) {
+							return false
+						}
+					default:
+						// TypeAlias provenance is only modeled and validated for
+						// function and initial-module declarations. Never let an
+						// alias in a block, loop, or prolog scope fall through to
+						// its target TypeID alone.
+						return false
+					}
+					return alias.Target == typeID
+				}
+				return entry.Declaration == typ.Declaration
+			}
+			alias := aliases[0]
+			return alias.Declaration == typ.Declaration && p.validImportAliasBinding(alias)
+		}
+	}
+	return false
+}
+
+func (p IndexedProgram) validLocalLiteralAlias(alias TypeAlias, declaration Declaration, scope Scope, target Type) bool {
+	if alias.Target != target.ID || declaration.Kind != DeclType || declaration.Scope != scope.ID {
+		return false
+	}
+	_, ok := p.localAliasDependency(alias, declaration, scope, target)
+	return ok
+}
+
+func (p IndexedProgram) validModuleLiteralAlias(alias TypeAlias, declaration Declaration, scope Scope, target Type) bool {
+	if !alias.Valid() || alias.Target != target.ID || declaration.Kind != DeclType || declaration.Scope != scope.ID ||
+		scope.Kind != ScopeModule || !scope.Initial {
+		return false
+	}
+	targetDeclaration, ok := p.Declarations.Find(target.Declaration)
+	targetScope, scopeOK := p.Scopes.Find(targetDeclaration.Scope)
+	if !ok || targetDeclaration.Kind != DeclType || !scopeOK || targetScope.Kind != ScopeModule {
+		return false
+	}
+	if declaration.ID == target.Declaration {
+		return alias.Valid()
+	}
+	if alias.importRHS().Valid() {
+		rhs, ok := p.moduleImportAliasRHS(alias, declaration)
+		if !ok {
+			return false
+		}
+		if alias.NamedImportRHS.Valid() {
+			if target.HomeModule != scope.Module && (!targetDeclaration.Exported || !moduleImports(p.Modules, scope.Module, target.HomeModule)) {
+				return false
+			}
+			return p.validModuleAliasTarget(rhs, target)
+		}
+		return true
+	}
+	if target.HomeModule != scope.Module && (!targetDeclaration.Exported || !moduleImports(p.Modules, scope.Module, target.HomeModule)) {
+		return false
+	}
+	span := alias.Origin.Primary
+	if span.Start <= declaration.Origin.Primary.Start || span.Start >= span.End ||
+		span.End >= declaration.Origin.Primary.End || !declaration.Origin.Primary.contains(span) {
+		return false
+	}
+	var rhs ResolvedTypeReference
+	for _, candidate := range p.TypeReferences {
+		if candidate.Reference.ID != TypeReferenceID(declaration.ID) {
+			continue
+		}
+		if rhs.Reference.ID.Valid() || !candidate.Valid() || candidate.Type != target.ID ||
+			candidate.Reference.Scope != scope.ID || candidate.Reference.Origin.Primary != span ||
+			candidate.ImportModule.Valid() || candidate.Qualifier != "" {
+			return false
+		}
+		rhs = candidate
+	}
+	return rhs.Reference.ID.Valid() && p.validReferencedTypeName(scope, rhs.Reference.Name, target)
 }
 
 func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argument CallArgument) (FunctionID, StorageKind, bool) {
@@ -151,7 +283,7 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 }
 
 func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallArgument, target TypeID) (FunctionID, bool) {
-	if !argument.Literal.Valid() || !target.Valid() {
+	if !argument.Literal.Valid() || !target.Valid() || !p.literalTypeVisible(call.Scope, target) {
 		return 0, false
 	}
 	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)

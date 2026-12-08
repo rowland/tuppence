@@ -157,6 +157,7 @@ constructor: fn(x: Unit) Unit { x }
 			constructor.Storage = StorageI32
 			unit, _ := p.Types.Find(TypeID(2))
 			unit.Name, unit.Kind, unit.Declaration, unit.HomeModule, unit.Origin = "Unit", TypeNominal, DeclID(2), p.PrimaryModule, p.Modules[0].Origin
+			unit.Element, unit.Elements, unit.ElementNames = 0, nil, nil
 			p.Types[0] = unit
 			main, _ := p.Modules.Find(p.PrimaryModule)
 			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.callName, Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: main.Origin}

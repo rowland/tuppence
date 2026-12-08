@@ -519,12 +519,17 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 				// shadow the spelling even if it names the same type.
 				local := p.findFunctionScopedTypeDeclaration(scope, entry.Name)
 				if moduleScope {
-					if local.Valid() || !alias.InlineImportRHS.Valid() {
+					if local.Valid() || !alias.importRHS().Valid() {
 						continue
 					}
 					if resolved, ok := p.ResolveTypeName(scope, entry.Name); !ok || resolved != typeID {
 						continue
 					}
+					declaration, ok := p.Declarations.Find(entry.Declaration)
+					if !ok || !p.validModuleLiteralAlias(alias, declaration, current, typ) {
+						continue
+					}
+					return true
 				} else if local != entry.Declaration {
 					continue
 				}
