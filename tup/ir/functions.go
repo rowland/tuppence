@@ -17,8 +17,9 @@ func (e EffectKind) Valid() bool {
 
 // FunctionParameter describes one parameter in declaration order.
 type FunctionParameter struct {
-	Name string // Source label; empty for a positional-only formal.
-	Type TypeID
+	Name    string // Source label; empty for a positional-only formal.
+	Type    TypeID
+	Default DefaultID // Optional field/formal default; zero means required.
 }
 
 // Valid reports whether the parameter has a type and any label is usable.

@@ -6,6 +6,7 @@ type TupleMember struct {
 	Name        string
 	LogicalSlot uint32
 	Type        TypeID
+	Default     DefaultID // Optional default expression; zero means required.
 }
 
 // Valid reports whether the member references a semantic type.
@@ -14,7 +15,7 @@ func (m TupleMember) Valid() bool {
 }
 
 // TupleSchema describes the logical members of a tuple-shaped type or
-// parameter list. Defaults, rest modes, and constructors are added later.
+// parameter list, including optional defaults.
 type TupleSchema struct {
 	ID      TupleSchemaID
 	Members []TupleMember

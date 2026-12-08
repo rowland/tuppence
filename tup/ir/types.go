@@ -76,7 +76,8 @@ type Type struct {
 	DefaultConstructor DeclID
 	Element            TypeID
 	Elements           []TypeID
-	ElementNames       []string // Tuple only; nil for ordinal tuples, otherwise indexed like Elements.
+	ElementNames       []string    // Tuple only; nil for ordinal tuples, otherwise indexed like Elements.
+	ElementDefaults    []DefaultID // Tuple only; indexed like Elements, zero for required fields.
 	ErrorPlaceholder   bool
 	FixedLength        bool
 	Length             uint64
@@ -89,6 +90,9 @@ func (t Type) Valid() bool {
 		return false
 	}
 	if t.ElementNames != nil && (t.Kind != TypeTuple || !validTupleElementNames(t.ElementNames, len(t.Elements))) {
+		return false
+	}
+	if t.ElementDefaults != nil && (t.Kind != TypeTuple || len(t.ElementDefaults) != len(t.Elements)) {
 		return false
 	}
 	if t.Kind == TypeArray {

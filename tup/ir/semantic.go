@@ -17,6 +17,7 @@ type IndexedProgram struct {
 	Functions        FunctionTable
 	Aliases          TypeAliasTable
 	Expressions      ExpressionTable
+	Defaults         DefaultTable
 	Calls            CallTable
 	ImportAliases    ImportAliasTable
 	LiteralDefaults  LiteralDefaults
@@ -27,7 +28,7 @@ type IndexedProgram struct {
 
 // Valid reports whether every indexed table, cross-reference, and diagnostic is valid.
 func (p IndexedProgram) Valid() bool {
-	if !p.Modules.Valid() || !p.SourceFiles.Valid() || !p.Prolog.Valid() || !p.ModuleResolution.Valid() || !p.Types.Valid() || !p.Constructors.Valid() || !p.Scopes.Valid() || !p.Declarations.Valid() || !p.Bindings.Valid() || !p.Functions.Valid() || !p.Aliases.Valid() || !p.Expressions.Valid() || !p.Calls.Valid() || !p.ImportAliases.Valid() {
+	if !p.Modules.Valid() || !p.SourceFiles.Valid() || !p.Prolog.Valid() || !p.ModuleResolution.Valid() || !p.Types.Valid() || !p.Constructors.Valid() || !p.Scopes.Valid() || !p.Declarations.Valid() || !p.Bindings.Valid() || !p.Functions.Valid() || !p.Aliases.Valid() || !p.Expressions.Valid() || !p.Defaults.Valid() || !p.Calls.Valid() || !p.ImportAliases.Valid() {
 		return false
 	}
 	fileOwners := make(map[FileID]ModuleID)
@@ -153,6 +154,25 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
+	for _, defaultValue := range p.Defaults {
+		expression, expressionOK := p.Expressions.Find(defaultValue.Expression)
+		scope, scopeOK := p.Scopes.Find(defaultValue.Scope)
+		if !expressionOK || !scopeOK || expression.Scope != defaultValue.Scope ||
+			!moduleOwnsOrigin(p.Modules, scope.Module, defaultValue.Origin) ||
+			!moduleOwnsOrigin(p.Modules, scope.Module, expression.Origin) ||
+			!defaultValue.Origin.Primary.contains(expression.Origin.Primary) {
+			return false
+		}
+	}
+	for _, function := range p.Functions {
+		for _, parameter := range function.Parameters {
+			if parameter.Default.Valid() {
+				if _, ok := p.Defaults.Find(parameter.Default); !ok {
+					return false
+				}
+			}
+		}
+	}
 	genericNames := make(map[DeclID]map[string]bool)
 	projectionTerms := make(map[TypeID]Type)
 	for _, typ := range p.Types {
@@ -185,6 +205,15 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		if typ.Kind == TypeTuple || typ.Kind == TypeUnion {
+			if typ.Kind == TypeTuple && typ.ElementDefaults != nil {
+				for _, defaultID := range typ.ElementDefaults {
+					if defaultID.Valid() {
+						if _, ok := p.Defaults.Find(defaultID); !ok {
+							return false
+						}
+					}
+				}
+			}
 			for _, element := range typ.Elements {
 				if member, ok := p.Types.Find(element); !ok || member.Kind == TypeProjectionTerm {
 					return false
@@ -244,7 +273,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		for i, parameter := range function.Parameters {
-			if parameter.Type != typ.Elements[i] || typ.ElementNames == nil && parameter.Name != "" || typ.ElementNames != nil && parameter.Name != typ.ElementNames[i] {
+			if parameter.Type != typ.Elements[i] || typ.ElementNames == nil && parameter.Name != "" || typ.ElementNames != nil && parameter.Name != typ.ElementNames[i] || typ.ElementDefaults == nil && parameter.Default != 0 || typ.ElementDefaults != nil && parameter.Default != typ.ElementDefaults[i] {
 				return false
 			}
 		}
@@ -348,6 +377,23 @@ func (p IndexedProgram) Valid() bool {
 		declarationScope, ok := p.Scopes.Find(declaration.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, function.Origin) {
 			return false
+		}
+		defaultScope := declarationScope.ID
+		if function.GeneratedConstructor {
+			typ, typeOK := p.Types.Find(function.Result)
+			owner, ownerOK := p.typeDeclaration(typ)
+			if !typeOK || !ownerOK {
+				return false
+			}
+			defaultScope = owner.Scope
+		}
+		for _, parameter := range function.Parameters {
+			if parameter.Default.Valid() {
+				defaultValue, defaultOK := p.Defaults.Find(parameter.Default)
+				if !defaultOK || defaultValue.Scope != defaultScope {
+					return false
+				}
+			}
 		}
 		if id := function.BodyReference; id.Valid() {
 			expr, found := p.Expressions.Find(id)

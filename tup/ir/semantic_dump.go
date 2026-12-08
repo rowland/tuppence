@@ -36,6 +36,9 @@ func (p IndexedProgram) Dump() string {
 		if typ.ElementNames != nil {
 			fmt.Fprintf(&out, " element_names=%q", typ.ElementNames)
 		}
+		if typ.ElementDefaults != nil {
+			fmt.Fprintf(&out, " element_defaults=%v", typ.ElementDefaults)
+		}
 		out.WriteByte('\n')
 	}
 
@@ -99,7 +102,7 @@ func (p IndexedProgram) Dump() string {
 			if i > 0 {
 				out.WriteByte(' ')
 			}
-			fmt.Fprintf(&out, "{%q %d}", parameter.Name, parameter.Type)
+			fmt.Fprintf(&out, "{%q %d default=%d}", parameter.Name, parameter.Type, parameter.Default)
 		}
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		if function.BodyReference.Valid() {
@@ -147,6 +150,11 @@ func (p IndexedProgram) Dump() string {
 			fmt.Fprintf(&out, " origin_file=%d origin_start=%d origin_end=%d", span.File, span.Start, span.End)
 		}
 		out.WriteByte('\n')
+	}
+
+	out.WriteString("defaults:\n")
+	for _, defaultValue := range p.Defaults {
+		fmt.Fprintf(&out, "  %d expression=%d scope=%d origin_file=%d origin_start=%d origin_end=%d\n", defaultValue.ID, defaultValue.Expression, defaultValue.Scope, defaultValue.Origin.Primary.File, defaultValue.Origin.Primary.Start, defaultValue.Origin.Primary.End)
 	}
 
 	out.WriteString("calls:\n")
