@@ -167,7 +167,9 @@ func (p IndexedProgram) Valid() bool {
 	for _, function := range p.Functions {
 		for _, parameter := range function.Parameters {
 			if parameter.Default.Valid() {
-				if _, ok := p.Defaults.Find(parameter.Default); !ok {
+				value, ok := p.Defaults.Find(parameter.Default)
+				expression, found := p.Expressions.Find(value.Expression)
+				if !ok || !found || expression.Literal.Valid() && expression.ResolvedType != parameter.Type {
 					return false
 				}
 			}
@@ -206,9 +208,11 @@ func (p IndexedProgram) Valid() bool {
 		}
 		if typ.Kind == TypeTuple || typ.Kind == TypeUnion {
 			if typ.Kind == TypeTuple && typ.ElementDefaults != nil {
-				for _, defaultID := range typ.ElementDefaults {
+				for i, defaultID := range typ.ElementDefaults {
 					if defaultID.Valid() {
-						if _, ok := p.Defaults.Find(defaultID); !ok {
+						value, ok := p.Defaults.Find(defaultID)
+						expression, found := p.Expressions.Find(value.Expression)
+						if !ok || !found || expression.Literal.Valid() && expression.ResolvedType != typ.Elements[i] {
 							return false
 						}
 					}

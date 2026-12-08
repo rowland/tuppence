@@ -118,6 +118,93 @@ func TestInstallCollectedTypeDeclarationsGeneratesConstructorWithoutDefaults(t *
 	}
 }
 
+func TestInstallCollectedTypeDeclarationsLowersConfiguredFloatDefault(t *testing.T) {
+	const spelling = "12.345678901234567890123456789e+500"
+	src := source.NewSource([]byte("Foo = type(value: "+spelling+")"), "test.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declarations []*ast.TypeDeclaration
+	for _, item := range module.TopLevelItems {
+		if declaration, ok := item.(*ast.TypeDeclaration); ok {
+			declarations = append(declarations, declaration)
+		}
+	}
+	collected := CollectTypeDeclarations(1, 1, 1, 10, declarations)
+	program := IndexedProgram{
+		Modules:         ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
+		SourceFiles:     SourceFileTable{{ID: 1, Path: "test.tup", Module: ModuleFileName{ModuleName: "main"}}},
+		Declarations:    DeclarationTable{{ID: 20, Scope: 1, Name: "Real", Kind: DeclType, Origin: testOrigin()}, {ID: 21, Scope: 1, Name: "Real", Kind: DeclFunction, Origin: testOrigin()}},
+		Types:           TypeTable{{ID: 20, Name: "Real", Kind: TypeNominal, Declaration: 20, HomeModule: 1, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: 1, Declaration: 21, Parameters: []FunctionParameter{{Type: 20}}, Result: 20, Effect: EffectPure, Origin: testOrigin()}},
+		Scopes:          ScopeTable{{ID: 0x80000001, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 0x80000001, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Real", Declaration: 20}}, Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Float: 20, FloatConstructor: 1},
+	}
+	t.Run("forged collected field type is rejected atomically", func(t *testing.T) {
+		forged := collected
+		forged.Structured = append([]CollectedStructuredType(nil), collected.Structured...)
+		forged.Structured[0].ElementOrder = append([]CollectedStructuredElement(nil), collected.Structured[0].ElementOrder...)
+		forged.Structured[0].ElementOrder[0].Type = 22
+		candidate := program
+		candidate.Types = append(append(TypeTable(nil), program.Types...), Type{ID: 22, Kind: TypeArray, Element: 20, Origin: testOrigin()})
+		before := candidate.Dump()
+		if candidate.InstallCollectedTypeDeclarations(1, forged) {
+			t.Fatal("inconsistent float field type was installed")
+		}
+		if candidate.Dump() != before {
+			t.Fatal("failed installation changed the program")
+		}
+	})
+	missingConstructor := program
+	missingConstructor.LiteralDefaults.FloatConstructor = 0
+	if missingConstructor.InstallCollectedTypeDeclarations(1, collected) || len(missingConstructor.Diagnostics) != 1 || !strings.Contains(missingConstructor.Diagnostics[0].Message, "float") {
+		t.Fatalf("unavailable float constructor should report float context: %#v", missingConstructor.Diagnostics)
+	}
+	if !program.InstallCollectedTypeDeclarations(1, collected) {
+		t.Fatalf("float default should install: diagnostics=%#v", program.Diagnostics)
+	}
+	foo, ok := program.Types.Find(11)
+	if !ok || len(foo.Elements) != 1 || foo.Elements[0] != 20 || len(foo.ElementDefaults) != 1 {
+		t.Fatalf("wrong contextual field: %#v", foo)
+	}
+	constructor, ok := program.functionByDeclaration(foo.DefaultConstructor)
+	if !ok || len(constructor.Parameters) != 1 || constructor.Parameters[0].Type != 20 || constructor.Parameters[0].Default != foo.ElementDefaults[0] {
+		t.Fatalf("wrong constructor: %#v", constructor)
+	}
+	value, ok := program.Defaults.Find(foo.ElementDefaults[0])
+	if !ok {
+		t.Fatal("missing default")
+	}
+	expr, ok := program.Expressions.Find(value.Expression)
+	if !ok || expr.Literal != LiteralFloat || expr.LiteralText != spelling || !expr.LiteralTemplate || expr.LiteralApplicability != (IntegerLiteralApplicability{}) || expr.ResolvedType != 20 || expr.Constructor != 1 || expr.Adaptation != AdaptLiteral {
+		t.Fatalf("wrong expression: %#v", expr)
+	}
+	if !program.Valid() {
+		t.Fatalf("invalid program:\n%s", program.Dump())
+	}
+	t.Run("snapshot rejects mismatched literal field type", func(t *testing.T) {
+		forged := program
+		forged.Types = append(TypeTable(nil), program.Types...)
+		forged.Functions = append(FunctionTable(nil), program.Functions...)
+		forged.Types = append(forged.Types, Type{ID: 22, Kind: TypeArray, Element: 20, Origin: testOrigin()})
+		for i := range forged.Types {
+			if forged.Types[i].ID == foo.ID {
+				forged.Types[i].Elements = []TypeID{22}
+			}
+		}
+		for i := range forged.Functions {
+			if forged.Functions[i].Declaration == foo.DefaultConstructor {
+				forged.Functions[i].Parameters = append([]FunctionParameter(nil), forged.Functions[i].Parameters...)
+				forged.Functions[i].Parameters[0].Type = 22
+			}
+		}
+		if forged.Valid() {
+			t.Fatal("snapshot accepted a field default resolved to a different type")
+		}
+	})
+}
+
 func TestInstallCollectedTypeDeclarationsLowersConfiguredIntegerDefault(t *testing.T) {
 	src := source.NewSource([]byte("Foo = type(value: 0)"), "test.tup")
 	module, err := parse.Module(src, ast.NewModule("main"))

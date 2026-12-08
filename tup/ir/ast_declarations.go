@@ -97,6 +97,23 @@ func stagedInstallationValid(preexisting, staged IndexedProgram) bool {
 	return true
 }
 
+func fieldDefaultLiteral(expression ast.Expression) (CallArgument, string, bool) {
+	switch literal := expression.(type) {
+	case *ast.IntegerLiteral:
+		if literal != nil {
+			sign, _, magnitude, ok := integerLiteralFacts(literal.Value)
+			if ok && sign == IntegerLiteralSignPositive {
+				return CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude)}, literal.Value, true
+			}
+		}
+	case *ast.FloatLiteral:
+		if literal != nil && isFloatLiteralSpelling(literal.Value) {
+			return CallArgument{Literal: LiteralFloat, LiteralTemplate: true}, literal.Value, true
+		}
+	}
+	return CallArgument{}, "", false
+}
+
 func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, collected CollectedTypeDeclarations) bool {
 	return p.installCollectedTypeDeclarations(module, collected, nil)
 }
@@ -215,15 +232,14 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				if !member.Type.Valid() {
 					for _, pending := range collected.PendingDefaults {
 						if pending.StructuredType == structured.ID && pending.Element == memberIndex {
-							literal, literalOK := pending.Expression.(*ast.IntegerLiteral)
+							argument, _, literalOK := fieldDefaultLiteral(pending.Expression)
 							if literalOK {
-								argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true}
-								if _, _, magnitude, factsOK := integerLiteralFacts(literal.Value); factsOK {
-									argument.LiteralApplicability = IntegerLiteralApplicabilityForMagnitude(magnitude)
-									if element, typeOK := p.defaultLiteralType(argument); typeOK {
-										elements = append(elements, element)
-										break
-									}
+								if element, typeOK := p.defaultLiteralType(argument); typeOK {
+									elements = append(elements, element)
+									break
+								} else if argument.Literal == LiteralFloat {
+									p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_MISSING_CONFIGURATION", Message: "float field default requires configured LiteralDefaults.Float", Origin: pending.Origin})
+									return false
 								}
 							}
 						}
@@ -322,26 +338,31 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		if structuredIndex < 0 || structuredTypes[structuredIndex].Kind != TypeTuple || pending.Element >= len(structuredTypes[structuredIndex].Elements) {
 			return false
 		}
-		literal, ok := pending.Expression.(*ast.IntegerLiteral)
-		if !ok || literal == nil {
+		argument, literalText, ok := fieldDefaultLiteral(pending.Expression)
+		if !ok {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
 			return false
 		}
-		sign, _, magnitude, ok := integerLiteralFacts(literal.Value)
-		if !ok || sign != IntegerLiteralSignPositive {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
-			return false
-		}
-		argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude)}
 		call := CallExpr{ID: ExprID(1), Scope: pending.Scope, Name: "new", Arguments: []CallArgument{argument}, Origin: pending.Origin}
 		defaultType, ok := p.defaultLiteralType(argument)
 		if !ok || !p.typeVisible(pending.Scope, defaultType) {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_MISSING_CONFIGURATION", Message: "integer field default requires configured LiteralDefaults.Int", Origin: pending.Origin})
+			message := "integer field default requires configured LiteralDefaults.Int"
+			if argument.Literal == LiteralFloat {
+				message = "float field default requires configured LiteralDefaults.Float"
+			}
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_MISSING_CONFIGURATION", Message: message, Origin: pending.Origin})
+			return false
+		}
+		if structured.Elements[pending.Element] != defaultType {
 			return false
 		}
 		constructor, ok := p.defaultLiteralConstructor(call, argument, defaultType)
 		if !ok {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: "configured integer field default constructor is unavailable", Origin: pending.Origin})
+			message := "configured integer field default constructor is unavailable"
+			if argument.Literal == LiteralFloat {
+				message = "configured float field default constructor is unavailable"
+			}
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: message, Origin: pending.Origin})
 			return false
 		}
 		if structuredTypes[structuredIndex].ElementDefaults == nil {
@@ -349,7 +370,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		}
 		nextExpr := nextExpressionID(append(slices.Clone(p.Expressions), generatedExpressions...))
 		nextDefault := nextDefaultID(append(slices.Clone(p.Defaults), generatedDefaults...))
-		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: LiteralInteger, LiteralText: literal.Value, LiteralTemplate: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
 		generatedExpressions = append(generatedExpressions, expression)
 		generatedDefaults = append(generatedDefaults, Default{ID: nextDefault, Expression: nextExpr, Scope: pending.Scope, Origin: pending.Origin})
 		structuredTypes[structuredIndex].ElementDefaults[pending.Element] = nextDefault
