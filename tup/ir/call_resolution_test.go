@@ -340,16 +340,16 @@ func (k ScopeKind) String() string {
 
 func TestIndexedProgramLiteralVisibilityAcceptsLegitimateModuleAlias(t *testing.T) {
 	program := IndexedProgram{
-		Scopes: ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Origin: Origin{Primary: Span{File: 1, Start: 0, End: 20}}, Entries: []ScopeEntry{{Name: "I8", Declaration: 3}}}},
+		Scopes: ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Origin: Origin{Primary: Span{File: 1, Start: 0, End: 20}}, Entries: []ScopeEntry{{Name: "I8", Declaration: 3}, {Name: "Word", Declaration: 4}}}},
 		Declarations: DeclarationTable{
 			{ID: 1, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()},
 			{ID: 3, Scope: 1, Name: "I8", Kind: DeclType, Origin: Origin{Primary: Span{File: 1, Start: 2, End: 10}}},
-			{ID: 4, Scope: 1, Name: "I8", Kind: DeclType, Origin: Origin{Primary: Span{File: 1, Start: 0, End: 1}}},
+			{ID: 4, Scope: 1, Name: "Word", Kind: DeclType, Origin: Origin{Primary: Span{File: 1, Start: 0, End: 1}}},
 		},
-		Types:   TypeTable{{ID: 20, Name: "I8", Kind: TypeNominal, Declaration: 4, HomeModule: 1, Origin: testOrigin()}},
+		Types:   TypeTable{{ID: 20, Name: "Word", Kind: TypeNominal, Declaration: 4, HomeModule: 1, Origin: testOrigin()}},
 		Aliases: TypeAliasTable{{Declaration: 3, Target: 20, Origin: Origin{Primary: Span{File: 1, Start: 3, End: 9}}}},
 		TypeReferences: []ResolvedTypeReference{{
-			Reference: TypeReference{ID: 3, Scope: 1, Name: "I8", Origin: Origin{Primary: Span{File: 1, Start: 3, End: 9}}},
+			Reference: TypeReference{ID: 3, Scope: 1, Name: "Word", Origin: Origin{Primary: Span{File: 1, Start: 3, End: 9}}},
 			Type:      20,
 		}},
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
@@ -513,6 +513,7 @@ func TestIndexedProgramDefaultLiteralRequiresVisibleDescriptorBinding(t *testing
 			{ID: 2, Declaration: 2, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Result: 20, Effect: EffectPure, Origin: testOrigin()},
 		},
 	}
+	program.ImportAliases = append(program.ImportAliases, ImportAlias{Scope: prolog, LocalName: "Int", Module: 2, Declaration: 3, Source: ImportAliasSourceProlog, Origin: testOrigin()})
 	program.Types = append(program.Types, Type{ID: 21, Name: "t", Kind: TypeGenericParameter, Declaration: 1, Origin: testOrigin()})
 	call := CallExpr{ID: 1, Scope: 1, Name: "pick", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralAmbiguous: true}}, Origin: testOrigin()}
 	plan, ok := program.ResolveCallPlan(call, 1)
@@ -544,6 +545,76 @@ func TestIndexedProgramDefaultsAmbiguousLiteralBeforeCast(t *testing.T) {
 	plan, ok := program.ResolveCallPlan(call, FunctionID(1))
 	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptCast || plan.Arguments[0].ResolvedType != TypeID(10) || plan.Arguments[0].Cast != FunctionID(2) {
 		t.Fatal("ambiguous literal must default to Int before cast insertion")
+	}
+}
+
+func TestNumericDefaultRejectsAbsentNameEvenWhenConfigured(t *testing.T) {
+	program := IndexedProgram{LiteralDefaults: LiteralDefaults{Int: 20}, Scopes: ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Origin: testOrigin()}}}
+	if id, ok := program.defaultLiteralType(1, CallArgument{Literal: LiteralInteger}); ok {
+		t.Fatalf("absent Int resolved configured type %d", id)
+	}
+}
+
+func TestNumericDefaultUsesRenamedPrologAlias(t *testing.T) {
+	program := IndexedProgram{
+		Modules:       ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}, {ID: 2, Name: "runtime", Files: []FileID{2}, Origin: Origin{Primary: Span{File: 2, End: 1}}}},
+		Prolog:        PrologConfig{Enabled: true, Modules: []ModuleID{2}, Architecture: "amd64"},
+		Scopes:        ScopeTable{{ID: 3, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 3, Module: 1, Kind: ScopeModule, Initial: true, Origin: testOrigin()}, {ID: 2, Module: 2, Kind: ScopeModule, Initial: true, Origin: Origin{Primary: Span{File: 2, End: 1}}}},
+		Declarations:  DeclarationTable{{ID: 3, Scope: 2, Name: "Word", Kind: DeclType, Exported: true, Origin: Origin{Primary: Span{File: 2, End: 1}}}},
+		Types:         TypeTable{{ID: 20, Name: "Word", Kind: TypeNominal, Declaration: 3, HomeModule: 2, Origin: Origin{Primary: Span{File: 2, End: 1}}}},
+		ImportAliases: ImportAliasTable{{Scope: 3, LocalName: "Int", Module: 2, Declaration: 3, Source: ImportAliasSourceProlog, Origin: testOrigin()}},
+	}
+	if id, ok := program.defaultLiteralType(1, CallArgument{Literal: LiteralInteger}); !ok || id != 20 {
+		t.Fatalf("renamed prolog alias: id=%d ok=%t", id, ok)
+	}
+	program.Declarations[0].Kind = DeclFunction
+	if id, ok := program.defaultLiteralType(1, CallArgument{Literal: LiteralInteger}); ok {
+		t.Fatalf("forged wrong-kind target resolved %d", id)
+	}
+}
+
+func TestOrdinaryAndNumericTypeLookupRejectFunctionShadowOfProlog(t *testing.T) {
+	program := IndexedProgram{
+		Modules:       ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}, {ID: 2, Name: "runtime", Files: []FileID{2}, Origin: Origin{Primary: Span{File: 2, End: 1}}}},
+		Prolog:        PrologConfig{Enabled: true, Modules: []ModuleID{2}, Architecture: "amd64"},
+		Scopes:        ScopeTable{{ID: 3, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 3, Module: 1, Kind: ScopeModule, Initial: true, Origin: testOrigin()}, {ID: 2, Module: 2, Kind: ScopeModule, Initial: true, Origin: Origin{Primary: Span{File: 2, End: 1}}}, {ID: 4, Parent: 1, Module: 1, Kind: ScopeFunction, Entries: []ScopeEntry{{Name: "Int", Declaration: 4}}, Origin: testOrigin()}},
+		Declarations:  DeclarationTable{{ID: 3, Scope: 2, Name: "Int", Kind: DeclType, Exported: true, Origin: Origin{Primary: Span{File: 2, End: 1}}}, {ID: 4, Scope: 4, Name: "Int", Kind: DeclFunction, Origin: testOrigin()}},
+		Types:         TypeTable{{ID: 20, Name: "Int", Kind: TypeNominal, Declaration: 3, HomeModule: 2, Origin: Origin{Primary: Span{File: 2, End: 1}}}},
+		ImportAliases: ImportAliasTable{{Scope: 3, LocalName: "Int", Module: 2, Declaration: 3, Source: ImportAliasSourceProlog, Origin: testOrigin()}},
+	}
+	if id, ok := program.ResolveTypeName(4, "Int"); ok {
+		t.Errorf("ordinary lookup bypassed function shadow: %d", id)
+	}
+	if id, ok := program.defaultLiteralType(4, CallArgument{Literal: LiteralInteger}); ok {
+		t.Errorf("numeric default bypassed function shadow: %d", id)
+	}
+	if _, ok, diagnostic := program.ResolveTypeNameWithDiagnostic(4, "Int", testOrigin()); ok || diagnostic.Code != "TYPE_NOT_FOUND" {
+		t.Errorf("diagnostic lookup bypassed function shadow: %+v", diagnostic)
+	}
+}
+
+func TestNumericDefaultRejectsWrongKindShadow(t *testing.T) {
+	program := IndexedProgram{
+		Types:        TypeTable{{ID: 12, Name: "Float", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 2, Scope: 1, Name: "Float", Kind: DeclType, Origin: testOrigin()}, {ID: 3, Scope: 2, Name: "Float", Kind: DeclFunction, Origin: testOrigin()}},
+		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Float", Declaration: 2}}, Origin: testOrigin()}, {ID: 2, Parent: 1, Module: 1, Kind: ScopeBlock, Entries: []ScopeEntry{{Name: "Float", Declaration: 3}}, Origin: testOrigin()}},
+	}
+	if id, ok := program.defaultLiteralType(2, CallArgument{Literal: LiteralFloat}); ok {
+		t.Fatalf("wrong-kind shadow resolved outer type %d", id)
+	}
+}
+
+func TestNumericDefaultUsesLexicalNameWithoutConfiguredTypeID(t *testing.T) {
+	program := IndexedProgram{
+		Types:        TypeTable{{ID: 12, Name: "Float", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Float", Kind: DeclType, Origin: testOrigin()}},
+		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Float", Declaration: 2}}, Origin: testOrigin()}},
+		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Type: 12}}, Effect: EffectPure, Origin: testOrigin()}},
+	}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralAmbiguous: true, LiteralOutOfIntegerRange: true}}, Origin: testOrigin()}
+	plan, ok := program.ResolveCallPlan(call, 1)
+	if !ok || plan.Arguments[0].ResolvedType != 12 {
+		t.Fatalf("lexical Float default: plan=%+v ok=%t", plan, ok)
 	}
 }
 

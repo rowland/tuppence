@@ -1,5 +1,34 @@
 package ir
 
+// lexicalNameBindings counts bindings before their kind or provenance is checked.
+func (p IndexedProgram) lexicalNameBindings(scope Scope, name string) (int, ScopeEntry, ImportAlias) {
+	count := 0
+	var entry ScopeEntry
+	var imported ImportAlias
+	for _, candidate := range scope.Entries {
+		if candidate.Name == name {
+			count++
+			entry = candidate
+		}
+	}
+	for _, candidate := range p.ImportAliases {
+		if candidate.Scope == scope.ID && candidate.LocalName == name {
+			count++
+			imported = candidate
+		}
+	}
+	if scope.Kind == ScopeModule && scope.Initial {
+		if module, ok := p.Modules.Find(scope.Module); ok {
+			for _, binding := range module.Imports {
+				if binding.LocalName == name {
+					count++
+				}
+			}
+		}
+	}
+	return count, entry, imported
+}
+
 // ResolveTypeName resolves one visible type name in lexical scope.
 // Ambiguous names are rejected rather than selecting by storage or table order.
 func (p IndexedProgram) ResolveTypeName(scope ScopeID, name string) (TypeID, bool) {
@@ -13,7 +42,12 @@ func (p IndexedProgram) ResolveTypeName(scope ScopeID, name string) (TypeID, boo
 // Find the nearest modeled local type declaration, including aliases whose RHS
 // has not been resolved yet. Module-level type lookup remains unchanged.
 func (p IndexedProgram) findFunctionScopedTypeDeclaration(scope ScopeID, name string) DeclID {
+	seen := make(map[ScopeID]bool)
 	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			return 0
+		}
+		seen[current.ID] = true
 		switch current.Kind {
 		case ScopeBlock, ScopeLoop:
 			// These scopes can enclose a use even though local type alias

@@ -64,7 +64,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			resolved.Adaptation = AdaptCast
 			resolved.Cast = casts[0]
 		} else if argument.Literal.Valid() && p.literalTargetsGenericParameter(parameter.Type) {
-			defaultType, ok := p.defaultLiteralType(argument)
+			defaultType, ok := p.defaultLiteralType(call.Scope, argument)
 			if !ok {
 				return false
 			}
@@ -76,8 +76,8 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			resolved.Constructor = constructor
 			resolved.ResolvedType = defaultType
 		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
-			defaultType, ok := p.defaultLiteralType(argument)
-			if !ok || !p.literalTypeVisible(call.Scope, defaultType) {
+			defaultType, ok := p.defaultLiteralType(call.Scope, argument)
+			if !ok {
 				return false
 			}
 			resolved.ResolvedType = defaultType
@@ -200,21 +200,60 @@ func (p IndexedProgram) validLocalLiteralAlias(alias TypeAlias, declaration Decl
 	if alias.Target != target.ID || declaration.Kind != DeclType || declaration.Scope != scope.ID {
 		return false
 	}
-	_, ok := p.localAliasDependency(alias, declaration, scope, target)
-	return ok
+	seen := make(map[DeclID]bool)
+	for {
+		if seen[alias.Declaration] || !alias.Valid() || alias.Target != target.ID {
+			return false
+		}
+		seen[alias.Declaration] = true
+		dependency, ok := p.localAliasDependency(alias, declaration, scope, target)
+		if !ok || !dependency.Valid() {
+			return ok
+		}
+		alias, ok = p.Aliases.Find(dependency)
+		if !ok {
+			return false
+		}
+		declaration, ok = p.Declarations.Find(dependency)
+		if !ok {
+			return false
+		}
+		scope, ok = p.Scopes.Find(declaration.Scope)
+		if !ok {
+			return false
+		}
+		if scope.Kind == ScopeModule {
+			return p.validModuleLiteralAliasChain(alias, declaration, scope, target, seen)
+		}
+		if scope.Kind != ScopeFunction {
+			return false
+		}
+	}
 }
 
 func (p IndexedProgram) validModuleLiteralAlias(alias TypeAlias, declaration Declaration, scope Scope, target Type) bool {
+	return p.validModuleLiteralAliasChain(alias, declaration, scope, target, make(map[DeclID]bool))
+}
+
+func (p IndexedProgram) validModuleLiteralAliasChain(alias TypeAlias, declaration Declaration, scope Scope, target Type, seen map[DeclID]bool) bool {
+	if seen[declaration.ID] {
+		return false
+	}
+	seen[declaration.ID] = true
 	if !alias.Valid() || alias.Target != target.ID || declaration.Kind != DeclType || declaration.Scope != scope.ID ||
 		scope.Kind != ScopeModule || !scope.Initial {
 		return false
 	}
-	targetDeclaration, ok := p.Declarations.Find(target.Declaration)
+	targetDeclID := target.Declaration
+	if !targetDeclID.Valid() && (target.Kind == TypeTuple || target.Kind == TypeArray || target.Kind == TypeUnion) {
+		targetDeclID = DeclID(target.ID)
+	}
+	targetDeclaration, ok := p.Declarations.Find(targetDeclID)
 	targetScope, scopeOK := p.Scopes.Find(targetDeclaration.Scope)
 	if !ok || targetDeclaration.Kind != DeclType || !scopeOK || targetScope.Kind != ScopeModule {
 		return false
 	}
-	if declaration.ID == target.Declaration {
+	if declaration.ID == targetDeclID {
 		return alias.Valid()
 	}
 	if alias.importRHS().Valid() {
@@ -223,19 +262,13 @@ func (p IndexedProgram) validModuleLiteralAlias(alias TypeAlias, declaration Dec
 			return false
 		}
 		if alias.NamedImportRHS.Valid() {
-			if target.HomeModule != scope.Module && (!targetDeclaration.Exported || !moduleImports(p.Modules, scope.Module, target.HomeModule)) {
-				return false
-			}
 			return p.validModuleAliasTarget(rhs, target)
 		}
 		return true
 	}
-	if target.HomeModule != scope.Module && (!targetDeclaration.Exported || !moduleImports(p.Modules, scope.Module, target.HomeModule)) {
-		return false
-	}
 	span := alias.Origin.Primary
 	if span.Start <= declaration.Origin.Primary.Start || span.Start >= span.End ||
-		span.End >= declaration.Origin.Primary.End || !declaration.Origin.Primary.contains(span) {
+		span.End > declaration.Origin.Primary.End || !declaration.Origin.Primary.contains(span) {
 		return false
 	}
 	var rhs ResolvedTypeReference
@@ -250,7 +283,33 @@ func (p IndexedProgram) validModuleLiteralAlias(alias TypeAlias, declaration Dec
 		}
 		rhs = candidate
 	}
-	return rhs.Reference.ID.Valid() && p.validReferencedTypeName(scope, rhs.Reference.Name, target)
+	if !rhs.Reference.ID.Valid() {
+		return false
+	}
+	bindings := p.findSelectorTypeBindings(scope.ID, rhs.Reference.Name)
+	if len(bindings) != 1 || bindings[0].typ != target.ID {
+		return false
+	}
+	if bindings[0].imported != nil && bindings[0].imported.Source == ImportAliasSourceProlog {
+		imported := *bindings[0].imported
+		return scope.Parent == imported.Scope && p.validImportAliasBinding(imported) && p.validReferencedTypeName(scope, rhs.Reference.Name, target)
+	}
+	if bindings[0].imported != nil {
+		if target.HomeModule != scope.Module && (!targetDeclaration.Exported || !moduleImports(p.Modules, scope.Module, target.HomeModule)) {
+			return false
+		}
+		return p.validReferencedTypeName(scope, rhs.Reference.Name, target)
+	}
+	dep, found := p.Aliases.Find(bindings[0].declaration)
+	if !found {
+		return p.validReferencedTypeName(scope, rhs.Reference.Name, target)
+	}
+	decl, found := p.Declarations.Find(dep.Declaration)
+	if !found {
+		return false
+	}
+	depScope, found := p.Scopes.Find(decl.Scope)
+	return found && p.validModuleLiteralAliasChain(dep, decl, depScope, target, seen)
 }
 
 func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argument CallArgument) (FunctionID, StorageKind, bool) {
@@ -283,7 +342,7 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 }
 
 func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallArgument, target TypeID) (FunctionID, bool) {
-	if !argument.Literal.Valid() || !target.Valid() || !p.typeVisible(call.Scope, target) {
+	if resolved, ok := p.defaultLiteralType(call.Scope, argument); !ok || resolved != target {
 		return 0, false
 	}
 	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)
@@ -325,16 +384,105 @@ func (p IndexedProgram) literalTargetsGenericParameter(typeID TypeID) bool {
 	return ok && typ.Kind == TypeGenericParameter
 }
 
-func (p IndexedProgram) defaultLiteralType(argument CallArgument) (TypeID, bool) {
+func (p IndexedProgram) defaultLiteralType(scope ScopeID, argument CallArgument) (TypeID, bool) {
 	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)
 	if !ok {
 		return 0, false
 	}
-	defaultType := p.LiteralDefaults.Int
+	name := "Int"
 	if defaultKind == LiteralDefaultFloat {
-		defaultType = p.LiteralDefaults.Float
+		name = "Float"
 	}
-	return defaultType, defaultType.Valid()
+	// Reject cyclic ancestry before resolving any binding: alias validation also
+	// walks parent scopes and must never see a malformed cyclic path.
+	ancestry := make(map[ScopeID]bool)
+	for current, found := p.Scopes.Find(scope); found; current, found = p.Scopes.Find(current.Parent) {
+		if ancestry[current.ID] {
+			return 0, false
+		}
+		ancestry[current.ID] = true
+	}
+	// The first binding shadows all outer bindings, including wrong-kind ones.
+	seen := make(map[ScopeID]bool)
+	for current, found := p.Scopes.Find(scope); found; current, found = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			return 0, false
+		}
+		seen[current.ID] = true
+		count, selected, selectedImport := p.lexicalNameBindings(current, name)
+		if count > 0 {
+			if count != 1 {
+				return 0, false
+			}
+			if selectedImport.Declaration.Valid() {
+				return p.resolveImportedType(current, selectedImport)
+			}
+			decl, ok := p.Declarations.Find(selected.Declaration)
+			if !ok || !decl.Valid() || decl.Kind != DeclType || decl.Scope != current.ID || decl.Name != name {
+				return 0, false
+			}
+			if alias, found := p.Aliases.Find(decl.ID); found {
+				typ, ok := p.Types.Find(alias.Target)
+				if !ok || !typ.Valid() {
+					return 0, false
+				}
+				if current.Kind == ScopeModule && p.validModuleLiteralAlias(alias, decl, current, typ) {
+					resolved, ok := p.ResolveTypeName(scope, name)
+					return resolved, ok && resolved == typ.ID
+				}
+				if current.Kind == ScopeFunction && p.validLocalLiteralAlias(alias, decl, current, typ) {
+					return typ.ID, true
+				}
+				return 0, false
+			}
+			id, ok := p.ResolveTypeName(scope, name)
+			return id, ok && p.literalTypeVisible(scope, id)
+		}
+	}
+	return 0, false
+}
+
+// resolveImportedType validates the binding and its exported type provenance.
+func (p IndexedProgram) resolveImportedType(current Scope, selectedImport ImportAlias) (TypeID, bool) {
+	if !p.validImportAliasBinding(selectedImport) {
+		return 0, false
+	}
+	decl, ok := p.Declarations.Find(selectedImport.Declaration)
+	if !ok || !decl.Valid() || decl.Kind != DeclType {
+		return 0, false
+	}
+	if selectedImport.Source == ImportAliasSourceSelective {
+		id, ok := p.selectiveTypeAliasTarget(current, selectedImport)
+		if !ok {
+			return 0, false
+		}
+		typ, ok := p.Types.Find(id)
+		if !ok || !typ.Valid() {
+			return 0, false
+		}
+		if exportedAlias, found := p.Aliases.Find(decl.ID); found {
+			owner, ownerOK := p.Scopes.Find(decl.Scope)
+			if !ownerOK || !p.validModuleLiteralAlias(exportedAlias, decl, owner, typ) {
+				return 0, false
+			}
+		}
+		return id, true
+	}
+	if exportedAlias, found := p.Aliases.Find(decl.ID); found {
+		typ, typeOK := p.Types.Find(exportedAlias.Target)
+		owner, ownerOK := p.Scopes.Find(decl.Scope)
+		if typeOK && typ.Valid() && ownerOK && p.validModuleLiteralAlias(exportedAlias, decl, owner, typ) {
+			return typ.ID, true
+		}
+		return 0, false
+	}
+	for _, typ := range p.Types {
+		owner, ownerOK := p.Scopes.Find(decl.Scope)
+		if typ.Declaration == decl.ID && typ.Valid() && typ.Name == decl.Name && ownerOK && owner.Module == typ.HomeModule {
+			return typ.ID, true
+		}
+	}
+	return 0, false
 }
 
 func literalStorageAllowed(argument CallArgument, storage StorageKind) bool {

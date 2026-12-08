@@ -178,7 +178,12 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		seenNames[entry.Name] = struct{}{}
 	}
 	resolved, diagnostics := p.resolveCollectedModuleTypes(module, collected, dependencyErrors)
-	if len(diagnostics) != 0 && (collected.importRHS != nil || len(collected.Structured) != 0) {
+	// Independent unresolved references retain the legacy best-effort policy.
+	// A failed same-batch dependency must not publish a broken chain.
+	failedDependency := slices.ContainsFunc(diagnostics, func(d Diagnostic) bool {
+		return d.Code == "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED"
+	})
+	if len(diagnostics) != 0 && (collected.importRHS != nil || len(collected.Structured) != 0 || failedDependency) {
 		p.Diagnostics = append(p.Diagnostics, diagnostics...)
 		return false
 	}
@@ -202,6 +207,16 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			}
 		}
 	}
+	// Resolve defaults against an isolated view of the entire declaration batch.
+	// Copy the scope table and its entries so failed installation cannot publish
+	// names through shared slice backing arrays.
+	defaultView := *p
+	defaultView.Scopes = slices.Clone(p.Scopes)
+	defaultView.Scopes[scopeIndex].Entries = append(slices.Clone(scope.Entries), collected.Entries...)
+	defaultView.Declarations = append(slices.Clone(p.Declarations), collected.Declarations...)
+	defaultView.Types = append(slices.Clone(p.Types), collected.Types...)
+	defaultView.Aliases = append(slices.Clone(p.Aliases), aliases...)
+	defaultView.TypeReferences = append(slices.Clone(p.TypeReferences), resolved...)
 	structuredTypes := make(TypeTable, 0, len(collected.Structured))
 	generatedDeclarations := make(DeclarationTable, 0, len(collected.Structured))
 	generatedFunctions := make(FunctionTable, 0, len(collected.Structured))
@@ -234,11 +249,15 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 						if pending.StructuredType == structured.ID && pending.Element == memberIndex {
 							argument, _, literalOK := fieldDefaultLiteral(pending.Expression)
 							if literalOK {
-								if element, typeOK := p.defaultLiteralType(argument); typeOK {
+								if element, typeOK := defaultView.defaultLiteralType(pending.Scope, argument); typeOK {
 									elements = append(elements, element)
 									break
-								} else if argument.Literal == LiteralFloat {
-									p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_MISSING_CONFIGURATION", Message: "float field default requires configured LiteralDefaults.Float", Origin: pending.Origin})
+								} else {
+									message := "integer field default requires a visible Int type"
+									if argument.Literal == LiteralFloat {
+										message = "float field default requires a visible Float type"
+									}
+									p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
 									return false
 								}
 							}
@@ -344,19 +363,19 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			return false
 		}
 		call := CallExpr{ID: ExprID(1), Scope: pending.Scope, Name: "new", Arguments: []CallArgument{argument}, Origin: pending.Origin}
-		defaultType, ok := p.defaultLiteralType(argument)
-		if !ok || !p.typeVisible(pending.Scope, defaultType) {
-			message := "integer field default requires configured LiteralDefaults.Int"
+		defaultType, ok := defaultView.defaultLiteralType(pending.Scope, argument)
+		if !ok {
+			message := "integer field default requires a visible Int type"
 			if argument.Literal == LiteralFloat {
-				message = "float field default requires configured LiteralDefaults.Float"
+				message = "float field default requires a visible Float type"
 			}
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_MISSING_CONFIGURATION", Message: message, Origin: pending.Origin})
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
 			return false
 		}
 		if structured.Elements[pending.Element] != defaultType {
 			return false
 		}
-		constructor, ok := p.defaultLiteralConstructor(call, argument, defaultType)
+		constructor, ok := defaultView.defaultLiteralConstructor(call, argument, defaultType)
 		if !ok {
 			message := "configured integer field default constructor is unavailable"
 			if argument.Literal == LiteralFloat {
@@ -455,31 +474,23 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 }
 
 func (p IndexedProgram) resolveCollectedModuleTypes(module ModuleID, collected CollectedTypeDeclarations, dependencyErrors map[TypeReferenceID]Diagnostic) ([]ResolvedTypeReference, []Diagnostic) {
-	if len(collected.importRHS) == 0 && len(dependencyErrors) == 0 {
-		return p.ResolveTypeReferences(collected.References)
+	if collected.importRHS == nil && len(dependencyErrors) == 0 {
+		return p.resolveUnqualifiedModuleBatch(collected, nil, nil, nil)
 	}
 	var resolved []ResolvedTypeReference
-	var diagnostics []Diagnostic
+	diagnosticsByReference := make(map[TypeReferenceID][]Diagnostic)
 	for _, ref := range collected.References {
 		if diagnostic, blocked := dependencyErrors[ref.ID]; blocked {
-			diagnostics = append(diagnostics, diagnostic)
+			diagnosticsByReference[ref.ID] = append(diagnosticsByReference[ref.ID], diagnostic)
 			continue
 		}
 		imported, ok := collected.importRHS[ref.ID]
 		if !ok {
-			if collected.importRHS != nil && slices.ContainsFunc(collected.Declarations, func(decl Declaration) bool { return decl.Name == ref.Name }) {
-				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED",
-					Message: fmt.Sprintf("reference to %q within the same module type batch is not supported", ref.Name), Origin: ref.Origin})
-				continue
-			}
-			refs, errors := p.ResolveTypeReferences([]TypeReference{ref})
-			resolved = append(resolved, refs...)
-			diagnostics = append(diagnostics, errors...)
 			continue
 		}
 		provider, diagnostic := imported.resolve(p, module, ref)
 		if diagnostic.Code != "" {
-			diagnostics = append(diagnostics, diagnostic)
+			diagnosticsByReference[ref.ID] = append(diagnosticsByReference[ref.ID], diagnostic)
 			continue
 		}
 		name := imported.memberName(ref.Name)
@@ -490,16 +501,111 @@ func (p IndexedProgram) resolveCollectedModuleTypes(module ModuleID, collected C
 		}
 		if !ok {
 			diagnostic.ImportPath = rhs.ImportPath
-			diagnostics = append(diagnostics, diagnostic)
+			diagnosticsByReference[ref.ID] = append(diagnosticsByReference[ref.ID], diagnostic)
 		} else if typ, found := p.Types.Find(id); !found || !p.moduleAliasTargetSupported(rhs, typ) {
 			kind := "a nominal type"
 			if rhs.ImportModule.Valid() {
 				kind = "a nominal type or a declared tuple"
 			}
-			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED",
+			diagnosticsByReference[ref.ID] = append(diagnosticsByReference[ref.ID], Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED",
 				Message: fmt.Sprintf("module type alias target %q must resolve to %s", name, kind), Origin: ref.Origin, ImportPath: rhs.ImportPath})
 		} else {
 			resolved = append(resolved, rhs)
+		}
+	}
+	seed := make(map[TypeReferenceID]ResolvedTypeReference, len(resolved))
+	for _, ref := range resolved {
+		seed[ref.Reference.ID] = ref
+	}
+	more, _ := p.resolveUnqualifiedModuleBatch(collected, seed, dependencyErrors, diagnosticsByReference)
+	var diagnostics []Diagnostic
+	for _, ref := range collected.References {
+		diagnostics = append(diagnostics, diagnosticsByReference[ref.ID]...)
+	}
+	return append(resolved, more...), diagnostics
+}
+
+// resolveUnqualifiedModuleBatch follows only direct aliases in this batch. A
+// collected name shadows outer scopes even when its body cannot be resolved.
+func (p IndexedProgram) resolveUnqualifiedModuleBatch(collected CollectedTypeDeclarations, seed map[TypeReferenceID]ResolvedTypeReference, blocked map[TypeReferenceID]Diagnostic, byReference map[TypeReferenceID][]Diagnostic) ([]ResolvedTypeReference, []Diagnostic) {
+	byName := make(map[string]DeclID)
+	refs := make(map[TypeReferenceID]TypeReference)
+	for _, decl := range collected.Declarations {
+		byName[decl.Name] = decl.ID
+	}
+	for _, ref := range collected.References {
+		refs[ref.ID] = ref
+	}
+	state := make(map[TypeReferenceID]uint8)
+	results := make(map[TypeReferenceID]ResolvedTypeReference)
+	var resolve func(TypeReference) (ResolvedTypeReference, bool)
+	resolve = func(ref TypeReference) (ResolvedTypeReference, bool) {
+		if result, ok := seed[ref.ID]; ok {
+			return result, true
+		}
+		if _, ok := collected.importRHS[ref.ID]; ok {
+			return ResolvedTypeReference{}, false
+		}
+		if _, ok := blocked[ref.ID]; ok {
+			return ResolvedTypeReference{}, false
+		}
+		if state[ref.ID] == 1 {
+			return ResolvedTypeReference{}, false
+		}
+		if state[ref.ID] == 2 {
+			result, ok := results[ref.ID]
+			return result, ok
+		}
+		state[ref.ID] = 1
+		var result ResolvedTypeReference
+		var ok bool
+		if decl, exists := byName[ref.Name]; exists {
+			if dependency, found := refs[TypeReferenceID(decl)]; found {
+				if target, found := resolve(dependency); found {
+					result, ok = ResolvedTypeReference{Reference: ref, Type: target.Type}, true
+				}
+			} else {
+				for _, structured := range collected.Structured {
+					if structured.Declaration == decl && structured.ID == TypeID(decl) {
+						result, ok = ResolvedTypeReference{Reference: ref, Type: structured.ID}, true
+						break
+					}
+				}
+			}
+		} else {
+			resolved, _ := p.ResolveTypeReferences([]TypeReference{ref})
+			if len(resolved) == 1 {
+				result, ok = resolved[0], true
+			}
+		}
+		state[ref.ID] = 2
+		if ok {
+			results[ref.ID] = result
+		}
+		return result, ok
+	}
+	var resolved []ResolvedTypeReference
+	var diagnostics []Diagnostic
+	for _, ref := range collected.References {
+		if _, ok := collected.importRHS[ref.ID]; ok {
+			continue
+		}
+		if _, ok := blocked[ref.ID]; ok {
+			continue
+		}
+		if result, ok := resolve(ref); ok {
+			resolved = append(resolved, result)
+			continue
+		}
+		before := len(diagnostics)
+		if _, shadowed := byName[ref.Name]; shadowed {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED", Message: fmt.Sprintf("reference to %q within the same module type batch is cyclic or unsupported", ref.Name), Origin: ref.Origin})
+		} else {
+			_, errors := p.ResolveTypeReferences([]TypeReference{ref})
+			diagnostics = append(diagnostics, errors...)
+		}
+		if byReference != nil {
+			byReference[ref.ID] = append(byReference[ref.ID], diagnostics[before:]...)
 		}
 	}
 	return resolved, diagnostics
@@ -708,6 +814,9 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			id := TypeReferenceID(irDeclaration.ID)
 			if len(reference.Identifiers) == 0 {
 				addReference(id, reference)
+				if end := uint32(reference.StartOffset + reference.Length); end > result.Declarations[len(result.Declarations)-1].Origin.Primary.End {
+					result.Declarations[len(result.Declarations)-1].Origin.Primary.End = end
+				}
 				continue
 			}
 			if result.importRHS == nil {
@@ -786,8 +895,11 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 func parsedTypeDeclarationIdentity(declaration *ast.TypeDeclaration, scope ScopeID, file FileID, id DeclID) (Declaration, ScopeEntry) {
 	name := declaration.LHS.Name
 	origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
-	if _, tuple := declaration.RHS.(*ast.TypeTuple); tuple && declaration.Source != nil {
-		origin.Primary.End = uint32(declaration.End().Offset)
+	switch declaration.RHS.(type) {
+	case *ast.TypeTuple, *ast.TypeReference:
+		if declaration.Source != nil {
+			origin.Primary.End = uint32(declaration.End().Offset)
+		}
 	}
 	return Declaration{ID: id, Scope: scope, Name: name.String(), Kind: DeclType, Origin: origin}, ScopeEntry{Name: name.String(), Declaration: id}
 }

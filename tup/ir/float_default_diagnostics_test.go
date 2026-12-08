@@ -9,6 +9,37 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+func TestIntegerFieldDefaultMissingTypeIsDiagnosticAndAtomic(t *testing.T) {
+	src := source.NewSource([]byte("Foo = type(value: 1)"), "test.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var declarations []*ast.TypeDeclaration
+	for _, item := range module.TopLevelItems {
+		if declaration, ok := item.(*ast.TypeDeclaration); ok {
+			declarations = append(declarations, declaration)
+		}
+	}
+	collected := CollectTypeDeclarations(1, 1, 1, 10, declarations)
+	program := IndexedProgram{
+		Modules:     ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
+		SourceFiles: SourceFileTable{{ID: 1, Path: "test.tup", Module: ModuleFileName{ModuleName: "main"}}},
+		Scopes:      ScopeTable{{ID: 0x80000001, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 0x80000001, Module: 1, Kind: ScopeModule, Initial: true, Origin: testOrigin()}},
+	}
+	before := program.Dump()
+	if program.InstallCollectedTypeDeclarations(1, collected) || len(program.Diagnostics) != 1 {
+		t.Fatalf("expected missing Int diagnostic: %#v", program.Diagnostics)
+	}
+	if program.Diagnostics[0].Code != "TYPE_DEFAULT_TYPE_NOT_FOUND" || program.Diagnostics[0].Message != "integer field default requires a visible Int type" {
+		t.Fatalf("wrong diagnostic: %#v", program.Diagnostics[0])
+	}
+	program.Diagnostics = nil
+	if program.Dump() != before {
+		t.Fatal("failed installation changed program")
+	}
+}
+
 func TestFloatFieldDefaultInaccessibleTypeIsDiagnosticAndAtomic(t *testing.T) {
 	src := source.NewSource([]byte("Foo = type(value: 1.5)"), "test.tup")
 	module, err := parse.Module(src, ast.NewModule("main"))
@@ -48,7 +79,7 @@ func TestFloatFieldDefaultInaccessibleTypeIsDiagnosticAndAtomic(t *testing.T) {
 		t.Fatalf("expected one diagnostic, got %#v", program.Diagnostics)
 	}
 	diagnostic := program.Diagnostics[0]
-	if diagnostic.Code != "TYPE_DEFAULT_MISSING_CONFIGURATION" || diagnostic.Message != "float field default requires configured LiteralDefaults.Float" || !reflect.DeepEqual(diagnostic.Origin, collected.PendingDefaults[0].Origin) {
+	if diagnostic.Code != "TYPE_DEFAULT_TYPE_NOT_FOUND" || diagnostic.Message != "float field default requires a visible Float type" || !reflect.DeepEqual(diagnostic.Origin, collected.PendingDefaults[0].Origin) {
 		t.Fatalf("wrong diagnostic: %#v", diagnostic)
 	}
 	program.Diagnostics = nil
@@ -86,7 +117,7 @@ func TestFloatFieldDefaultMissingConfigurationIsDiagnosticAndAtomic(t *testing.T
 		t.Fatalf("expected one diagnostic, got %#v", program.Diagnostics)
 	}
 	diagnostic := program.Diagnostics[0]
-	if diagnostic.Code != "TYPE_DEFAULT_MISSING_CONFIGURATION" || diagnostic.Message != "float field default requires configured LiteralDefaults.Float" || !reflect.DeepEqual(diagnostic.Origin, collected.PendingDefaults[0].Origin) {
+	if diagnostic.Code != "TYPE_DEFAULT_TYPE_NOT_FOUND" || diagnostic.Message != "float field default requires a visible Float type" || !reflect.DeepEqual(diagnostic.Origin, collected.PendingDefaults[0].Origin) {
 		t.Fatalf("wrong diagnostic: %#v", diagnostic)
 	}
 	program.Diagnostics = nil

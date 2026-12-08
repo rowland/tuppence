@@ -435,13 +435,75 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	if name == "" {
 		return nil
 	}
-	if alias, ok := p.findFunctionScopedTypeAlias(scope, name); ok {
-		return []TypeID{alias.Target}
+	// Validate the entire ancestry before resolving any binding.
+	seen := make(map[ScopeID]bool)
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			return nil
+		}
+		seen[current.ID] = true
+	}
+	// A nearer binding shadows outer types even when it has the wrong kind.
+	seen = make(map[ScopeID]bool)
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			return nil
+		}
+		seen[current.ID] = true
+		count, _, selectedImport := p.lexicalNameBindings(current, name)
+		if count == 0 {
+			continue
+		}
+		// A type cannot share a lexical name with another binding in a valid
+		// snapshot; do not pick one from an invalid mixed binding either.
+		if count > 1 {
+			return nil
+		}
+		_, exportedAlias := p.Aliases.Find(selectedImport.Declaration)
+		if selectedImport.Source == ImportAliasSourceSelective || selectedImport.Source == ImportAliasSourceProlog && exportedAlias {
+			if id, ok := p.resolveImportedType(current, selectedImport); ok {
+				return []TypeID{id}
+			}
+			return nil
+		}
+		hasType := false
+		for _, entry := range current.Entries {
+			if entry.Name == name {
+				decl, found := p.Declarations.Find(entry.Declaration)
+				hasType = hasType || found && decl.Kind == DeclType
+			}
+		}
+		for _, alias := range p.ImportAliases {
+			if alias.Scope == current.ID && alias.LocalName == name {
+				decl, found := p.Declarations.Find(alias.Declaration)
+				hasType = hasType || found && decl.Kind == DeclType
+			}
+		}
+		if !hasType {
+			return nil
+		}
+		break
+	}
+	if local := p.findFunctionScopedTypeDeclaration(scope, name); local.Valid() {
+		if alias, ok := p.Aliases.Find(local); ok {
+			decl, declOK := p.Declarations.Find(local)
+			owner, scopeOK := p.Scopes.Find(decl.Scope)
+			target, typeOK := p.Types.Find(alias.Target)
+			if declOK && scopeOK && typeOK && target.Valid() && p.validLocalLiteralAlias(alias, decl, owner, target) {
+				return []TypeID{alias.Target}
+			}
+		}
+		return nil
 	}
 	bestDistance := int(^uint(0) >> 1)
 	var matches []TypeID
 	distance := 0
+	seen = make(map[ScopeID]bool)
 	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			return nil
+		}
+		seen[current.ID] = true
 		if current.Kind != ScopeModule || !current.Initial {
 			distance++
 			continue
@@ -455,7 +517,12 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 				continue
 			}
 			decl, _ := p.Declarations.Find(entry.Declaration)
-			if _, ok := p.moduleImportAliasRHS(alias, decl); ok {
+			_, imported := p.moduleImportAliasRHS(alias, decl)
+			target, targetOK := p.Types.Find(alias.Target)
+			if !targetOK || !target.Valid() || !p.validModuleLiteralAlias(alias, decl, current, target) {
+				return nil
+			}
+			if imported || !alias.importRHS().Valid() && target.Declaration != decl.ID {
 				matches = append(matches, alias.Target)
 				bestDistance = distance
 			}

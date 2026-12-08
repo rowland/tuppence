@@ -10,6 +10,20 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+func TestMixedModuleTypeBatchDiagnosticsFollowReferenceOrder(t *testing.T) {
+	first := Origin{Primary: Span{File: 1, Start: 10, End: 17}}
+	second := Origin{Primary: Span{File: 1, Start: 20, End: 30}}
+	p := IndexedProgram{Scopes: ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true}}}
+	collected := CollectedTypeDeclarations{
+		References: []TypeReference{{ID: 1, Scope: 1, Name: "Missing", Origin: first}, {ID: 2, Scope: 1, Name: "Absent", Origin: second}},
+		importRHS:  map[TypeReferenceID]collectedTypeImport{2: {qualifier: "lib"}},
+	}
+	_, diagnostics := p.resolveCollectedModuleTypes(1, collected, nil)
+	if len(diagnostics) != 2 || diagnostics[0].Origin.Primary != first.Primary || diagnostics[1].Origin.Primary != second.Primary {
+		t.Fatalf("diagnostics out of reference order: %+v", diagnostics)
+	}
+}
+
 func TestParsedModuleNamedImportTypeAlias(t *testing.T) {
 	for _, provider := range []string{"before", "zlater"} {
 		for _, row := range []struct{ rhs, code string }{
@@ -19,7 +33,7 @@ func TestParsedModuleNamedImportTypeAlias(t *testing.T) {
 			{"unknown.Count", "TYPE_NOT_FOUND"},
 			{"lib.sub.Count", "TYPE_BODY_UNSUPPORTED"},
 			{"lib.Row", "MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED"},
-			{"Earlier", "MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED"},
+			{"Earlier", ""},
 		} {
 			t.Run(provider+"/"+row.rhs, func(t *testing.T) {
 				const consumerFile = "main-b.tup"
@@ -94,7 +108,7 @@ func TestParsedModuleNamedImportTypeAlias(t *testing.T) {
 					}
 				}
 				for i, rhs := range p.TypeReferences {
-					if rhs.Reference.Origin.Primary != want || rhs.Qualifier != "lib" {
+					if rhs.Qualifier != "lib" || (row.rhs != "Earlier" && rhs.Reference.Origin.Primary != want) {
 						continue
 					}
 					if rhs.Reference.Name != "Count" || rhs.Type != seed {

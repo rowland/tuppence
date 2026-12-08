@@ -35,7 +35,7 @@ func TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, err
 func newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
 	declaration := ast.NewTypeDeclaration(lhs, rhs)
 	switch rhs.(type) {
-	case *ast.TypeTuple, *ast.InlineImportTypeReference:
+	case *ast.TypeTuple, *ast.InlineImportTypeReference, *ast.TypeReference:
 		setTypeSpan(declaration, tokens, remainder)
 	}
 	return declaration

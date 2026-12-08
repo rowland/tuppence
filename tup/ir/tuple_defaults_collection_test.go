@@ -118,6 +118,15 @@ func TestInstallCollectedTypeDeclarationsGeneratesConstructorWithoutDefaults(t *
 	}
 }
 
+func addNumericDefaultAlias(program *IndexedProgram, name, target string, id DeclID, targetID TypeID) {
+	declOrigin := Origin{Primary: Span{File: 1, Start: 10, End: 20}}
+	rhsOrigin := Origin{Primary: Span{File: 1, Start: 15, End: 19}}
+	program.Declarations = append(program.Declarations, Declaration{ID: id, Scope: 1, Name: name, Kind: DeclType, Origin: declOrigin})
+	program.Aliases = append(program.Aliases, TypeAlias{Declaration: id, Target: targetID, Origin: rhsOrigin})
+	program.TypeReferences = append(program.TypeReferences, ResolvedTypeReference{Reference: TypeReference{ID: TypeReferenceID(id), Scope: 1, Name: target, Origin: rhsOrigin}, Type: targetID})
+	program.Scopes[1].Entries = append(program.Scopes[1].Entries, ScopeEntry{Name: name, Declaration: id})
+}
+
 func TestInstallCollectedTypeDeclarationsLowersConfiguredFloatDefault(t *testing.T) {
 	const spelling = "12.345678901234567890123456789e+500"
 	src := source.NewSource([]byte("Foo = type(value: "+spelling+")"), "test.tup")
@@ -141,6 +150,7 @@ func TestInstallCollectedTypeDeclarationsLowersConfiguredFloatDefault(t *testing
 		Scopes:          ScopeTable{{ID: 0x80000001, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 0x80000001, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Real", Declaration: 20}}, Origin: testOrigin()}},
 		LiteralDefaults: LiteralDefaults{Float: 20, FloatConstructor: 1},
 	}
+	addNumericDefaultAlias(&program, "Float", "Real", 30, 20)
 	t.Run("forged collected field type is rejected atomically", func(t *testing.T) {
 		forged := collected
 		forged.Structured = append([]CollectedStructuredType(nil), collected.Structured...)
@@ -230,6 +240,7 @@ func TestInstallCollectedTypeDeclarationsLowersConfiguredIntegerDefault(t *testi
 		Scopes:          ScopeTable{{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()}, {ID: ScopeID(1), Parent: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Word", Declaration: DeclID(20)}}, Origin: testOrigin()}},
 		LiteralDefaults: LiteralDefaults{Int: TypeID(20), IntConstructor: FunctionID(1)},
 	}
+	addNumericDefaultAlias(&program, "Int", "Word", 30, 20)
 	if !program.InstallCollectedTypeDeclarations(ModuleID(1), collected) {
 		t.Fatalf("configured integer default should install: diagnostics=%#v", program.Diagnostics)
 	}
@@ -380,11 +391,12 @@ func TestInstallCollectedTypeDeclarationsRejectsForgedPendingDefaultOwnership(t 
 				Scopes:          ScopeTable{{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()}, {ID: ScopeID(1), Parent: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Word", Declaration: DeclID(20)}}, Origin: testOrigin()}},
 				LiteralDefaults: LiteralDefaults{Int: TypeID(20), IntConstructor: FunctionID(1)},
 			}
+			addNumericDefaultAlias(&program, "Int", "Word", 30, 20)
 			before := program.Dump()
 			if program.InstallCollectedTypeDeclarations(ModuleID(1), collected) {
 				t.Fatal("forged pending ownership must be rejected")
 			}
-			if got := program.Dump(); got != before || len(program.Types) != 1 || len(program.Declarations) != 2 || len(program.Functions) != 1 || len(program.Expressions) != 0 || len(program.Defaults) != 0 || len(program.Scopes[1].Entries) != 1 {
+			if got := program.Dump(); got != before || len(program.Types) != 1 || len(program.Declarations) != 3 || len(program.Functions) != 1 || len(program.Expressions) != 0 || len(program.Defaults) != 0 || len(program.Scopes[1].Entries) != 2 {
 				t.Fatalf("forged pending default partially published:\n%s", got)
 			}
 		})
@@ -417,11 +429,12 @@ func TestInstallCollectedTypeDeclarationsRejectsDuplicatePendingDefaultsAtomical
 		Scopes:          ScopeTable{{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()}, {ID: ScopeID(1), Parent: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Word", Declaration: DeclID(20)}}, Origin: testOrigin()}},
 		LiteralDefaults: LiteralDefaults{Int: TypeID(20), IntConstructor: FunctionID(1)},
 	}
+	addNumericDefaultAlias(&program, "Int", "Word", 30, 20)
 	before := program.Dump()
 	if program.InstallCollectedTypeDeclarations(ModuleID(1), collected) {
 		t.Fatal("duplicate pending defaults must be rejected")
 	}
-	if got := program.Dump(); got != before || len(program.Declarations) != 2 || len(program.Types) != 1 || len(program.Functions) != 1 || len(program.Scopes[1].Entries) != 1 || len(program.Expressions) != 0 || len(program.Defaults) != 0 {
+	if got := program.Dump(); got != before || len(program.Declarations) != 3 || len(program.Types) != 1 || len(program.Functions) != 1 || len(program.Scopes[1].Entries) != 2 || len(program.Expressions) != 0 || len(program.Defaults) != 0 {
 		t.Fatalf("duplicate pending defaults partially published:\n%s", got)
 	}
 }

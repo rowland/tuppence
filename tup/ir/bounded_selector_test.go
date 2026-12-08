@@ -498,8 +498,8 @@ func TestLocalTypeAliasRHSUsesModuleAliasOverPrologNominal(t *testing.T) {
 	if decl.Name != "Local" || local.Target != seed || rhs.Reference.Name != "Count" || rhs.Type != seed {
 		t.Fatalf("expected Local = Count to reuse main.Seed:\n%s", p.Dump())
 	}
-	if params := p.Functions[1].Parameters; len(params) != 1 || params[0].Type != prologCount {
-		t.Fatalf("expected the ordinary signature to still resolve to zcore.Count:\n%s", p.Dump())
+	if params := p.Functions[1].Parameters; len(params) != 1 || params[0].Type != seed {
+		t.Fatalf("expected the ordinary signature to resolve the nearer module alias:\n%s", p.Dump())
 	}
 	if !p.Valid() {
 		t.Fatalf("lowered snapshot rejected the local alias RHS:\n%s", p.Dump())

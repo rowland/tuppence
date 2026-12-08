@@ -158,14 +158,8 @@ func (p IndexedProgram) localAliasDependency(alias TypeAlias, decl Declaration, 
 		return 0, true
 	}
 	if bindings[0].imported == nil {
-		decl, _ := p.Declarations.Find(bindings[0].declaration)
-		if moduleAlias, ok := p.Aliases.Find(decl.ID); ok {
-			if qualified, ok := p.moduleImportAliasRHS(moduleAlias, decl); ok {
-				if moduleAlias.InlineImportRHS.Valid() {
-					return decl.ID, true // moduleImportAliasRHS already validated the inline target.
-				}
-				return 0, p.validModuleAliasTarget(qualified, target)
-			}
+		if moduleAlias, ok := p.Aliases.Find(bindings[0].declaration); ok {
+			return moduleAlias.Declaration, moduleAlias.Target == target.ID
 		}
 	}
 	if target.HomeModule != scope.Module {

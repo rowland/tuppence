@@ -149,7 +149,14 @@ func (p IndexedProgram) Valid() bool {
 			// The alias loop validates a local RHS with localAliasDependency,
 			// which uses the same lexical binding rules as alias lowering.
 			localAliasRHS := scope.Kind == ScopeFunction && p.ownsLocalAliasRHS(reference)
-			if !localAliasRHS && !p.validReferencedTypeName(scope, ref.Name, typ) {
+			moduleAliasRHS := false
+			if scope.Kind == ScopeModule {
+				if alias, ok := p.Aliases.Find(DeclID(ref.ID)); ok && alias.Origin.Primary == ref.Origin.Primary {
+					decl, found := p.Declarations.Find(alias.Declaration)
+					moduleAliasRHS = found && p.validModuleLiteralAlias(alias, decl, scope, typ)
+				}
+			}
+			if !localAliasRHS && !moduleAliasRHS && !p.validReferencedTypeName(scope, ref.Name, typ) {
 				return false
 			}
 		}
@@ -365,7 +372,7 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		targetDeclaration, ok := p.Declarations.Find(target.Declaration)
-		if !ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !moduleImports(p.Modules, declarationScope.Module, target.HomeModule))) {
+		if (!ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !moduleImports(p.Modules, declarationScope.Module, target.HomeModule)))) && !p.validModuleLiteralAlias(alias, declaration, declarationScope, target) {
 			return false
 		}
 	}
