@@ -481,6 +481,9 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name &&
 				((function.Generic && other.Generic) || sameParameterTypes(function.Parameters, other.Parameters)) {
+				if function.GeneratedConstructor && other.GeneratedConstructor && declaration.OwnerType != otherDeclaration.OwnerType {
+					continue
+				}
 				return false
 			}
 		}
@@ -489,6 +492,15 @@ func (p IndexedProgram) Valid() bool {
 		return false
 	}
 	for _, expression := range p.Expressions {
+		if expression.Literal.Valid() {
+			if !expression.Valid() || !p.typeVisible(expression.Scope, expression.ResolvedType) {
+				return false
+			}
+			if _, ok := p.ordinaryLiteralConstructor(expression.Constructor, expression.ResolvedType); !ok {
+				return false
+			}
+			continue
+		}
 		if expression.Name != "" {
 			scope, _ := p.Scopes.Find(expression.Scope)
 			if expression.ImportPath != "" {

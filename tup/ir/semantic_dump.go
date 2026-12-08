@@ -138,6 +138,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("expressions:\n")
 	for _, expression := range p.Expressions {
 		fmt.Fprintf(&out, "  %d scope=%d declaration=%d function=%d value=%d", expression.ID, expression.Scope, expression.Declaration, expression.Function, expression.Value)
+		if expression.Literal.Valid() {
+			fmt.Fprintf(&out, " literal=%d literal_text=%q resolved_type=%d constructor=%d adaptation=%d", expression.Literal, expression.LiteralText, expression.ResolvedType, expression.Constructor, expression.Adaptation)
+		}
 		if expression.Name != "" {
 			span := expression.Origin.Primary
 			fmt.Fprintf(&out, " name=%q", expression.Name)

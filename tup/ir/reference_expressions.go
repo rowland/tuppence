@@ -2,30 +2,52 @@ package ir
 
 import "strings"
 
+// Literal metadata is populated only after contextual lowering of a literal.
+// The source template remains untyped until ResolvedType and Constructor are set.
+
 // ReferenceExpr represents a direct semantic reference to an existing
 // declaration. Resolution may additionally identify the function or value
 // identity; neither implies a copy or allocation.
 type ReferenceExpr struct {
-	ID                ExprID
-	Scope             ScopeID
-	Declaration       DeclID
-	Function          FunctionID
-	Value             ValueID
-	Name              string // Source spelling for a plain function body's value reference.
-	Qualifier         string // Local module binding for a qualified value reference.
-	ImportPath        string // Decoded inline module path for an inline value reference.
-	ImportPathLiteral string // Parser-decoded value for the inline module path.
-	QualifierOrigin   Origin
-	ImportBinding     BindingID
-	ImportModule      ModuleID
-	ImportOrigin      Origin // Origin of the local module import binding.
-	Origin            Origin
+	ID                   ExprID
+	Scope                ScopeID
+	Declaration          DeclID
+	Function             FunctionID
+	Value                ValueID
+	Name                 string // Source spelling for a plain function body's value reference.
+	Qualifier            string // Local module binding for a qualified value reference.
+	ImportPath           string // Decoded inline module path for an inline value reference.
+	ImportPathLiteral    string // Parser-decoded value for the inline module path.
+	QualifierOrigin      Origin
+	ImportBinding        BindingID
+	ImportModule         ModuleID
+	ImportOrigin         Origin // Origin of the local module import binding.
+	Literal              LiteralKind
+	LiteralText          string
+	LiteralTemplate      bool
+	LiteralAmbiguous     bool
+	LiteralOutOfRange    bool
+	LiteralApplicability IntegerLiteralApplicability
+	LiteralNegated       bool
+	ResolvedType         TypeID
+	Constructor          FunctionID
+	Adaptation           ArgumentAdaptation
+	Origin               Origin
 }
 
 // Valid reports whether the reference has an expression identity, scope, declaration,
 // provenance, and at most one resolved runtime-facing identity.
 func (r ReferenceExpr) Valid() bool {
-	if !r.ID.Valid() || !r.Scope.Valid() || !r.Declaration.Valid() || !r.Origin.Valid() {
+	if !r.ID.Valid() || !r.Scope.Valid() || !r.Origin.Valid() {
+		return false
+	}
+	if r.Literal.Valid() {
+		return r.Declaration == 0 && !r.Function.Valid() && !r.Value.Valid() && r.Name == "" && r.Qualifier == "" &&
+			r.ImportPath == "" && !r.ImportBinding.Valid() && !r.ImportModule.Valid() && !r.ImportOrigin.Valid() &&
+			r.LiteralTemplate && strings.TrimSpace(r.LiteralText) == r.LiteralText && r.LiteralText != "" &&
+			r.ResolvedType.Valid() && r.Constructor.Valid() && r.Adaptation == AdaptLiteral
+	}
+	if !r.Declaration.Valid() {
 		return false
 	}
 	if r.Name != "" {

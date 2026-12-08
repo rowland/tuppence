@@ -46,7 +46,7 @@ func TestParsedModuleInlineImportTypeAlias(t *testing.T) {
 			target := CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: app + "/main",
 				ModuleRoots: ModuleResolutionConfig{SearchPaths: []string{"/vendor", "/other"}}}
 			p, report := buildModuleInlineImportFixture(t, paths, []string{"# first file\n", text, "Unit: type ()\n", "Unit: type ()\n"}, target)
-			if len(report.Diagnostics) != 0 || len(p.Aliases) != 3 || len(p.Types) != 2 || len(p.TypeReferences) != 3 || len(p.Functions) != 1 || len(p.ImportAliases) != 0 {
+			if len(report.Diagnostics) != 0 || len(p.Aliases) != 3 || len(p.Types) != 2 || len(p.TypeReferences) != 3 || len(p.Functions) != 3 || len(p.ImportAliases) != 0 {
 				t.Fatalf("expected one inline type alias and signature, with independent provider types:\n%s", p.Dump())
 			}
 			for _, mod := range p.Modules {
@@ -64,7 +64,7 @@ func TestParsedModuleInlineImportTypeAlias(t *testing.T) {
 			root, _ := p.Aliases.Find(members[0])
 			typ, _ := p.Types.Find(root.Target)
 			alias, ok := p.ResolveTypeName(main, "ImportedType")
-			if !ok || alias != typ.ID || typ.Kind != TypeTuple || typ.ID != TypeID(members[0]) || p.Functions[0].Parameters[0].Type != typ.ID || p.Functions[0].Result != typ.ID ||
+			if !ok || alias != typ.ID || typ.Kind != TypeTuple || typ.ID != TypeID(members[0]) || p.Functions[2].Parameters[0].Type != typ.ID || p.Functions[2].Result != typ.ID ||
 				len(p.FindTypeCandidates(main, "Unit")) != 0 || len(p.findQualifiedSelectorTypeCandidates(main, "lib", "Unit")) != 0 {
 				t.Fatalf("expected canonical identity through the local spelling only:\n%s", p.Dump())
 			}
@@ -245,7 +245,7 @@ func TestParsedModuleInlineImportTypeAliasRollback(t *testing.T) {
 				[]string{text, "Unit: type ()\nPrivate = type ()\nprovider = fn() _ { 1 }\n"},
 				CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "/app/main", ModuleRoots: ModuleResolutionConfig{SearchPaths: []string{"/vendor"}}})
 			main, _ := p.Scopes.Find(ScopeID(p.PrimaryModule))
-			if len(report.Diagnostics) != 1 || len(main.Entries) != 0 || len(p.Types) != 2 || len(p.Aliases) != 2 || len(p.Declarations) != 3 || len(p.TypeReferences) != 0 || len(p.Functions) != 1 || len(p.ImportAliases) != 0 {
+			if len(report.Diagnostics) != 1 || len(main.Entries) != 0 || len(p.Types) != 2 || len(p.Aliases) != 2 || len(p.Declarations) != 5 || len(p.TypeReferences) != 0 || len(p.Functions) != 3 || len(p.ImportAliases) != 0 {
 				t.Fatalf("expected atomic failure of the consumer batch only:\n%s", p.Dump())
 			}
 			diagnostic := report.Diagnostics[0]
@@ -295,8 +295,8 @@ pick = fn(x: ImportedType) Unit { x }
 		CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"})
 	main, _ := p.Modules.Find(p.PrimaryModule)
 	if len(report.Diagnostics) != 0 || len(main.Imports) != 1 || main.Imports[0].LocalName != "lib" || len(p.ImportAliases) != 1 ||
-		p.ImportAliases[0].LocalName != "Unit" || len(p.Types) != 1 || len(p.Functions) != 1 ||
-		p.Functions[0].Parameters[0].Type != p.Types[0].ID || p.Functions[0].Result != p.Types[0].ID {
+		p.ImportAliases[0].LocalName != "Unit" || len(p.Types) != 1 || len(p.Functions) != 2 ||
+		p.Functions[1].Parameters[0].Type != p.Types[0].ID || p.Functions[1].Result != p.Types[0].ID {
 		t.Fatalf("the inline member spelling must not conflict with the explicit selective name or the named import:\n%s", p.Dump())
 	}
 }

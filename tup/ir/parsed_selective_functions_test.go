@@ -102,10 +102,10 @@ other: fn(x: Unit) Unit { x }
 	for _, tc := range []struct{ name, selection string }{{"take", "take"}, {"pick", "pick: take"}} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, report := buildSelectiveFunctions(t, "zlib", library, "Unit: type ()\nlib = import(\"zlib\")\n("+tc.selection+") = import(\"zlib\")\n")
-			if len(report.Diagnostics) != 0 || len(p.Functions) != 2 || len(p.ImportAliases) != 2 {
+			if len(report.Diagnostics) != 0 || len(p.Functions) != 3 || len(p.ImportAliases) != 2 {
 				t.Fatal(p.Dump())
 			}
-			take, other := p.Functions[0], p.Functions[1]
+			take, other := p.Functions[1], p.Functions[2]
 			main, _ := p.Modules.Find(p.PrimaryModule)
 			argument := CallArgument{Name: "x", Type: take.Result}
 			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.name, Arguments: []CallArgument{argument}, Origin: main.Origin}
@@ -150,14 +150,14 @@ constructor: fn(x: Unit) Unit { x }
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, report := buildSelectiveFunctions(t, "zlib", library, "Unit: type ()\n("+tc.selection+") = import(\"zlib\")\n")
-			if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 2 || len(p.Functions) != 1 {
+			if len(report.Diagnostics) != 0 || len(p.ImportAliases) != 2 || len(p.Functions) != 2 {
 				t.Fatal(p.Dump())
 			}
-			constructor := &p.Functions[0]
+			constructor := &p.Functions[1]
 			constructor.Storage = StorageI32
 			unit, _ := p.Types.Find(TypeID(2))
 			unit.Name, unit.Kind, unit.Declaration, unit.HomeModule, unit.Origin = "Unit", TypeNominal, DeclID(2), p.PrimaryModule, p.Modules[0].Origin
-			unit.Element, unit.Elements, unit.ElementNames = 0, nil, nil
+			unit.DefaultConstructor, unit.Element, unit.Elements, unit.ElementNames, unit.ElementDefaults = 0, 0, nil, nil, nil
 			p.Types[0] = unit
 			main, _ := p.Modules.Find(p.PrimaryModule)
 			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.callName, Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: main.Origin}
@@ -194,12 +194,18 @@ near = fn() _ {
 }
 `
 	p, report := buildSelectiveFunctions(t, "zlib", library, main)
-	if len(report.Diagnostics) != 0 || len(p.Functions) != 8 {
+	if len(report.Diagnostics) != 0 || len(p.Functions) != 11 {
 		t.Fatal(p.Dump())
 	}
-	outer, _ := p.Declarations.Find(p.Functions[1].Declaration)
-	near, _ := p.Declarations.Find(p.Functions[3].Declaration)
-	exact, generic, any, operation := p.Functions[4], p.Functions[5], p.Functions[6], p.Functions[7]
+	outer, _ := p.Declarations.Find(p.Functions[3].Declaration)
+	nearBody := ScopeID(0)
+	for _, scope := range p.Scopes {
+		if scope.Function == p.Functions[5].ID {
+			nearBody = scope.ID
+			break
+		}
+	}
+	exact, generic, any, operation := p.Functions[7], p.Functions[8], p.Functions[9], p.Functions[10]
 	var third TypeID
 	for _, d := range p.Declarations {
 		if d.Name == "Third" {
@@ -220,7 +226,7 @@ near = fn() _ {
 		{"generic tier at definition site", ScopeID(p.PrimaryModule), operation.Result, generic.ID, []GenericOperationEvidence{{Candidate: generic.ID, Operation: operation.ID}}},
 		{"any fallback", ScopeID(p.PrimaryModule), third, any.ID, nil},
 		{"inapplicable inner function", outer.Scope, exact.Result, exact.ID, nil},
-		{"applicable inner function before outer exact", near.Scope, exact.Result, p.Functions[3].ID, nil},
+		{"applicable inner function before outer exact", nearBody, exact.Result, p.Functions[6].ID, nil},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			mod, _ := p.Modules.Find(p.PrimaryModule)
@@ -245,10 +251,10 @@ add = fn(x: Unit, y: Unit) Unit { x }
 (double: twice) = import("zlib")
 `
 	p, report := buildSelectiveFunctions(t, "zlib", library, consumer)
-	if len(report.Diagnostics) != 0 || len(p.Functions) != 2 {
+	if len(report.Diagnostics) != 0 || len(p.Functions) != 3 {
 		t.Fatal(p.Dump())
 	}
-	twice, provider := p.Functions[0], p.Functions[1]
+	twice, provider := p.Functions[1], p.Functions[2]
 	if len(twice.Requirements) != 1 || twice.Requirements[0].Origin.Primary.Start != uint32(strings.Index(library, "add[a]")) {
 		t.Fatal(p.Dump())
 	}
@@ -444,7 +450,7 @@ func TestParsedSelectiveFunctionImportIsolatesExportedBodyPreflightFailures(t *t
 			p, report := buildSelectiveFunctions(t, "zlib", library, consumer)
 			if len(report.Diagnostics) != 2 || report.Diagnostics[0].Code != tc.code ||
 				report.Diagnostics[1].Code != "SELECTIVE_IMPORT_FUNCTION_UNSUPPORTED" ||
-				len(p.Functions) != 3 || len(p.ImportAliases) != 1 || p.ImportAliases[0].LocalName != "pick" {
+				len(p.Functions) != 4 || len(p.ImportAliases) != 1 || p.ImportAliases[0].LocalName != "pick" {
 				t.Fatal(p.Dump())
 			}
 			if len(p.FindCallCandidates(CallExpr{Scope: 2, Name: "broken"})) != 0 ||
@@ -481,7 +487,7 @@ func TestParsedSelectiveFunctionImportRejectsRestSignatures(t *testing.T) {
 					report.Diagnostics[0].Origin.Primary.File != 1 || len(p.ImportAliases) != 1 || p.ImportAliases[0].LocalName != "Unit" {
 					t.Fatal(p.Dump())
 				}
-				wantFunctions := 1
+				wantFunctions := 2
 				if fixed != "" {
 					wantFunctions++
 				}

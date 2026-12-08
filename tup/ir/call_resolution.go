@@ -283,7 +283,7 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 }
 
 func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallArgument, target TypeID) (FunctionID, bool) {
-	if !argument.Literal.Valid() || !target.Valid() || !p.literalTypeVisible(call.Scope, target) {
+	if !argument.Literal.Valid() || !target.Valid() || !p.typeVisible(call.Scope, target) {
 		return 0, false
 	}
 	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)

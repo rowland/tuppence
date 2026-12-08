@@ -64,15 +64,15 @@ func TestParsedModuleTypeExportsAvailableToLocalAliases(t *testing.T) {
 						start := strings.Index(text, rhs)
 						span := Span{File: consumerFile, Start: uint32(start), End: uint32(start + len(rhs))}
 						if len(p.Diagnostics) != 1 || p.Diagnostics[0].Code != "TYPE_NOT_FOUND" || p.Diagnostics[0].Origin.Primary != span ||
-							!p.Valid() || len(p.Functions) != 0 || len(p.Scopes) != 4 || len(p.Declarations) != 4 || len(p.Types) != 2 || len(p.Aliases) != 3 || len(p.TypeReferences) != 4 {
+							!p.Valid() || len(p.Functions) != 1 || len(p.Scopes) != 4 || len(p.Declarations) != 5 || len(p.Types) != 2 || len(p.Aliases) != 3 || len(p.TypeReferences) != 4 {
 							t.Fatalf("expected a private-member diagnostic and no leaked function batch:\n%s", p.Dump())
 						}
 						return
 					}
-					if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 2 || len(p.Types) != 2 || len(p.Aliases) != 5 {
+					if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 3 || len(p.Types) != 2 || len(p.Aliases) != 5 {
 						t.Fatalf("expected valid parsed provider and consumer batches:\n%s", p.Dump())
 					}
-					pick := p.Functions[1]
+					pick := p.Functions[2]
 					if len(pick.Parameters) != 1 || pick.Parameters[0].Type != seed || pick.Result != seed || p.Aliases[3].Target != seed || p.Aliases[4].Target != seed {
 						t.Fatalf("local alias and signature must reuse the provider's canonical type:\n%s", p.Dump())
 					}

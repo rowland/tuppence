@@ -65,15 +65,18 @@ func TestParsedModuleNamedImportTypeAlias(t *testing.T) {
 				p.compileParsedModules(parsed)
 				if row.code != "" {
 					if len(p.Diagnostics) != 1 || p.Diagnostics[0].Code != row.code || p.Diagnostics[0].Origin.Primary != want || !p.Valid() ||
-						len(p.Declarations) != 7 || len(p.Aliases) != 3 || len(p.TypeReferences) != 4 || len(p.Types) != 5 || len(p.Functions) != 0 {
+						len(p.Declarations) != 8 || len(p.Aliases) != 3 || len(p.TypeReferences) != 4 || len(p.Types) != 5 || len(p.Functions) != 1 {
 						t.Fatalf("expected %s at %+v, with no consumer type batch published:\n%s", row.code, want, p.Dump())
 					}
 					return
 				}
-				if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 2 || len(p.Types) != 5 {
+				if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 3 || len(p.Types) != 5 {
 					t.Fatalf("expected valid aliases and signatures without a new type identity:\n%s", p.Dump())
 				}
 				for _, fn := range p.Functions {
+					if fn.GeneratedConstructor {
+						continue
+					}
 					if fn.Result != seed || len(fn.Parameters) != 1 || fn.Parameters[0].Type != seed {
 						t.Fatalf("signature did not reuse the provider type:\n%s", p.Dump())
 					}

@@ -4,6 +4,16 @@ package ir
 // stores direct reference expressions; other expression forms will join it.
 type ExpressionTable []ReferenceExpr
 
+func nextExpressionID(expressions ExpressionTable) ExprID {
+	var next ExprID = 1
+	for _, expression := range expressions {
+		if expression.ID >= next {
+			next = expression.ID + 1
+		}
+	}
+	return next
+}
+
 // Find returns the reference expression with the requested identity.
 func (t ExpressionTable) Find(id ExprID) (ReferenceExpr, bool) {
 	for _, expression := range t {

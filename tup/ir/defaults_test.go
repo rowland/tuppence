@@ -81,7 +81,7 @@ func defaultExpressionProgram() IndexedProgram {
 			{ID: TypeID(1), Kind: TypeTuple, Elements: []TypeID{TypeID(20), TypeID(20)}, ElementNames: []string{"required", "value"}, ElementDefaults: []DefaultID{0, DefaultID(1)}, DefaultConstructor: DeclID(2), Origin: origin},
 			{ID: TypeID(20), Name: "Int", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: origin},
 		},
-		Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Origin: origin}},
+		Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Entries: []ScopeEntry{{Name: "new", Declaration: DeclID(2)}}, Origin: origin}},
 		Declarations: DeclarationTable{
 			{ID: DeclID(1), Scope: ScopeID(1), Name: "Foo", Kind: DeclType, Origin: origin},
 			{ID: DeclID(2), Scope: ScopeID(1), Name: "new", Kind: DeclFunction, OwnerType: DeclID(1), Origin: origin},

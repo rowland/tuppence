@@ -86,13 +86,31 @@ same[t] = fn(v: t) t { v.id }
 	}
 	program, invalid := BuildIndexedProgram([]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{})
 	program.Declarations = append(program.Declarations, Declaration{ID: 1, Name: "Item", Kind: DeclType, Scope: 1, Origin: testOrigin()})
+	program.Scopes[1].Entries = append(program.Scopes[1].Entries, ScopeEntry{Name: "Item", Declaration: 1})
 	program.Types = append(program.Types, Type{ID: 1, Name: "Item", Kind: TypeNominal, Declaration: 1, HomeModule: 1, Origin: testOrigin()})
 	loaded, report := CompileParsedModuleTypeDeclarations(&program, module, 1, 1, program.SourceFiles, 1, nil)
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(&program, module, 1, 1, program.SourceFiles, nextDeclarationID(program.Declarations))
-	if len(invalid) != 0 || !loaded || len(report.Diagnostics) != 0 || !installed || len(diagnostics) != 0 || len(program.Functions) != 2 || !program.Valid() {
+	if len(invalid) != 0 || !loaded || len(report.Diagnostics) != 0 || !installed || len(diagnostics) != 0 || len(program.Functions) != 5 || !program.Valid() {
 		t.Fatalf("invalid fixture:\n%s", program.Dump())
 	}
-	get, same := program.Functions[0], program.Functions[1]
+	var get, same Function
+	getIndex := -1
+	for index, function := range program.Functions {
+		declaration, ok := program.Declarations.Find(function.Declaration)
+		if !ok {
+			continue
+		}
+		switch declaration.Name {
+		case "get":
+			get = function
+			getIndex = index
+		case "same":
+			same = function
+		}
+	}
+	if !get.ID.Valid() || !same.ID.Valid() {
+		t.Fatalf("missing parsed generic functions: get=%+v same=%+v", get, same)
+	}
 	call := CallExpr{ID: 1, Scope: 1, Name: "get", Origin: Origin{Primary: Span{File: 1, Start: 150, End: 158}}, Arguments: []CallArgument{{Type: 2}}}
 	found := program.FindCallCandidatesWithResolution(call)
 	want := FieldProjectionEvidence{Candidate: get.ID, Receiver: 2, Slot: 1, Type: 1, ResultBinder: get.Result}
@@ -108,14 +126,14 @@ same[t] = fn(v: t) t { v.id }
 		t.Fatalf("argument-only bindings must remain separate: %+v, ok=%t", arguments, ok)
 	}
 	// A requirement on the projected result must see the merged substitution.
-	program.Functions[0].Requirements = []OperationRequirement{{Name: "add", Parameters: []TypeID{get.Result, get.Result}, Result: get.Result, Effect: EffectPure, Origin: get.FieldRequirements[0].Origin}}
+	program.Functions[getIndex].Requirements = []OperationRequirement{{Name: "add", Parameters: []TypeID{get.Result, get.Result}, Result: get.Result, Effect: EffectPure, Origin: get.FieldRequirements[0].Origin}}
 	if got := program.FindCallCandidatesWithResolution(call); len(got.Functions) != 0 || len(got.GenericBindings) != 0 || len(got.RequirementFailures) != 1 || got.RequirementFailures[0].Diagnostic.Code != "GENERIC_OPERATION_MISSING" {
 		t.Errorf("an operation on the projected type must not remain deferred: %+v", got)
 	}
-	program.Functions[0] = get
+	program.Functions[getIndex] = get
 
 	// A bound opaque result has a usable identity even in a partial snapshot.
-	program.Functions[0].Parameters = append(program.Functions[0].Parameters, FunctionParameter{Name: "witness", Type: get.Result})
+	program.Functions[getIndex].Parameters = append(program.Functions[getIndex].Parameters, FunctionParameter{Name: "witness", Type: get.Result})
 	partial := call
 	partial.Arguments = []CallArgument{{Type: 2}, {Type: 1}}
 	existing := want
@@ -132,7 +150,7 @@ same[t] = fn(v: t) t { v.id }
 	if got := program.FindCallCandidatesWithResolution(partial); len(got.Functions) != 0 || len(got.RequirementFailures) != 1 || got.RequirementFailures[0].Diagnostic.Code != "GENERIC_FIELD_TYPE_MISMATCH" {
 		t.Errorf("opaque bound result should still match by identity: %+v", got)
 	}
-	program.Functions[0] = get
+	program.Functions[getIndex] = get
 
 	// Evidence is about the declared field, not a concrete result binding.
 	program.Types = append(program.Types,

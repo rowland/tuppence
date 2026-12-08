@@ -17,6 +17,16 @@ func (d Default) Valid() bool {
 // DefaultTable stores field/formal default metadata in deterministic order.
 type DefaultTable []Default
 
+func nextDefaultID(defaults DefaultTable) DefaultID {
+	var next DefaultID = 1
+	for _, defaultValue := range defaults {
+		if defaultValue.ID >= next {
+			next = defaultValue.ID + 1
+		}
+	}
+	return next
+}
+
 // Find returns the default with the requested identity.
 func (t DefaultTable) Find(id DefaultID) (Default, bool) {
 	for _, defaultValue := range t {

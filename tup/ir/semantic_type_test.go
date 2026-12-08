@@ -50,7 +50,7 @@ func TestIndexedProgramValidatesGeneratedConstructorShape(t *testing.T) {
 			{ID: TypeID(1), Kind: TypeTuple, Elements: []TypeID{TypeID(20)}, ElementNames: []string{"value"}, DefaultConstructor: DeclID(2), Origin: testOrigin()},
 			{ID: TypeID(20), Name: "Int", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()},
 		},
-		Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Origin: testOrigin()}},
+		Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Entries: []ScopeEntry{{Name: "new", Declaration: DeclID(2)}}, Origin: testOrigin()}},
 		Declarations: DeclarationTable{
 			{ID: DeclID(1), Scope: ScopeID(1), Name: "Foo", Kind: DeclType, Origin: testOrigin()},
 			{ID: DeclID(2), Scope: ScopeID(1), Name: "new", Kind: DeclFunction, OwnerType: DeclID(1), Origin: testOrigin()},
@@ -190,7 +190,7 @@ func generatedConstructorTestProgram(t *testing.T, generated bool) IndexedProgra
 			{ID: TypeID(1), Kind: TypeTuple, Elements: []TypeID{TypeID(20)}, DefaultConstructor: DeclID(2), Origin: testOrigin()},
 			{ID: TypeID(20), Name: "Int", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()},
 		},
-		Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Origin: testOrigin()}},
+		Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Entries: []ScopeEntry{{Name: "new", Declaration: DeclID(2)}}, Origin: testOrigin()}},
 		Declarations: DeclarationTable{
 			{ID: DeclID(1), Scope: ScopeID(1), Name: "Foo", Kind: DeclType, Origin: testOrigin()},
 			{ID: DeclID(2), Scope: ScopeID(1), Name: "new", Kind: DeclFunction, OwnerType: DeclID(1), Origin: testOrigin()},

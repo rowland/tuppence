@@ -74,8 +74,29 @@ type CollectedStructuredElement struct {
 	Type      TypeID
 }
 
-// InstallCollectedTypeDeclarations adds collected declarations to a module's
-// initial scope atomically.
+// stagedInstallationValid requires a complete semantic snapshot for normal
+// programs. The direct installer is also used by legacy table-level fixtures
+// that intentionally omit module metadata; those fixtures still validate every
+// table and generated record, but cannot satisfy IndexedProgram.Valid's
+// cross-table module ownership checks until the surrounding builder runs.
+func stagedInstallationValid(preexisting, staged IndexedProgram) bool {
+	if staged.Valid() {
+		return true
+	}
+	if len(preexisting.Modules) != 0 || len(preexisting.SourceFiles) != 0 {
+		return false
+	}
+	if !staged.Types.Valid() || !staged.Constructors.Valid() || !staged.Scopes.Valid() || !staged.Declarations.Valid() || !staged.Bindings.Valid() || !staged.Functions.Valid() || !staged.Aliases.Valid() || !staged.Expressions.Valid() || !staged.Defaults.Valid() || !staged.Calls.Valid() || !staged.ImportAliases.Valid() {
+		return false
+	}
+	for _, reference := range staged.TypeReferences {
+		if !reference.Valid() {
+			return false
+		}
+	}
+	return true
+}
+
 func (p *IndexedProgram) InstallCollectedTypeDeclarations(module ModuleID, collected CollectedTypeDeclarations) bool {
 	return p.installCollectedTypeDeclarations(module, collected, nil)
 }
@@ -93,11 +114,19 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			return false
 		}
 	}
-	if len(collected.PendingDefaults) != 0 {
-		for _, pending := range collected.PendingDefaults {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
+	seenPendingDefaults := make(map[struct {
+		structuredType TypeID
+		element        int
+	}]struct{}, len(collected.PendingDefaults))
+	for _, pending := range collected.PendingDefaults {
+		key := struct {
+			structuredType TypeID
+			element        int
+		}{pending.StructuredType, pending.Element}
+		if _, exists := seenPendingDefaults[key]; exists {
+			return false
 		}
-		return false
+		seenPendingDefaults[key] = struct{}{}
 	}
 	scopeIndex := -1
 	for i := range p.Scopes {
@@ -132,7 +161,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		seenNames[entry.Name] = struct{}{}
 	}
 	resolved, diagnostics := p.resolveCollectedModuleTypes(module, collected, dependencyErrors)
-	if len(diagnostics) != 0 && collected.importRHS != nil {
+	if len(diagnostics) != 0 && (collected.importRHS != nil || len(collected.Structured) != 0) {
 		p.Diagnostics = append(p.Diagnostics, diagnostics...)
 		return false
 	}
@@ -157,6 +186,11 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		}
 	}
 	structuredTypes := make(TypeTable, 0, len(collected.Structured))
+	generatedDeclarations := make(DeclarationTable, 0, len(collected.Structured))
+	generatedFunctions := make(FunctionTable, 0, len(collected.Structured))
+	generatedEntries := make([]ScopeEntry, 0, len(collected.Structured))
+	generatedExpressions := make(ExpressionTable, 0, len(collected.PendingDefaults))
+	generatedDefaults := make(DefaultTable, 0, len(collected.PendingDefaults))
 	seenStructuredIDs := make(map[TypeID]struct{}, len(collected.Structured))
 	for _, structured := range collected.Structured {
 		if structured.ID == 0 {
@@ -168,7 +202,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		seenStructuredIDs[structured.ID] = struct{}{}
 		elements := make([]TypeID, 0, len(structured.ElementOrder))
 		if len(structured.ElementOrder) > 0 {
-			for _, member := range structured.ElementOrder {
+			for memberIndex, member := range structured.ElementOrder {
 				if member.Reference != 0 {
 					element, ok := resolvedByID[member.Reference]
 					if !ok {
@@ -176,6 +210,28 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 						break
 					}
 					elements = append(elements, element)
+					continue
+				}
+				if !member.Type.Valid() {
+					for _, pending := range collected.PendingDefaults {
+						if pending.StructuredType == structured.ID && pending.Element == memberIndex {
+							literal, literalOK := pending.Expression.(*ast.IntegerLiteral)
+							if literalOK {
+								argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true}
+								if _, _, magnitude, factsOK := integerLiteralFacts(literal.Value); factsOK {
+									argument.LiteralApplicability = IntegerLiteralApplicabilityForMagnitude(magnitude)
+									if element, typeOK := p.defaultLiteralType(argument); typeOK {
+										elements = append(elements, element)
+										break
+									}
+								}
+							}
+						}
+					}
+					if len(elements) != memberIndex+1 {
+						elements = nil
+						break
+					}
 					continue
 				}
 				_, ok := p.Types.Find(member.Type)
@@ -224,7 +280,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			expected = len(structured.ElementReferences) + len(structured.ElementTypes)
 		}
 		if len(elements) != expected || (expected == 0 && structured.Kind != TypeTuple) {
-			continue
+			return false
 		}
 		typ := Type{ID: structured.ID, Kind: structured.Kind, FixedLength: structured.FixedLength, Length: structured.Length, Origin: structured.Origin}
 		if structured.ElementNames != nil {
@@ -243,6 +299,97 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			aliases = append(aliases, TypeAlias{Declaration: structured.Declaration, Target: structured.ID, Origin: structured.Origin})
 		}
 	}
+	for _, pending := range collected.PendingDefaults {
+		if pending.StructuredType == 0 {
+			return false
+		}
+		structuredIndex := slices.IndexFunc(structuredTypes, func(typ Type) bool { return typ.ID == pending.StructuredType })
+		if structuredIndex < 0 {
+			return false
+		}
+		structured := structuredTypes[structuredIndex]
+		collectedIndex := slices.IndexFunc(collected.Structured, func(candidate CollectedStructuredType) bool { return candidate.ID == pending.StructuredType })
+		if collectedIndex < 0 || pending.Declaration != collected.Structured[collectedIndex].Declaration || pending.Element < 0 || pending.Element >= len(structured.Elements) {
+			return false
+		}
+		if structured.ElementNames == nil {
+			if pending.Name != "" {
+				return false
+			}
+		} else if pending.Element >= len(structured.ElementNames) || pending.Name != structured.ElementNames[pending.Element] {
+			return false
+		}
+		if structuredIndex < 0 || structuredTypes[structuredIndex].Kind != TypeTuple || pending.Element >= len(structuredTypes[structuredIndex].Elements) {
+			return false
+		}
+		literal, ok := pending.Expression.(*ast.IntegerLiteral)
+		if !ok || literal == nil {
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
+			return false
+		}
+		sign, _, magnitude, ok := integerLiteralFacts(literal.Value)
+		if !ok || sign != IntegerLiteralSignPositive {
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
+			return false
+		}
+		argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude)}
+		call := CallExpr{ID: ExprID(1), Scope: pending.Scope, Name: "new", Arguments: []CallArgument{argument}, Origin: pending.Origin}
+		defaultType, ok := p.defaultLiteralType(argument)
+		if !ok || !p.typeVisible(pending.Scope, defaultType) {
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_MISSING_CONFIGURATION", Message: "integer field default requires configured LiteralDefaults.Int", Origin: pending.Origin})
+			return false
+		}
+		constructor, ok := p.defaultLiteralConstructor(call, argument, defaultType)
+		if !ok {
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: "configured integer field default constructor is unavailable", Origin: pending.Origin})
+			return false
+		}
+		if structuredTypes[structuredIndex].ElementDefaults == nil {
+			structuredTypes[structuredIndex].ElementDefaults = make([]DefaultID, len(structuredTypes[structuredIndex].Elements))
+		}
+		nextExpr := nextExpressionID(append(slices.Clone(p.Expressions), generatedExpressions...))
+		nextDefault := nextDefaultID(append(slices.Clone(p.Defaults), generatedDefaults...))
+		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: LiteralInteger, LiteralText: literal.Value, LiteralTemplate: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+		generatedExpressions = append(generatedExpressions, expression)
+		generatedDefaults = append(generatedDefaults, Default{ID: nextDefault, Expression: nextExpr, Scope: pending.Scope, Origin: pending.Origin})
+		structuredTypes[structuredIndex].ElementDefaults[pending.Element] = nextDefault
+	}
+	// Reserve IDs after the whole collected batch. The batch's declarations are
+	// not installed yet, but generated constructors must not take identities
+	// that the batch already owns.
+	reservedDeclarations := append(slices.Clone(p.Declarations), collected.Declarations...)
+	nextConstructorDeclaration := nextDeclarationID(reservedDeclarations)
+	nextConstructorFunction := nextFunctionID(p.Functions)
+	for i := range structuredTypes {
+		isDeclaredTuple := slices.ContainsFunc(collected.Structured, func(structured CollectedStructuredType) bool {
+			return structured.ID == structuredTypes[i].ID && structured.Kind == TypeTuple && structured.ID == TypeID(structured.Declaration)
+		})
+		if !isDeclaredTuple || structuredTypes[i].Kind != TypeTuple {
+			continue
+		}
+		if structuredTypes[i].ElementDefaults == nil {
+			structuredTypes[i].ElementDefaults = make([]DefaultID, len(structuredTypes[i].Elements))
+		}
+		constructorDeclaration := nextConstructorDeclaration
+		for constructorDeclaration == structuredTypes[i].Declaration || slices.ContainsFunc(collected.Declarations, func(declaration Declaration) bool { return declaration.ID == constructorDeclaration }) || slices.ContainsFunc(generatedDeclarations, func(declaration Declaration) bool { return declaration.ID == constructorDeclaration }) {
+			constructorDeclaration++
+		}
+		constructorFunction := nextConstructorFunction
+		nextConstructorDeclaration = constructorDeclaration + 1
+		nextConstructorFunction = constructorFunction + 1
+		parameters := make([]FunctionParameter, len(structuredTypes[i].Elements))
+		for element, elementType := range structuredTypes[i].Elements {
+			name := ""
+			if structuredTypes[i].ElementNames != nil {
+				name = structuredTypes[i].ElementNames[element]
+			}
+			parameters[element] = FunctionParameter{Name: name, Type: elementType, Default: structuredTypes[i].ElementDefaults[element]}
+		}
+		structuredTypes[i].DefaultConstructor = constructorDeclaration
+		generatedDeclarations = append(generatedDeclarations, Declaration{ID: constructorDeclaration, Scope: scope.ID, Name: "new", Kind: DeclFunction, OwnerType: DeclID(structuredTypes[i].ID), Origin: structuredTypes[i].Origin})
+		generatedFunctions = append(generatedFunctions, Function{ID: constructorFunction, Declaration: constructorDeclaration, Parameters: parameters, Result: structuredTypes[i].ID, Effect: EffectPure, GeneratedConstructor: true, Origin: structuredTypes[i].Origin})
+		generatedEntries = append(generatedEntries, ScopeEntry{Name: "new", Declaration: constructorDeclaration})
+	}
 	for _, typ := range collected.Types {
 		if typ.Declaration == 0 || typ.HomeModule != module || !typ.Valid() {
 			return false
@@ -253,30 +400,36 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			return false
 		}
 	}
-	if len(collected.importRHS) != 0 {
-		// Validate all new provenance and table relationships before exposing
-		// any declarations, including otherwise valid siblings in the batch.
-		staged := *p
-		staged.Scopes = slices.Clone(p.Scopes)
-		staged.Scopes[scopeIndex].Entries = append(slices.Clone(scope.Entries), collected.Entries...)
-		staged.Declarations = append(slices.Clone(p.Declarations), collected.Declarations...)
-		staged.Types = append(slices.Clone(p.Types), collected.Types...)
-		staged.Types = append(staged.Types, structuredTypes...)
-		staged.TypeReferences = append(slices.Clone(p.TypeReferences), resolved...)
-		staged.Aliases = append(slices.Clone(p.Aliases), aliases...)
-		if !staged.Valid() {
+	for _, typ := range structuredTypes {
+		if !typ.Valid() {
 			return false
 		}
-		*p = staged
-		return true
 	}
-	p.Declarations = append(p.Declarations, collected.Declarations...)
-	scope.Entries = append(scope.Entries, collected.Entries...)
-	p.Types = append(p.Types, collected.Types...)
-	p.Types = append(p.Types, structuredTypes...)
-	p.TypeReferences = append(p.TypeReferences, resolved...)
-	p.Diagnostics = append(p.Diagnostics, diagnostics...)
-	p.Aliases = append(p.Aliases, aliases...)
+
+	// Validate the complete resulting snapshot before exposing any part of the
+	// batch. This applies equally to ordinary and import-RHS declarations.
+	staged := *p
+	staged.Scopes = slices.Clone(p.Scopes)
+	staged.Scopes[scopeIndex].Entries = append(slices.Clone(scope.Entries), collected.Entries...)
+	staged.Scopes[scopeIndex].Entries = append(staged.Scopes[scopeIndex].Entries, generatedEntries...)
+	staged.Declarations = append(slices.Clone(p.Declarations), collected.Declarations...)
+	staged.Declarations = append(staged.Declarations, generatedDeclarations...)
+	staged.Functions = append(slices.Clone(p.Functions), generatedFunctions...)
+	staged.Expressions = append(slices.Clone(p.Expressions), generatedExpressions...)
+	staged.Defaults = append(slices.Clone(p.Defaults), generatedDefaults...)
+	staged.Types = append(slices.Clone(p.Types), collected.Types...)
+	staged.Types = append(staged.Types, structuredTypes...)
+	staged.TypeReferences = append(slices.Clone(p.TypeReferences), resolved...)
+	staged.Aliases = append(slices.Clone(p.Aliases), aliases...)
+	staged.Diagnostics = append(slices.Clone(p.Diagnostics), diagnostics...)
+	if !stagedInstallationValid(*p, staged) {
+		return false
+	}
+	if len(diagnostics) != 0 && collected.importRHS != nil {
+		p.Diagnostics = append(p.Diagnostics, diagnostics...)
+		return false
+	}
+	*p = staged
 	return true
 }
 

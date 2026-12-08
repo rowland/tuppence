@@ -580,7 +580,7 @@ outer = fn() _ {
 `
 	p, installed, diagnostics := compileBoundedSelectorTest(t, text)
 	if installed || len(diagnostics) != 1 || diagnostics[0].Code != "LOCAL_TYPE_ALIAS_TARGET_UNSUPPORTED" ||
-		len(p.Functions) != 0 || len(p.Aliases) != 1 || !p.Valid() {
+		len(p.Functions) != 1 || len(p.Aliases) != 1 || !p.Valid() {
 		t.Fatalf("expected structured target rejection without installing local records:\n%s", p.Dump())
 	}
 }

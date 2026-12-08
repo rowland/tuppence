@@ -83,7 +83,7 @@ func TestBuildParsedModulesReportImportsSourceDeclaredTuple(t *testing.T) {
 	}
 	p, report, invalid := BuildIndexedProgramWithParsedModulesReport([]string{"alib.tup", "main.tup"},
 		CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{}, parsed, sources)
-	if len(invalid) != 0 || len(report.Diagnostics) != 0 || !report.Valid() || !p.Valid() || len(p.ImportAliases) != 1 || len(p.Functions) != 1 {
+	if len(invalid) != 0 || len(report.Diagnostics) != 0 || !report.Valid() || !p.Valid() || len(p.ImportAliases) != 1 || len(p.Functions) != 2 {
 		t.Fatalf("invalid inputs = %v, report = %+v:\n%s", invalid, report, p.Dump())
 	}
 	selection := p.ImportAliases[0]
@@ -94,7 +94,7 @@ func TestBuildParsedModulesReportImportsSourceDeclaredTuple(t *testing.T) {
 		typ.Kind != TypeTuple || typ.ID != TypeID(decl.ID) || typ.Elements == nil || len(typ.Elements) != 0 ||
 		selection.Source != ImportAliasSourceSelective || selection.Module != 1 || selection.LocalName != "Local" || selection.ExportName != "Unit" ||
 		selection.ImportPath != "alib" || selection.Origin.Primary != (Span{File: 2, Start: 1, End: 12}) ||
-		p.Functions[0].Parameters[0].Type != typ.ID || p.Functions[0].Result != typ.ID || len(p.FindTypeCandidates(ScopeID(p.PrimaryModule), "Unit")) != 0 {
+		p.Functions[1].Parameters[0].Type != typ.ID || p.Functions[1].Result != typ.ID || len(p.FindTypeCandidates(ScopeID(p.PrimaryModule), "Unit")) != 0 {
 		t.Fatalf("expected the exported tuple root and its identity in the signature:\n%s", p.Dump())
 	}
 }
