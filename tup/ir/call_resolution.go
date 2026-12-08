@@ -16,6 +16,7 @@ type ResolvedCallArgument struct {
 	Source       CallArgument
 	Adaptation   ArgumentAdaptation
 	Cast         FunctionID
+	Constructor  FunctionID
 	Storage      StorageKind
 	ResolvedType TypeID
 }
@@ -23,8 +24,10 @@ type ResolvedCallArgument struct {
 // LiteralDefaults identifies the architecture-selected semantic defaults for
 // ambiguous integer and float literals.
 type LiteralDefaults struct {
-	Int   TypeID
-	Float TypeID
+	Int              TypeID
+	Float            TypeID
+	IntConstructor   FunctionID
+	FloatConstructor FunctionID
 }
 
 type ResolvedCallPlan struct {
@@ -65,7 +68,12 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			if !ok {
 				return false
 			}
+			constructor, ok := p.defaultLiteralConstructor(call, argument, defaultType)
+			if !ok {
+				return false
+			}
 			resolved.Adaptation = AdaptLiteral
+			resolved.Constructor = constructor
 			resolved.ResolvedType = defaultType
 		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
 			defaultType, ok := p.defaultLiteralType(argument)
@@ -105,6 +113,44 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		return ResolvedCallPlan{}, false
 	}
 	return plan, true
+}
+
+func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallArgument, target TypeID) (FunctionID, bool) {
+	if !argument.Literal.Valid() || !target.Valid() {
+		return 0, false
+	}
+	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)
+	if !ok {
+		return 0, false
+	}
+	constructor := p.LiteralDefaults.IntConstructor
+	if defaultKind == LiteralDefaultFloat {
+		constructor = p.LiteralDefaults.FloatConstructor
+	}
+	function, ok := p.ordinaryLiteralConstructor(constructor, target)
+	if !ok {
+		return 0, false
+	}
+	declaration, ok := p.Declarations.Find(function.Declaration)
+	if !ok {
+		return 0, false
+	}
+	if _, visible := p.functionVisibilityDistance(call.Scope, declaration.Name, declaration); !visible {
+		return 0, false
+	}
+	return constructor, true
+}
+
+func (p IndexedProgram) ordinaryLiteralConstructor(id FunctionID, target TypeID) (Function, bool) {
+	function, ok := p.Functions.Find(id)
+	if !ok || function.Generic || function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != target || function.Result != target {
+		return Function{}, false
+	}
+	declaration, ok := p.Declarations.Find(function.Declaration)
+	if !ok || declaration.Kind != DeclFunction {
+		return Function{}, false
+	}
+	return function, true
 }
 
 func (p IndexedProgram) literalTargetsGenericParameter(typeID TypeID) bool {

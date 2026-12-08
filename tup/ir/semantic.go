@@ -216,6 +216,22 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 	}
+	for _, defaultConstructor := range []struct {
+		typeID     TypeID
+		functionID FunctionID
+	}{
+		{p.LiteralDefaults.Int, p.LiteralDefaults.IntConstructor},
+		{p.LiteralDefaults.Float, p.LiteralDefaults.FloatConstructor},
+	} {
+		if defaultConstructor.functionID.Valid() {
+			if !defaultConstructor.typeID.Valid() {
+				return false
+			}
+			if _, ok := p.ordinaryLiteralConstructor(defaultConstructor.functionID, defaultConstructor.typeID); !ok {
+				return false
+			}
+		}
+	}
 	for _, alias := range p.ImportAliases {
 		if !p.validImportAliasBinding(alias) {
 			return false

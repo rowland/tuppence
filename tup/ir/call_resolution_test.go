@@ -139,31 +139,59 @@ func TestIndexedProgramFiltersLiteralConstructorByApplicability(t *testing.T) {
 func TestIndexedProgramDefaultsGenericLiteralToSemanticInt(t *testing.T) {
 	program := IndexedProgram{
 		Types:           TypeTable{{ID: TypeID(20), Name: "a", Kind: TypeGenericParameter, Declaration: DeclID(1)}, {ID: TypeID(10), Name: "Int", Kind: TypeNominal, Declaration: DeclID(10), HomeModule: ModuleID(1), Origin: testOrigin()}},
-		LiteralDefaults: LiteralDefaults{Int: TypeID(10)},
-		Declarations:    DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "bar", Kind: DeclFunction, Origin: testOrigin()}},
-		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Int: TypeID(10), IntConstructor: FunctionID(2)},
+		Declarations:    DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "bar", Kind: DeclFunction, Origin: testOrigin()}, {ID: DeclID(2), Scope: ScopeID(1), Name: "Int", Kind: DeclFunction, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}, {ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(10)}}, Result: TypeID(10), Effect: EffectPure, Origin: testOrigin()}},
 	}
 	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "bar", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralAmbiguous: true}}, Origin: testOrigin()}
 	plan, ok := program.ResolveCallPlan(call, FunctionID(1))
-	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptLiteral || plan.Arguments[0].ResolvedType != TypeID(10) || plan.Arguments[0].Storage != 0 {
-		t.Fatalf("generic literal must default through semantic Int, not storage constructor: %+v, ok=%t", plan, ok)
+	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptLiteral || plan.Arguments[0].ResolvedType != TypeID(10) || plan.Arguments[0].Constructor != FunctionID(2) || plan.Arguments[0].Storage != 0 {
+		t.Fatalf("generic literal must record the visible ordinary Int constructor, not storage construction: %+v, ok=%t", plan, ok)
 	}
 }
 
 func TestIndexedProgramDefaultsSingleCandidateGenericTemplateLiteral(t *testing.T) {
 	program := IndexedProgram{
 		Types:           TypeTable{{ID: TypeID(20), Name: "a", Kind: TypeGenericParameter, Declaration: DeclID(1)}, {ID: TypeID(10), Name: "Int", Kind: TypeNominal, Declaration: DeclID(10), HomeModule: ModuleID(1), Origin: testOrigin()}},
-		LiteralDefaults: LiteralDefaults{Int: TypeID(10)},
-		Declarations:    DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "bar", Kind: DeclFunction, Origin: testOrigin()}},
-		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Int: TypeID(10), IntConstructor: FunctionID(2)},
+		Declarations:    DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "bar", Kind: DeclFunction, Origin: testOrigin()}, {ID: DeclID(2), Scope: ScopeID(1), Name: "Int", Kind: DeclFunction, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}, {ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(10)}}, Result: TypeID(10), Effect: EffectPure, Origin: testOrigin()}},
 	}
 	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "bar", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true}}, Origin: testOrigin()}
 	if got := program.FindCallCandidates(call); !slices.Equal(got, []FunctionID{1}) {
 		t.Fatalf("single generic candidate was not retained: %v", got)
 	}
 	plan, ok := program.ResolveCallPlan(call, FunctionID(1))
-	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptLiteral || plan.Arguments[0].ResolvedType != TypeID(10) || plan.Arguments[0].Storage != 0 {
-		t.Fatalf("single generic literal must default through semantic Int, not storage constructor: %+v, ok=%t", plan, ok)
+	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptLiteral || plan.Arguments[0].ResolvedType != TypeID(10) || plan.Arguments[0].Constructor != FunctionID(2) || plan.Arguments[0].Storage != 0 {
+		t.Fatalf("single generic literal must record the ordinary Int constructor, not storage construction: %+v, ok=%t", plan, ok)
+	}
+}
+
+func TestIndexedProgramRejectsForgedGenericLiteralConstructor(t *testing.T) {
+	program := IndexedProgram{
+		Types:           TypeTable{{ID: TypeID(20), Name: "a", Kind: TypeGenericParameter, Declaration: DeclID(1)}, {ID: TypeID(10), Name: "Int", Kind: TypeNominal, Declaration: DeclID(10), HomeModule: ModuleID(1), Origin: testOrigin()}, {ID: TypeID(11), Name: "Other", Kind: TypeNominal, Declaration: DeclID(11), HomeModule: ModuleID(1), Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Int: TypeID(10), IntConstructor: FunctionID(2)},
+		Declarations:    DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "bar", Kind: DeclFunction, Origin: testOrigin()}, {ID: DeclID(2), Scope: ScopeID(1), Name: "Int", Kind: DeclFunction, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}, {ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(10)}}, Result: TypeID(11), Effect: EffectPure, Origin: testOrigin()}},
+	}
+	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "bar", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true}}, Origin: testOrigin()}
+	if _, ok := program.ResolveCallPlan(call, FunctionID(1)); ok {
+		t.Fatal("generic defaulting must reject a constructor whose result is not the semantic default type")
+	}
+}
+
+func TestIndexedProgramGenericDefaultDoesNotUsePrimitiveStorageConstructor(t *testing.T) {
+	program := IndexedProgram{
+		Types:           TypeTable{{ID: TypeID(20), Name: "a", Kind: TypeGenericParameter, Declaration: DeclID(1)}, {ID: TypeID(10), Name: "Int", Kind: TypeNominal, Declaration: DeclID(10), HomeModule: ModuleID(1), Origin: testOrigin()}},
+		Constructors:    TypeConstructorTable{{Type: TypeID(10), Storage: StorageI64, Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Int: TypeID(10), IntConstructor: FunctionID(2)},
+		Declarations:    DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "bar", Kind: DeclFunction, Origin: testOrigin()}, {ID: DeclID(2), Scope: ScopeID(1), Name: "Int", Kind: DeclFunction, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}, {ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(10)}}, Result: TypeID(10), Effect: EffectPure, Origin: testOrigin()}},
+	}
+	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "bar", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true}}, Origin: testOrigin()}
+	plan, ok := program.ResolveCallPlan(call, FunctionID(1))
+	if !ok || plan.Arguments[0].Constructor != FunctionID(2) || plan.Arguments[0].Storage != 0 {
+		t.Fatalf("generic default must use ordinary Int constructor metadata, not primitive storage: %+v, ok=%t", plan, ok)
 	}
 }
 

@@ -175,7 +175,7 @@ func (p IndexedProgram) Dump() string {
 	}
 
 	out.WriteString("literal_defaults:\n")
-	fmt.Fprintf(&out, "  int=%d float=%d\n", p.LiteralDefaults.Int, p.LiteralDefaults.Float)
+	fmt.Fprintf(&out, "  int=%d int_constructor=%d float=%d float_constructor=%d\n", p.LiteralDefaults.Int, p.LiteralDefaults.IntConstructor, p.LiteralDefaults.Float, p.LiteralDefaults.FloatConstructor)
 
 	out.WriteString("module_resolution:\n")
 	fmt.Fprintf(&out, "  program_root=%s search_paths=%v\n", p.ModuleResolution.ProgramRoot, p.ModuleResolution.SearchPaths)
