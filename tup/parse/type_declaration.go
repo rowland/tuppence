@@ -1179,12 +1179,12 @@ func LabeledTupleTypeMember(tokens []tok.Token) (*ast.LabeledTupleTypeMember, []
 		return nil, tokens, ErrNoMatch
 	}
 
-	member, remainder, err := TupleTypeMember(remainder)
+	member, remainder, err := tupleTypeMember(remainder, true)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	return ast.NewLabeledTupleTypeMember(annotations, identifier, member.Type), remainder, nil
+	return ast.NewLabeledTupleTypeMember(annotations, identifier, member.Type, member.Default), remainder, nil
 }
 
 // labeled_tuple_type_members = labeled_tuple_type_member { "," labeled_tuple_type_member } .
@@ -1226,17 +1226,22 @@ func LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []t
 // nilable types, tuple types, local type references, and literals.
 
 func TupleTypeMember(tokens []tok.Token) (*ast.TupleTypeMember, []tok.Token, error) {
+	return tupleTypeMember(tokens, false)
+}
+
+func tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
 	annotations, remainder, err := Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	var memberType ast.FunctionTypeParameterType
-	if memberType, remainder, err = tupleTypeMemberType(remainder); err != nil {
+	var defaultValue ast.Expression
+	if memberType, defaultValue, remainder, err = tupleTypeMemberValue(remainder, literalAsDefault); err != nil {
 		return nil, remainder, err
 	}
 
-	return ast.NewTupleTypeMember(annotations, memberType), remainder, nil
+	return ast.NewTupleTypeMember(annotations, memberType, defaultValue), remainder, nil
 }
 
 // tuple_type_members = tuple_type_member { "," tuple_type_member } .
@@ -1245,6 +1250,9 @@ func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Toke
 	first, remainder, err := TupleTypeMember(tokens)
 	if err != nil {
 		return nil, remainder, err
+	}
+	if first.Default != nil {
+		return nil, remainder, errorExpecting("tuple type member type", remainder)
 	}
 
 	members := []ast.TupleTypeMemberNode{first}
@@ -1260,6 +1268,9 @@ func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Toke
 		} else if err != nil {
 			return nil, remainder2, err
 		}
+		if next.Default != nil {
+			return nil, remainder2, errorExpecting("tuple type member type", remainder2)
+		}
 
 		members = append(members, next)
 		remainder = remainder2
@@ -1268,46 +1279,57 @@ func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Toke
 	return members, remainder, nil
 }
 
-func tupleTypeMemberType(tokens []tok.Token) (ast.FunctionTypeParameterType, []tok.Token, error) {
+func tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
 	if nilableType, remainder, err := NilableType(tokens); err == nil {
-		return nilableType, remainder, nil
+		return nilableType, nil, remainder, nil
 	} else if err != ErrNoMatch {
-		return nil, remainder, err
+		return nil, nil, remainder, err
 	}
 
 	if functionType, remainder, err := FunctionType(tokens); err == nil {
-		return functionType, remainder, nil
+		return functionType, nil, remainder, nil
 	} else if err != ErrNoMatch {
-		return nil, remainder, err
+		return nil, nil, remainder, err
+	}
+
+	if literalAsDefault {
+		if literal, remainder, err := Literal(tokens); err == nil {
+			return nil, literal, remainder, nil
+		} else if err != ErrNoMatch {
+			return nil, nil, remainder, err
+		}
 	}
 
 	if tupleType, remainder, err := TupleType(tokens); err == nil {
-		return tupleType, remainder, nil
+		return tupleType, nil, remainder, nil
 	} else if err != ErrNoMatch {
-		return nil, remainder, err
+		return nil, nil, remainder, err
 	}
 
 	if localTypeReference, remainder, err := LocalTypeReference(tokens); err == nil {
 		memberType, ok := any(localTypeReference).(ast.FunctionTypeParameterType)
 		if !ok {
-			return nil, remainder, errorExpecting("tuple type member type", remainder)
+			return nil, nil, remainder, errorExpecting("tuple type member type", remainder)
 		}
-		return memberType, remainder, nil
+		return memberType, nil, remainder, nil
 	} else if err != ErrNoMatch {
-		return nil, remainder, err
+		return nil, nil, remainder, err
 	}
 
 	if literal, remainder, err := Literal(tokens); err == nil {
+		if literalAsDefault {
+			return nil, literal, remainder, nil
+		}
 		memberType, ok := any(literal).(ast.FunctionTypeParameterType)
 		if !ok {
-			return nil, remainder, errorExpecting("tuple type member type", remainder)
+			return nil, nil, remainder, errorExpecting("tuple type member type", remainder)
 		}
-		return memberType, remainder, nil
+		return memberType, nil, remainder, nil
 	} else if err != ErrNoMatch {
-		return nil, remainder, err
+		return nil, nil, remainder, err
 	}
 
-	return nil, tokens, ErrNoMatch
+	return nil, nil, tokens, ErrNoMatch
 }
 
 func ContractFieldType(tokens []tok.Token) (ast.ContractFieldType, []tok.Token, error) {

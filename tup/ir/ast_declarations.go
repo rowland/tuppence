@@ -10,16 +10,30 @@ import (
 // CollectedTypeDeclarations contains IR declarations and scope entries derived
 // from parsed type declarations. Type bodies are resolved separately.
 type CollectedTypeDeclarations struct {
-	Declarations DeclarationTable
-	Entries      []ScopeEntry
-	Types        TypeTable
-	References   []TypeReference
-	Structured   []CollectedStructuredType
-	Diagnostics  []Diagnostic
-	importRHS    map[TypeReferenceID]collectedTypeImport // Non-nil for an atomic module-import batch.
+	Declarations    DeclarationTable
+	Entries         []ScopeEntry
+	Types           TypeTable
+	References      []TypeReference
+	Structured      []CollectedStructuredType
+	PendingDefaults []CollectedPendingDefault
+	Diagnostics     []Diagnostic
+	importRHS       map[TypeReferenceID]collectedTypeImport // Non-nil for an atomic module-import batch.
 }
 
-// A present entry with no qualifier denotes an inline import, even for an empty path.
+type CollectedPendingDefault struct {
+	Declaration    DeclID
+	StructuredType TypeID
+	Element        int
+	Name           string
+	Expression     ast.Expression
+	Scope          ScopeID
+	Origin         Origin
+}
+
+func (d CollectedPendingDefault) Valid() bool {
+	return d.Declaration.Valid() && d.StructuredType.Valid() && d.Element >= 0 && d.Expression != nil && d.Scope.Valid() && d.Origin.Valid()
+}
+
 type collectedTypeImport struct {
 	qualifier string
 	path      string
@@ -72,6 +86,17 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	}
 	if len(collected.Diagnostics) != 0 {
 		p.Diagnostics = append(p.Diagnostics, collected.Diagnostics...)
+		return false
+	}
+	for _, pending := range collected.PendingDefaults {
+		if !pending.Valid() {
+			return false
+		}
+	}
+	if len(collected.PendingDefaults) != 0 {
+		for _, pending := range collected.PendingDefaults {
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
+		}
 		return false
 	}
 	scopeIndex := -1
@@ -416,11 +441,27 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			elements := make([]CollectedStructuredElement, 0, len(tuple.Members))
 			for i, member := range tuple.Members {
 				var memberType ast.FunctionTypeParameterType
+				var memberDefault ast.Expression
+				var memberName string
 				switch member := member.(type) {
 				case *ast.TupleTypeMember:
 					memberType = member.Type
+					memberDefault = member.Default
 				case *ast.LabeledTupleTypeMember:
 					memberType = member.Type
+					memberDefault = member.Default
+					if member.Identifier != nil {
+						memberName = member.Identifier.Name
+					}
+				}
+				if memberDefault != nil {
+					memberOrigin := origin
+					if memberDefault.Pos().Filename != "" {
+						memberOrigin = Origin{Primary: Span{File: file, Start: uint32(memberDefault.Pos().Offset), End: uint32(memberDefault.End().Offset)}}
+					}
+					result.PendingDefaults = append(result.PendingDefaults, CollectedPendingDefault{Declaration: declaration, StructuredType: id, Element: i, Name: memberName, Expression: memberDefault, Scope: scope, Origin: memberOrigin})
+					elements = append(elements, CollectedStructuredElement{})
+					continue
 				}
 				element, ok := collect(memberType, TypeTuple, depth+1, i, declaration, origin)
 				if !ok {
@@ -553,7 +594,13 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		}
 		rootType := &result.Structured[len(result.Structured)-1]
 		if rootType.Declaration == irDeclaration.ID && rootType.Kind == kind {
+			oldID := rootType.ID
 			rootType.ID = TypeID(irDeclaration.ID)
+			for i := range result.PendingDefaults {
+				if result.PendingDefaults[i].Declaration == irDeclaration.ID && result.PendingDefaults[i].StructuredType == oldID {
+					result.PendingDefaults[i].StructuredType = rootType.ID
+				}
+			}
 			if rootType.Origin.Primary.End > origin.Primary.End {
 				result.Declarations[len(result.Declarations)-1].Origin.Primary.End = rootType.Origin.Primary.End
 			}

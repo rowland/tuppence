@@ -56,14 +56,19 @@ type TupleTypeMember struct {
 	BaseNode
 	Annotations *Annotations // Optional annotations
 	Type        FunctionTypeParameterType
+	Default     Expression // Optional field default; mutually exclusive with Type
 }
 
-func NewTupleTypeMember(annotations *Annotations, memberType FunctionTypeParameterType) *TupleTypeMember {
-	return &TupleTypeMember{
+func NewTupleTypeMember(annotations *Annotations, memberType FunctionTypeParameterType, defaultValue ...Expression) *TupleTypeMember {
+	member := &TupleTypeMember{
 		BaseNode:    BaseNode{Type: NodeTupleTypeMember},
 		Annotations: annotations,
 		Type:        memberType,
 	}
+	if len(defaultValue) != 0 {
+		member.Default = defaultValue[0]
+	}
+	return member
 }
 
 func (t *TupleTypeMember) String() string {
@@ -73,7 +78,11 @@ func (t *TupleTypeMember) String() string {
 		builder.WriteString(t.Annotations.String())
 	}
 
-	builder.WriteString(t.Type.String())
+	if t.Default != nil {
+		builder.WriteString(t.Default.String())
+	} else if t.Type != nil {
+		builder.WriteString(t.Type.String())
+	}
 	return builder.String()
 }
 
@@ -84,15 +93,20 @@ type LabeledTupleTypeMember struct {
 	Annotations *Annotations // Optional annotations
 	Identifier  *Identifier  // Field name
 	Type        FunctionTypeParameterType
+	Default     Expression // Optional field default; mutually exclusive with Type
 }
 
-func NewLabeledTupleTypeMember(annotations *Annotations, identifier *Identifier, memberType FunctionTypeParameterType) *LabeledTupleTypeMember {
-	return &LabeledTupleTypeMember{
+func NewLabeledTupleTypeMember(annotations *Annotations, identifier *Identifier, memberType FunctionTypeParameterType, defaultValue ...Expression) *LabeledTupleTypeMember {
+	member := &LabeledTupleTypeMember{
 		BaseNode:    BaseNode{Type: NodeLabeledTupleTypeMember},
 		Annotations: annotations,
 		Identifier:  identifier,
 		Type:        memberType,
 	}
+	if len(defaultValue) != 0 {
+		member.Default = defaultValue[0]
+	}
+	return member
 }
 
 func (l *LabeledTupleTypeMember) String() string {
@@ -104,7 +118,11 @@ func (l *LabeledTupleTypeMember) String() string {
 
 	builder.WriteString(l.Identifier.String())
 	builder.WriteString(": ")
-	builder.WriteString(l.Type.String())
+	if l.Default != nil {
+		builder.WriteString(l.Default.String())
+	} else if l.Type != nil {
+		builder.WriteString(l.Type.String())
+	}
 	return builder.String()
 }
 
