@@ -8,6 +8,27 @@ func TestFunctionPreservesSignature(t *testing.T) {
 		t.Fatal("function signature must be preserved")
 	}
 }
+func TestStorageConstructorHasRepresentationInput(t *testing.T) {
+	function := Function{ID: 1, Declaration: 2, Parameters: []FunctionParameter{{Name: "value", Storage: StorageI8}}, Result: 3, Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()}
+	if !function.Valid() || !function.Parameters[0].Valid() {
+		t.Fatal("storage input must be distinct from the semantic result type")
+	}
+	for name, mutate := range map[string]func(*Function){
+		"both types":    func(f *Function) { f.Parameters[0].Type = 3 },
+		"wrong storage": func(f *Function) { f.Parameters[0].Storage = StorageI32 },
+		"default":       func(f *Function) { f.Parameters[0].Default = 1 },
+		"no marker":     func(f *Function) { f.Storage = 0 },
+		"any marker":    func(f *Function) { f.Any = true },
+	} {
+		f := function
+		f.Parameters = append([]FunctionParameter(nil), function.Parameters...)
+		mutate(&f)
+		if f.Valid() {
+			t.Errorf("%s must be invalid", name)
+		}
+	}
+}
+
 func TestFunctionStorageMetadataRequiresOrdinaryPureConstructorSignature(t *testing.T) {
 	base := Function{ID: FunctionID(1), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(3)}}, Result: TypeID(3), Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()}
 	if !base.Valid() {

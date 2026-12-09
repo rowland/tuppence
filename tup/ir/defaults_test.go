@@ -16,7 +16,7 @@ func TestTupleMemberAndFunctionParameterDefaultsAreValidatedAndDumped(t *testing
 	if got := program.Functions[0].Parameters[1].Default; got != DefaultID(1) {
 		t.Fatalf("generated constructor default = %d, want 1", got)
 	}
-	if dump := program.Dump(); !strings.Contains(dump, "element_defaults=[0 1]") || !strings.Contains(dump, "{\"value\" 20 default=1}") {
+	if dump := program.Dump(); !strings.Contains(dump, "element_defaults=[0 1]") || !strings.Contains(dump, "{\"value\" 20 storage=0 default=1}") {
 		t.Fatalf("dump must retain default metadata:\n%s", dump)
 	}
 }

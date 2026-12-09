@@ -439,7 +439,7 @@ func (p IndexedProgram) Valid() bool {
 				}
 				seenParameterNames[parameter.Name] = struct{}{}
 			}
-			if !p.validTypeForGenericOwner(parameter.Type, function.Declaration, seenTypes, false) {
+			if parameter.Storage == 0 && !p.validTypeForGenericOwner(parameter.Type, function.Declaration, seenTypes, false) {
 				return false
 			}
 		}
@@ -504,11 +504,36 @@ func (p IndexedProgram) Valid() bool {
 	}
 	for _, expression := range p.Expressions {
 		if expression.Literal.Valid() {
+			if expression.Literal != LiteralInteger && expression.LiteralApplicability != (IntegerLiteralApplicability{}) {
+				return false
+			}
 			if !expression.Valid() || !p.typeVisible(expression.Scope, expression.ResolvedType) {
 				return false
 			}
-			if _, ok := p.ordinaryLiteralConstructor(expression.Constructor, expression.ResolvedType); !ok {
+			constructor, ok := p.ordinaryLiteralConstructor(expression.Constructor, expression.ResolvedType)
+			if !ok {
 				return false
+			}
+			declaration, ok := p.Declarations.Find(constructor.Declaration)
+			if !ok {
+				return false
+			}
+			if _, visible := p.functionCandidateVisibilityDistance(expression.Scope, declaration); !visible {
+				return false
+			}
+			if constructor.Parameters[0].Storage != 0 {
+				if expression.Literal == LiteralInteger {
+					_, _, magnitude, valid := integerLiteralFacts(expression.LiteralText)
+					if !valid || expression.LiteralApplicability != IntegerLiteralApplicabilityForMagnitude(magnitude) {
+						return false
+					}
+				} else if expression.Literal == LiteralFloat && !isFloatLiteralSpelling(expression.LiteralText) {
+					return false
+				}
+				argument := CallArgument{Literal: expression.Literal, LiteralApplicability: expression.LiteralApplicability, LiteralNegated: expression.LiteralNegated}
+				if _, applicable := SelectLiteralStorage(expression.Literal, []StorageKind{constructor.Storage}); !applicable || !literalStorageAllowed(argument, constructor.Storage) {
+					return false
+				}
 			}
 			continue
 		}
@@ -681,7 +706,7 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 		return false
 	}
 	for i := range left {
-		if left[i].Type != right[i].Type {
+		if left[i].Type != right[i].Type || left[i].Storage != right[i].Storage {
 			return false
 		}
 	}

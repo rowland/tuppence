@@ -150,8 +150,8 @@ shadow = fn() _ {
 		want  []FunctionID
 	}{
 		{"typed", main, CallArgument{Type: importedSeed}, []FunctionID{p.Functions[0].ID}},
-		{"literal", main, CallArgument{Literal: LiteralInteger}, []FunctionID{p.Functions[0].ID}},
-		{"shadowed literal", inner.Scope, CallArgument{Literal: LiteralInteger}, nil},
+		{"literal", main, CallArgument{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}, []FunctionID{p.Functions[0].ID}},
+		{"shadowed literal", inner.Scope, CallArgument{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}, nil},
 		{"shadowed typed", inner.Scope, CallArgument{Type: importedSeed}, []FunctionID{p.Functions[0].ID}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
@@ -218,7 +218,7 @@ outer = fn() _ {
 				t.Fatalf("invalid nested block fixture:\n%s", p.Dump())
 			}
 			for _, scope := range []ScopeID{site.Scope, block} {
-				call := CallExpr{ID: 1, Scope: scope, Name: "pick", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: site.Origin}
+				call := CallExpr{ID: 1, Scope: scope, Name: "pick", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: site.Origin}
 				if got := p.FindCallCandidates(call); !slices.Equal(got, wantLiteral) {
 					t.Errorf("scope %d: literal pick candidates = %v, want %v", scope, got, wantLiteral)
 				}

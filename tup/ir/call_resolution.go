@@ -39,6 +39,11 @@ type ResolvedCallPlan struct {
 // It inserts only a unique suitable existing cast function; it does not rank
 // overloads or synthesize cast functions.
 func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (ResolvedCallPlan, bool) {
+	for _, argument := range call.Arguments {
+		if !argument.Valid() {
+			return ResolvedCallPlan{}, false
+		}
+	}
 	function, ok := p.Functions.Find(functionID)
 	if !ok || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return ResolvedCallPlan{}, false
@@ -74,11 +79,33 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			}
 			resolved.Adaptation = AdaptLiteral
 			resolved.Constructor = constructor
+			selected, _ := p.Functions.Find(constructor)
+			resolved.Storage = selected.Storage
 			resolved.ResolvedType = defaultType
 		} else if argument.Literal.Valid() && argument.LiteralAmbiguous {
 			defaultType, ok := p.defaultLiteralType(call.Scope, argument)
 			if !ok {
 				return false
+			}
+			// Legacy default records may have no constructor or a semantic-input
+			// constructor. Apply the new storage-input path when configured.
+			constructorID := p.LiteralDefaults.IntConstructor
+			if kind, _ := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange); kind == LiteralDefaultFloat {
+				constructorID = p.LiteralDefaults.FloatConstructor
+			}
+			if constructorID.Valid() {
+				constructor, found := p.ordinaryLiteralConstructor(constructorID, defaultType)
+				if !found {
+					return false
+				}
+				selected, ok := p.defaultLiteralConstructor(call, argument, defaultType)
+				if !ok {
+					return false
+				}
+				if constructor.Parameters[0].Storage != 0 {
+					resolved.Constructor = selected
+					resolved.Storage = constructor.Storage
+				}
 			}
 			resolved.ResolvedType = defaultType
 			if defaultType == parameter.Type {
@@ -102,7 +129,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			} else {
 				var admissible []StorageKind
 				for _, constructor := range p.Constructors {
-					if constructor.Type == parameter.Type && literalStorageAllowed(argument, constructor.Storage) {
+					if constructor.Type == parameter.Type && legacyLiteralStorageAllowed(argument, constructor.Storage) {
 						admissible = append(admissible, constructor.Storage)
 					}
 				}
@@ -316,10 +343,13 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 	byStorage := make(map[StorageKind]FunctionID)
 	var admissible []StorageKind
 	for _, function := range p.Functions {
-		if function.Storage == 0 || !function.Storage.Valid() || !literalStorageAllowed(argument, function.Storage) {
+		if function.Storage == 0 || !function.Storage.Valid() {
 			continue
 		}
 		if _, ok := p.ordinaryLiteralConstructor(function.ID, target); !ok {
+			continue
+		}
+		if function.Parameters[0].Storage != 0 && !literalStorageAllowed(argument, function.Storage) || function.Parameters[0].Storage == 0 && !legacyLiteralStorageAllowed(argument, function.Storage) {
 			continue
 		}
 		declaration, ok := p.Declarations.Find(function.Declaration)
@@ -357,6 +387,19 @@ func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallAr
 	if !ok {
 		return 0, false
 	}
+	if function.Parameters[0].Storage == 0 && function.Storage != 0 && !legacyLiteralStorageAllowed(argument, function.Storage) {
+		return 0, false
+	}
+	if function.Parameters[0].Storage != 0 {
+		if !literalStorageAllowed(argument, function.Storage) {
+			return 0, false
+		}
+	}
+	if function.Storage != 0 {
+		if _, applicable := SelectLiteralStorage(argument.Literal, []StorageKind{function.Storage}); !applicable {
+			return 0, false
+		}
+	}
 	declaration, ok := p.Declarations.Find(function.Declaration)
 	if !ok {
 		return 0, false
@@ -369,7 +412,7 @@ func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallAr
 
 func (p IndexedProgram) ordinaryLiteralConstructor(id FunctionID, target TypeID) (Function, bool) {
 	function, ok := p.Functions.Find(id)
-	if !ok || function.ResultPending || function.Generic || function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != target || function.Result != target {
+	if !ok || !function.Valid() || function.ResultPending || function.Generic || function.Any || function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Result != target || !(function.Parameters[0].Type == target && function.Parameters[0].Storage == 0 || function.Storage.Valid() && function.Parameters[0].Storage == function.Storage && function.Parameters[0].Valid()) {
 		return Function{}, false
 	}
 	declaration, ok := p.Declarations.Find(function.Declaration)
@@ -486,8 +529,18 @@ func (p IndexedProgram) resolveImportedType(current Scope, selectedImport Import
 }
 
 func literalStorageAllowed(argument CallArgument, storage StorageKind) bool {
-	if argument.Literal != LiteralInteger || (argument.LiteralApplicability.Positive == 0 && argument.LiteralApplicability.Negated == 0) {
+	if argument.Literal == LiteralInteger && argument.LiteralNegated && storage >= StorageU8 && storage <= StorageU64 {
+		return false
+	}
+	if argument.Literal != LiteralInteger {
 		return true
 	}
 	return argument.LiteralApplicability.Allows(argument.LiteralNegated, storage)
+}
+
+func legacyLiteralStorageAllowed(argument CallArgument, storage StorageKind) bool {
+	if argument.Literal == LiteralInteger && argument.LiteralApplicability == (IntegerLiteralApplicability{}) {
+		return !argument.LiteralNegated || storage < StorageU8 || storage > StorageU64
+	}
+	return literalStorageAllowed(argument, storage)
 }

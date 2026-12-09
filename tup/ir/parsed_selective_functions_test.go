@@ -160,7 +160,7 @@ constructor: fn(x: Unit) Unit { x }
 			unit.DefaultConstructor, unit.Element, unit.Elements, unit.ElementNames, unit.ElementDefaults = 0, 0, nil, nil, nil
 			p.Types[0] = unit
 			main, _ := p.Modules.Find(p.PrimaryModule)
-			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.callName, Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: main.Origin}
+			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.callName, Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: main.Origin}
 			candidates := p.FindCallCandidates(call)
 			if !slices.Equal(candidates, []FunctionID{constructor.ID}) {
 				t.Fatalf("literal candidates = %v, want %v\n%s", candidates, constructor.ID, p.Dump())

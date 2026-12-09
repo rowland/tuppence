@@ -19,12 +19,13 @@ func (e EffectKind) Valid() bool {
 type FunctionParameter struct {
 	Name    string // Source label; empty for a positional-only formal.
 	Type    TypeID
-	Default DefaultID // Optional field/formal default; zero means required.
+	Storage StorageKind // Internal representation input, mutually exclusive with Type.
+	Default DefaultID   // Optional field/formal default; zero means required.
 }
 
-// Valid reports whether the parameter has a type and any label is usable.
+// Valid reports whether the parameter has exactly one input representation and a usable label.
 func (p FunctionParameter) Valid() bool {
-	return p.Type.Valid() && (p.Name == "" || p.Name != "_" && strings.TrimSpace(p.Name) != "")
+	return (p.Type.Valid() && p.Storage == 0 || !p.Type.Valid() && p.Storage.Valid() && p.Default == 0) && (p.Name == "" || p.Name != "_" && strings.TrimSpace(p.Name) != "")
 }
 
 // namedParameterIndex never treats a positional-only formal as named.
@@ -95,7 +96,7 @@ type Function struct {
 	FieldRequirements    []FieldProjectionRequirement
 	Any                  bool // Set when a parsed formal parameter has the open any type.
 	Cast                 bool
-	Storage              StorageKind // Runtime storage descriptor for an ordinary literal constructor.
+	Storage              StorageKind // Internal storage descriptor for an ordinary literal constructor.
 	BodyReference        ExprID      // Direct imported value use; not a lowered return or result type.
 	Origin               Origin
 }
@@ -106,8 +107,13 @@ func (f Function) Valid() bool {
 		f.ResultPending && f.Result.Valid() || f.Generic && f.Any || !f.Generic && (len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
 		return false
 	}
-	if f.Storage != 0 && (!f.Storage.Valid() || f.ResultPending || f.Generic || f.Cast || f.Effect != EffectPure || len(f.Parameters) != 1 || !f.Result.Valid() || f.Parameters[0].Type != f.Result) {
+	if f.Storage != 0 && (!f.Storage.Valid() || f.ResultPending || f.Generic || f.Cast || f.Effect != EffectPure || len(f.Parameters) != 1 || !f.Result.Valid() || !(f.Parameters[0].Type == f.Result && f.Parameters[0].Storage == 0 || f.Parameters[0].Storage == f.Storage && f.Parameters[0].Valid())) {
 		return false
+	}
+	for _, parameter := range f.Parameters {
+		if parameter.Storage != 0 && (f.Storage == 0 || f.Any || !parameter.Valid()) {
+			return false
+		}
 	}
 	for _, requirement := range f.Requirements {
 		if !requirement.Valid() {

@@ -153,7 +153,7 @@ shadow = fn() _ {
 	if got := p.FindCallCandidates(call); !slices.Equal(got, []FunctionID{pick}) {
 		t.Fatalf("typed argument candidates = %v, want %v", got, pick)
 	}
-	call.Arguments[0] = CallArgument{Literal: LiteralInteger}
+	call.Arguments[0] = CallArgument{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}
 	if got := p.FindCallCandidates(call); !slices.Equal(got, []FunctionID{pick}) {
 		t.Fatalf("I32-admissible literal candidates = %v, want %v via Local", got, pick)
 	}

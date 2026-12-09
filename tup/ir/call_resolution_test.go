@@ -55,6 +55,9 @@ func TestIndexedProgramResolvesLiteralConstructor(t *testing.T) {
 		Scopes:       ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "I8", Declaration: DeclID(2)}}, Origin: testOrigin()}},
 	}
 	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true}}, Origin: testOrigin()}
+	if got := program.FindCallCandidates(call); !slices.Equal(got, []FunctionID{1}) {
+		t.Fatalf("category-only legacy constructor candidate: %v", got)
+	}
 	plan, ok := program.ResolveCallPlan(call, FunctionID(1))
 	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptLiteral || plan.Arguments[0].Storage != StorageI32 || plan.Arguments[0].ResolvedType != 0 {
 		t.Fatal("literal call plan must select the first admissible storage constructor without prematurely assigning a semantic type")
@@ -63,7 +66,7 @@ func TestIndexedProgramResolvesLiteralConstructor(t *testing.T) {
 
 func TestIndexedProgramLiteralVisibilityRejectsScopeLessOtherwiseValidTarget(t *testing.T) {
 	program := literalVisibilityFixture()
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("literal storage must reject a scope-less target even when its type and constructor records are otherwise valid")
 	}
@@ -72,7 +75,7 @@ func TestIndexedProgramLiteralVisibilityRejectsScopeLessOtherwiseValidTarget(t *
 func TestIndexedProgramLiteralVisibilityRejectsTargetWithoutBindingEntry(t *testing.T) {
 	program := literalVisibilityFixture()
 	program.Scopes = ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Origin: testOrigin()}}
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("literal storage must reject a target with valid declaration scope but no visible binding entry or import alias")
 	}
@@ -83,7 +86,7 @@ func TestIndexedProgramRejectsLiteralWithoutConstructor(t *testing.T) {
 		Declarations: DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "take", Kind: DeclFunction, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, FunctionID(1)); ok {
 		t.Fatal("literal call plan must reject a parameter without a storage constructor")
 	}
@@ -104,7 +107,7 @@ func literalVisibilityFixture() IndexedProgram {
 func TestIndexedProgramLiteralVisibilityRejectsAbsentTargetTypeRecord(t *testing.T) {
 	program := literalVisibilityFixture()
 	program.Types = nil
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("literal storage must reject a target TypeID absent from the type table")
 	}
@@ -113,7 +116,7 @@ func TestIndexedProgramLiteralVisibilityRejectsAbsentTargetTypeRecord(t *testing
 func TestIndexedProgramLiteralVisibilityRejectsInvalidTargetTypeID(t *testing.T) {
 	program := literalVisibilityFixture()
 	program.Functions[0].Parameters[0].Type = 0
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("literal storage must reject an invalid zero target TypeID")
 	}
@@ -123,7 +126,7 @@ func TestIndexedProgramLiteralVisibilityRejectsForgedTargetInPartialFixture(t *t
 	program := literalVisibilityFixture()
 	program.Types[0].Declaration = 99
 	program.Scopes = nil
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("partial fixtures must still reject a target type whose declaration is absent")
 	}
@@ -151,7 +154,7 @@ func TestIndexedProgramLiteralStorageRequiresVisibleDescriptorBinding(t *testing
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if got := base.FindCallCandidates(call); len(got) != 1 || got[0] != 1 {
 		t.Fatalf("prolog-visible storage descriptor must keep the ordinary candidate: %v", got)
 	}
@@ -211,7 +214,7 @@ func TestIndexedProgramLiteralVisibilityRejectsForgedLocalAlias(t *testing.T) {
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: 1, Scope: 2, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 2, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("forged local type alias must not make a literal storage descriptor visible")
 	}
@@ -252,7 +255,7 @@ func TestIndexedProgramLiteralVisibilityRejectsForgedModuleAlias(t *testing.T) {
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("forged module type alias must not make a literal storage descriptor visible")
 	}
@@ -292,7 +295,7 @@ func TestIndexedProgramLiteralVisibilityRejectsForgedAliasesOutsideValidatedScop
 				program.Declarations[1].Scope = useScope
 				program.TypeReferences[0].Reference.Scope = useScope
 			}
-			call := CallExpr{ID: 1, Scope: useScope, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+			call := CallExpr{ID: 1, Scope: useScope, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 			if _, ok := program.ResolveCallPlan(call, 1); ok {
 				t.Fatalf("forged %s-scope type alias must not expose literal storage", kind)
 			}
@@ -313,7 +316,7 @@ func TestIndexedProgramLiteralVisibilityAcceptsLegitimateBlockAndLoopBindings(t 
 			program.Scopes[0].Entries = []ScopeEntry{{Name: "I8", Declaration: 1}}
 			program.Functions[0].Declaration = 2
 			program.Declarations = append(program.Declarations, Declaration{ID: 2, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()})
-			call := CallExpr{ID: 1, Scope: 3, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+			call := CallExpr{ID: 1, Scope: 3, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 			if plan, ok := program.ResolveCallPlan(call, 1); !ok || plan.Arguments[0].Storage != StorageI8 {
 				t.Fatalf("legitimate %s-scope lookup must retain literal storage: %+v, ok=%t", kind, plan, ok)
 			}
@@ -355,7 +358,7 @@ func TestIndexedProgramLiteralVisibilityAcceptsLegitimateModuleAlias(t *testing.
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if plan, ok := program.ResolveCallPlan(call, 1); !ok || plan.Arguments[0].Storage != StorageI8 {
 		t.Fatalf("legitimate module type alias must expose its literal storage descriptor: %+v, ok=%t", plan, ok)
 	}
@@ -390,7 +393,7 @@ func ordinaryNamedModuleAliasLiteralFixture() IndexedProgram {
 
 func TestIndexedProgramLiteralVisibilityAcceptsOrdinaryNamedModuleAlias(t *testing.T) {
 	program := ordinaryNamedModuleAliasLiteralFixture()
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if plan, ok := program.ResolveCallPlan(call, 1); !ok || plan.Arguments[0].Storage != StorageI8 {
 		t.Fatalf("legitimate named module type alias must expose its literal storage descriptor: %+v, ok=%t", plan, ok)
 	}
@@ -430,7 +433,7 @@ func TestIndexedProgramLiteralVisibilityRejectsForgedTargetTypeRecord(t *testing
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: 1, Scope: 2, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 2, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if _, ok := program.ResolveCallPlan(call, 1); ok {
 		t.Fatal("a forged target type record must not make a local alias literal storage visible")
 	}
@@ -463,7 +466,7 @@ func TestIndexedProgramLiteralVisibilityIgnoresStaleAliasOutsideActiveScope(t *t
 		Constructors: TypeConstructorTable{{Type: 20, Storage: StorageI8, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	if plan, ok := program.ResolveCallPlan(call, 1); !ok || plan.Arguments[0].Storage != StorageI8 {
 		t.Fatalf("active prolog binding must ignore stale alias in unrelated scope: %+v, ok=%t", plan, ok)
 	}
@@ -669,6 +672,22 @@ func TestIndexedProgramFiltersLiteralConstructorByApplicability(t *testing.T) {
 	}
 }
 
+func TestLegacySemanticConstructorAcceptsCategoryOnlyInteger(t *testing.T) {
+	program := IndexedProgram{
+		Types:        TypeTable{{ID: 20, Name: "Int8", Kind: TypeNominal, Declaration: 20, HomeModule: 1, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Int8", Kind: DeclFunction, Origin: testOrigin()}, {ID: 20, Scope: 1, Name: "Int8", Kind: DeclType, Origin: testOrigin()}},
+		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Type: 20}}, Effect: EffectPure, Origin: testOrigin()}, {ID: 2, Declaration: 2, Parameters: []FunctionParameter{{Type: 20}}, Result: 20, Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()}},
+		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Int8", Declaration: 20}}, Origin: testOrigin()}},
+	}
+	call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	if got := program.FindCallCandidates(call); !slices.Equal(got, []FunctionID{1}) {
+		t.Fatalf("category-only semantic constructor candidate: %v", got)
+	}
+	if plan, ok := program.ResolveCallPlan(call, 1); !ok || plan.Arguments[0].Constructor != 2 {
+		t.Fatalf("category-only semantic constructor plan: %+v, ok=%t", plan, ok)
+	}
+}
+
 func TestIndexedProgramPlansConcreteLiteralConstructorFromFunctionStorage(t *testing.T) {
 	program := IndexedProgram{
 		Types: TypeTable{{ID: TypeID(20), Name: "Int8", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()}},
@@ -707,6 +726,74 @@ func TestIndexedProgramPlansConcreteLiteralConstructorFromFunctionStorage(t *tes
 	}
 }
 
+func TestLiteralConstructorRepresentationSafety(t *testing.T) {
+	for _, representation := range []string{"table", "semantic", "storage"} {
+		t.Run(representation, func(t *testing.T) {
+			program := IndexedProgram{
+				Types:        TypeTable{{ID: 20, Name: "Number", Kind: TypeNominal, Declaration: 20, HomeModule: 1, Origin: testOrigin()}},
+				Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Number", Kind: DeclFunction, Origin: testOrigin()}, {ID: 20, Scope: 1, Name: "Number", Kind: DeclType, Origin: testOrigin()}},
+				Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Type: 20}}, Effect: EffectPure, Origin: testOrigin()}},
+				Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Number", Declaration: 20}}, Origin: testOrigin()}},
+			}
+			if representation == "table" {
+				program.Constructors = TypeConstructorTable{{Type: 20, Storage: StorageU8, Origin: testOrigin()}}
+			} else {
+				param := FunctionParameter{Type: 20}
+				if representation == "storage" {
+					param = FunctionParameter{Storage: StorageU8}
+				}
+				program.Functions = append(program.Functions, Function{ID: 2, Declaration: 2, Parameters: []FunctionParameter{param}, Result: 20, Effect: EffectPure, Storage: StorageU8, Origin: testOrigin()})
+			}
+			for _, tc := range []struct {
+				name string
+				arg  CallArgument
+				want bool
+			}{
+				{"unknown positive", CallArgument{Literal: LiteralInteger}, representation != "storage"},
+				{"unknown negative", CallArgument{Literal: LiteralInteger, LiteralNegated: true}, false},
+				{"known positive", CallArgument{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}, true},
+				{"known negative", CallArgument{Literal: LiteralInteger, LiteralNegated: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}, false},
+			} {
+				t.Run(tc.name, func(t *testing.T) {
+					call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{tc.arg}, Origin: testOrigin()}
+					if got := program.FindCallCandidates(call); (len(got) == 1) != tc.want {
+						t.Errorf("candidates=%v, want match %t", got, tc.want)
+					}
+					if plan, ok := program.ResolveCallPlan(call, 1); ok != tc.want {
+						t.Errorf("plan=%+v ok=%t, want %t", plan, ok, tc.want)
+					}
+				})
+			}
+		})
+	}
+}
+
+func TestIndexedProgramPlansConcreteLiteralConstructorFromStorageInput(t *testing.T) {
+	program := IndexedProgram{
+		Types:        TypeTable{{ID: 20, Name: "Int8", Kind: TypeNominal, Declaration: 20, HomeModule: 1, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Int8", Kind: DeclFunction, Origin: testOrigin()}, {ID: 20, Scope: 1, Name: "Int8", Kind: DeclType, Origin: testOrigin()}},
+		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Type: 20}}, Effect: EffectPure, Origin: testOrigin()}, {ID: 2, Declaration: 2, Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: 20, Effect: EffectPure, Storage: StorageI8, Origin: testOrigin()}},
+		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Int8", Declaration: 20}}, Origin: testOrigin()}},
+	}
+	for _, negated := range []bool{false, true} {
+		call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralNegated: negated}}, Origin: testOrigin()}
+		if plan, ok := program.ResolveCallPlan(call, 1); ok {
+			t.Errorf("unknown applicability negated=%t accepted: %+v", negated, plan)
+		}
+	}
+	for _, tc := range []struct {
+		magnitude     byte
+		negated, want bool
+	}{{127, false, true}, {128, false, false}, {128, true, true}, {129, true, false}} {
+		argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{tc.magnitude}), LiteralNegated: tc.negated}
+		call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{argument}, Origin: testOrigin()}
+		plan, ok := program.ResolveCallPlan(call, 1)
+		if ok != tc.want || ok && (plan.Arguments[0].Constructor != 2 || plan.Arguments[0].Storage != StorageI8) {
+			t.Errorf("magnitude %d negated %t: plan=%+v ok=%t, want %t", tc.magnitude, tc.negated, plan, ok, tc.want)
+		}
+	}
+}
+
 func TestIndexedProgramRejectsInvalidConcreteLiteralConstructorMetadata(t *testing.T) {
 	program := IndexedProgram{
 		Types: TypeTable{{ID: TypeID(20), Name: "Int8", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()}},
@@ -738,6 +825,69 @@ func TestIndexedProgramDefaultsGenericLiteralToSemanticInt(t *testing.T) {
 	plan, ok := program.ResolveCallPlan(call, FunctionID(1))
 	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptLiteral || plan.Arguments[0].ResolvedType != TypeID(10) || plan.Arguments[0].Constructor != FunctionID(2) || plan.Arguments[0].Storage != 0 {
 		t.Fatalf("generic literal must record the visible ordinary Int constructor, not storage construction: %+v, ok=%t", plan, ok)
+	}
+}
+
+func TestAmbiguousStorageInputDefaultConstructorApplicability(t *testing.T) {
+	program := IndexedProgram{
+		Types:           TypeTable{{ID: 10, Name: "Int", Kind: TypeNominal, Declaration: 10, HomeModule: 1, Origin: testOrigin()}, {ID: 11, Name: "Other", Kind: TypeNominal, Declaration: 11, HomeModule: 1, Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Int: 10, IntConstructor: 2},
+		Declarations:    DeclarationTable{{ID: 1, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Int", Kind: DeclFunction, Origin: testOrigin()}, {ID: 3, Scope: 1, Name: "convert", Kind: DeclFunction, Origin: testOrigin()}, {ID: 10, Scope: 1, Name: "Int", Kind: DeclType, Origin: testOrigin()}, {ID: 11, Scope: 1, Name: "Other", Kind: DeclType, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Type: 10}}, Effect: EffectPure, Origin: testOrigin()}, {ID: 2, Declaration: 2, Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: 10, Storage: StorageI8, Effect: EffectPure, Origin: testOrigin()}, {ID: 3, Declaration: 3, Parameters: []FunctionParameter{{Type: 10}}, Result: 11, Cast: true, Effect: EffectPure, Origin: testOrigin()}},
+		Scopes:          ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Int", Declaration: 10}, {Name: "convert", Declaration: 3}}, Origin: testOrigin()}},
+	}
+	for _, cast := range []bool{false, true} {
+		if cast {
+			program.Functions[0].Parameters[0].Type = 11
+		}
+		for _, negated := range []bool{false, true} {
+			call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralAmbiguous: true, LiteralNegated: negated}}, Origin: testOrigin()}
+			if plan, ok := program.ResolveCallPlan(call, 1); ok {
+				t.Errorf("cast=%t unknown applicability negated=%t accepted: %+v", cast, negated, plan)
+			}
+		}
+		for _, tc := range []struct {
+			magnitude     byte
+			negated, want bool
+		}{{128, false, false}, {128, true, true}, {129, true, false}} {
+			argument := CallArgument{Literal: LiteralInteger, LiteralAmbiguous: true, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{tc.magnitude}), LiteralNegated: tc.negated}
+			call := CallExpr{ID: 1, Scope: 1, Name: "take", Arguments: []CallArgument{argument}, Origin: testOrigin()}
+			plan, ok := program.ResolveCallPlan(call, 1)
+			if ok != tc.want {
+				t.Errorf("cast=%t magnitude=%d negative=%t: ok=%t plan=%+v", cast, tc.magnitude, tc.negated, ok, plan)
+				continue
+			}
+			if ok && (plan.Arguments[0].Constructor != 2 || plan.Arguments[0].Storage != StorageI8 || plan.Arguments[0].ResolvedType != 10 || cast && (plan.Arguments[0].Adaptation != AdaptCast || plan.Arguments[0].Cast != 3) || !cast && plan.Arguments[0].Adaptation != AdaptLiteral) {
+				t.Errorf("cast=%t: invalid plan %+v", cast, plan)
+			}
+		}
+	}
+}
+
+func TestStorageInputDefaultConstructorApplicability(t *testing.T) {
+	program := IndexedProgram{
+		Types:           TypeTable{{ID: 20, Name: "a", Kind: TypeGenericParameter, Declaration: 1}, {ID: 10, Name: "Int", Kind: TypeNominal, Declaration: 10, HomeModule: 1, Origin: testOrigin()}},
+		LiteralDefaults: LiteralDefaults{Int: 10, IntConstructor: 2},
+		Declarations:    DeclarationTable{{ID: 1, Scope: 1, Name: "bar", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Int", Kind: DeclFunction, Origin: testOrigin()}, {ID: 10, Scope: 1, Name: "Int", Kind: DeclType, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: 1, Declaration: 1, Generic: true, GenericParameters: []string{"a"}, Parameters: []FunctionParameter{{Type: 20}}, Result: 20, Effect: EffectPure, Origin: testOrigin()}, {ID: 2, Declaration: 2, Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: 10, Storage: StorageI8, Effect: EffectPure, Origin: testOrigin()}},
+		Scopes:          ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Int", Declaration: 10}}, Origin: testOrigin()}},
+	}
+	for _, negated := range []bool{false, true} {
+		call := CallExpr{ID: 1, Scope: 1, Name: "bar", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralNegated: negated}}, Origin: testOrigin()}
+		if plan, ok := program.ResolveCallPlan(call, 1); ok {
+			t.Errorf("unknown applicability negated=%t accepted: %+v", negated, plan)
+		}
+	}
+	for _, tc := range []struct {
+		magnitude byte
+		want      bool
+	}{{127, true}, {128, false}} {
+		argument := CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{tc.magnitude})}
+		call := CallExpr{ID: 1, Scope: 1, Name: "bar", Arguments: []CallArgument{argument}, Origin: testOrigin()}
+		plan, ok := program.ResolveCallPlan(call, 1)
+		if ok != tc.want || ok && (plan.Arguments[0].Constructor != 2 || plan.Arguments[0].Storage != StorageI8) {
+			t.Errorf("magnitude %d: plan=%+v ok=%t, want %t", tc.magnitude, plan, ok, tc.want)
+		}
 	}
 }
 
@@ -788,7 +938,7 @@ func TestIndexedProgramGenericDefaultDoesNotUsePrimitiveStorageConstructor(t *te
 	}
 }
 
-func TestIndexedProgramIgnoresIntegerApplicabilityOnFloatLiteral(t *testing.T) {
+func TestIndexedProgramRejectsIntegerApplicabilityOnFloatLiteral(t *testing.T) {
 	program := IndexedProgram{
 		Types:        TypeTable{{ID: TypeID(20), Name: "Float", Kind: TypeNominal, Declaration: DeclID(2), HomeModule: ModuleID(1), Origin: testOrigin()}},
 		Constructors: TypeConstructorTable{{Type: TypeID(20), Storage: StorageF32, Origin: testOrigin()}, {Type: TypeID(20), Storage: StorageI8, Origin: testOrigin()}},
@@ -811,8 +961,11 @@ func TestIndexedProgramIgnoresIntegerApplicabilityOnFloatLiteral(t *testing.T) {
 			}
 			call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{argument}, Origin: testOrigin()}
 			plan, ok := program.ResolveCallPlan(call, FunctionID(1))
-			if !ok || plan.Arguments[0].Storage != StorageF32 {
-				t.Fatalf("float constructor plan=%+v, ok=%t; want storage %v", plan, ok, StorageF32)
+			if ok != tc.wantValid {
+				t.Fatalf("float constructor plan=%+v, ok=%t; want ok=%t", plan, ok, tc.wantValid)
+			}
+			if ok && plan.Arguments[0].Storage != StorageF32 {
+				t.Fatalf("float constructor plan=%+v; want storage %v", plan, StorageF32)
 			}
 		})
 	}

@@ -102,7 +102,7 @@ func (p IndexedProgram) Dump() string {
 			if i > 0 {
 				out.WriteByte(' ')
 			}
-			fmt.Fprintf(&out, "{%q %d default=%d}", parameter.Name, parameter.Type, parameter.Default)
+			fmt.Fprintf(&out, "{%q %d storage=%d default=%d}", parameter.Name, parameter.Type, parameter.Storage, parameter.Default)
 		}
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		if function.BodyReference.Valid() {

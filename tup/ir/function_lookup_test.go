@@ -59,7 +59,7 @@ func TestIndexedProgramMatchesLiteralThroughTypeConstructor(t *testing.T) {
 		Declarations: DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "parse", Kind: DeclFunction, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Effect: EffectPure, Origin: testOrigin()}},
 	}
-	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "parse", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true}}, Origin: testOrigin()}
+	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "parse", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	matches := program.FindCallCandidates(call)
 	if len(matches) != 1 || matches[0] != FunctionID(1) {
 		t.Fatal("literal argument must match a parameter with an admissible storage constructor")
@@ -81,7 +81,7 @@ func TestIndexedProgramMarksAmbiguousLiteralCandidates(t *testing.T) {
 			{ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(21)}}, Effect: EffectPure, Origin: testOrigin()},
 		},
 	}
-	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger}}, Origin: testOrigin()}
+	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	result := program.FindCallCandidatesWithResolution(call)
 	if len(result.Functions) != 2 || !result.Call.Arguments[0].LiteralAmbiguous {
 		t.Fatal("multiple literal candidates must mark the literal ambiguous")
