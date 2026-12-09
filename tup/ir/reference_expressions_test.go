@@ -19,6 +19,37 @@ func TestReferenceExpressionValidity(t *testing.T) {
 	}
 }
 
+func TestReferenceExpressionRejectsNonliteralDecodedValue(t *testing.T) {
+	r := ReferenceExpr{ID: 1, Scope: 1, Declaration: 2, LiteralValue: "forged", Origin: testOrigin()}
+	if r.Valid() {
+		t.Fatal("nonliteral reference accepted decoded literal value")
+	}
+}
+
+func TestStringReferenceMetadataValidity(t *testing.T) {
+	base := ReferenceExpr{ID: 1, Scope: 1, Literal: LiteralString, LiteralText: `"text"`, LiteralValue: "text", LiteralTemplate: true, ResolvedType: 1, Constructor: 1, Adaptation: AdaptLiteral, Origin: testOrigin()}
+	ambiguous := base
+	ambiguous.LiteralAmbiguous = true
+	if !ambiguous.Valid() {
+		t.Fatal("non-default string reference must permit ambiguity metadata")
+	}
+	for name, tamper := range map[string]func(*ReferenceExpr){
+		"negated":                func(r *ReferenceExpr) { r.LiteralNegated = true },
+		"out of range":           func(r *ReferenceExpr) { r.LiteralOutOfRange = true },
+		"positive applicability": func(r *ReferenceExpr) { r.LiteralApplicability.Positive = 1 },
+		"negative applicability": func(r *ReferenceExpr) { r.LiteralApplicability.Negated = 1 },
+		"ambiguous default":      func(r *ReferenceExpr) { r.InsertedDefault = true; r.LiteralAmbiguous = true },
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := base
+			tamper(&r)
+			if r.Valid() {
+				t.Fatal("accepted forged string metadata")
+			}
+		})
+	}
+}
+
 func TestReferenceExpressionAcceptsParserDecodedEscapedImportPath(t *testing.T) {
 	reference := ReferenceExpr{
 		ID: ExprID(1), Scope: ScopeID(1), Declaration: DeclID(2), Name: "answer",

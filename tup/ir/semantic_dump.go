@@ -140,6 +140,9 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "  %d scope=%d declaration=%d function=%d value=%d", expression.ID, expression.Scope, expression.Declaration, expression.Function, expression.Value)
 		if expression.Literal.Valid() {
 			fmt.Fprintf(&out, " literal=%d literal_text=%q resolved_type=%d constructor=%d adaptation=%d", expression.Literal, expression.LiteralText, expression.ResolvedType, expression.Constructor, expression.Adaptation)
+			if expression.Literal == LiteralString {
+				fmt.Fprintf(&out, " literal_value=%q", expression.LiteralValue)
+			}
 			if expression.InsertedDefault {
 				out.WriteString(" inserted_default=true")
 			}

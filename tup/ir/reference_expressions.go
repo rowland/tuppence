@@ -24,6 +24,7 @@ type ReferenceExpr struct {
 	ImportOrigin         Origin // Origin of the local module import binding.
 	Literal              LiteralKind
 	LiteralText          string
+	LiteralValue         string // Decoded bytes for basic string literals.
 	LiteralTemplate      bool
 	InsertedDefault      bool // Implicit Int/Float construction, not an explicit call.
 	LiteralAmbiguous     bool
@@ -46,12 +47,21 @@ func (r ReferenceExpr) Valid() bool {
 		return false
 	}
 	if r.Literal.Valid() {
+		if r.Literal == LiteralString {
+			decoded, ok := decodeStringLiteral(r.LiteralText)
+			if !ok || decoded != r.LiteralValue || r.LiteralNegated || r.LiteralOutOfRange ||
+				(r.InsertedDefault && r.LiteralAmbiguous) || r.LiteralApplicability != (IntegerLiteralApplicability{}) {
+				return false
+			}
+		} else if r.LiteralValue != "" {
+			return false
+		}
 		return r.Declaration == 0 && !r.Function.Valid() && !r.Value.Valid() && r.Name == "" && r.Qualifier == "" &&
 			r.ImportPath == "" && !r.ImportBinding.Valid() && !r.ImportModule.Valid() && !r.ImportOrigin.Valid() &&
 			r.LiteralTemplate && strings.TrimSpace(r.LiteralText) == r.LiteralText && r.LiteralText != "" &&
 			r.ResolvedType.Valid() && r.Constructor.Valid() && r.Adaptation == AdaptLiteral
 	}
-	if !r.Declaration.Valid() {
+	if r.LiteralValue != "" || !r.Declaration.Valid() {
 		return false
 	}
 	if r.Name != "" {

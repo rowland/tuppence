@@ -425,6 +425,8 @@ func (p IndexedProgram) defaultLiteralType(scope ScopeID, argument CallArgument)
 	name := "Int"
 	if defaultKind == LiteralDefaultFloat {
 		name = "Float"
+	} else if defaultKind == LiteralDefaultString {
+		name = "String"
 	}
 	// Reject cyclic ancestry before resolving any binding: alias validation also
 	// walks parent scopes and must never see a malformed cyclic path.

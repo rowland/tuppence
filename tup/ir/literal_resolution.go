@@ -8,11 +8,12 @@ type LiteralKind uint8
 const (
 	LiteralInteger LiteralKind = iota + 1
 	LiteralFloat
+	LiteralString
 )
 
 // Valid reports whether the literal category is recognized.
 func (k LiteralKind) Valid() bool {
-	return k >= LiteralInteger && k <= LiteralFloat
+	return k >= LiteralInteger && k <= LiteralString
 }
 
 // LiteralStoragePriority returns storage kinds in the order used when resolving
@@ -20,6 +21,9 @@ func (k LiteralKind) Valid() bool {
 func LiteralStoragePriority(kind LiteralKind) []StorageKind {
 	if !kind.Valid() {
 		return nil
+	}
+	if kind == LiteralString {
+		return []StorageKind{StorageBytes}
 	}
 	if kind == LiteralFloat {
 		return []StorageKind{StorageF16, StorageF32, StorageF64, StorageBytes}
@@ -149,12 +153,16 @@ type LiteralDefaultKind uint8
 const (
 	LiteralDefaultInt LiteralDefaultKind = iota + 1
 	LiteralDefaultFloat
+	LiteralDefaultString
 )
 
 // DefaultLiteralKind returns the configured default for an ambiguous literal.
 func DefaultLiteralKind(kind LiteralKind, outOfIntegerRange bool) (LiteralDefaultKind, bool) {
 	if !kind.Valid() {
 		return 0, false
+	}
+	if kind == LiteralString {
+		return LiteralDefaultString, true
 	}
 	if kind == LiteralFloat || outOfIntegerRange {
 		return LiteralDefaultFloat, true

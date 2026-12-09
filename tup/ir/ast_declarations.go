@@ -110,6 +110,13 @@ func fieldDefaultLiteral(expression ast.Expression) (CallArgument, string, bool)
 		if literal != nil && isFloatLiteralSpelling(literal.Value) {
 			return CallArgument{Literal: LiteralFloat, LiteralTemplate: true}, literal.Value, true
 		}
+	case *ast.StringLiteral:
+		if literal != nil {
+			decoded, ok := decodeStringLiteral(literal.Value)
+			if ok && decoded == literal.StringValue {
+				return CallArgument{Literal: LiteralString, LiteralTemplate: true}, literal.Value, true
+			}
+		}
 	}
 	return CallArgument{}, "", false
 }
@@ -256,6 +263,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 									message := "integer field default requires a visible Int type"
 									if argument.Literal == LiteralFloat {
 										message = "float field default requires a visible Float type"
+									} else if argument.Literal == LiteralString {
+										message = "string field default requires a visible String type"
 									}
 									p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
 									return false
@@ -368,6 +377,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			message := "integer field default requires a visible Int type"
 			if argument.Literal == LiteralFloat {
 				message = "float field default requires a visible Float type"
+			} else if argument.Literal == LiteralString {
+				message = "string field default requires a visible String type"
 			}
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
 			return false
@@ -380,6 +391,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			message := "configured integer field default constructor is unavailable"
 			if argument.Literal == LiteralFloat {
 				message = "configured float field default constructor is unavailable"
+			} else if argument.Literal == LiteralString {
+				message = "string field default constructor is unavailable"
 			}
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: message, Origin: pending.Origin})
 			return false
@@ -390,6 +403,9 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		nextExpr := nextExpressionID(append(slices.Clone(p.Expressions), generatedExpressions...))
 		nextDefault := nextDefaultID(append(slices.Clone(p.Defaults), generatedDefaults...))
 		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+		if argument.Literal == LiteralString {
+			expression.LiteralValue, _ = decodeStringLiteral(literalText)
+		}
 		generatedExpressions = append(generatedExpressions, expression)
 		generatedDefaults = append(generatedDefaults, Default{ID: nextDefault, Expression: nextExpr, InsertedDefault: true, Scope: pending.Scope, Origin: pending.Origin})
 		structuredTypes[structuredIndex].ElementDefaults[pending.Element] = nextDefault
