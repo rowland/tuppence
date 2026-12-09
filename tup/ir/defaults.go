@@ -3,10 +3,11 @@ package ir
 // Default preserves a field/formal default expression together with the
 // declaration environment in which that expression was collected.
 type Default struct {
-	ID         DefaultID
-	Expression ExprID
-	Scope      ScopeID
-	Origin     Origin
+	ID              DefaultID
+	Expression      ExprID
+	InsertedDefault bool
+	Scope           ScopeID
+	Origin          Origin
 }
 
 // Valid reports whether the default has a complete identity and provenance.

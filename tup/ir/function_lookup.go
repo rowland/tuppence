@@ -201,6 +201,45 @@ candidates:
 			result.GenericBindings = append(result.GenericBindings, candidate)
 		}
 	}
+	if !call.Curry {
+		hasExactArity := false
+		for _, id := range result.Functions {
+			function, _ := p.Functions.Find(id)
+			if len(function.Parameters) == len(call.Arguments) {
+				hasExactArity = true
+				break
+			}
+		}
+		if hasExactArity {
+			result.Functions = slices.DeleteFunc(result.Functions, func(id FunctionID) bool {
+				function, _ := p.Functions.Find(id)
+				return len(function.Parameters) != len(call.Arguments)
+			})
+		}
+	}
+	if len(result.Functions) > 1 && len(call.Arguments) == 1 && call.Arguments[0].Literal.Valid() {
+		owner := p.callConstructorType(call)
+		allStorage := owner.Valid() && (call.Qualifier == "" || call.Name == "new")
+		for _, id := range result.Functions {
+			function, ordinary := p.ordinaryLiteralConstructor(id, owner)
+			allStorage = allStorage && ordinary && len(function.Parameters) == 1 && function.Parameters[0].Storage.Valid() && function.Storage == function.Parameters[0].Storage && literalStorageAllowed(call.Arguments[0], function.Storage)
+		}
+		if allStorage {
+			byStorage := make(map[StorageKind][]FunctionID)
+			var storages []StorageKind
+			for _, id := range result.Functions {
+				function, _ := p.Functions.Find(id)
+				storage := function.Parameters[0].Storage
+				if len(byStorage[storage]) == 0 {
+					storages = append(storages, storage)
+				}
+				byStorage[storage] = append(byStorage[storage], id)
+			}
+			if storage, ok := SelectLiteralStorage(call.Arguments[0].Literal, storages); ok && len(byStorage[storage]) == 1 {
+				result.Functions = byStorage[storage]
+			}
+		}
+	}
 	if len(result.Functions) != 0 {
 		result.RequirementFailures = nil
 	}
@@ -239,7 +278,36 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 	return false
 }
 
+// callConstructorType resolves both T(...) and T.new(...) through the visible type binding.
+func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
+	name := call.Name
+	if call.Qualifier != "" {
+		name = call.Qualifier
+	}
+	types := p.FindTypeCandidates(call.Scope, name)
+	if len(types) != 1 {
+		return 0
+	}
+	return types[0]
+}
+
 func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declaration) (int, bool) {
+	if owner := p.callConstructorType(call); owner.Valid() {
+		typ, ok := p.Types.Find(owner)
+		name := call.Name
+		if call.Qualifier == "" {
+			name = "new"
+		}
+		ownerDeclaration := typ.Declaration
+		if ok && !ownerDeclaration.Valid() && typ.DefaultConstructor.Valid() {
+			if generated, found := p.Declarations.Find(typ.DefaultConstructor); found {
+				if owner, exists := p.Declarations.Find(generated.OwnerType); exists && owner.Kind == DeclType {
+					ownerDeclaration = owner.ID
+				}
+			}
+		}
+		return 0, ok && ownerDeclaration.Valid() && declaration.Name == name && declaration.OwnerType == ownerDeclaration
+	}
 	if call.Qualifier != "" {
 		return 0, declaration.Name == call.Name && p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
 	}
@@ -247,6 +315,9 @@ func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declar
 }
 
 func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name string, declaration Declaration) (int, bool) {
+	if declaration.OwnerType.Valid() {
+		return 0, false
+	}
 	caller, callerOK := p.Scopes.Find(callScope)
 	declScope, declOK := p.Scopes.Find(declaration.Scope)
 	canonical := name == declaration.Name
@@ -300,7 +371,7 @@ func (p IndexedProgram) functionVisible(scope ScopeID, declaration Declaration) 
 }
 
 func (p IndexedProgram) qualifiedFunctionVisible(callScope ScopeID, qualifier string, declaration Declaration) bool {
-	return p.qualifiedDeclarationVisible(callScope, qualifier, declaration)
+	return !declaration.OwnerType.Valid() && p.qualifiedDeclarationVisible(callScope, qualifier, declaration)
 }
 
 func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier string, declaration Declaration) bool {
@@ -409,7 +480,7 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 
 // mapCallArgumentSlots visits each actual argument in source order, with its formal slot.
 func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit func(CallArgument, int) bool) bool {
-	if !call.Curry && len(call.Arguments) != len(parameters) || len(call.Arguments) > len(parameters) {
+	if len(call.Arguments) > len(parameters) {
 		return false
 	}
 	matched := make([]bool, len(parameters))
@@ -425,6 +496,13 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 			return false
 		}
 		matched[index] = true
+	}
+	if !call.Curry {
+		for index, parameter := range parameters {
+			if !matched[index] && !parameter.Default.Valid() {
+				return false
+			}
+		}
 	}
 	return true
 }
@@ -625,6 +703,9 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 }
 
 func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, parameter FunctionParameter, function Function, scope ScopeID) bool {
+	if parameter.Storage.Valid() {
+		return argument.Literal.Valid() && literalStorageAllowed(argument, parameter.Storage)
+	}
 	if function.Generic || function.Any {
 		return argument.Type.Valid() || argument.Literal.Valid()
 	}
@@ -637,15 +718,6 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 	if !p.typeVisible(scope, parameter.Type) {
 		return false
 	}
-	if _, _, ok := p.literalConstructor(scope, parameter.Type, argument); ok {
-		return true
-	}
-	var admissible []StorageKind
-	for _, constructor := range p.Constructors {
-		if constructor.Type == parameter.Type && legacyLiteralStorageAllowed(argument, constructor.Storage) {
-			admissible = append(admissible, constructor.Storage)
-		}
-	}
-	_, ok := SelectLiteralStorage(argument.Literal, admissible)
+	_, _, ok := p.literalConstructor(scope, parameter.Type, argument)
 	return ok
 }

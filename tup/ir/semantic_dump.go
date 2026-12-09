@@ -140,6 +140,9 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "  %d scope=%d declaration=%d function=%d value=%d", expression.ID, expression.Scope, expression.Declaration, expression.Function, expression.Value)
 		if expression.Literal.Valid() {
 			fmt.Fprintf(&out, " literal=%d literal_text=%q resolved_type=%d constructor=%d adaptation=%d", expression.Literal, expression.LiteralText, expression.ResolvedType, expression.Constructor, expression.Adaptation)
+			if expression.InsertedDefault {
+				out.WriteString(" inserted_default=true")
+			}
 		}
 		if expression.Name != "" {
 			span := expression.Origin.Primary
@@ -157,6 +160,9 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("defaults:\n")
 	for _, defaultValue := range p.Defaults {
+		if defaultValue.InsertedDefault {
+			fmt.Fprintf(&out, "  inserted_default=%d\n", defaultValue.ID)
+		}
 		fmt.Fprintf(&out, "  %d expression=%d scope=%d origin_file=%d origin_start=%d origin_end=%d\n", defaultValue.ID, defaultValue.Expression, defaultValue.Scope, defaultValue.Origin.Primary.File, defaultValue.Origin.Primary.Start, defaultValue.Origin.Primary.End)
 	}
 

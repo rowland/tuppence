@@ -40,7 +40,7 @@ func (p IndexedProgram) BindGenericCallArguments(call CallExpr, id FunctionID) (
 func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Function) (genericArgumentMatch, bool) {
 	bindings := genericArgumentMatch{
 		TypeArguments:     make([]TypeID, len(function.GenericParameters)),
-		ArgumentsDeferred: len(call.Arguments) < len(function.Parameters),
+		ArgumentsDeferred: call.Curry && len(call.Arguments) < len(function.Parameters),
 	}
 	if !matchCallArguments(call, function.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
 		if !argument.Valid() {

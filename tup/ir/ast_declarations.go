@@ -389,9 +389,9 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		}
 		nextExpr := nextExpressionID(append(slices.Clone(p.Expressions), generatedExpressions...))
 		nextDefault := nextDefaultID(append(slices.Clone(p.Defaults), generatedDefaults...))
-		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
 		generatedExpressions = append(generatedExpressions, expression)
-		generatedDefaults = append(generatedDefaults, Default{ID: nextDefault, Expression: nextExpr, Scope: pending.Scope, Origin: pending.Origin})
+		generatedDefaults = append(generatedDefaults, Default{ID: nextDefault, Expression: nextExpr, InsertedDefault: true, Scope: pending.Scope, Origin: pending.Origin})
 		structuredTypes[structuredIndex].ElementDefaults[pending.Element] = nextDefault
 	}
 	// Reserve IDs after the whole collected batch. The batch's declarations are

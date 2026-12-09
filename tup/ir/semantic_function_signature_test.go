@@ -26,7 +26,7 @@ func TestIndexedProgramStorageInputConstructor(t *testing.T) {
 	program := IndexedProgram{
 		Modules:      ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
 		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Origin: testOrigin()}},
-		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "new", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 2, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()}},
 		Types:        TypeTable{{ID: 1, Name: "Item", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: 1, Storage: StorageI8, Effect: EffectPure, Origin: testOrigin()}},
 	}
@@ -47,7 +47,7 @@ func TestIndexedProgramRejectsLiteralInapplicableToStorageConstructor(t *testing
 	program := IndexedProgram{
 		Modules:      ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
 		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Origin: testOrigin()}},
-		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "new", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 2, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()}},
 		Types:        TypeTable{{ID: 1, Name: "Item", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: 1, Storage: StorageI8, Effect: EffectPure, Origin: testOrigin()}},
 		Expressions:  ExpressionTable{{ID: 1, Scope: 1, Literal: LiteralFloat, LiteralText: "1.5", LiteralTemplate: true, ResolvedType: 1, Constructor: 1, Adaptation: AdaptLiteral, Origin: testOrigin()}},
@@ -70,7 +70,7 @@ func TestIndexedProgramRejectsLiteralInapplicableToStorageConstructor(t *testing
 		{name: "missing integer metadata", literal: LiteralInteger, storage: StorageI8, magnitude: 128, metadata: "missing"},
 		{name: "negative integer in range", literal: LiteralInteger, storage: StorageI8, magnitude: 128, negated: true, want: true},
 		{name: "negative integer out of range", literal: LiteralInteger, storage: StorageI8, magnitude: 129, negated: true},
-		{name: "legacy constructor", literal: LiteralFloat, legacy: true, want: true},
+		{name: "owned semantic-input constructor", literal: LiteralFloat, legacy: true, want: true},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -107,7 +107,7 @@ func TestIndexedProgramStorageConstructorFloatSpelling(t *testing.T) {
 	program := IndexedProgram{
 		Modules:      ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
 		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Origin: testOrigin()}},
-		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "new", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 2, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()}},
 		Types:        TypeTable{{ID: 1, Name: "Item", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
 		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Storage: StorageF32}}, Result: 1, Storage: StorageF32, Effect: EffectPure, Origin: testOrigin()}},
 		Expressions:  ExpressionTable{{ID: 1, Scope: 1, Literal: LiteralFloat, LiteralText: "1.5", LiteralTemplate: true, ResolvedType: 1, Constructor: 1, Adaptation: AdaptLiteral, Origin: testOrigin()}},
@@ -119,7 +119,7 @@ func TestIndexedProgramStorageConstructorFloatSpelling(t *testing.T) {
 		{name: "garbage", spelling: "garbage"},
 		{name: "trailing token", spelling: "1.5 extra"},
 		{name: "huge float", spelling: "1." + strings.Repeat("9", 1000), want: true},
-		{name: "legacy unchanged", spelling: "garbage", legacy: true, want: true},
+		{name: "owned semantic-input spelling unchanged", spelling: "garbage", legacy: true, want: true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			program.Expressions[0].LiteralText = tc.spelling

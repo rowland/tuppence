@@ -11,8 +11,8 @@ func TestIndexedProgramLiteralConstructorMustBeVisible(t *testing.T) {
 			{ID: 3, Parent: 1, Module: 1, Kind: ScopeBlock, Origin: testOrigin()},
 		},
 		Declarations: DeclarationTable{
-			{ID: 1, Scope: 2, Name: "new", Kind: DeclFunction, Origin: testOrigin()},
-			{ID: 2, Scope: 1, Name: "Item", Kind: DeclType, Origin: testOrigin()},
+			{ID: 1, Scope: 2, Name: "new", Kind: DeclFunction, OwnerType: 2, Origin: testOrigin()},
+			{ID: 2, Scope: 2, Name: "Item", Kind: DeclType, Origin: testOrigin()},
 		},
 		Types:       TypeTable{{ID: 1, Name: "Item", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
 		Functions:   FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Storage: StorageF32}}, Result: 1, Storage: StorageF32, Effect: EffectPure, Origin: testOrigin()}},
@@ -23,9 +23,9 @@ func TestIndexedProgramLiteralConstructorMustBeVisible(t *testing.T) {
 	}
 	program.Expressions[0].Scope = 3
 	if _, visible := program.functionCandidateVisibilityDistance(3, program.Declarations[0]); visible {
-		t.Fatal("constructor in sibling block unexpectedly visible")
+		t.Fatal("owner and constructor in sibling block unexpectedly visible")
 	}
 	if program.Valid() {
-		t.Fatal("literal must not select a constructor in an inaccessible sibling block")
+		t.Fatal("literal must not select a constructor of an inaccessible sibling-block type")
 	}
 }

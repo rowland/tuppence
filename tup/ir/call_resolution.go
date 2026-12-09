@@ -30,9 +30,15 @@ type LiteralDefaults struct {
 	FloatConstructor FunctionID
 }
 
+type ResolvedDefaultArgument struct {
+	Parameter int
+	Default   DefaultID
+}
+
 type ResolvedCallPlan struct {
 	Function  FunctionID
 	Arguments []ResolvedCallArgument
+	Defaults  []ResolvedDefaultArgument
 }
 
 // ResolveCallPlan resolves argument mappings for one already-selected function.
@@ -55,11 +61,30 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 	if _, visible := p.callVisibilityDistance(call, declaration); !visible {
 		return ResolvedCallPlan{}, false
 	}
+	var generic genericArgumentMatch
+	if function.Generic && len(function.GenericParameters) != 0 {
+		var matched bool
+		generic, matched = p.matchGenericCallArguments(call, function)
+		if !matched {
+			return ResolvedCallPlan{}, false
+		}
+	}
 	plan := ResolvedCallPlan{Function: functionID, Arguments: make([]ResolvedCallArgument, 0, len(call.Arguments))}
 	if !mapCallArgumentSlots(call, function.Parameters, func(argument CallArgument, index int) bool {
 		parameter := function.Parameters[index]
+		if formal, ok := p.Types.Find(parameter.Type); ok && formal.Kind == TypeGenericParameter && formal.Declaration == function.Declaration {
+			for i, name := range function.GenericParameters {
+				if name == formal.Name && i < len(generic.TypeArguments) && generic.TypeArguments[i].Valid() {
+					parameter.Type = generic.TypeArguments[i]
+					break
+				}
+			}
+		}
 		resolved := ResolvedCallArgument{Parameter: index, Source: argument}
-		if argument.Type.Valid() && argument.Type == parameter.Type {
+		if parameter.Storage.Valid() && argument.Literal.Valid() && literalStorageAllowed(argument, parameter.Storage) {
+			resolved.Adaptation = AdaptLiteral
+			resolved.Storage = parameter.Storage
+		} else if argument.Type.Valid() && argument.Type == parameter.Type {
 			resolved.Adaptation = AdaptExact
 		} else if argument.Type.Valid() {
 			casts := p.FindCastFunctions(call.Scope, argument.Type, parameter.Type)
@@ -87,26 +112,13 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			if !ok {
 				return false
 			}
-			// Legacy default records may have no constructor or a semantic-input
-			// constructor. Apply the new storage-input path when configured.
-			constructorID := p.LiteralDefaults.IntConstructor
-			if kind, _ := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange); kind == LiteralDefaultFloat {
-				constructorID = p.LiteralDefaults.FloatConstructor
+			constructor, ok := p.defaultLiteralConstructor(call, argument, defaultType)
+			if !ok {
+				return false
 			}
-			if constructorID.Valid() {
-				constructor, found := p.ordinaryLiteralConstructor(constructorID, defaultType)
-				if !found {
-					return false
-				}
-				selected, ok := p.defaultLiteralConstructor(call, argument, defaultType)
-				if !ok {
-					return false
-				}
-				if constructor.Parameters[0].Storage != 0 {
-					resolved.Constructor = selected
-					resolved.Storage = constructor.Storage
-				}
-			}
+			resolved.Constructor = constructor
+			selected, _ := p.Functions.Find(constructor)
+			resolved.Storage = selected.Storage
 			resolved.ResolvedType = defaultType
 			if defaultType == parameter.Type {
 				resolved.Adaptation = AdaptLiteral
@@ -127,18 +139,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 				resolved.Constructor = constructor
 				resolved.Storage = storage
 			} else {
-				var admissible []StorageKind
-				for _, constructor := range p.Constructors {
-					if constructor.Type == parameter.Type && legacyLiteralStorageAllowed(argument, constructor.Storage) {
-						admissible = append(admissible, constructor.Storage)
-					}
-				}
-				storage, ok := SelectLiteralStorage(argument.Literal, admissible)
-				if !ok {
-					return false
-				}
-				resolved.Adaptation = AdaptLiteral
-				resolved.Storage = storage
+				return false
 			}
 		} else {
 			return false
@@ -147,6 +148,20 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		return true
 	}) {
 		return ResolvedCallPlan{}, false
+	}
+	if !call.Curry {
+		matched := make([]bool, len(function.Parameters))
+		for _, argument := range plan.Arguments {
+			matched[argument.Parameter] = true
+		}
+		for index, parameter := range function.Parameters {
+			if !matched[index] {
+				if _, ok := p.Defaults.Find(parameter.Default); !ok {
+					return ResolvedCallPlan{}, false
+				}
+				plan.Defaults = append(plan.Defaults, ResolvedDefaultArgument{Parameter: index, Default: parameter.Default})
+			}
+		}
 	}
 	return plan, true
 }
@@ -341,6 +356,8 @@ func (p IndexedProgram) validModuleLiteralAliasChain(alias TypeAlias, declaratio
 
 func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argument CallArgument) (FunctionID, StorageKind, bool) {
 	byStorage := make(map[StorageKind]FunctionID)
+	ambiguous := make(map[StorageKind]bool)
+
 	var admissible []StorageKind
 	for _, function := range p.Functions {
 		if function.Storage == 0 || !function.Storage.Valid() {
@@ -349,23 +366,27 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 		if _, ok := p.ordinaryLiteralConstructor(function.ID, target); !ok {
 			continue
 		}
-		if function.Parameters[0].Storage != 0 && !literalStorageAllowed(argument, function.Storage) || function.Parameters[0].Storage == 0 && !legacyLiteralStorageAllowed(argument, function.Storage) {
+		if function.Parameters[0].Storage != function.Storage || !literalStorageAllowed(argument, function.Storage) {
 			continue
 		}
 		declaration, ok := p.Declarations.Find(function.Declaration)
 		if !ok {
 			continue
 		}
-		if _, visible := p.functionCandidateVisibilityDistance(scope, declaration); !visible {
+		typ, found := p.Types.Find(target)
+		owner, owned := p.Declarations.Find(typ.Declaration)
+		if !found || !owned || owner.Kind != DeclType || declaration.OwnerType != typ.Declaration || declaration.Name != "new" || declaration.Scope != owner.Scope || !p.typeVisible(scope, target) {
 			continue
 		}
 		if _, exists := byStorage[function.Storage]; !exists {
 			admissible = append(admissible, function.Storage)
 			byStorage[function.Storage] = function.ID
+		} else {
+			ambiguous[function.Storage] = true
 		}
 	}
 	storage, ok := SelectLiteralStorage(argument.Literal, admissible)
-	if !ok {
+	if !ok || ambiguous[storage] {
 		return 0, 0, false
 	}
 	return byStorage[storage], storage, true
@@ -375,39 +396,8 @@ func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallAr
 	if resolved, ok := p.defaultLiteralType(call.Scope, argument); !ok || resolved != target {
 		return 0, false
 	}
-	defaultKind, ok := DefaultLiteralKind(argument.Literal, argument.LiteralOutOfIntegerRange)
-	if !ok {
-		return 0, false
-	}
-	constructor := p.LiteralDefaults.IntConstructor
-	if defaultKind == LiteralDefaultFloat {
-		constructor = p.LiteralDefaults.FloatConstructor
-	}
-	function, ok := p.ordinaryLiteralConstructor(constructor, target)
-	if !ok {
-		return 0, false
-	}
-	if function.Parameters[0].Storage == 0 && function.Storage != 0 && !legacyLiteralStorageAllowed(argument, function.Storage) {
-		return 0, false
-	}
-	if function.Parameters[0].Storage != 0 {
-		if !literalStorageAllowed(argument, function.Storage) {
-			return 0, false
-		}
-	}
-	if function.Storage != 0 {
-		if _, applicable := SelectLiteralStorage(argument.Literal, []StorageKind{function.Storage}); !applicable {
-			return 0, false
-		}
-	}
-	declaration, ok := p.Declarations.Find(function.Declaration)
-	if !ok {
-		return 0, false
-	}
-	if _, visible := p.functionCandidateVisibilityDistance(call.Scope, declaration); !visible {
-		return 0, false
-	}
-	return constructor, true
+	constructor, _, ok := p.literalConstructor(call.Scope, target, argument)
+	return constructor, ok
 }
 
 func (p IndexedProgram) ordinaryLiteralConstructor(id FunctionID, target TypeID) (Function, bool) {
@@ -529,6 +519,9 @@ func (p IndexedProgram) resolveImportedType(current Scope, selectedImport Import
 }
 
 func literalStorageAllowed(argument CallArgument, storage StorageKind) bool {
+	if _, ok := SelectLiteralStorage(argument.Literal, []StorageKind{storage}); !ok {
+		return false
+	}
 	if argument.Literal == LiteralInteger && argument.LiteralNegated && storage >= StorageU8 && storage <= StorageU64 {
 		return false
 	}
@@ -536,11 +529,4 @@ func literalStorageAllowed(argument CallArgument, storage StorageKind) bool {
 		return true
 	}
 	return argument.LiteralApplicability.Allows(argument.LiteralNegated, storage)
-}
-
-func legacyLiteralStorageAllowed(argument CallArgument, storage StorageKind) bool {
-	if argument.Literal == LiteralInteger && argument.LiteralApplicability == (IntegerLiteralApplicability{}) {
-		return !argument.LiteralNegated || storage < StorageU8 || storage > StorageU64
-	}
-	return literalStorageAllowed(argument, storage)
 }

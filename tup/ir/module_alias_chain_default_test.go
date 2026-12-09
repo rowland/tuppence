@@ -222,9 +222,9 @@ func TestModuleAliasChainNumericDefault(t *testing.T) {
 	p := IndexedProgram{
 		Modules:         ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
 		SourceFiles:     SourceFileTable{{ID: 1, Path: "test.tup", Module: ModuleFileName{ModuleName: "main"}}},
-		Declarations:    DeclarationTable{{ID: 20, Scope: 1, Name: "Word", Kind: DeclType, Origin: testOrigin()}, {ID: 21, Scope: 1, Name: "Word", Kind: DeclFunction, Origin: testOrigin()}},
+		Declarations:    DeclarationTable{{ID: 20, Scope: 1, Name: "Word", Kind: DeclType, Origin: testOrigin()}, {ID: 21, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 20, Origin: testOrigin()}},
 		Types:           TypeTable{{ID: 20, Name: "Word", Kind: TypeNominal, Declaration: 20, HomeModule: 1, Origin: testOrigin()}},
-		Functions:       FunctionTable{{ID: 1, Declaration: 21, Parameters: []FunctionParameter{{Type: 20}}, Result: 20, Effect: EffectPure, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: 1, Declaration: 21, Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: 20, Storage: StorageI8, Effect: EffectPure, Origin: testOrigin()}},
 		Scopes:          ScopeTable{{ID: 0x80000001, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 0x80000001, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Word", Declaration: 20}}, Origin: testOrigin()}},
 		LiteralDefaults: LiteralDefaults{Int: 20, IntConstructor: 1},
 	}

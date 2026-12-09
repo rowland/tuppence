@@ -65,7 +65,7 @@ func TestDefaultsInDeclarationScopesAreAccepted(t *testing.T) {
 	program := defaultExpressionProgram()
 	program.Scopes = append(program.Scopes, Scope{ID: ScopeID(2), Module: ModuleID(1), Kind: ScopeModule, Origin: testOrigin()})
 	program.Declarations = append(program.Declarations, Declaration{ID: DeclID(3), Scope: ScopeID(2), Name: "ordinary", Kind: DeclFunction, Origin: testOrigin()})
-	program.Expressions = append(program.Expressions, ReferenceExpr{ID: ExprID(2), Scope: ScopeID(2), Declaration: DeclID(20), Origin: testOrigin()})
+	program.Expressions = append(program.Expressions, ReferenceExpr{ID: ExprID(2), Scope: ScopeID(2), Declaration: DeclID(21), Origin: testOrigin()})
 	program.Defaults = append(program.Defaults, Default{ID: DefaultID(2), Expression: ExprID(2), Scope: ScopeID(2), Origin: testOrigin()})
 	program.Functions = append(program.Functions, Function{ID: FunctionID(4), Declaration: DeclID(3), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20), Default: DefaultID(2)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()})
 	if !program.Valid() {
@@ -86,8 +86,9 @@ func defaultExpressionProgram() IndexedProgram {
 			{ID: DeclID(1), Scope: ScopeID(1), Name: "Foo", Kind: DeclType, Origin: origin},
 			{ID: DeclID(2), Scope: ScopeID(1), Name: "new", Kind: DeclFunction, OwnerType: DeclID(1), Origin: origin},
 			{ID: DeclID(20), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: origin},
+			{ID: DeclID(21), Scope: ScopeID(1), Name: "value", Kind: DeclValue, Origin: origin},
 		},
-		Expressions: ExpressionTable{{ID: ExprID(1), Scope: ScopeID(1), Declaration: DeclID(20), Origin: origin}},
+		Expressions: ExpressionTable{{ID: ExprID(1), Scope: ScopeID(1), Declaration: DeclID(21), Origin: origin}},
 		Defaults:    DefaultTable{{ID: DefaultID(1), Expression: ExprID(1), Scope: ScopeID(1), Origin: origin}},
 		Functions:   FunctionTable{{ID: FunctionID(3), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "required", Type: TypeID(20)}, {Name: "value", Type: TypeID(20), Default: DefaultID(1)}}, Result: TypeID(1), Effect: EffectPure, GeneratedConstructor: true, Origin: origin}},
 	}

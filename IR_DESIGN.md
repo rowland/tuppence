@@ -234,6 +234,19 @@ open, including exported values and deliberately discarded effects.
 
 ### Declarations and visibility
 
+An exported type exposes all functions scoped to it through the imported type,
+including `new`, `from_string`, and any other type-qualified function, without
+separate function exports. Preserve the type's own visibility when resolving such
+access. Ordinary free functions remain subject to their separate export rules;
+exporting a type does not export them.
+
+Desugar a type call such as `Foo(123)` to `Foo.new(123)` and resolve the
+type-qualified `new` overloads. Any ordinary function may construct and return
+`Foo`; its return type alone neither places it in `Foo`'s scope nor makes it a
+candidate for that type call. Such a function follows its own name and visibility
+rules and does not collide with `Foo.new` merely by returning `Foo`. Do not
+introduce a special classification for functions that construct or return types.
+
 Collect function/type declarations independently of checking bodies. Proposed
 block policy: functions/types are visible throughout their scope, ordinary values
 only after initialization. This policy is not yet a settled language rule.

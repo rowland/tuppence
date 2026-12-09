@@ -142,7 +142,7 @@ shadow = fn() _ {
 	}
 	scope := ScopeID(p.PrimaryModule)
 	pick := p.Functions[0].ID
-	p.Constructors = TypeConstructorTable{{Type: 100, Storage: StorageI32, Origin: p.Modules[0].Origin}}
+	addImportedLiteralConstructor(t, &p, 100)
 	if !p.Valid() {
 		t.Fatal(p.Dump())
 	}

@@ -55,9 +55,10 @@ func TestIndexedProgramFindsFunctionsBySignatureKey(t *testing.T) {
 
 func TestIndexedProgramMatchesLiteralThroughTypeConstructor(t *testing.T) {
 	program := IndexedProgram{
-		Constructors: TypeConstructorTable{{Type: TypeID(20), Storage: StorageI32, Origin: testOrigin()}},
-		Declarations: DeclarationTable{{ID: DeclID(1), Scope: ScopeID(1), Name: "parse", Kind: DeclFunction, Origin: testOrigin()}},
-		Functions:    FunctionTable{{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Effect: EffectPure, Origin: testOrigin()}},
+		Types:        TypeTable{{ID: 20, Name: "Int", Kind: TypeNominal, Declaration: 2, HomeModule: 1, Origin: testOrigin()}},
+		Scopes:       ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Int", Declaration: 2}}, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: 1, Scope: 1, Name: "parse", Kind: DeclFunction, Origin: testOrigin()}, {ID: 2, Scope: 1, Name: "Int", Kind: DeclType, Origin: testOrigin()}, {ID: 3, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 2, Origin: testOrigin()}},
+		Functions:    FunctionTable{{ID: 1, Declaration: 1, Parameters: []FunctionParameter{{Name: "value", Type: 20}}, Effect: EffectPure, Origin: testOrigin()}, {ID: 2, Declaration: 3, Parameters: []FunctionParameter{{Storage: StorageI32}}, Result: 20, Storage: StorageI32, Effect: EffectPure, Origin: testOrigin()}},
 	}
 	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "parse", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}
 	matches := program.FindCallCandidates(call)
@@ -68,17 +69,21 @@ func TestIndexedProgramMatchesLiteralThroughTypeConstructor(t *testing.T) {
 
 func TestIndexedProgramMarksAmbiguousLiteralCandidates(t *testing.T) {
 	program := IndexedProgram{
-		Constructors: TypeConstructorTable{
-			{Type: TypeID(20), Storage: StorageI32, Origin: testOrigin()},
-			{Type: TypeID(21), Storage: StorageI64, Origin: testOrigin()},
-		},
+		Types:  TypeTable{{ID: 20, Name: "Int32", Kind: TypeNominal, Declaration: 3, HomeModule: 1, Origin: testOrigin()}, {ID: 21, Name: "Int64", Kind: TypeNominal, Declaration: 4, HomeModule: 1, Origin: testOrigin()}},
+		Scopes: ScopeTable{{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Int32", Declaration: 3}, {Name: "Int64", Declaration: 4}}, Origin: testOrigin()}},
 		Declarations: DeclarationTable{
 			{ID: DeclID(1), Scope: ScopeID(1), Name: "take", Kind: DeclFunction, Origin: testOrigin()},
 			{ID: DeclID(2), Scope: ScopeID(1), Name: "take", Kind: DeclFunction, Origin: testOrigin()},
+			{ID: 3, Scope: 1, Name: "Int32", Kind: DeclType, Origin: testOrigin()},
+			{ID: 4, Scope: 1, Name: "Int64", Kind: DeclType, Origin: testOrigin()},
+			{ID: 5, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 3, Origin: testOrigin()},
+			{ID: 6, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 4, Origin: testOrigin()},
 		},
 		Functions: FunctionTable{
 			{ID: FunctionID(1), Declaration: DeclID(1), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(20)}}, Effect: EffectPure, Origin: testOrigin()},
 			{ID: FunctionID(2), Declaration: DeclID(2), Parameters: []FunctionParameter{{Name: "value", Type: TypeID(21)}}, Effect: EffectPure, Origin: testOrigin()},
+			{ID: 3, Declaration: 5, Parameters: []FunctionParameter{{Storage: StorageI32}}, Result: 20, Storage: StorageI32, Effect: EffectPure, Origin: testOrigin()},
+			{ID: 4, Declaration: 6, Parameters: []FunctionParameter{{Storage: StorageI64}}, Result: 21, Storage: StorageI64, Effect: EffectPure, Origin: testOrigin()},
 		},
 	}
 	call := CallExpr{ID: ExprID(1), Scope: ScopeID(1), Name: "take", Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: testOrigin()}

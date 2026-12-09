@@ -25,6 +25,7 @@ type ReferenceExpr struct {
 	Literal              LiteralKind
 	LiteralText          string
 	LiteralTemplate      bool
+	InsertedDefault      bool // Implicit Int/Float construction, not an explicit call.
 	LiteralAmbiguous     bool
 	LiteralOutOfRange    bool
 	LiteralApplicability IntegerLiteralApplicability
@@ -39,6 +40,9 @@ type ReferenceExpr struct {
 // provenance, and at most one resolved runtime-facing identity.
 func (r ReferenceExpr) Valid() bool {
 	if !r.ID.Valid() || !r.Scope.Valid() || !r.Origin.Valid() {
+		return false
+	}
+	if r.InsertedDefault && !r.Literal.Valid() {
 		return false
 	}
 	if r.Literal.Valid() {

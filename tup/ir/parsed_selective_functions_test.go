@@ -138,7 +138,7 @@ other: fn(x: Unit) Unit { x }
 	}
 }
 
-func TestParsedSelectiveFunctionImportRenamedConstructorAdaptsLiteral(t *testing.T) {
+func TestParsedSelectiveFunctionImportDoesNotCreateConstructor(t *testing.T) {
 	const library = `(Unit) = import("main")
 constructor: fn(x: Unit) Unit { x }
 `
@@ -161,13 +161,24 @@ constructor: fn(x: Unit) Unit { x }
 			p.Types[0] = unit
 			main, _ := p.Modules.Find(p.PrimaryModule)
 			call := CallExpr{Scope: ScopeID(main.ID), Name: tc.callName, Arguments: []CallArgument{{Literal: LiteralInteger, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude([]byte{1})}}, Origin: main.Origin}
-			candidates := p.FindCallCandidates(call)
-			if !slices.Equal(candidates, []FunctionID{constructor.ID}) {
-				t.Fatalf("literal candidates = %v, want %v\n%s", candidates, constructor.ID, p.Dump())
+			if candidates := p.FindCallCandidates(call); len(candidates) != 0 {
+				t.Fatalf("ordinary function implicitly adapted literal: %v\n%s", candidates, p.Dump())
 			}
-			plan, ok := p.ResolveCallPlan(call, constructor.ID)
-			if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Constructor != constructor.ID || plan.Arguments[0].Storage != StorageI32 {
-				t.Fatalf("literal plan = %+v, ok = %t", plan, ok)
+			if plan, ok := p.ResolveCallPlan(call, constructor.ID); ok {
+				t.Fatalf("ordinary function implicitly constructed Unit: %+v", plan)
+			}
+			call.Arguments = []CallArgument{{Type: constructor.Result}}
+			if candidates := p.FindCallCandidates(call); !slices.Equal(candidates, []FunctionID{constructor.ID}) {
+				t.Fatalf("typed candidates = %v, want [%d]\n%s", candidates, constructor.ID, p.Dump())
+			}
+			if plan, ok := p.ResolveCallPlan(call, constructor.ID); !ok || plan.Function != constructor.ID || len(plan.Arguments) != 1 || plan.Arguments[0].Adaptation != AdaptExact {
+				t.Fatalf("typed plan = %+v, ok = %t", plan, ok)
+			}
+			if tc.callName != "constructor" {
+				call.Name = "constructor"
+				if candidates := p.FindCallCandidates(call); len(candidates) != 0 {
+					t.Fatalf("rename exposed original spelling: %v", candidates)
+				}
 			}
 		})
 	}

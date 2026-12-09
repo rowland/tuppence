@@ -164,7 +164,7 @@ func (p IndexedProgram) Valid() bool {
 	for _, defaultValue := range p.Defaults {
 		expression, expressionOK := p.Expressions.Find(defaultValue.Expression)
 		scope, scopeOK := p.Scopes.Find(defaultValue.Scope)
-		if !expressionOK || !scopeOK || expression.Scope != defaultValue.Scope ||
+		if !expressionOK || !scopeOK || expression.Scope != defaultValue.Scope || expression.InsertedDefault != defaultValue.InsertedDefault ||
 			!moduleOwnsOrigin(p.Modules, scope.Module, defaultValue.Origin) ||
 			!moduleOwnsOrigin(p.Modules, scope.Module, expression.Origin) ||
 			!defaultValue.Origin.Primary.contains(expression.Origin.Primary) {
@@ -219,7 +219,10 @@ func (p IndexedProgram) Valid() bool {
 					if defaultID.Valid() {
 						value, ok := p.Defaults.Find(defaultID)
 						expression, found := p.Expressions.Find(value.Expression)
-						if !ok || !found || expression.Literal.Valid() && expression.ResolvedType != typ.Elements[i] {
+						// Tuple literal defaults are currently lowered as implicit constructions.
+						// Their owner context must enforce provenance even if both flags were cleared.
+						if !ok || !found || expression.Literal.Valid() &&
+							(expression.ResolvedType != typ.Elements[i] || !value.InsertedDefault || !expression.InsertedDefault) {
 							return false
 						}
 					}
@@ -492,7 +495,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name &&
 				((function.Generic && other.Generic) || sameParameterTypes(function.Parameters, other.Parameters)) {
-				if function.GeneratedConstructor && other.GeneratedConstructor && declaration.OwnerType != otherDeclaration.OwnerType {
+				if declaration.OwnerType != otherDeclaration.OwnerType {
 					continue
 				}
 				return false
@@ -510,6 +513,13 @@ func (p IndexedProgram) Valid() bool {
 			if !expression.Valid() || !p.typeVisible(expression.Scope, expression.ResolvedType) {
 				return false
 			}
+			if expression.InsertedDefault {
+				argument := CallArgument{Literal: expression.Literal, LiteralApplicability: expression.LiteralApplicability, LiteralNegated: expression.LiteralNegated, LiteralOutOfIntegerRange: expression.LiteralOutOfRange}
+				selected, ok := p.defaultLiteralConstructor(CallExpr{Scope: expression.Scope}, argument, expression.ResolvedType)
+				if !ok || selected != expression.Constructor {
+					return false
+				}
+			}
 			constructor, ok := p.ordinaryLiteralConstructor(expression.Constructor, expression.ResolvedType)
 			if !ok {
 				return false
@@ -518,7 +528,8 @@ func (p IndexedProgram) Valid() bool {
 			if !ok {
 				return false
 			}
-			if _, visible := p.functionCandidateVisibilityDistance(expression.Scope, declaration); !visible {
+			typ, ok := p.Types.Find(expression.ResolvedType)
+			if !ok || declaration.OwnerType != typ.Declaration || declaration.Name != "new" {
 				return false
 			}
 			if constructor.Parameters[0].Storage != 0 {
@@ -571,7 +582,7 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		declaration, ok := p.Declarations.Find(expression.Declaration)
-		if !ok {
+		if !ok || declaration.Kind == DeclType {
 			return false
 		}
 		referenceScope, ok := p.Scopes.Find(expression.Scope)

@@ -144,9 +144,9 @@ func TestInstallCollectedTypeDeclarationsLowersConfiguredFloatDefault(t *testing
 	program := IndexedProgram{
 		Modules:         ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
 		SourceFiles:     SourceFileTable{{ID: 1, Path: "test.tup", Module: ModuleFileName{ModuleName: "main"}}},
-		Declarations:    DeclarationTable{{ID: 20, Scope: 1, Name: "Real", Kind: DeclType, Origin: testOrigin()}, {ID: 21, Scope: 1, Name: "Real", Kind: DeclFunction, Origin: testOrigin()}},
+		Declarations:    DeclarationTable{{ID: 20, Scope: 1, Name: "Real", Kind: DeclType, Origin: testOrigin()}, {ID: 21, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 20, Origin: testOrigin()}},
 		Types:           TypeTable{{ID: 20, Name: "Real", Kind: TypeNominal, Declaration: 20, HomeModule: 1, Origin: testOrigin()}},
-		Functions:       FunctionTable{{ID: 1, Declaration: 21, Parameters: []FunctionParameter{{Type: 20}}, Result: 20, Effect: EffectPure, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: 1, Declaration: 21, Parameters: []FunctionParameter{{Storage: StorageF32}}, Result: 20, Storage: StorageF32, Effect: EffectPure, Origin: testOrigin()}},
 		Scopes:          ScopeTable{{ID: 0x80000001, Module: 1, Kind: ScopeProlog, Origin: testOrigin()}, {ID: 1, Parent: 0x80000001, Module: 1, Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Real", Declaration: 20}}, Origin: testOrigin()}},
 		LiteralDefaults: LiteralDefaults{Float: 20, FloatConstructor: 1},
 	}
@@ -167,7 +167,7 @@ func TestInstallCollectedTypeDeclarationsLowersConfiguredFloatDefault(t *testing
 		}
 	})
 	missingConstructor := program
-	missingConstructor.LiteralDefaults.FloatConstructor = 0
+	missingConstructor.Functions = nil
 	if missingConstructor.InstallCollectedTypeDeclarations(1, collected) || len(missingConstructor.Diagnostics) != 1 || !strings.Contains(missingConstructor.Diagnostics[0].Message, "float") {
 		t.Fatalf("unavailable float constructor should report float context: %#v", missingConstructor.Diagnostics)
 	}
@@ -233,10 +233,10 @@ func TestInstallCollectedTypeDeclarationsLowersConfiguredIntegerDefault(t *testi
 		SourceFiles: SourceFileTable{{ID: FileID(1), Path: "test.tup", Module: ModuleFileName{ModuleName: "main"}}},
 		Declarations: DeclarationTable{
 			{ID: DeclID(20), Scope: ScopeID(1), Name: "Word", Kind: DeclType, Origin: testOrigin()},
-			{ID: DeclID(21), Scope: ScopeID(1), Name: "Word", Kind: DeclFunction, Origin: testOrigin()},
+			{ID: DeclID(21), Scope: ScopeID(1), Name: "new", Kind: DeclFunction, OwnerType: 20, Origin: testOrigin()},
 		},
 		Types:           TypeTable{{ID: TypeID(20), Name: "Word", Kind: TypeNominal, Declaration: DeclID(20), HomeModule: ModuleID(1), Origin: testOrigin()}},
-		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(21), Parameters: []FunctionParameter{{Type: TypeID(20)}}, Result: TypeID(20), Effect: EffectPure, Origin: testOrigin()}},
+		Functions:       FunctionTable{{ID: FunctionID(1), Declaration: DeclID(21), Parameters: []FunctionParameter{{Storage: StorageI8}}, Result: TypeID(20), Storage: StorageI8, Effect: EffectPure, Origin: testOrigin()}},
 		Scopes:          ScopeTable{{ID: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeProlog, Origin: testOrigin()}, {ID: ScopeID(1), Parent: ScopeID(0x80000001), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Entries: []ScopeEntry{{Name: "Word", Declaration: DeclID(20)}}, Origin: testOrigin()}},
 		LiteralDefaults: LiteralDefaults{Int: TypeID(20), IntConstructor: FunctionID(1)},
 	}

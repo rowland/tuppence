@@ -37,6 +37,28 @@ func buildModuleInlineImportFixture(t *testing.T, paths []string, texts []string
 	return p, report
 }
 
+func addImportedLiteralConstructor(t *testing.T, p *IndexedProgram, typeID TypeID) {
+	t.Helper()
+	typ, ok := p.Types.Find(typeID)
+	if !ok {
+		t.Fatal("missing constructor owner type")
+	}
+	owner, ok := p.Declarations.Find(typ.Declaration)
+	if !ok {
+		t.Fatal("missing constructor owner declaration")
+	}
+	const declID DeclID = 1 << 27
+	const functionID FunctionID = 1 << 27
+	p.Declarations = append(p.Declarations, Declaration{ID: declID, Scope: owner.Scope, Name: "new", Kind: DeclFunction, OwnerType: owner.ID, Origin: owner.Origin})
+	p.Functions = append(p.Functions, Function{ID: functionID, Declaration: declID, Parameters: []FunctionParameter{{Storage: StorageI32}}, Result: typeID, Storage: StorageI32, Effect: EffectPure, Origin: owner.Origin})
+	for i := range p.Scopes {
+		if p.Scopes[i].ID == owner.Scope {
+			p.Scopes[i].Entries = append(p.Scopes[i].Entries, ScopeEntry{Name: "new", Declaration: declID})
+			break
+		}
+	}
+}
+
 func TestParsedModuleInlineImportTypeAlias(t *testing.T) {
 	for _, app := range []string{"/app", "/zapp"} {
 		t.Run(app, func(t *testing.T) {
@@ -124,10 +146,12 @@ shadow = fn() _ {
 }
 `, "")
 	const localSeed, importedSeed TypeID = 100, 101
-	seed, _ := p.Types.Find(importedSeed)
-	p.Constructors = TypeConstructorTable{{Type: seed.ID, Storage: StorageI32, Origin: seed.Origin}}
 	if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 3 {
 		t.Fatalf("expected a valid parsed alias and constructor fixture:\n%s", p.Dump())
+	}
+	addImportedLiteralConstructor(t, &p, importedSeed)
+	if !p.Valid() {
+		t.Fatal(p.Dump())
 	}
 	main := ScopeID(p.PrimaryModule)
 	if got := p.FindTypeCandidates(main, "Local"); !slices.Equal(got, []TypeID{importedSeed}) {
@@ -189,10 +213,12 @@ outer = fn() _ {
 }
 `, "")
 			const localSeed, importedSeed TypeID = 100, 101
-			seed, _ := p.Types.Find(importedSeed)
-			p.Constructors = TypeConstructorTable{{Type: seed.ID, Storage: StorageI32, Origin: seed.Origin}}
 			if len(p.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 4 {
 				t.Fatalf("expected valid parsed alias fixture:\n%s", p.Dump())
+			}
+			addImportedLiteralConstructor(t, &p, importedSeed)
+			if !p.Valid() {
+				t.Fatal(p.Dump())
 			}
 			site, _ := p.Declarations.Find(p.Functions[3].Declaration)
 			if got, ok := p.ResolveTypeName(site.Scope, "Imported"); !ok || got != localSeed {

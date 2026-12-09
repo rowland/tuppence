@@ -17,6 +17,7 @@ func TestIndexedProgramValidity(t *testing.T) {
 			{ID: DeclID(1), Scope: ScopeID(1), Name: "Answer", Kind: DeclType, Origin: testOrigin()},
 			{ID: DeclID(2), Scope: ScopeID(1), Name: "compute", Kind: DeclFunction, Origin: testOrigin()},
 			{ID: DeclID(3), Scope: ScopeID(1), Name: "Alias", Kind: DeclType, Origin: testOrigin()},
+			{ID: DeclID(4), Scope: ScopeID(1), Name: "value", Kind: DeclValue, Origin: testOrigin()},
 		},
 		Aliases: TypeAliasTable{
 			{Declaration: DeclID(3), Target: TypeID(1), Origin: testOrigin()},
@@ -28,7 +29,7 @@ func TestIndexedProgramValidity(t *testing.T) {
 			{ID: BindingID(1), Scope: ScopeID(1), Name: "answer", TypeSlot: TypeVarID(1), Value: ExprID(1), Origin: testOrigin()},
 		},
 		Expressions: ExpressionTable{
-			{ID: ExprID(1), Scope: ScopeID(1), Declaration: DeclID(1), Origin: testOrigin()},
+			{ID: ExprID(1), Scope: ScopeID(1), Declaration: DeclID(4), Origin: testOrigin()},
 		},
 		Diagnostics: []Diagnostic{
 			{Severity: SeverityWarning, Code: "IR001", Message: "example warning", Origin: testOrigin()},

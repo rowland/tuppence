@@ -277,7 +277,12 @@ followed by a ":", e.g.
     new_quintet: fn(v: Int) { Quintet(v, v, v, v, v) }
     Trio: type(a: Int, b: Int, c: Int)
 
-Only explicitly exported symbols are accessible outside the module.
+Only explicitly exported module symbols are accessible outside the module.
+Exporting a type also makes all functions scoped to that type available through
+the imported type, including `new`, `from_string`, and any other type-qualified
+function; they need no separate function export. The type itself must be visible
+to the importer. This does not export ordinary free functions, which still require
+their own exports.
 
 A module is imported using the `import` keyword. The import argument is a module
 path resolved relative to the current module. If that lookup fails, the compiler
@@ -1107,9 +1112,17 @@ Declaring type-qualified values outside of the scope where the type is defined i
 ## Type Constructors
 
 When a type is declared in Tuppence, a default constructor is automatically provided.
-Constructors are declared within the type's namespace, ensuring clarity and preventing name conflicts.
-`Type(...)` selects an ordinary `Type.new` constructor; both explicit constructions
-and compiler-inserted literal defaults use this same resolution path.
+`Type(...)` desugars to `Type.new(...)` and resolves ordinary `Type.new`
+overloads; both explicit constructions and compiler-inserted literal defaults use
+this same resolution path. Any ordinary function may also construct and return a
+value of the type. Its return type does not make it type-qualified or make it a
+candidate for a type call, and its name does not collide with `Type.new` merely
+because it returns that type. For example:
+
+    Foo = type(x: Int)
+    make_foo = fn(x: Int) Foo { Foo(x) }
+    a = Foo(123)       # Foo.new(123)
+    b = make_foo(123)  # ordinary function call
 
 When defining a new type, a default constructor is automatically created with 
 parameters matching the fields of the type, including default values:
@@ -1125,7 +1138,9 @@ because it is declared within its type's namespace:
 
 ### Defining Custom Constructors
 
-You can define additional constructors for a type within its namespace by declaring them as type-qualified functions.
+You can define additional type-qualified functions that construct values of a type.
+They are ordinary functions, and a type call specifically selects `Type.new`, not
+other functions merely because they return that type.
 
     ErrorInComplexFormat = error ()
     # parse real and imaginary parts from string with format "a+b"
