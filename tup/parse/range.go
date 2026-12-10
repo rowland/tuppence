@@ -19,24 +19,6 @@ func (ctx *parserContext) RangeBound(tokens []tok.Token) (*ast.RangeBound, []tok
 // range = range_bound ".." range_bound .
 
 func (ctx *parserContext) Range(tokens []tok.Token) (*ast.Range, []tok.Token, error) {
-	if len(tokens) == 0 {
-		return ctx.rangeUncached(tokens)
-	}
-	key := rangeKey{&tokens[0], len(tokens), cap(tokens)}
-	if remainder, ok := ctx.rangeNegative[key]; ok {
-		return nil, remainder, ErrNoMatch
-	}
-	node, remainder, err := ctx.rangeUncached(tokens)
-	if err == ErrNoMatch && node == nil && len(ctx.rangeNegative) < rangeNegativeLimit {
-		if ctx.rangeNegative == nil {
-			ctx.rangeNegative = make(map[rangeKey][]tok.Token)
-		}
-		ctx.rangeNegative[key] = remainder
-	}
-	return node, remainder, err
-}
-
-func (ctx *parserContext) rangeUncached(tokens []tok.Token) (*ast.Range, []tok.Token, error) {
 	start, remainder, err := ctx.RangeBound(tokens)
 	if err != nil {
 		return nil, remainder, err

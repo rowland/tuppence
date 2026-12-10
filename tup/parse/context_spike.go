@@ -10,8 +10,6 @@ type expressionResult struct {
 	remainder  []tok.Token
 }
 
-const rangeNegativeLimit = 1024
-
 type rangeKey struct {
 	first            *tok.Token
 	length, capacity int
@@ -20,6 +18,5 @@ type rangeKey struct {
 type parserContext struct {
 	// Keys and remainders retain token backing arrays only until this parse returns.
 	// Parser inputs and initialized parser globals are immutable during a parse.
-	rangeNegative map[rangeKey][]tok.Token
-	expressions   map[rangeKey]expressionResult
+	expressions map[rangeKey]expressionResult
 }
