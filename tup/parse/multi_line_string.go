@@ -139,7 +139,15 @@ func (ctx *parserContext) parseMultiLineStringContents(body string, original *so
 
 	content := builder.String()
 	synthetic := source.NewSource([]byte(content), "multiline-interpolation.tup")
-	parts, err := ctx.parseInterpolatedStringParts(synthetic, 0, content)
+	// The synthetic tree is mutated during remapping. Never retain those nodes
+	// in the enclosing expression's cache, including on panic.
+	var parts []ast.InterpolatedStringPart
+	parts, err := func() ([]ast.InterpolatedStringPart, error) {
+		outer := ctx.expressions
+		ctx.expressions = make(map[rangeKey]expressionResult)
+		defer func() { ctx.expressions = outer }()
+		return ctx.parseInterpolatedStringParts(synthetic, 0, content)
+	}()
 	if err != nil {
 		ctx.remapMultilineError(err, synthetic, original, offsets, bodyOffset+int32(len(body)))
 		return nil, err

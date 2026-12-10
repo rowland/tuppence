@@ -10,6 +10,25 @@ import (
 //            | unary_expression .
 
 func (ctx *parserContext) Expression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	if ctx.expressions == nil {
+		ctx.expressions = make(map[rangeKey]expressionResult)
+		defer func() { ctx.expressions = nil }()
+	}
+	if len(tokens) == 0 {
+		return ctx.expressionUncached(tokens)
+	}
+	key := rangeKey{&tokens[0], len(tokens), cap(tokens)}
+	if result, ok := ctx.expressions[key]; ok {
+		return result.expression, result.remainder, nil
+	}
+	expr, remainder, err = ctx.expressionUncached(tokens)
+	if err == nil {
+		ctx.expressions[key] = expressionResult{expr, remainder}
+	}
+	return
+}
+
+func (ctx *parserContext) expressionUncached(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("Expression", tok.Types(tokens))
 	if tryExpr, remainder, err := ctx.TryExpression(tokens); err == nil {
 		return tryExpr, remainder, nil
