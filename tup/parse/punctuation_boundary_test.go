@@ -8,14 +8,17 @@ import (
 	"go/parser"
 	"go/token"
 	"os"
+	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rowland/tuppence/tup/source"
+	"github.com/rowland/tuppence/tup/tok"
 )
 
-// The assignable public punctuation callbacks create a fresh leaf context. Their
-// default implementation must not depend on parser-owned state, directly or
-// transitively through peek, skipComments or skip. Exact AST body checks below
-// deliberately require review when any part of this boundary changes.
+// Punctuation matchers create a fresh leaf context and must not depend on
+// parse-owned state, directly or transitively through peek, skipComments or
+// skip. Exact AST body checks require review when this boundary changes.
 func checkPunctuationBoundary(punctuation, support []byte) error {
 	fs := token.NewFileSet()
 	p, e := parser.ParseFile(fs, "punctuation.go", punctuation, 0)
@@ -132,6 +135,24 @@ func checkPunctuationBoundary(punctuation, support []byte) error {
 	}
 	return nil
 }
+func TestPunctuationInputReadOnly(t *testing.T) {
+	for _, text := range []string{"@x", "x@"} {
+		t.Run(text, func(t *testing.T) {
+			src := source.NewSource([]byte(text), "test.tup")
+			tokens, err := tok.Tokenize(src.Contents, src.Filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			beforeTokens := slices.Clone(tokens)
+			beforeContents := slices.Clone(src.Contents)
+			At(tokens)
+			if !slices.Equal(tokens, beforeTokens) || !slices.Equal(src.Contents, beforeContents) {
+				t.Fatal("punctuation matcher mutated input")
+			}
+		})
+	}
+}
+
 func TestPunctuationLeafBoundary(t *testing.T) {
 	p, e := os.ReadFile("punctuation.go")
 	if e != nil {

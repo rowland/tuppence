@@ -6,11 +6,13 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+// Initialized parser globals, including these matchers, are immutable by
+// convention; tokens and their source are read-only during parsing. Parse-local
+// context state and AST construction may mutate privately.
 func (ctx *parserContext) expectFunc(tokenTypes ...tok.TokenType) func([]tok.Token) (remainder []tok.Token, found bool) {
 	return func(tokens []tok.Token) (remainder []tok.Token, found bool) {
-		// Punctuation callbacks are assignable public leaf callbacks. Their fresh
-		// context must remain stateless: peek, skipComments and their callees
-		// must never depend on parser-owned state.
+		// This leaf context must not depend on parse-owned state: it is fresh
+		// on every call, including through peek, skipComments and their callees.
 		ctx := &parserContext{}
 
 		remainder = ctx.skipComments(tokens)
