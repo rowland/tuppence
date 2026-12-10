@@ -78,13 +78,24 @@ func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 // numericTuplePreflight walks each top-level item exactly once, independently of
 // type installation. Results are grouped by item for function publication.
 func numericTuplePreflight(module *ast.Module, files SourceFileTable) [][]Diagnostic {
+	return numericTuplePreflightWithExports(module, files, nil)
+}
+
+func numericTuplePreflightWithExports(module *ast.Module, files SourceFileTable, exports map[ast.Node]*parsedIntegerTupleExport) [][]Diagnostic {
 	if module == nil {
 		return nil
 	}
 	result := make([][]Diagnostic, len(module.TopLevelItems))
 	for i, item := range module.TopLevelItems {
+		var supported *ast.TupleLiteral
+		if classified := exports[item]; classified != nil {
+			supported = classified.tuple
+		}
 		walkParsedSyntax(item, func(node ast.Node) {
 			if tuple, ok := node.(*ast.TupleLiteral); ok {
+				if tuple == supported {
+					return
+				}
 				for _, member := range tuple.Members {
 					if member != nil && member.NumericLabel != "" {
 						var origin Origin

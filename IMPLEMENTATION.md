@@ -4,10 +4,15 @@ The parser accepts dense, unique decimal numeric labels, including a positional
 prefix and out-of-order labels. Tuple members remain in source order and each
 numeric label retains its decimal spelling. Mixed identifier/numeric labels,
 duplicate slots, gaps, and positional members after numeric labels are rejected.
-This is syntax and AST support only: numeric tuple evaluation, contextual typing,
-slot layout, and runtime lowering are not implemented. Parsed-module preflight
-reports numeric tuple literals as unsupported; tuple defaults are also subject to
-the existing unsupported-default diagnostic.
+Numeric tuple evaluation, contextual typing, slot layout, and runtime lowering are
+not implemented. The semantic snapshot has one narrower source-template slice:
+a single-name immutable export whose outer tuple uses at least one numeric label
+(and may have a positional prefix) is retained when every direct member is an
+integer literal. It preserves source evaluation order, canonical logical slots,
+explicit label spelling, literal facts, and provenance without creating a type,
+constructor, layout, expression, binding, or storage record. Parsed-module
+preflight still reports every other numeric tuple literal as unsupported; tuple
+defaults are also subject to the existing unsupported-default diagnostic.
 
 ## Type Tags
 

@@ -87,6 +87,26 @@ func (p IndexedProgram) Dump() string {
 			span := literal.Origin.Primary
 			fmt.Fprintf(&out, " string_literal=%q string_value=%q origin_file=%d origin_start=%d origin_end=%d", literal.Text, literal.Value, span.File, span.Start, span.End)
 		}
+		if tuple := declaration.IntegerTuple; tuple != nil {
+			span := tuple.Origin.Primary
+			fmt.Fprintf(&out, " integer_tuple origin_file=%d origin_start=%d origin_end=%d source=[", span.File, span.Start, span.End)
+			for i, member := range tuple.SourceMembers {
+				if i > 0 {
+					out.WriteByte(',')
+				}
+				memberSpan := member.Origin.Primary
+				literalSpan := member.Literal.Origin.Primary
+				fmt.Fprintf(&out, "{slot=%d label=%q member_origin_file=%d member_origin_start=%d member_origin_end=%d literal=%q sign=%d base=%d magnitude=%x literal_origin_file=%d literal_origin_start=%d literal_origin_end=%d}", member.Slot, member.Label, memberSpan.File, memberSpan.Start, memberSpan.End, member.Literal.Text, member.Literal.Sign, member.Literal.Base, member.Literal.Magnitude, literalSpan.File, literalSpan.Start, literalSpan.End)
+			}
+			out.WriteString("] logical=[")
+			for slot, sourceIndex := range tuple.LogicalSlots {
+				if slot > 0 {
+					out.WriteByte(',')
+				}
+				fmt.Fprintf(&out, "%d:%d", slot, sourceIndex)
+			}
+			out.WriteByte(']')
+		}
 		out.WriteByte('\n')
 	}
 

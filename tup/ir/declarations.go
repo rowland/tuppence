@@ -39,6 +39,42 @@ type Declaration struct {
 	StringLiteral *StringLiteralTemplate
 	// FloatLiteral is present only for a supported exported value template.
 	FloatLiteral *FloatLiteralTemplate
+	// IntegerTuple is present only for a supported exported tuple whose direct
+	// members are untyped integer literal templates.
+	IntegerTuple *IntegerTupleTemplate
+}
+
+// IntegerTupleTemplate retains source evaluation order separately from the
+// canonical logical-slot order. LogicalSlots maps each slot to a SourceMembers
+// index; it does not assign a tuple type, constructor, layout, or storage.
+type IntegerTupleTemplate struct {
+	Origin        Origin
+	SourceMembers []IntegerTupleMemberTemplate
+	LogicalSlots  []uint32
+}
+
+// IntegerTupleMemberTemplate is one direct integer member in source order.
+// Label is the exact explicit decimal spelling, or empty for a positional member.
+type IntegerTupleMemberTemplate struct {
+	Label   string
+	Slot    uint32
+	Origin  Origin
+	Literal IntegerLiteralTemplate
+}
+
+func parsedIntegerTupleSlot(label string, positional, memberCount int) (int, bool) {
+	if label == "" {
+		return positional, positional >= 0 && positional < memberCount
+	}
+	sign, base, magnitude, ok := integerLiteralFacts(label)
+	if !ok || sign != IntegerLiteralSignPositive || base != 10 {
+		return 0, false
+	}
+	value := new(big.Int).SetBytes(magnitude)
+	if !value.IsUint64() || value.Uint64() >= uint64(memberCount) {
+		return 0, false
+	}
+	return int(value.Uint64()), true
 }
 
 // IntegerLiteralTemplate preserves the exact spelling for contextual typing at
@@ -154,7 +190,7 @@ func decodeStringLiteral(text string) (string, bool) {
 }
 
 func (d Declaration) hasSupportedValueTemplate() bool {
-	return d.IntegerLiteral != nil || d.StringLiteral != nil || d.FloatLiteral != nil
+	return d.IntegerLiteral != nil || d.StringLiteral != nil || d.FloatLiteral != nil || d.IntegerTuple != nil
 }
 
 // Valid reports whether the declaration has the required identity and source data.
@@ -170,6 +206,9 @@ func (d Declaration) Valid() bool {
 		templateCount++
 	}
 	if d.FloatLiteral != nil {
+		templateCount++
+	}
+	if d.IntegerTuple != nil {
 		templateCount++
 	}
 	if templateCount > 1 {
@@ -200,6 +239,45 @@ func (d Declaration) Valid() bool {
 		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
 			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
 			d.Origin.Primary.contains(span) && isFloatLiteralSpelling(literal.Text)
+	}
+	if tuple := d.IntegerTuple; tuple != nil {
+		if d.Kind != DeclValue || !d.Exported || d.OwnerType.Valid() || !tuple.Origin.Valid() || d.Origin.Primary.Start >= tuple.Origin.Primary.Start || !d.Origin.Primary.contains(tuple.Origin.Primary) || len(tuple.SourceMembers) == 0 || len(tuple.SourceMembers) != len(tuple.LogicalSlots) {
+			return false
+		}
+		seen := make([]bool, len(tuple.SourceMembers))
+		numericSeen := false
+		var previousEnd uint32
+		for i, member := range tuple.SourceMembers {
+			slot, slotOK := parsedIntegerTupleSlot(member.Label, i, len(tuple.SourceMembers))
+			if member.Label == "" {
+				if numericSeen {
+					return false
+				}
+			} else {
+				numericSeen = true
+			}
+			memberSpan := member.Origin.Primary
+			if !slotOK || uint32(slot) != member.Slot || seen[member.Slot] || tuple.LogicalSlots[member.Slot] != uint32(i) || !member.Origin.Valid() || !tuple.Origin.Primary.contains(memberSpan) || i > 0 && memberSpan.Start <= previousEnd {
+				return false
+			}
+			seen[member.Slot] = true
+			span := member.Literal.Origin.Primary
+			sign, base, magnitude, ok := integerLiteralFacts(member.Literal.Text)
+			if !ok || !member.Literal.Origin.Valid() || !tuple.Origin.Primary.contains(span) || span.End-span.Start != uint32(len(member.Literal.Text)) || member.Literal.Sign != sign || member.Literal.Base != base || !bytes.Equal(member.Literal.Magnitude, magnitude) {
+				return false
+			}
+			if member.Label == "" {
+				if memberSpan != span {
+					return false
+				}
+			} else if memberSpan.End-memberSpan.Start != uint32(len(member.Label)) || memberSpan.End >= span.Start {
+				return false
+			}
+			previousEnd = span.End
+		}
+		first := tuple.SourceMembers[0]
+		last := tuple.SourceMembers[len(tuple.SourceMembers)-1]
+		return numericSeen && tuple.Origin.Primary.Start == first.Origin.Primary.Start && tuple.Origin.Primary.End == last.Literal.Origin.Primary.End
 	}
 	return true
 }

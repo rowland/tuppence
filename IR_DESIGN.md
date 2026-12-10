@@ -407,6 +407,11 @@ original declaration through the local spelling without creating a consumer
 declaration, binding, or storage. The first source-backed slice represents
 single-name immutable exports initialized by an integer literal. The original
 declaration retains the exact literal spelling and span plus parser-validated, representation-independent integer facts: its positive source sign, radix, and minimal big-endian magnitude bytes. These facts remain untyped and do not select runtime storage; contextual matching may later choose an integer, float, byte-array, or user-defined constructor.
+The next narrow template slice admits an exported numeric-labeled tuple only when
+its outer members are direct integer literals. It retains source-member order
+separately from canonical logical slots, including an optional positional prefix,
+plus exact explicit label spellings and member/literal provenance. It creates no
+tuple type, schema, constructor, layout, expression, binding, or storage record.
 Other export initializers are diagnosed and cannot be selected. After selection
 lists publish, a non-generic module function, exported or private, with no body
 statements can record a tail identifier or `return name` as a direct reference

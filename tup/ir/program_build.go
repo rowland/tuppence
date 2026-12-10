@@ -44,9 +44,17 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID], false)
 	}
 	var bodies []parsedValueBodyReference
+	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {
-			preflight := numericTuplePreflight(syntax, program.SourceFiles)
+			classified := make(map[ast.Node]*parsedIntegerTupleExport)
+			for _, item := range syntax.TopLevelItems {
+				if tuple := classifyParsedIntegerTupleExport(item, ScopeID(module.ID), declaredNames[module.ID], program.SourceFiles); tuple != nil {
+					classified[item] = tuple
+				}
+			}
+			tupleExports[module.ID] = classified
+			preflight := numericTuplePreflightWithExports(syntax, program.SourceFiles, classified)
 			if blockedFunctions[module.ID] {
 				var numeric []Diagnostic
 				for _, diagnostics := range preflight {
@@ -62,7 +70,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	for i := range program.Scopes {
 		scope := &program.Scopes[i]
 		if scope.Initial {
-			program.collectParsedExportedValues(parsed[scope.Module], scope, declaredNames[scope.Module])
+			program.collectParsedExportedValues(parsed[scope.Module], scope, declaredNames[scope.Module], tupleExports[scope.Module])
 		}
 	}
 	// Lowercase selections can refer to either values or functions. Publish
