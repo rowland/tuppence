@@ -1,0 +1,5 @@
+# single-element tuple
+value = (x,)
+
+# nested single-element tuple
+nested = ((x,),)

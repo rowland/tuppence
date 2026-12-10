@@ -59,6 +59,9 @@ func (t *TupleLiteral) String() string {
 		}
 		builder.WriteString(member.String())
 	}
+	if !t.Labeled && len(t.Members) == 1 {
+		builder.WriteString(",")
+	}
 	builder.WriteString(")")
 	return builder.String()
 }

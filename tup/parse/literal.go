@@ -110,7 +110,10 @@ func TupleLiteral(tokens []tok.Token) (tupleLiteral *ast.TupleLiteral, remainder
 	}
 
 	if members, remainder, err = tupleMembers(tokens); err == nil {
-		return ast.NewTupleLiteral(false, members), remainder, nil
+		tuple := ast.NewTupleLiteral(false, members)
+		first, last := skipTrivia(tokens)[0], tokens[len(tokens)-len(remainder)-1]
+		tuple.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		return tuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
@@ -205,20 +208,24 @@ func tupleMembers(tokens []tok.Token) (tupleMembers []*ast.TupleMember, remainde
 		return nil, tokens, ErrNoMatch
 	}
 
+	hadComma := false
 	for {
 		var member *ast.TupleMember
 		if member, remainder, err = tupleMember(remainder); err == nil {
 			tupleMembers = append(tupleMembers, member)
 		} else if err != ErrNoMatch {
 			return nil, remainder, err
+		} else {
+			break
 		}
 
 		if remainder, found = Comma(remainder); !found {
-			if len(tupleMembers) <= 1 {
-				return nil, tokens, ErrNoMatch
-			}
 			break
 		}
+		hadComma = true
+	}
+	if !hadComma {
+		return nil, tokens, ErrNoMatch
 	}
 
 	remainder = skipTrivia(remainder)
