@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"reflect"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -25,13 +26,15 @@ func MultiLineStringLiteral(tokens []tok.Token) (*ast.MultiLineStringLiteral, []
 
 	var processor *ast.FunctionCallContext
 	if header != "" {
-		processor, err = parseFunctionCallContextText(header)
+		processor, err = parseFunctionCallContextText(header, t.File, t.Offset+3)
 		if err != nil {
 			return nil, remainder, err
 		}
 	}
 
-	contents, err := parseMultiLineStringContents(body)
+	newlineIndex, newlineLength := firstEOL(value[3:])
+	bodyOffset := t.Offset + int32(3+newlineIndex+newlineLength)
+	contents, err := parseMultiLineStringContents(body, t.File, bodyOffset)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -85,11 +88,22 @@ func splitMultiLineStringToken(value string) (header string, body string, err er
 	return header, body, nil
 }
 
-func parseFunctionCallContextText(text string) (*ast.FunctionCallContext, error) {
+func parseFunctionCallContextText(text string, original *source.Source, offset int32) (*ast.FunctionCallContext, error) {
 	src := source.NewSource([]byte(text), "function_call_context.tup")
 	tokens, err := tok.Tokenize(src.Contents, src.Filename)
 	if err != nil {
 		return nil, err
+	}
+	// The header is an exact byte slice of the original source. Rebase its
+	// tokens before parsing so nested expressions retain the same provenance.
+	if original != nil {
+		for i := range tokens {
+			tokens[i].File = original
+			tokens[i].Offset += offset
+			if tokens[i].Invalid {
+				tokens[i].ErrorOffset += offset
+			}
+		}
 	}
 
 	context, remainder, err := FunctionCallContext(tokens)
@@ -105,30 +119,125 @@ func parseFunctionCallContextText(text string) (*ast.FunctionCallContext, error)
 	return context, nil
 }
 
-func parseMultiLineStringContents(body string) (*ast.InterpolatedStringLiteral, error) {
+func parseMultiLineStringContents(body string, original *source.Source, bodyOffset int32) (*ast.InterpolatedStringLiteral, error) {
 	lines := splitLinesPreserveEndings(body)
 	indent := firstNonEmptyLineIndent(lines)
 	var builder strings.Builder
+	var offsets []int32
+	var lineOffset int32
 
-	// Dedent each physical line while preserving its original line ending.
-	// The rebuilt body is then parsed with the same interpolation machinery as
-	// ordinary interpolated strings, so newlines remain ordinary string content.
+	// Record each retained byte's original position, including UTF-8 and CRLF.
 	for _, line := range lines {
-		builder.WriteString(dedentSegment(line, indent))
+		dedented := dedentSegment(line, indent)
+		removed := len(line) - len(dedented)
+		builder.WriteString(dedented)
+		for i := range len(dedented) {
+			offsets = append(offsets, bodyOffset+lineOffset+int32(removed+i))
+		}
+		lineOffset += int32(len(line))
 	}
 
 	content := builder.String()
-	parts, err := parseInterpolatedStringParts(nil, 0, content)
+	synthetic := source.NewSource([]byte(content), "multiline-interpolation.tup")
+	parts, err := parseInterpolatedStringParts(synthetic, 0, content)
 	if err != nil {
+		remapMultilineError(err, synthetic, original, offsets, bodyOffset+int32(len(body)))
 		return nil, err
 	}
 
-	return &ast.InterpolatedStringLiteral{
+	result := &ast.InterpolatedStringLiteral{
 		BaseNode: ast.BaseNode{
 			Type: ast.NodeInterpolatedStringLiteral,
 		},
 		Parts: parts,
-	}, nil
+	}
+	remapMultilineSyntax(result, synthetic, original, offsets, bodyOffset+int32(len(body)))
+	return result, nil
+}
+
+func remapMultilineError(err error, synthetic, original *source.Source, offsets []int32, end int32) {
+	e, ok := err.(*Error)
+	if !ok {
+		return
+	}
+	for _, sub := range e.SubErrors {
+		remapMultilineError(sub, synthetic, original, offsets, end)
+	}
+	if e.source != synthetic || original == nil || e.offset < 0 || int(e.offset) > len(offsets) {
+		return
+	}
+	offset := end
+	if int(e.offset) < len(offsets) {
+		offset = offsets[e.offset]
+	}
+	e.source, e.offset, e.Filename = original, offset, original.Filename
+	e.Line, e.Column = original.Position(int(offset))
+}
+
+// Remap after parsing: tokens must continue to read the dedented bytes during
+// parsing. Nested multiline strings first map to this synthetic source, so the
+// outer walk composes the two mappings.
+func remapMultilineSyntax(root any, synthetic, original *source.Source, offsets []int32, end int32) {
+	baseType := reflect.TypeFor[ast.BaseNode]()
+	astPackage := baseType.PkgPath()
+	seen := map[any]bool{}
+	var walk func(reflect.Value)
+	walk = func(v reflect.Value) {
+		switch v.Kind() {
+		case reflect.Interface:
+			if !v.IsNil() {
+				walk(v.Elem())
+			}
+		case reflect.Pointer:
+			if v.IsNil() || v.Type().Elem().Kind() != reflect.Struct || v.Type().Elem().PkgPath() != astPackage {
+				return
+			}
+			if seen[v.Interface()] {
+				return
+			}
+			seen[v.Interface()] = true
+			walk(v.Elem())
+		case reflect.Struct:
+			if v.Type() == baseType {
+				b := v.Addr().Interface().(*ast.BaseNode)
+				if b.Source != synthetic {
+					return
+				}
+				start, stop := int(b.StartOffset), int(b.StartOffset+b.Length)
+				if start < 0 || stop < start || stop > len(offsets) {
+					b.Source = nil
+					return
+				}
+				mappedStart := end
+				if start < len(offsets) {
+					mappedStart = offsets[start]
+				}
+				mappedEnd := mappedStart
+				if stop > start {
+					mappedEnd = offsets[stop-1] + 1
+				}
+				b.Source, b.StartOffset, b.Length = original, mappedStart, mappedEnd-mappedStart
+				return
+			}
+			if v.Type().PkgPath() == astPackage {
+				for i := range v.NumField() {
+					if v.Type().Field(i).IsExported() {
+						walk(v.Field(i))
+					}
+				}
+			}
+		case reflect.Slice, reflect.Array:
+			for i := range v.Len() {
+				walk(v.Index(i))
+			}
+		case reflect.Map:
+			iter := v.MapRange()
+			for iter.Next() {
+				walk(iter.Value())
+			}
+		}
+	}
+	walk(reflect.ValueOf(root))
 }
 
 func splitLinesPreserveEndings(body string) []string {

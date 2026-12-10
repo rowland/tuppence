@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"reflect"
 	"slices"
 	"unicode"
 	"unicode/utf8"
@@ -18,6 +19,7 @@ type pendingFunction struct {
 	generics    []*ast.Identifier
 	parameters  []pendingFunctionParameter
 	result      *pendingFunctionType
+	invalidBody bool
 }
 
 type pendingFunctionParameter struct {
@@ -70,16 +72,79 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 // bodies, but not private declarations in exported bodies. It binds generic
 // type references and collects supported body requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
-	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil)
+	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, numericTuplePreflight(module, files))
 }
 
-func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference) (installed bool, reported []Diagnostic) {
+// numericTuplePreflight walks each top-level item exactly once, independently of
+// type installation. Results are grouped by item for function publication.
+func numericTuplePreflight(module *ast.Module, files SourceFileTable) [][]Diagnostic {
+	if module == nil {
+		return nil
+	}
+	result := make([][]Diagnostic, len(module.TopLevelItems))
+	for i, item := range module.TopLevelItems {
+		walkParsedSyntax(item, func(node ast.Node) {
+			if tuple, ok := node.(*ast.TupleLiteral); ok {
+				for _, member := range tuple.Members {
+					if member != nil && member.NumericLabel != "" {
+						var origin Origin
+						switch {
+						case member.Source != nil:
+							origin = parsedFunctionOriginNode(member, files)
+						case tuple.Source != nil:
+							origin = parsedFunctionOriginNode(tuple, files)
+						case member.Value != nil && !(reflect.ValueOf(member.Value).Kind() == reflect.Pointer && reflect.ValueOf(member.Value).IsNil()) && member.Value.Pos().Filename != "":
+							origin = parsedFunctionOriginNode(member.Value, files)
+						default:
+							origin = parsedFunctionOriginNode(item, files)
+						}
+						result[i] = append(result[i], Diagnostic{Severity: SeverityError, Code: "NUMERIC_TUPLE_UNSUPPORTED", Message: "numeric tuple literal lowering is not supported", Origin: origin})
+						break
+					}
+				}
+			}
+		})
+		slices.SortStableFunc(result[i], compareNumericTupleDiagnostics)
+	}
+	return result
+}
+
+func compareNumericTupleDiagnostics(a, b Diagnostic) int {
+	if a.Origin.Primary.File != b.Origin.Primary.File {
+		return int(a.Origin.Primary.File) - int(b.Origin.Primary.File)
+	}
+	return int(a.Origin.Primary.Start) - int(b.Origin.Primary.Start)
+}
+
+// Keep other diagnostics in their existing positions while ordering all numeric
+// tuple reports, including those from exported and non-function items.
+func orderNumericTupleDiagnostics(diagnostics []Diagnostic) {
+	var numeric []Diagnostic
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == "NUMERIC_TUPLE_UNSUPPORTED" {
+			numeric = append(numeric, diagnostic)
+		}
+	}
+	slices.SortStableFunc(numeric, compareNumericTupleDiagnostics)
+	index := 0
+	for i := range diagnostics {
+		if diagnostics[i].Code == "NUMERIC_TUPLE_UNSUPPORTED" {
+			diagnostics[i] = numeric[index]
+			index++
+		}
+	}
+}
+
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, numericPreflight [][]Diagnostic) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
 	var exportDiagnostics []Diagnostic
+	var privateNumericDiagnostics []Diagnostic
 	defer func() {
+		reported = append(privateNumericDiagnostics, reported...)
 		reported = append(exportDiagnostics, reported...)
+		orderNumericTupleDiagnostics(reported)
 		program.Diagnostics = append(program.Diagnostics, reported...)
 	}()
 	var pending []pendingFunction
@@ -87,6 +152,25 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	contracts := make(map[string][]*ast.TypeDeclaration)
 	// Module-scope type declarations are handled by the type collector.
 	knownInlineAliases := make(map[*ast.InlineImportTypeReference]bool)
+
+	// Stage lexical scopes for signature and selector lookup. Existing entries
+	// remain read-only until the entire module function batch has passed.
+	staged := *program
+	staged.Scopes = slices.Clone(program.Scopes)
+	staged.Declarations = slices.Clip(program.Declarations)
+	staged.Aliases = slices.Clip(program.Aliases)
+	staged.TypeReferences = slices.Clip(program.TypeReferences)
+	scopeIndices := make(map[ScopeID]int, len(staged.Scopes))
+	for i, scope := range staged.Scopes {
+		scopeIndices[scope.ID] = i
+	}
+	rootIndex, ok := scopeIndices[rootScope]
+	if !ok || staged.Scopes[rootIndex].Module != moduleID {
+		for _, preflight := range numericPreflight {
+			reported = append(reported, preflight...)
+		}
+		return false, reported
+	}
 	for _, item := range module.TopLevelItems {
 		var decl *ast.TypeDeclaration
 		switch item := item.(type) {
@@ -104,21 +188,6 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				contracts[name] = append(contracts[name], decl)
 			}
 		}
-	}
-	// Stage lexical scopes for signature and selector lookup. Existing entries
-	// remain read-only until the entire module function batch has passed.
-	staged := *program
-	staged.Scopes = slices.Clone(program.Scopes)
-	staged.Declarations = slices.Clip(program.Declarations)
-	staged.Aliases = slices.Clip(program.Aliases)
-	staged.TypeReferences = slices.Clip(program.TypeReferences)
-	scopeIndices := make(map[ScopeID]int, len(staged.Scopes))
-	for i, scope := range staged.Scopes {
-		scopeIndices[scope.ID] = i
-	}
-	rootIndex, ok := scopeIndices[rootScope]
-	if !ok || staged.Scopes[rootIndex].Module != moduleID {
-		return false, nil
 	}
 	var nextScope ScopeID = 1
 	var bodies []parsedFunctionBodyScope
@@ -147,7 +216,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return id
 	}
 	var declarations []scopedParsedFunction
-	for _, item := range module.TopLevelItems {
+	for itemIndex, item := range module.TopLevelItems {
 		first := len(declarations)
 		declaration, exported := parsedModuleFunction(item)
 		if !exported {
@@ -159,7 +228,22 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		// Preflight even syntax that isn't lowered. In particular, walking an
 		// export's body here must not make its private locals part of the batch.
-		var preflight []Diagnostic
+		preflight := numericPreflight[itemIndex]
+		invalidBody := exported && len(preflight) != 0
+		if invalidBody {
+			exportDiagnostics = append(exportDiagnostics, preflight...)
+			preflight = nil
+		}
+		if declaration == nil {
+			// A non-function item is outside the function publication batch.
+			exportDiagnostics = append(exportDiagnostics, preflight...)
+			preflight = nil
+		} else if !exported {
+			// Record numeric errors separately: they prevent publication, but
+			// must not short-circuit unrelated signature resolution.
+			privateNumericDiagnostics = append(privateNumericDiagnostics, preflight...)
+			preflight = nil
+		}
 		walkParsedSyntax(item, func(node ast.Node) {
 			switch node := node.(type) {
 			case *ast.FunctionDeclarationLHS:
@@ -180,6 +264,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			declarations = append(declarations, scopedParsedFunction{
 				declaration: declaration, scope: rootScope, exported: true,
 				declarationOnly: len(preflight) != 0 || unsupportedExportSignature(declaration.Type, rootScope, files),
+				invalidBody:     invalidBody,
 			})
 			exportDiagnostics = append(exportDiagnostics, preflight...)
 		} else {
@@ -229,6 +314,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Exported: scoped.exported, Origin: origin},
 			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
 			parsed:      declaration,
+			invalidBody: scoped.invalidBody,
 		}
 		if scoped.declarationOnly {
 			pending = append(pending, candidate)
@@ -338,7 +424,8 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		stagedTypes = append(stagedTypes, typ)
 		return typ.ID
 	}
-	var resolved []ResolvedTypeReference
+	var resolved, publishedResolved []ResolvedTypeReference
+	invalidBodyTypes := make(map[TypeID]bool)
 	var resolutionDiagnostics []Diagnostic
 	privateResolutionFailed := false
 	for i := range pending {
@@ -384,6 +471,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			continue
 		}
 		resolved = append(resolved, candidateResolved...)
+		if candidate.invalidBody {
+			for _, typ := range stagedTypes[firstType:] {
+				invalidBodyTypes[typ.ID] = true
+			}
+		} else {
+			publishedResolved = append(publishedResolved, candidateResolved...)
+		}
 	}
 	if privateResolutionFailed {
 		return false, resolutionDiagnostics
@@ -419,15 +513,17 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		var signature []Type
 		for _, parameter := range candidate.parameters {
 			term := resolveTerm(parameter.spec)
-			typeID := materialize(term)
-			candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
+			if !candidate.invalidBody {
+				typeID := materialize(term)
+				candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
+			}
 			// Keep tuple labels in the comparison without changing stored types.
 			if parameter.spec.structured != nil {
 				term.ElementNames = parameter.spec.structured.elementNames
 			}
 			signature = append(signature, term)
 		}
-		if candidate.result != nil {
+		if candidate.result != nil && !candidate.invalidBody {
 			candidate.function.Result = materialize(resolveTerm(*candidate.result))
 		}
 		key := scopedName{decl.Scope, decl.Name}
@@ -442,6 +538,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			continue
 		}
 		signatures[key] = append(signatures[key], parsedSignature{signature, decl.Exported})
+		if candidate.invalidBody {
+			candidate.function = Function{}
+			continue
+		}
 		selectors := mixedBoundedSelectors(candidate.parsed.LHS)
 		if len(selectors) != 0 {
 			if diagnostic := checkBoundedSelectors(staged, candidate, selectors, files); diagnostic != nil {
@@ -464,6 +564,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	if len(diagnostics) != 0 {
 		return false, diagnostics
+	}
+	if len(privateNumericDiagnostics) != 0 {
+		return false, nil
 	}
 	for _, candidate := range pending {
 		if _, exists := staged.Declarations.Find(candidate.declaration.ID); !candidate.declaration.ID.Valid() || exists {
@@ -491,8 +594,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			staged.Functions = append(staged.Functions, candidate.function)
 		}
 	}
+	stagedTypes = slices.DeleteFunc(stagedTypes, func(typ Type) bool { return invalidBodyTypes[typ.ID] })
 	staged.Types = append(staged.Types, stagedTypes...)
-	staged.TypeReferences = append(staged.TypeReferences, resolved...)
+	staged.TypeReferences = append(staged.TypeReferences, publishedResolved...)
 	*program = staged
 	return true, nil
 }

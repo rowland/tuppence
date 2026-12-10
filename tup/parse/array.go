@@ -76,6 +76,9 @@ func ArrayMembers(tokens []tok.Token) (members []ast.Expression, remainder []tok
 	for {
 		var expression ast.Expression
 		if expression, remainder, err = Expression(remainder); err != nil {
+			if err != ErrNoMatch {
+				return nil, remainder, err
+			}
 			break
 		}
 		members = append(members, expression)

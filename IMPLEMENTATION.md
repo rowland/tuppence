@@ -1,3 +1,14 @@
+## Numeric Tuple Literals: Parser Scope
+
+The parser accepts dense, unique decimal numeric labels, including a positional
+prefix and out-of-order labels. Tuple members remain in source order and each
+numeric label retains its decimal spelling. Mixed identifier/numeric labels,
+duplicate slots, gaps, and positional members after numeric labels are rejected.
+This is syntax and AST support only: numeric tuple evaluation, contextual typing,
+slot layout, and runtime lowering are not implemented. Parsed-module preflight
+reports numeric tuple literals as unsupported; tuple defaults are also subject to
+the existing unsupported-default diagnostic.
+
 ## Type Tags
 
 Type tags are structured as an index into a types table, shifted left by 1 bit. The low-order bit serves as a flag to indicate whether the value is a reference (1) or not (0).

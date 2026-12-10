@@ -20,7 +20,7 @@ func Interpolation(tokens []tok.Token) (*ast.Interpolation, []tok.Token, error) 
 		value = value[1 : len(value)-1]
 	}
 
-	expression, err := parseInterpolationExpression(value[2 : len(value)-1])
+	expression, err := parseInterpolationExpression(t.File, t.Offset+3, value[2:len(value)-1])
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -90,7 +90,7 @@ func parseInterpolatedStringParts(src *source.Source, startOffset int32, content
 
 		// Find the matching closing ')' for this interpolation by tokenizing the
 		// interpolation body and reusing the tokenizer's parenthesis handling.
-		end, expression, err := parseInterpolationAt(content, i+2)
+		end, expression, err := parseInterpolationAt(src, startOffset, content, i+2)
 		if err != nil {
 			return nil, err
 		}
@@ -122,7 +122,7 @@ func parseInterpolatedStringParts(src *source.Source, startOffset int32, content
 	return parts, nil
 }
 
-func parseInterpolationAt(content string, exprStart int) (end int, expression ast.Expression, err error) {
+func parseInterpolationAt(original *source.Source, startOffset int32, content string, exprStart int) (end int, expression ast.Expression, err error) {
 	// Tokenize from just after the opening "\(" and scan until the tokenizer
 	// reports the ')' that closes this interpolation, accounting for nested
 	// parentheses in the embedded expression.
@@ -158,7 +158,7 @@ func parseInterpolationAt(content string, exprStart int) (end int, expression as
 
 	// Re-tokenize just the expression body so Expression(...) sees the same
 	// input it would see in ordinary source code, without the closing ')'.
-	expression, err = parseInterpolationExpression(content[exprStart : exprStart+closeOffset])
+	expression, err = parseInterpolationExpression(original, startOffset+int32(exprStart), content[exprStart:exprStart+closeOffset])
 	if err != nil {
 		return 0, nil, err
 	}
@@ -166,11 +166,21 @@ func parseInterpolationAt(content string, exprStart int) (end int, expression as
 	return exprStart + closeOffset, expression, nil
 }
 
-func parseInterpolationExpression(exprText string) (ast.Expression, error) {
+func parseInterpolationExpression(original *source.Source, offset int32, exprText string) (ast.Expression, error) {
 	src := source.NewSource([]byte(exprText), "interpolation.tup")
 	tokens, err := tok.Tokenize(src.Contents, src.Filename)
 	if err != nil {
 		return nil, err
+	}
+	// Preserve byte offsets and the original file on every expression token.
+	if original != nil {
+		for i := range tokens {
+			tokens[i].File = original
+			tokens[i].Offset += offset
+			if tokens[i].Invalid {
+				tokens[i].ErrorOffset += offset
+			}
+		}
 	}
 
 	expression, remainder, err := Expression(tokens)

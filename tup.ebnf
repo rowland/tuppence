@@ -546,7 +546,13 @@ try_expression = "try" expression
                | "try_continue" expression
                | "try_break" expression .
 
-tuple_literal = empty_tuple | labeled_tuple_members | tuple_members .
+tuple_literal = empty_tuple | labeled_tuple_members | numeric_tuple_members | tuple_members .
+
+numeric_tuple_members = "(" { tuple_member "," } numeric_tuple_member { "," numeric_tuple_member } [ "," ] ")" .
+(* Numeric labels are unique dense zero-based slots; only a positional prefix
+   may precede them, and identifier labels cannot be mixed with them. *)
+
+numeric_tuple_member = decimal_literal ":" tuple_member .
 
 tuple_member = expression .
 

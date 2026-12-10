@@ -8,7 +8,9 @@ import "strings"
 type TupleMember struct {
 	BaseNode
 	Label *Identifier
-	Value Expression
+	// NumericLabel retains the original decimal spelling; empty means positional.
+	NumericLabel string
+	Value        Expression
 }
 
 func NewTupleMember(label *Identifier, value Expression) *TupleMember {
@@ -21,7 +23,10 @@ func NewTupleMember(label *Identifier, value Expression) *TupleMember {
 
 func (t *TupleMember) String() string {
 	var builder strings.Builder
-	if t.Label != nil {
+	if t.NumericLabel != "" {
+		builder.WriteString(t.NumericLabel)
+		builder.WriteString(": ")
+	} else if t.Label != nil {
 		builder.WriteString(t.Label.String())
 		builder.WriteString(": ")
 	}

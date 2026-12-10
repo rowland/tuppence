@@ -12,6 +12,12 @@ func Assignment(tokens []tok.Token) (assignment *ast.Assignment, remainder []tok
 
 	var left ast.AssignmentLHS
 	if left, remainder, err = AssignmentLHS(tokens); err != nil {
+		// Parenthesized expressions can resemble a destructuring LHS.
+		if err != ErrNoMatch && !parenthesizedAssignment(tokens) {
+			if _, ok := OpenParen(tokens); ok {
+				return nil, tokens, ErrNoMatch
+			}
+		}
 		return nil, remainder, err
 	}
 
@@ -34,6 +40,28 @@ func Assignment(tokens []tok.Token) (assignment *ast.Assignment, remainder []tok
 	}
 
 	return ast.NewAssignment(left, mut, right), remainder, nil
+}
+
+// Commit to an invalid parenthesized LHS only when followed by assignment.
+func parenthesizedAssignment(tokens []tok.Token) bool {
+	rest, ok := OpenParen(tokens)
+	if !ok {
+		return false
+	}
+	depth := 1
+	for i, token := range rest {
+		switch token.Type {
+		case tok.TokOpenParen:
+			depth++
+		case tok.TokCloseParen:
+			depth--
+			if depth == 0 {
+				_, found := AssignOp(rest[i+1:])
+				return found
+			}
+		}
+	}
+	return false
 }
 
 // assignment_lhs = labeled_assignment_lhs

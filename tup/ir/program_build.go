@@ -45,8 +45,18 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	}
 	var bodies []parsedValueBodyReference
 	for _, module := range program.Modules {
-		if syntax := parsed[module.ID]; syntax != nil && !blockedFunctions[module.ID] {
-			compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies)
+		if syntax := parsed[module.ID]; syntax != nil {
+			preflight := numericTuplePreflight(syntax, program.SourceFiles)
+			if blockedFunctions[module.ID] {
+				var numeric []Diagnostic
+				for _, diagnostics := range preflight {
+					numeric = append(numeric, diagnostics...)
+				}
+				orderNumericTupleDiagnostics(numeric)
+				program.Diagnostics = append(program.Diagnostics, numeric...)
+			} else {
+				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies, preflight)
+			}
 		}
 	}
 	for i := range program.Scopes {
@@ -146,6 +156,8 @@ func nextDeclarationID(declarations DeclarationTable) DeclID {
 	return next
 }
 
+// BuildIndexedProgramWithParsedModules indexes modules and collects imports only;
+// declaration lowering and syntax preflight belong to the report builder.
 func BuildIndexedProgramWithParsedModules(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module) (IndexedProgram, []string) {
 	program, invalid := BuildIndexedProgram(filenames, target, prolog)
 	program.collectParsedImports(parsed)

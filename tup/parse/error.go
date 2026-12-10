@@ -4,6 +4,7 @@ import (
 	"errors"
 	"fmt"
 
+	"github.com/rowland/tuppence/tup/source"
 	"github.com/rowland/tuppence/tup/tok"
 )
 
@@ -17,6 +18,8 @@ type Error struct {
 	Column    int
 	// Fatal     bool
 	SubErrors []error
+	source    *source.Source
+	offset    int32
 }
 
 func (err *Error) Error() string {
@@ -33,7 +36,7 @@ func (err *Error) Error() string {
 
 func errorExpecting(expecting string, tokens []tok.Token) *Error {
 	filename, got, line, column := errorGot(tokens)
-	return &Error{
+	return errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: expecting,
 		Got:       got,
@@ -41,12 +44,12 @@ func errorExpecting(expecting string, tokens []tok.Token) *Error {
 		Column:    column,
 		// Fatal:     true,
 		SubErrors: []error{},
-	}
+	})
 }
 
 func errorExpectingOneOf(expecting string, tokens []tok.Token, errors []error) *Error {
 	filename, got, line, column := errorGot(tokens)
-	return &Error{
+	return errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: expecting,
 		Got:       got,
@@ -54,12 +57,12 @@ func errorExpectingOneOf(expecting string, tokens []tok.Token, errors []error) *
 		Column:    column,
 		// Fatal:     true,
 		SubErrors: errors,
-	}
+	})
 }
 
 func errorExpectingTokenType(tokenType tok.TokenType, tokens []tok.Token) *Error {
 	filename, got, line, column := errorGot(tokens)
-	return &Error{
+	return errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: tok.TokenTypes[tokenType],
 		Got:       got,
@@ -67,18 +70,26 @@ func errorExpectingTokenType(tokenType tok.TokenType, tokens []tok.Token) *Error
 		Column:    column,
 		// Fatal:     true,
 		SubErrors: []error{},
-	}
+	})
 }
 
 func errorNotExpecting(tokens []tok.Token) *Error {
 	filename, got, line, column := errorGot(tokens)
-	return &Error{
+	return errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: "not " + got,
 		Got:       got,
 		Line:      line,
 		Column:    column,
+	})
+}
+
+func errorWithSource(tokens []tok.Token, err *Error) *Error {
+	tokens = skipTrivia(tokens)
+	if len(tokens) > 0 {
+		err.source, err.offset = tokens[0].File, tokens[0].Offset
 	}
+	return err
 }
 
 func errorGot(tokens []tok.Token) (filename string, got string, line int, column int) {

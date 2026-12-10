@@ -93,6 +93,10 @@ func TupleLiteral(tokens []tok.Token) (tupleLiteral *ast.TupleLiteral, remainder
 
 	var members []*ast.TupleMember
 
+	if tuple, rest, e := numericTupleLiteral(tokens); e != ErrNoMatch {
+		return tuple, rest, e
+	}
+
 	if members, remainder, err = emptyTuple(tokens); err == nil {
 		return ast.NewTupleLiteral(false, members), remainder, nil
 	} else if err != ErrNoMatch {
@@ -205,6 +209,8 @@ func tupleMembers(tokens []tok.Token) (tupleMembers []*ast.TupleMember, remainde
 		var member *ast.TupleMember
 		if member, remainder, err = tupleMember(remainder); err == nil {
 			tupleMembers = append(tupleMembers, member)
+		} else if err != ErrNoMatch {
+			return nil, remainder, err
 		}
 
 		if remainder, found = Comma(remainder); !found {

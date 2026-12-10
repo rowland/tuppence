@@ -13,6 +13,7 @@ type scopedParsedFunction struct {
 	scope           ScopeID
 	exported        bool
 	declarationOnly bool
+	invalidBody     bool
 }
 
 func parsedModuleFunction(item ast.TopLevelItem) (*ast.FunctionDeclaration, bool) {
@@ -20,6 +21,9 @@ func parsedModuleFunction(item ast.TopLevelItem) (*ast.FunctionDeclaration, bool
 	case *ast.FunctionDeclaration:
 		return item, false
 	case *ast.ExportFunctionDeclaration:
+		if item == nil {
+			return nil, false
+		}
 		return item.Function, true
 	default:
 		return nil, false
