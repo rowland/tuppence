@@ -60,7 +60,7 @@ versions, and diagnostics; executable SSA follows once a small typed subset work
 | Return inference | Infer when unambiguous; require annotations when recursion or other dependencies make inference indeterminate. |
 | Types | Only internal primitives have hard-coded type identities. Standard types are language-defined, although the compiler may know their roles. |
 | Placement | One semantic type may have stack or heap storage in different contexts. Heap references in stack values still carry ownership obligations. |
-| Layout | Logical member order is distinct from physical order. Sort physical members by decreasing storage size, then name or logical slot, respecting alignment. |
+| Layout | Logical member order is distinct from physical order. Ordinary layouts sort physical members by decreasing storage size, then name or logical slot, respecting alignment; `@cstruct` follows declared order and target C ABI alignment and padding. Full C ABI support is not guaranteed. |
 | Runtime tags | Program type IDs identify concrete union alternatives; a representation flag may distinguish inline payloads from heap pointers. Encoding remains provisional. |
 | Future layout | Separate array tag regions and struct-of-arrays are stretch goals. Logical array elements need not have contiguous storage. |
 
@@ -438,6 +438,25 @@ compatibility still needs a rule; retaining schemas prevents their accidental
 erasure. In particular, calls through function references must have a defined way
 to select defaults, not assume a directly named declaration is always available.
 
+For named tuple types, source declaration order defines logical slots for ordinal
+selection and iteration. Distinct named types retain distinct identities; matching
+fields or layouts alone does not convert one named type to another. Existing rules
+for cast functions continue to apply. Anonymous identifier-labeled tuples intern
+together if and only if their ordered field names and types match; a different
+order is a different type even when physical layouts happen to be compatible.
+A compatible anonymous literal may instead be mapped in context to a named target:
+identifier-labeled fields by name, positional and numeric-labeled fields by slot.
+Record that adaptation explicitly rather than equating their type IDs.
+
+These are intended semantics, not a claim of implemented grammar or lowering.
+For tuple literals, numeric labels designate zero-based logical slots and must
+produce a dense range from zero without duplicates. A positional prefix may be
+followed by numeric labels; numeric and identifier labels cannot be mixed in a
+literal. Semantic evaluation order is source order, even when labels are out of
+order; optimizations preserve observable behavior. Map results to logical slots.
+Unlike complete literals, updates may be sparse. This literal rule does not
+prohibit mixing numeric and identifier selectors in calls or updates.
+
 An anonymous tuple literal elaborates to a generated constructor for an interned
 anonymous tuple type. Its metadata enumerates logical members just as for a named
 tuple, supporting serialization and introspection. Compiler-generated parameter
@@ -579,7 +598,7 @@ type CallPlan struct {
 ```
 
 `TupleConstructionPlan` identifies its schema/constructor and maps source arguments
-to logical members. Its member plans have alternatives for supplied value, instantiated literal,
+to logical members while preserving source evaluation order. Its member plans have alternatives for supplied value, instantiated literal,
 default expression, rest packing, structural adaptation, and a cast-function call when a suitable existing cast is in scope. The compiler
 may insert that call, but candidate discovery must not invent a cast function. Literal storage-type
 constructors are tried in the specified priority order. This does not permit

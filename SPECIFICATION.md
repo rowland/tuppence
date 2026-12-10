@@ -192,6 +192,18 @@ or using the `error` keyword:
 
 Structurally, the two are the same, but they have different defaults and semantics.
 
+For a named tuple type, source declaration order defines logical field order:
+zero-based ordinal selection, ordinal destructuring, and tuple iteration use that
+order, regardless of physical layout. Distinct named types retain distinct identities;
+matching fields or layouts alone do not convert one named type to another. Any
+conversion remains subject to the existing rules for an available cast function.
+
+Ordinary tuple layout orders fields by decreasing storage size, breaking ties by
+field name or logical slot, while respecting alignment. This physical order does
+not change logical order. A tuple type annotated `@cstruct` instead follows declared
+field order and the target C ABI's alignment and padding rules. This describes the
+intended layout, not a guarantee that the complete C ABI is implemented.
+
 A field may have a default value, which it will be created with if the field is not specified:
 
     Account = type (name: String, balance: Money(0))
@@ -767,11 +779,36 @@ We will consider values constructed with named types to be expressions, rather t
     p2 = (x: 5, y: 10) # tuple literal with named fields
     p3 = (5, 10) # tuple literal with ordinal fields
 
-The result of an expression will have a type and a memory layout. A tuple literal, whether or not
-it has been bound to an identifier, is not coerced to a concrete type until the point of use.
-At its point of use, it may be coerced to the expected type, or it may assume an anonymous type.
+A tuple literal, whether or not bound to an identifier, may be interpreted in the
+expected type at its point of use, or may assume an anonymous type. Its eventual
+physical representation need not be determined at the literal's source location.
+Anonymous identifier-labeled tuple types unify if and only if their ordered field
+names and types match. Their logical order follows the literal's source order,
+including for ordinal selection and iteration. Different field order yields a
+distinct type even if physical layouts are compatible. An anonymous literal can
+be contextually mapped to a compatible named target: identifier-labeled fields map
+by name; positional and numeric-labeled fields map by logical slot. Their values
+are checked against the target fields. This adaptation does not make distinct
+named types identical or introduce conversions between them based on shape alone.
 
-All anonymous types with matching shapes are unified and may be coerced to a named type with matching shape.
+The following literal rules and examples describe intended semantics; syntax or
+compiler support may not yet be implemented. Numeric labels identify zero-based
+logical slots. A complete literal must cover a dense range from zero without
+duplicates or gaps. A positional prefix may be followed by numeric labels, but a
+literal cannot mix numeric and identifier labels. Whether a positional prefix may
+be followed by identifier labels in a tuple literal is not yet specified. The
+semantic evaluation order of expressions is source order, even when numeric labels
+are out of order; optimizations must preserve observable behavior:
+
+    a = (1: second(), 0: first()) # second() runs first; slots are (first, second)
+    b = (first(), 1: second())    # positional prefix, then numeric label
+    # (0: first(), 0: second())  # error: duplicate slot
+    # (1: second())              # error: slot 0 missing
+    # (0: first(), y: second())  # error: mixed numeric and identifier labels
+
+These literal restrictions do not decide whether calls or updates may mix
+numeric and identifier selectors. Updates may be sparse and still reject
+duplicate resolved slots.
 
 Consider a drawing API with the following types and functions:
 
