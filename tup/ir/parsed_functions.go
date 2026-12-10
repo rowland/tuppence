@@ -680,6 +680,11 @@ func anonymousTupleTerm(term Type, spec pendingFunctionType) Type {
 
 func materializeFunctionStructured(structured *pendingFunctionStructured, resolved map[TypeReferenceID]TypeID) Type {
 	typ := Type{Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, ErrorPlaceholder: structured.errorPlaceholder, Origin: structured.origin}
+	// An empty tuple has no element type. A nil member list would fail Type.Valid.
+	if structured.kind == TypeTuple && len(structured.elements) == 0 {
+		typ.Elements = []TypeID{}
+		return typ
+	}
 	if len(structured.elements) > 0 {
 		for _, element := range structured.elements {
 			typ.Elements = append(typ.Elements, resolved[element.ID])

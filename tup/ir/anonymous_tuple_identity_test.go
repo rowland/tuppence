@@ -97,3 +97,56 @@ func TestAnonymousTupleRejectsDuplicateFieldNames(t *testing.T) {
 		t.Fatalf("duplicate label diagnostic = %+v, want %+v", diagnostics[0].Origin.Primary, want)
 	}
 }
+
+func TestAnonymousEmptyTupleIsValidAndShared(t *testing.T) {
+	const input = "" +
+		"a = fn() () { 1 }\n" +
+		"b = fn() () { 1 }\n"
+	src := source.NewSource([]byte(input), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	declared := Type{ID: TypeID(11), Kind: TypeTuple, Elements: []TypeID{}, DefaultConstructor: DeclID(12), Origin: testOrigin()}
+	program := &IndexedProgram{
+		Scopes:       ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}},
+		Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}},
+		Types:        TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}, declared},
+	}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
+	if !installed || len(diagnostics) != 0 {
+		t.Fatalf("empty tuple results were not installed: installed=%t diagnostics=%#v", installed, diagnostics)
+	}
+	result := func(name string) Type {
+		t.Helper()
+		for _, function := range program.Functions {
+			decl, ok := program.Declarations.Find(function.Declaration)
+			if !ok || decl.Name != name {
+				continue
+			}
+			typ, ok := program.Types.Find(function.Result)
+			if !ok {
+				t.Fatalf("%s result type is missing", name)
+			}
+			return typ
+		}
+		t.Fatalf("function %s was not installed\n%s", name, program.Dump())
+		return Type{}
+	}
+	empty := result("a")
+	if empty.ID == declared.ID || !empty.Valid() || empty.Kind != TypeTuple || empty.Elements == nil || len(empty.Elements) != 0 || empty.ElementNames != nil || empty.DefaultConstructor.Valid() {
+		t.Fatalf("empty result = %#v", empty)
+	}
+	if result("b").ID != empty.ID {
+		t.Fatalf("repeated empty tuples did not share an identity: %s", program.Dump())
+	}
+	count := 0
+	for _, typ := range program.Types {
+		if typ.Kind == TypeTuple && typ.ID != declared.ID {
+			count++
+		}
+	}
+	if count != 1 || len(program.Functions) != 2 {
+		t.Fatalf("empty tuple count = %d\n%s", count, program.Dump())
+	}
+}
