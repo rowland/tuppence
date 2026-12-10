@@ -373,3 +373,58 @@ func TestFunctionDeclaration(t *testing.T) {
 		})
 	}
 }
+
+func TestFunctionParameterAcceptsParenthesizedTupleType(t *testing.T) {
+	for _, row := range []struct {
+		input string
+		kind  string
+		names []string
+	}{
+		{"a = fn(p: (Int, Int)) Int { 1 }", "tuple", nil},
+		{"a = fn((Int, Int)) Int { 1 }", "tuple", nil},
+		{"a = fn(p: (x: Int, y: Int)) Int { 1 }", "tuple", []string{"x", "y"}},
+		{"a = fn(p: ()) Int { 1 }", "tuple", nil},
+		{"a = fn(p: (Int | String)) Int { 1 }", "union", nil},
+	} {
+		t.Run(row.input, func(t *testing.T) {
+			src := source.NewSource([]byte(row.input), "main.tup")
+			tokens, err := tok.Tokenize(src.Contents, src.Filename)
+			if err != nil {
+				t.Fatal(err)
+			}
+			decl, rest, err := FunctionDeclaration(tokens)
+			if err != nil || decl == nil || len(rest) != 1 || rest[0].Type != tok.TokEOF || len(decl.Type.Parameters) != 1 {
+				t.Fatalf("declaration = %v rest = %v err = %v", decl, rest, err)
+			}
+			var paramType ast.FunctionTypeParameterType
+			switch parameter := decl.Type.Parameters[0].(type) {
+			case *ast.LabeledParameter:
+				paramType = parameter.Type
+			case *ast.Parameter:
+				paramType = parameter.Type
+			default:
+				t.Fatalf("parameter = %T", decl.Type.Parameters[0])
+			}
+			switch row.kind {
+			case "tuple":
+				tuple, ok := paramType.(*ast.TupleType)
+				if !ok {
+					t.Fatalf("parameter type = %T, want tuple", paramType)
+				}
+				var names []string
+				for _, member := range tuple.Members {
+					if labeled, ok := member.(*ast.LabeledTupleTypeMember); ok && labeled.Identifier != nil {
+						names = append(names, labeled.Identifier.Name)
+					}
+				}
+				if !slices.Equal(names, row.names) {
+					t.Fatalf("field names = %v, want %v", names, row.names)
+				}
+			case "union":
+				if _, ok := paramType.(*ast.InlineUnion); !ok {
+					t.Fatalf("parameter type = %T, want inline union", paramType)
+				}
+			}
+		})
+	}
+}

@@ -307,16 +307,23 @@ func (ctx *parserContext) functionTypeParameterValue(tokens []tok.Token) (ast.Fu
 		return nil, remainder, err
 	}
 
-	if inlineUnion, remainder, err := ctx.InlineUnion(tokens); err == nil {
-		return inlineUnion, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if tupleType, remainder, err := ctx.TupleType(tokens); err == nil {
-		return tupleType, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
+	// A parenthesized union and a tuple type share "(". Try the union, then
+	// the tuple, and keep a real tuple error ahead of the union's no-match.
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type == tok.TokOpenParen {
+		inlineUnion, inlineRemainder, inlineErr := ctx.InlineUnion(tokens)
+		if inlineErr == nil {
+			return inlineUnion, inlineRemainder, nil
+		}
+		tupleType, tupleRemainder, tupleErr := ctx.TupleType(tokens)
+		if tupleErr == nil {
+			return tupleType, tupleRemainder, nil
+		} else if tupleErr != ErrNoMatch {
+			return nil, tupleRemainder, tupleErr
+		}
+		if inlineErr != ErrNoMatch {
+			return nil, inlineRemainder, inlineErr
+		}
 	}
 
 	if unionDeclaration, remainder, err := ctx.UnionDeclaration(tokens); err == nil {
