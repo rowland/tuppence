@@ -6,11 +6,16 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-func expectFunc(tokenTypes ...tok.TokenType) func([]tok.Token) (remainder []tok.Token, found bool) {
+func (ctx *parserContext) expectFunc(tokenTypes ...tok.TokenType) func([]tok.Token) (remainder []tok.Token, found bool) {
 	return func(tokens []tok.Token) (remainder []tok.Token, found bool) {
-		remainder = skipComments(tokens)
+		// Punctuation callbacks are assignable public leaf callbacks. Their fresh
+		// context must remain stateless: peek, skipComments and their callees
+		// must never depend on parser-owned state.
+		ctx := &parserContext{}
 
-		if slices.Contains(tokenTypes, peek(remainder).Type) {
+		remainder = ctx.skipComments(tokens)
+
+		if slices.Contains(tokenTypes, ctx.peek(remainder).Type) {
 			return remainder[1:], true
 		}
 
@@ -89,3 +94,7 @@ var OpenParen = expectFunc(tok.TokOpenParen)
 // close_paren = ")" .
 
 var CloseParen = expectFunc(tok.TokCloseParen)
+
+func expectFunc(tokenTypes ...tok.TokenType) func([]tok.Token) (remainder []tok.Token, found bool) {
+	return (&parserContext{}).expectFunc(tokenTypes...)
+}

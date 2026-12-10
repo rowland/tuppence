@@ -7,8 +7,8 @@ import (
 
 // scoped_identifier = identifier { "." identifier } .
 
-func ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, error) {
-	first, remainder, err := Identifier(tokens)
+func (ctx *parserContext) ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, error) {
+	first, remainder, err := ctx.Identifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -20,9 +20,9 @@ func ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, e
 			break
 		}
 
-		next, remainder3, err := Identifier(remainder2)
+		next, remainder3, err := ctx.Identifier(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("identifier", remainder2)
+			return nil, remainder2, ctx.errorExpecting("identifier", remainder2)
 		} else if err != nil {
 			return nil, remainder3, err
 		}
@@ -37,8 +37,8 @@ func ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, e
 // constant = literal
 //          | scoped_identifier .
 
-func Constant(tokens []tok.Token) (*ast.Constant, []tok.Token, error) {
-	if literal, remainder, err := Literal(tokens); err == nil {
+func (ctx *parserContext) Constant(tokens []tok.Token) (*ast.Constant, []tok.Token, error) {
+	if literal, remainder, err := ctx.Literal(tokens); err == nil {
 		switch value := literal.(type) {
 		case *ast.FloatLiteral:
 			return ast.NewConstant(value), remainder, nil
@@ -63,17 +63,25 @@ func Constant(tokens []tok.Token) (*ast.Constant, []tok.Token, error) {
 		case *ast.RuneLiteral:
 			return ast.NewConstant(value), remainder, nil
 		default:
-			return nil, remainder, errorExpecting("constant value", remainder)
+			return nil, remainder, ctx.errorExpecting("constant value", remainder)
 		}
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if scopedIdentifier, remainder, err := ScopedIdentifier(tokens); err == nil {
+	if scopedIdentifier, remainder, err := ctx.ScopedIdentifier(tokens); err == nil {
 		return ast.NewConstant(scopedIdentifier), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	return nil, tokens, ErrNoMatch
+}
+
+func ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, error) {
+	return (&parserContext{}).ScopedIdentifier(tokens)
+}
+
+func Constant(tokens []tok.Token) (*ast.Constant, []tok.Token, error) {
+	return (&parserContext{}).Constant(tokens)
 }

@@ -7,43 +7,43 @@ import (
 
 // switch_expression = "switch" expression "{" switch_case { switch_case } [ switch_else_block ] "}" .
 
-func SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwSwitch {
+func (ctx *parserContext) SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwSwitch {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	subject, remainder, err := Expression(remainder)
+	subject, remainder, err := ctx.Expression(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("expression", remainder)
+		return nil, remainder, ctx.errorExpecting("expression", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	var found bool
 	if remainder, found = OpenBrace(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokOpenBrace, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenBrace, remainder)
 	}
 
-	remainder = skipTrivia(remainder)
+	remainder = ctx.skipTrivia(remainder)
 
-	firstCase, remainder, err := SwitchCase(remainder)
+	firstCase, remainder, err := ctx.SwitchCase(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("switch case", remainder)
+		return nil, remainder, ctx.errorExpecting("switch case", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	cases := []*ast.SwitchCase{firstCase}
-	remainder = skipTrivia(remainder)
+	remainder = ctx.skipTrivia(remainder)
 
 	for {
-		if peek(skipTrivia(remainder)).Type == tok.TokKwElse || peek(skipTrivia(remainder)).Type == tok.TokCloseBrace {
+		if ctx.peek(ctx.skipTrivia(remainder)).Type == tok.TokKwElse || ctx.peek(ctx.skipTrivia(remainder)).Type == tok.TokCloseBrace {
 			break
 		}
 
-		nextCase, remainder2, err := SwitchCase(remainder)
+		nextCase, remainder2, err := ctx.SwitchCase(remainder)
 		if err == ErrNoMatch {
 			break
 		} else if err != nil {
@@ -51,17 +51,17 @@ func SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, e
 		}
 
 		cases = append(cases, nextCase)
-		remainder = skipTrivia(remainder2)
+		remainder = ctx.skipTrivia(remainder2)
 	}
 
 	var elseBlock *ast.FunctionBlock
-	if elseBlock, remainder, err = SwitchElseBlock(remainder); err != nil && err != ErrNoMatch {
+	if elseBlock, remainder, err = ctx.SwitchElseBlock(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	remainder = skipTrivia(remainder)
+	remainder = ctx.skipTrivia(remainder)
 	if remainder, found = CloseBrace(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBrace, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBrace, remainder)
 	}
 
 	return ast.NewSwitchExpression(subject, cases, elseBlock), remainder, nil
@@ -69,15 +69,15 @@ func SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, e
 
 // switch_case = match_condition function_block .
 
-func SwitchCase(tokens []tok.Token) (*ast.SwitchCase, []tok.Token, error) {
-	condition, remainder, err := MatchCondition(tokens)
+func (ctx *parserContext) SwitchCase(tokens []tok.Token) (*ast.SwitchCase, []tok.Token, error) {
+	condition, remainder, err := ctx.MatchCondition(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	body, remainder, err := FunctionBlock(skipTrivia(remainder))
+	body, remainder, err := ctx.FunctionBlock(ctx.skipTrivia(remainder))
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("function block", remainder)
+		return nil, remainder, ctx.errorExpecting("function block", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -87,16 +87,16 @@ func SwitchCase(tokens []tok.Token) (*ast.SwitchCase, []tok.Token, error) {
 
 // switch_else_block = "else" function_block .
 
-func SwitchElseBlock(tokens []tok.Token) (*ast.FunctionBlock, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwElse {
+func (ctx *parserContext) SwitchElseBlock(tokens []tok.Token) (*ast.FunctionBlock, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwElse {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	body, remainder, err := FunctionBlock(skipTrivia(remainder))
+	body, remainder, err := ctx.FunctionBlock(ctx.skipTrivia(remainder))
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("function block", remainder)
+		return nil, remainder, ctx.errorExpecting("function block", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -106,8 +106,8 @@ func SwitchElseBlock(tokens []tok.Token) (*ast.FunctionBlock, []tok.Token, error
 
 // match_condition = list_match | pattern .
 
-func MatchCondition(tokens []tok.Token) (ast.MatchCondition, []tok.Token, error) {
-	pattern, remainder, err := Pattern(tokens)
+func (ctx *parserContext) MatchCondition(tokens []tok.Token) (ast.MatchCondition, []tok.Token, error) {
+	pattern, remainder, err := ctx.Pattern(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -122,13 +122,13 @@ func MatchCondition(tokens []tok.Token) (ast.MatchCondition, []tok.Token, error)
 		return pattern, remainder, nil
 	}
 
-	return listMatchTail(matchElement, remainder2)
+	return ctx.listMatchTail(matchElement, remainder2)
 }
 
 // list_match = match_element "," match_element { "," match_element } .
 
-func ListMatch(tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
-	first, remainder, err := MatchElement(tokens)
+func (ctx *parserContext) ListMatch(tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
+	first, remainder, err := ctx.MatchElement(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -138,15 +138,15 @@ func ListMatch(tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
 		return nil, tokens, ErrNoMatch
 	}
 
-	return listMatchTail(first, remainder2)
+	return ctx.listMatchTail(first, remainder2)
 }
 
-func listMatchTail(first ast.MatchElement, tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
+func (ctx *parserContext) listMatchTail(first ast.MatchElement, tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
 	remainder := tokens
 
-	second, remainder, err := MatchElement(remainder)
+	second, remainder, err := ctx.MatchElement(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("match element", remainder)
+		return nil, remainder, ctx.errorExpecting("match element", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -159,9 +159,9 @@ func listMatchTail(first ast.MatchElement, tokens []tok.Token) (*ast.ListMatch, 
 			break
 		}
 
-		next, remainder3, err := MatchElement(remainder2)
+		next, remainder3, err := ctx.MatchElement(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("match element", remainder2)
+			return nil, remainder2, ctx.errorExpecting("match element", remainder2)
 		} else if err != nil {
 			return nil, remainder3, err
 		}
@@ -175,26 +175,26 @@ func listMatchTail(first ast.MatchElement, tokens []tok.Token) (*ast.ListMatch, 
 
 // match_element = constant | range | inferred_error_type | type_reference .
 
-func MatchElement(tokens []tok.Token) (ast.MatchElement, []tok.Token, error) {
-	if rangeExpr, remainder, err := Range(tokens); err == nil {
+func (ctx *parserContext) MatchElement(tokens []tok.Token) (ast.MatchElement, []tok.Token, error) {
+	if rangeExpr, remainder, err := ctx.Range(tokens); err == nil {
 		return rangeExpr, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if inferredErrorType, remainder, err := InferredErrorType(tokens); err == nil {
+	if inferredErrorType, remainder, err := ctx.InferredErrorType(tokens); err == nil {
 		return inferredErrorType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if constant, remainder, err := Constant(tokens); err == nil {
+	if constant, remainder, err := ctx.Constant(tokens); err == nil {
 		return constant, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -205,20 +205,20 @@ func MatchElement(tokens []tok.Token) (ast.MatchElement, []tok.Token, error) {
 
 // pattern = wildcard_pattern | pattern_match | match_element .
 
-func Pattern(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
-	if wildcard, remainder, err := WildcardPattern(tokens); err == nil {
+func (ctx *parserContext) Pattern(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
+	if wildcard, remainder, err := ctx.WildcardPattern(tokens); err == nil {
 		return wildcard, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if patternMatch, remainder, err := PatternMatch(tokens); err == nil {
+	if patternMatch, remainder, err := ctx.PatternMatch(tokens); err == nil {
 		return patternMatch, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if matchElement, remainder, err := MatchElement(tokens); err == nil {
+	if matchElement, remainder, err := ctx.MatchElement(tokens); err == nil {
 		switch value := matchElement.(type) {
 		case *ast.Constant:
 			return value, remainder, nil
@@ -229,7 +229,7 @@ func Pattern(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
 		case *ast.TypeReference:
 			return value, remainder, nil
 		default:
-			return nil, remainder, errorExpecting("pattern", remainder)
+			return nil, remainder, ctx.errorExpecting("pattern", remainder)
 		}
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -240,14 +240,14 @@ func Pattern(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
 
 // pattern_match = typed_pattern | structured_match .
 
-func PatternMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
-	if typedPattern, remainder, err := TypedPattern(tokens); err == nil {
+func (ctx *parserContext) PatternMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
+	if typedPattern, remainder, err := ctx.TypedPattern(tokens); err == nil {
 		return typedPattern, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if structuredPattern, remainder, err := StructuredMatch(tokens); err == nil {
+	if structuredPattern, remainder, err := ctx.StructuredMatch(tokens); err == nil {
 		return structuredPattern, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -258,8 +258,8 @@ func PatternMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
 
 // wildcard_pattern = "_" .
 
-func WildcardPattern(tokens []tok.Token) (*ast.WildcardPattern, []tok.Token, error) {
-	identifier, remainder, err := Identifier(tokens)
+func (ctx *parserContext) WildcardPattern(tokens []tok.Token) (*ast.WildcardPattern, []tok.Token, error) {
+	identifier, remainder, err := ctx.Identifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -273,20 +273,20 @@ func WildcardPattern(tokens []tok.Token) (*ast.WildcardPattern, []tok.Token, err
 
 // typed_pattern = type_reference structured_match .
 
-func TypedPattern(tokens []tok.Token) (*ast.TypedPattern, []tok.Token, error) {
-	typeReference, remainder, err := TypeReference(tokens)
+func (ctx *parserContext) TypedPattern(tokens []tok.Token) (*ast.TypedPattern, []tok.Token, error) {
+	typeReference, remainder, err := ctx.TypeReference(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	remainder = skipTrivia(remainder)
-	switch peek(remainder).Type {
+	remainder = ctx.skipTrivia(remainder)
+	switch ctx.peek(remainder).Type {
 	case tok.TokOpenParen, tok.TokOpenBracket:
 	default:
 		return nil, tokens, ErrNoMatch
 	}
 
-	pattern, remainder, err := StructuredMatch(remainder)
+	pattern, remainder, err := ctx.StructuredMatch(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -296,20 +296,20 @@ func TypedPattern(tokens []tok.Token) (*ast.TypedPattern, []tok.Token, error) {
 
 // structured_match = labeled_pattern | tuple_pattern | array_pattern .
 
-func StructuredMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
-	if labeledPattern, remainder, err := LabeledPattern(tokens); err == nil {
+func (ctx *parserContext) StructuredMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
+	if labeledPattern, remainder, err := ctx.LabeledPattern(tokens); err == nil {
 		return labeledPattern, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if tuplePattern, remainder, err := TuplePattern(tokens); err == nil {
+	if tuplePattern, remainder, err := ctx.TuplePattern(tokens); err == nil {
 		return tuplePattern, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if arrayPattern, remainder, err := ArrayPattern(tokens); err == nil {
+	if arrayPattern, remainder, err := ctx.ArrayPattern(tokens); err == nil {
 		return arrayPattern, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -320,13 +320,13 @@ func StructuredMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
 
 // labeled_pattern = "(" identifier ":" pattern { "," identifier ":" pattern } ")" .
 
-func LabeledPattern(tokens []tok.Token) (*ast.LabeledPattern, []tok.Token, error) {
+func (ctx *parserContext) LabeledPattern(tokens []tok.Token) (*ast.LabeledPattern, []tok.Token, error) {
 	remainder, found := OpenParen(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	member, remainder, err := labeledPatternMember(remainder)
+	member, remainder, err := ctx.labeledPatternMember(remainder)
 	if err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
@@ -340,9 +340,9 @@ func LabeledPattern(tokens []tok.Token) (*ast.LabeledPattern, []tok.Token, error
 			break
 		}
 
-		member, remainder, err = labeledPatternMember(remainder2)
+		member, remainder, err = ctx.labeledPatternMember(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("labeled pattern member", remainder2)
+			return nil, remainder2, ctx.errorExpecting("labeled pattern member", remainder2)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -350,14 +350,14 @@ func LabeledPattern(tokens []tok.Token) (*ast.LabeledPattern, []tok.Token, error
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewLabeledPattern(members), remainder, nil
 }
 
-func labeledPatternMember(tokens []tok.Token) (*ast.LabeledPatternMember, []tok.Token, error) {
-	label, remainder, err := Identifier(tokens)
+func (ctx *parserContext) labeledPatternMember(tokens []tok.Token) (*ast.LabeledPatternMember, []tok.Token, error) {
+	label, remainder, err := ctx.Identifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -367,7 +367,7 @@ func labeledPatternMember(tokens []tok.Token) (*ast.LabeledPatternMember, []tok.
 		return nil, tokens, ErrNoMatch
 	}
 
-	pattern, remainder, err := Pattern(remainder2)
+	pattern, remainder, err := ctx.Pattern(remainder2)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -377,13 +377,13 @@ func labeledPatternMember(tokens []tok.Token) (*ast.LabeledPatternMember, []tok.
 
 // tuple_pattern = "(" pattern { "," pattern } ")" .
 
-func TuplePattern(tokens []tok.Token) (*ast.TuplePattern, []tok.Token, error) {
+func (ctx *parserContext) TuplePattern(tokens []tok.Token) (*ast.TuplePattern, []tok.Token, error) {
 	remainder, found := OpenParen(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	first, remainder, err := Pattern(remainder)
+	first, remainder, err := ctx.Pattern(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -395,9 +395,9 @@ func TuplePattern(tokens []tok.Token) (*ast.TuplePattern, []tok.Token, error) {
 			break
 		}
 
-		next, remainder3, err := Pattern(remainder2)
+		next, remainder3, err := ctx.Pattern(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("pattern", remainder2)
+			return nil, remainder2, ctx.errorExpecting("pattern", remainder2)
 		} else if err != nil {
 			return nil, remainder3, err
 		}
@@ -407,7 +407,7 @@ func TuplePattern(tokens []tok.Token) (*ast.TuplePattern, []tok.Token, error) {
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewTuplePattern(elements), remainder, nil
@@ -415,7 +415,7 @@ func TuplePattern(tokens []tok.Token) (*ast.TuplePattern, []tok.Token, error) {
 
 // array_pattern = "[" [ pattern { "," pattern } [ "," "..." ] | "..." ] "]" .
 
-func ArrayPattern(tokens []tok.Token) (*ast.ArrayPattern, []tok.Token, error) {
+func (ctx *parserContext) ArrayPattern(tokens []tok.Token) (*ast.ArrayPattern, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
@@ -426,15 +426,15 @@ func ArrayPattern(tokens []tok.Token) (*ast.ArrayPattern, []tok.Token, error) {
 	}
 
 	hasRest := false
-	if remainder, found = expectFunc(tok.TokOpRest)(remainder); found {
+	if remainder, found = ctx.expectFunc(tok.TokOpRest)(remainder); found {
 		hasRest = true
 		if remainder, found = CloseBracket(remainder); !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokCloseBracket, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder)
 		}
 		return ast.NewArrayPattern(nil, hasRest), remainder, nil
 	}
 
-	first, remainder, err := Pattern(remainder)
+	first, remainder, err := ctx.Pattern(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -446,15 +446,15 @@ func ArrayPattern(tokens []tok.Token) (*ast.ArrayPattern, []tok.Token, error) {
 			break
 		}
 
-		if remainder3, found := expectFunc(tok.TokOpRest)(remainder2); found {
+		if remainder3, found := ctx.expectFunc(tok.TokOpRest)(remainder2); found {
 			remainder = remainder3
 			hasRest = true
 			break
 		}
 
-		next, remainder3, err := Pattern(remainder2)
+		next, remainder3, err := ctx.Pattern(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("pattern", remainder2)
+			return nil, remainder2, ctx.errorExpecting("pattern", remainder2)
 		} else if err != nil {
 			return nil, remainder3, err
 		}
@@ -464,8 +464,72 @@ func ArrayPattern(tokens []tok.Token) (*ast.ArrayPattern, []tok.Token, error) {
 	}
 
 	if remainder, found = CloseBracket(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBracket, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder)
 	}
 
 	return ast.NewArrayPattern(elements, hasRest), remainder, nil
+}
+
+func SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
+	return (&parserContext{}).SwitchExpression(tokens)
+}
+
+func SwitchCase(tokens []tok.Token) (*ast.SwitchCase, []tok.Token, error) {
+	return (&parserContext{}).SwitchCase(tokens)
+}
+
+func SwitchElseBlock(tokens []tok.Token) (*ast.FunctionBlock, []tok.Token, error) {
+	return (&parserContext{}).SwitchElseBlock(tokens)
+}
+
+func MatchCondition(tokens []tok.Token) (ast.MatchCondition, []tok.Token, error) {
+	return (&parserContext{}).MatchCondition(tokens)
+}
+
+func ListMatch(tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
+	return (&parserContext{}).ListMatch(tokens)
+}
+
+func listMatchTail(first ast.MatchElement, tokens []tok.Token) (*ast.ListMatch, []tok.Token, error) {
+	return (&parserContext{}).listMatchTail(first, tokens)
+}
+
+func MatchElement(tokens []tok.Token) (ast.MatchElement, []tok.Token, error) {
+	return (&parserContext{}).MatchElement(tokens)
+}
+
+func Pattern(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
+	return (&parserContext{}).Pattern(tokens)
+}
+
+func PatternMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
+	return (&parserContext{}).PatternMatch(tokens)
+}
+
+func WildcardPattern(tokens []tok.Token) (*ast.WildcardPattern, []tok.Token, error) {
+	return (&parserContext{}).WildcardPattern(tokens)
+}
+
+func TypedPattern(tokens []tok.Token) (*ast.TypedPattern, []tok.Token, error) {
+	return (&parserContext{}).TypedPattern(tokens)
+}
+
+func StructuredMatch(tokens []tok.Token) (ast.Pattern, []tok.Token, error) {
+	return (&parserContext{}).StructuredMatch(tokens)
+}
+
+func LabeledPattern(tokens []tok.Token) (*ast.LabeledPattern, []tok.Token, error) {
+	return (&parserContext{}).LabeledPattern(tokens)
+}
+
+func labeledPatternMember(tokens []tok.Token) (*ast.LabeledPatternMember, []tok.Token, error) {
+	return (&parserContext{}).labeledPatternMember(tokens)
+}
+
+func TuplePattern(tokens []tok.Token) (*ast.TuplePattern, []tok.Token, error) {
+	return (&parserContext{}).TuplePattern(tokens)
+}
+
+func ArrayPattern(tokens []tok.Token) (*ast.ArrayPattern, []tok.Token, error) {
+	return (&parserContext{}).ArrayPattern(tokens)
 }

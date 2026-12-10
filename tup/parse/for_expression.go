@@ -7,13 +7,13 @@ import (
 
 // for_block = "{" { statement } [ expression ] "}" .
 
-func ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Token, error) {
+func (ctx *parserContext) ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Token, error) {
 	remainder, found := OpenBrace(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	statements, remainder, err := Statements(remainder)
+	statements, remainder, err := ctx.Statements(remainder)
 	if err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
@@ -27,7 +27,7 @@ func ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Token, error) {
 	}
 
 	if remainder, found = CloseBrace(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBrace, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBrace, remainder)
 	}
 
 	return ast.NewForBlock(statements, expression), remainder, nil
@@ -35,8 +35,8 @@ func ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Token, error) {
 
 // initializer = assignment .
 
-func Initializer(tokens []tok.Token) (*ast.Initializer, []tok.Token, error) {
-	assignment, remainder, err := Assignment(tokens)
+func (ctx *parserContext) Initializer(tokens []tok.Token) (*ast.Initializer, []tok.Token, error) {
+	assignment, remainder, err := ctx.Assignment(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -45,8 +45,8 @@ func Initializer(tokens []tok.Token) (*ast.Initializer, []tok.Token, error) {
 
 // iterable = expression .
 
-func Iterable(tokens []tok.Token) (*ast.Iterable, []tok.Token, error) {
-	expression, remainder, err := Expression(tokens)
+func (ctx *parserContext) Iterable(tokens []tok.Token) (*ast.Iterable, []tok.Token, error) {
+	expression, remainder, err := ctx.Expression(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -55,8 +55,8 @@ func Iterable(tokens []tok.Token) (*ast.Iterable, []tok.Token, error) {
 
 // step_expression = expression .
 
-func StepExpression(tokens []tok.Token) (*ast.StepExpression, []tok.Token, error) {
-	expression, remainder, err := Expression(tokens)
+func (ctx *parserContext) StepExpression(tokens []tok.Token) (*ast.StepExpression, []tok.Token, error) {
+	expression, remainder, err := ctx.Expression(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -65,21 +65,21 @@ func StepExpression(tokens []tok.Token) (*ast.StepExpression, []tok.Token, error
 
 // for_header = initializer [ ";" condition [ ";" step_expression ] ] .
 
-func ForHeader(tokens []tok.Token) (*ast.ForHeader, []tok.Token, error) {
-	initializer, remainder, err := Initializer(tokens)
+func (ctx *parserContext) ForHeader(tokens []tok.Token) (*ast.ForHeader, []tok.Token, error) {
+	initializer, remainder, err := ctx.Initializer(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	remainder2, found := skipComments(remainder), false
+	remainder2, found := ctx.skipComments(remainder), false
 	if remainder2, found = SemiColon(remainder); !found {
 		return ast.NewForHeader(initializer, nil, nil), remainder, nil
 	}
 	remainder = remainder2
 
-	condition, remainder, err := Expression(remainder)
+	condition, remainder, err := ctx.Expression(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("condition", remainder)
+		return nil, remainder, ctx.errorExpecting("condition", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -89,9 +89,9 @@ func ForHeader(tokens []tok.Token) (*ast.ForHeader, []tok.Token, error) {
 	}
 	remainder = remainder2
 
-	stepExpression, remainder, err := StepExpression(remainder)
+	stepExpression, remainder, err := ctx.StepExpression(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("step expression", remainder)
+		return nil, remainder, ctx.errorExpecting("step expression", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -101,19 +101,19 @@ func ForHeader(tokens []tok.Token) (*ast.ForHeader, []tok.Token, error) {
 
 // iterable_header = assignment_lhs "in" iterable .
 
-func IterableHeader(tokens []tok.Token) (*ast.IterableHeader, []tok.Token, error) {
-	loopVar, remainder, err := AssignmentLHS(tokens)
+func (ctx *parserContext) IterableHeader(tokens []tok.Token) (*ast.IterableHeader, []tok.Token, error) {
+	loopVar, remainder, err := ctx.AssignmentLHS(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	remainder = skipComments(remainder)
-	if peek(remainder).Type != tok.TokKwIn {
+	remainder = ctx.skipComments(remainder)
+	if ctx.peek(remainder).Type != tok.TokKwIn {
 		return nil, remainder, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	iterable, remainder, err := Iterable(remainder)
+	iterable, remainder, err := ctx.Iterable(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -124,16 +124,16 @@ func IterableHeader(tokens []tok.Token) (*ast.IterableHeader, []tok.Token, error
 // for_in_header = ( initializer ";" assignment_lhs "in" iterable [ ";" step_expression ] )
 //               | ( assignment_lhs "in" iterable ) .
 
-func ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []tok.Token, error) {
-	if initializer, remainder, err := Initializer(tokens); err == nil {
+func (ctx *parserContext) ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []tok.Token, error) {
+	if initializer, remainder, err := ctx.Initializer(tokens); err == nil {
 		if remainder2, found := SemiColon(remainder); found {
-			iterableHeader, remainder3, err := IterableHeader(remainder2)
+			iterableHeader, remainder3, err := ctx.IterableHeader(remainder2)
 			if err == nil {
 				var stepExpression *ast.StepExpression
 				if remainder4, found := SemiColon(remainder3); found {
-					stepExpression, remainder3, err = StepExpression(remainder4)
+					stepExpression, remainder3, err = ctx.StepExpression(remainder4)
 					if err == ErrNoMatch {
-						return nil, remainder3, errorExpecting("step expression", remainder3)
+						return nil, remainder3, ctx.errorExpecting("step expression", remainder3)
 					} else if err != nil {
 						return nil, remainder3, err
 					}
@@ -148,7 +148,7 @@ func ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []tok.Token, error) {
 		return nil, remainder, err
 	}
 
-	iterableHeader, remainder, err := IterableHeader(tokens)
+	iterableHeader, remainder, err := ctx.IterableHeader(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -157,21 +157,21 @@ func ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []tok.Token, error) {
 }
 
 // for_expression = "for" [ for_header | for_in_header ] for_block .
-func ForExpression(tokens []tok.Token) (*ast.ForExpression, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwFor {
+func (ctx *parserContext) ForExpression(tokens []tok.Token) (*ast.ForExpression, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwFor {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	if forBlock, remainder2, err := ForBlock(remainder); err == nil {
+	if forBlock, remainder2, err := ctx.ForBlock(remainder); err == nil {
 		return ast.NewForExpression(nil, forBlock), remainder2, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder2, err
 	}
 
-	if header, remainder, err := ForInHeader(remainder); err == nil {
-		forBlock, remainder, err := ForBlock(remainder)
+	if header, remainder, err := ctx.ForInHeader(remainder); err == nil {
+		forBlock, remainder, err := ctx.ForBlock(remainder)
 		if err != nil {
 			return nil, remainder, err
 		}
@@ -180,12 +180,12 @@ func ForExpression(tokens []tok.Token) (*ast.ForExpression, []tok.Token, error) 
 		return nil, remainder, err
 	}
 
-	header, remainder, err := ForHeader(remainder)
+	header, remainder, err := ctx.ForHeader(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	forBlock, remainder, err := ForBlock(remainder)
+	forBlock, remainder, err := ctx.ForBlock(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -195,28 +195,65 @@ func ForExpression(tokens []tok.Token) (*ast.ForExpression, []tok.Token, error) 
 
 // inline_for_expression = "inline" "for" for_in_header for_block .
 
-func InlineForExpression(tokens []tok.Token) (*ast.InlineForExpression, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwInline {
+func (ctx *parserContext) InlineForExpression(tokens []tok.Token) (*ast.InlineForExpression, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwInline {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	remainder = skipTrivia(remainder)
-	if peek(remainder).Type != tok.TokKwFor {
+	remainder = ctx.skipTrivia(remainder)
+	if ctx.peek(remainder).Type != tok.TokKwFor {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	header, remainder, err := ForInHeader(remainder)
+	header, remainder, err := ctx.ForInHeader(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	forBlock, remainder, err := ForBlock(remainder)
+	forBlock, remainder, err := ctx.ForBlock(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	return ast.NewInlineForExpression(header, forBlock), remainder, nil
+}
+
+func ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Token, error) {
+	return (&parserContext{}).ForBlock(tokens)
+}
+
+func Initializer(tokens []tok.Token) (*ast.Initializer, []tok.Token, error) {
+	return (&parserContext{}).Initializer(tokens)
+}
+
+func Iterable(tokens []tok.Token) (*ast.Iterable, []tok.Token, error) {
+	return (&parserContext{}).Iterable(tokens)
+}
+
+func StepExpression(tokens []tok.Token) (*ast.StepExpression, []tok.Token, error) {
+	return (&parserContext{}).StepExpression(tokens)
+}
+
+func ForHeader(tokens []tok.Token) (*ast.ForHeader, []tok.Token, error) {
+	return (&parserContext{}).ForHeader(tokens)
+}
+
+func IterableHeader(tokens []tok.Token) (*ast.IterableHeader, []tok.Token, error) {
+	return (&parserContext{}).IterableHeader(tokens)
+}
+
+func ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []tok.Token, error) {
+	return (&parserContext{}).ForInHeader(tokens)
+}
+
+// for_expression = "for" [ for_header | for_in_header ] for_block .
+func ForExpression(tokens []tok.Token) (*ast.ForExpression, []tok.Token, error) {
+	return (&parserContext{}).ForExpression(tokens)
+}
+
+func InlineForExpression(tokens []tok.Token) (*ast.InlineForExpression, []tok.Token, error) {
+	return (&parserContext{}).InlineForExpression(tokens)
 }

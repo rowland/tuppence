@@ -7,10 +7,10 @@ import (
 
 // function_type = ( "fn" | "fx" ) "(" [ labeled_parameters | parameters ] ")" return_type .
 
-func FunctionType(tokens []tok.Token) (*ast.FunctionType, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
+func (ctx *parserContext) FunctionType(tokens []tok.Token) (*ast.FunctionType, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
 	hasSideEffects := false
-	switch peek(remainder).Type {
+	switch ctx.peek(remainder).Type {
 	case tok.TokKwFn:
 		remainder = remainder[1:]
 	case tok.TokKwFx:
@@ -22,25 +22,25 @@ func FunctionType(tokens []tok.Token) (*ast.FunctionType, []tok.Token, error) {
 
 	var found bool
 	if remainder, found = OpenParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokOpenParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenParen, remainder)
 	}
 
 	var parameters []ast.FunctionTypeParameter
 	if remainder2, found := CloseParen(remainder); found {
 		remainder = remainder2
 	} else {
-		if parameters, remainder, found = functionTypeParameters(remainder); !found {
-			return nil, remainder, errorExpecting("function parameters", remainder)
+		if parameters, remainder, found = ctx.functionTypeParameters(remainder); !found {
+			return nil, remainder, ctx.errorExpecting("function parameters", remainder)
 		}
 
 		if remainder, found = CloseParen(remainder); !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 		}
 	}
 
-	returnType, remainder, err := ReturnType(remainder)
+	returnType, remainder, err := ctx.ReturnType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("return type", remainder)
+		return nil, remainder, ctx.errorExpecting("return type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -48,12 +48,12 @@ func FunctionType(tokens []tok.Token) (*ast.FunctionType, []tok.Token, error) {
 	return ast.NewFunctionType(hasSideEffects, parameters, returnType), remainder, nil
 }
 
-func functionTypeParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, bool) {
-	if parameters, remainder, err := LabeledParameters(tokens); err == nil {
+func (ctx *parserContext) functionTypeParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, bool) {
+	if parameters, remainder, err := ctx.LabeledParameters(tokens); err == nil {
 		return parameters, remainder, true
 	}
 
-	if parameters, remainder, err := Parameters(tokens); err == nil {
+	if parameters, remainder, err := ctx.Parameters(tokens); err == nil {
 		return parameters, remainder, true
 	}
 
@@ -62,8 +62,8 @@ func functionTypeParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []
 
 // labeled_parameters = ( labeled_parameter | labeled_rest_parameter ) { "," ( labeled_parameter | labeled_rest_parameter ) } [ "," ] .
 
-func LabeledParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, error) {
-	first, remainder, err := labeledFunctionTypeParameter(tokens)
+func (ctx *parserContext) LabeledParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, error) {
+	first, remainder, err := ctx.labeledFunctionTypeParameter(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -75,7 +75,7 @@ func LabeledParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.T
 			break
 		}
 
-		next, remainder3, err := labeledFunctionTypeParameter(remainder2)
+		next, remainder3, err := ctx.labeledFunctionTypeParameter(remainder2)
 		if err == ErrNoMatch {
 			return parameters, remainder2, nil
 		} else if err != nil {
@@ -89,13 +89,13 @@ func LabeledParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.T
 	return parameters, remainder, nil
 }
 
-func labeledFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) labeledFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	identifier, remainder, err := Identifier(remainder)
+	identifier, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -105,8 +105,8 @@ func labeledFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter
 		return nil, tokens, ErrNoMatch
 	}
 
-	if _, _, err := RestOperator(remainder); err == nil {
-		restParameter, remainder, err := RestParameter(remainder)
+	if _, _, err := ctx.RestOperator(remainder); err == nil {
+		restParameter, remainder, err := ctx.RestParameter(remainder)
 		if err != nil {
 			return nil, remainder, err
 		}
@@ -115,9 +115,9 @@ func labeledFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter
 		return nil, remainder, err
 	}
 
-	paramType, remainder, err := functionTypeParameterValue(remainder)
+	paramType, remainder, err := ctx.functionTypeParameterValue(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("parameter type", remainder)
+		return nil, remainder, ctx.errorExpecting("parameter type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -127,8 +127,8 @@ func labeledFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter
 
 // parameters = ( parameter | rest_parameter ) { "," ( parameter | rest_parameter ) } [ "," ] .
 
-func Parameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, error) {
-	first, remainder, err := positionalFunctionTypeParameter(tokens)
+func (ctx *parserContext) Parameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, error) {
+	first, remainder, err := ctx.positionalFunctionTypeParameter(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -140,7 +140,7 @@ func Parameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, e
 			break
 		}
 
-		next, remainder3, err := positionalFunctionTypeParameter(remainder2)
+		next, remainder3, err := ctx.positionalFunctionTypeParameter(remainder2)
 		if err == ErrNoMatch {
 			return parameters, remainder2, nil
 		} else if err != nil {
@@ -154,14 +154,14 @@ func Parameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, e
 	return parameters, remainder, nil
 }
 
-func positionalFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter, []tok.Token, error) {
-	if parameter, remainder, err := RestParameter(tokens); err == nil {
+func (ctx *parserContext) positionalFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter, []tok.Token, error) {
+	if parameter, remainder, err := ctx.RestParameter(tokens); err == nil {
 		return parameter, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if parameter, remainder, err := Parameter(tokens); err == nil {
+	if parameter, remainder, err := ctx.Parameter(tokens); err == nil {
 		return parameter, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -176,13 +176,13 @@ func positionalFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParame
 //                         | union_type
 //                         | union_declaration ) .
 
-func Parameter(tokens []tok.Token) (*ast.Parameter, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) Parameter(tokens []tok.Token) (*ast.Parameter, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	paramType, remainder, err := functionTypeParameterValue(remainder)
+	paramType, remainder, err := ctx.functionTypeParameterValue(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -196,13 +196,13 @@ func Parameter(tokens []tok.Token) (*ast.Parameter, []tok.Token, error) {
 //                                              | union_type
 //                                              | union_declaration ) .
 
-func LabeledParameter(tokens []tok.Token) (*ast.LabeledParameter, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) LabeledParameter(tokens []tok.Token) (*ast.LabeledParameter, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	identifier, remainder, err := Identifier(remainder)
+	identifier, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -212,9 +212,9 @@ func LabeledParameter(tokens []tok.Token) (*ast.LabeledParameter, []tok.Token, e
 		return nil, tokens, ErrNoMatch
 	}
 
-	paramType, remainder, err := functionTypeParameterValue(remainder)
+	paramType, remainder, err := ctx.functionTypeParameterValue(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("parameter type", remainder)
+		return nil, remainder, ctx.errorExpecting("parameter type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -224,17 +224,17 @@ func LabeledParameter(tokens []tok.Token) (*ast.LabeledParameter, []tok.Token, e
 
 // rest_parameter = "..." type .
 
-func RestParameter(tokens []tok.Token) (*ast.RestParameter, []tok.Token, error) {
-	_, remainder, err := RestOperator(tokens)
+func (ctx *parserContext) RestParameter(tokens []tok.Token) (*ast.RestParameter, []tok.Token, error) {
+	_, remainder, err := ctx.RestOperator(tokens)
 	if err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
-	paramType, remainder, err := Type(remainder)
+	paramType, remainder, err := ctx.Type(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("type", remainder)
+		return nil, remainder, ctx.errorExpecting("type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -244,13 +244,13 @@ func RestParameter(tokens []tok.Token) (*ast.RestParameter, []tok.Token, error) 
 
 // labeled_rest_parameter = annotations identifier ":" rest_parameter .
 
-func LabeledRestParameter(tokens []tok.Token) (*ast.LabeledRestParameter, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) LabeledRestParameter(tokens []tok.Token) (*ast.LabeledRestParameter, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	identifier, remainder, err := Identifier(remainder)
+	identifier, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -260,9 +260,9 @@ func LabeledRestParameter(tokens []tok.Token) (*ast.LabeledRestParameter, []tok.
 		return nil, tokens, ErrNoMatch
 	}
 
-	restParameter, remainder, err := RestParameter(remainder)
+	restParameter, remainder, err := ctx.RestParameter(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("rest parameter", remainder)
+		return nil, remainder, ctx.errorExpecting("rest parameter", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -270,71 +270,71 @@ func LabeledRestParameter(tokens []tok.Token) (*ast.LabeledRestParameter, []tok.
 	return ast.NewLabeledRestParameter(annotations, identifier, restParameter), remainder, nil
 }
 
-func functionTypeParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterType, []tok.Token, error) {
-	if nilableType, remainder, err := NilableType(tokens); err == nil {
+func (ctx *parserContext) functionTypeParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterType, []tok.Token, error) {
+	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if functionType, remainder, err := FunctionType(tokens); err == nil {
+	if functionType, remainder, err := ctx.FunctionType(tokens); err == nil {
 		return functionType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if dynamicArray, remainder, err := DynamicArray(tokens); err == nil {
+	if dynamicArray, remainder, err := ctx.DynamicArray(tokens); err == nil {
 		return dynamicArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if fixedSizeArray, remainder, err := FixedSizeArray(tokens); err == nil {
+	if fixedSizeArray, remainder, err := ctx.FixedSizeArray(tokens); err == nil {
 		return fixedSizeArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if errorTuple, remainder, err := ErrorTuple(tokens); err == nil {
+	if errorTuple, remainder, err := ctx.ErrorTuple(tokens); err == nil {
 		return errorTuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if genericType, remainder, err := GenericType(tokens); err == nil {
+	if genericType, remainder, err := ctx.GenericType(tokens); err == nil {
 		return genericType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if inlineUnion, remainder, err := InlineUnion(tokens); err == nil {
+	if inlineUnion, remainder, err := ctx.InlineUnion(tokens); err == nil {
 		return inlineUnion, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if tupleType, remainder, err := TupleType(tokens); err == nil {
+	if tupleType, remainder, err := ctx.TupleType(tokens); err == nil {
 		return tupleType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if unionDeclaration, remainder, err := UnionDeclaration(tokens); err == nil {
+	if unionDeclaration, remainder, err := ctx.UnionDeclaration(tokens); err == nil {
 		return unionDeclaration, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if unionType, remainder, err := UnionType(tokens); err == nil {
+	if unionType, remainder, err := ctx.UnionType(tokens); err == nil {
 		return unionType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if literal, remainder, err := Literal(tokens); err == nil {
+	if literal, remainder, err := ctx.Literal(tokens); err == nil {
 		paramType, ok := literal.(ast.FunctionTypeParameterType)
 		if !ok {
-			return nil, remainder, errorExpecting("parameter type", remainder)
+			return nil, remainder, ctx.errorExpecting("parameter type", remainder)
 		}
 		return paramType, remainder, nil
 	} else if err != ErrNoMatch {
@@ -342,13 +342,13 @@ func functionTypeParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterTy
 	}
 
 	// local_type_reference = type_reference | identifier .
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if identifier, remainder, err := Identifier(tokens); err == nil {
+	if identifier, remainder, err := ctx.Identifier(tokens); err == nil {
 		return identifier, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -366,45 +366,45 @@ func functionTypeParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterTy
 //      | tuple_type
 //      | local_type_reference .
 
-func Type(tokens []tok.Token) (ast.TypeNode, []tok.Token, error) {
-	if functionType, remainder, err := FunctionType(tokens); err == nil {
+func (ctx *parserContext) Type(tokens []tok.Token) (ast.TypeNode, []tok.Token, error) {
+	if functionType, remainder, err := ctx.FunctionType(tokens); err == nil {
 		return functionType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if dynamicArray, remainder, err := DynamicArray(tokens); err == nil {
+	if dynamicArray, remainder, err := ctx.DynamicArray(tokens); err == nil {
 		return dynamicArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if fixedSizeArray, remainder, err := FixedSizeArray(tokens); err == nil {
+	if fixedSizeArray, remainder, err := ctx.FixedSizeArray(tokens); err == nil {
 		return fixedSizeArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if errorTuple, remainder, err := ErrorTuple(tokens); err == nil {
+	if errorTuple, remainder, err := ctx.ErrorTuple(tokens); err == nil {
 		return errorTuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if genericType, remainder, err := GenericType(tokens); err == nil {
+	if genericType, remainder, err := ctx.GenericType(tokens); err == nil {
 		return genericType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type == tok.TokOpenParen {
-		inlineUnion, inlineRemainder, inlineErr := InlineUnion(tokens)
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type == tok.TokOpenParen {
+		inlineUnion, inlineRemainder, inlineErr := ctx.InlineUnion(tokens)
 		if inlineErr == nil {
 			return inlineUnion, inlineRemainder, nil
 		}
 
-		tupleType, tupleRemainder, tupleErr := TupleType(tokens)
+		tupleType, tupleRemainder, tupleErr := ctx.TupleType(tokens)
 		if tupleErr == nil {
 			return tupleType, tupleRemainder, nil
 		} else if tupleErr != ErrNoMatch {
@@ -417,17 +417,65 @@ func Type(tokens []tok.Token) (ast.TypeNode, []tok.Token, error) {
 	}
 
 	// local_type_reference = type_reference | identifier .
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if identifier, remainder, err := Identifier(tokens); err == nil {
+	if identifier, remainder, err := ctx.Identifier(tokens); err == nil {
 		return identifier, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	return nil, tokens, ErrNoMatch
+}
+
+func FunctionType(tokens []tok.Token) (*ast.FunctionType, []tok.Token, error) {
+	return (&parserContext{}).FunctionType(tokens)
+}
+
+func functionTypeParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, bool) {
+	return (&parserContext{}).functionTypeParameters(tokens)
+}
+
+func LabeledParameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, error) {
+	return (&parserContext{}).LabeledParameters(tokens)
+}
+
+func labeledFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter, []tok.Token, error) {
+	return (&parserContext{}).labeledFunctionTypeParameter(tokens)
+}
+
+func Parameters(tokens []tok.Token) ([]ast.FunctionTypeParameter, []tok.Token, error) {
+	return (&parserContext{}).Parameters(tokens)
+}
+
+func positionalFunctionTypeParameter(tokens []tok.Token) (ast.FunctionTypeParameter, []tok.Token, error) {
+	return (&parserContext{}).positionalFunctionTypeParameter(tokens)
+}
+
+func Parameter(tokens []tok.Token) (*ast.Parameter, []tok.Token, error) {
+	return (&parserContext{}).Parameter(tokens)
+}
+
+func LabeledParameter(tokens []tok.Token) (*ast.LabeledParameter, []tok.Token, error) {
+	return (&parserContext{}).LabeledParameter(tokens)
+}
+
+func RestParameter(tokens []tok.Token) (*ast.RestParameter, []tok.Token, error) {
+	return (&parserContext{}).RestParameter(tokens)
+}
+
+func LabeledRestParameter(tokens []tok.Token) (*ast.LabeledRestParameter, []tok.Token, error) {
+	return (&parserContext{}).LabeledRestParameter(tokens)
+}
+
+func functionTypeParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterType, []tok.Token, error) {
+	return (&parserContext{}).functionTypeParameterValue(tokens)
+}
+
+func Type(tokens []tok.Token) (ast.TypeNode, []tok.Token, error) {
+	return (&parserContext{}).Type(tokens)
 }

@@ -9,12 +9,12 @@ import (
 
 // annotations = [ annotation { annotation } ] .
 
-func Annotations(tokens []tok.Token) (annots *ast.Annotations, remainder []tok.Token, err error) {
+func (ctx *parserContext) Annotations(tokens []tok.Token) (annots *ast.Annotations, remainder []tok.Token, err error) {
 	remainder = tokens
 	var annotations []ast.Annotation
 	for {
 		var annotation ast.Annotation
-		if annotation, remainder, err = Annotation(remainder); err == ErrNoMatch {
+		if annotation, remainder, err = ctx.Annotation(remainder); err == ErrNoMatch {
 			break
 		} else if err != nil {
 			return nil, remainder, err
@@ -27,16 +27,16 @@ func Annotations(tokens []tok.Token) (annots *ast.Annotations, remainder []tok.T
 
 // annotation = namespaced_annotation | simple_annotation .
 
-func Annotation(tokens []tok.Token) (annot ast.Annotation, remainder []tok.Token, err error) {
+func (ctx *parserContext) Annotation(tokens []tok.Token) (annot ast.Annotation, remainder []tok.Token, err error) {
 	var namespacedAnnotation *ast.NamespacedAnnotation
-	if namespacedAnnotation, remainder, err = NamespacedAnnotation(tokens); err == nil {
+	if namespacedAnnotation, remainder, err = ctx.NamespacedAnnotation(tokens); err == nil {
 		return namespacedAnnotation, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var simpleAnnotation *ast.SimpleAnnotation
-	if simpleAnnotation, remainder, err = SimpleAnnotation(tokens); err == nil {
+	if simpleAnnotation, remainder, err = ctx.SimpleAnnotation(tokens); err == nil {
 		return simpleAnnotation, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -47,14 +47,14 @@ func Annotation(tokens []tok.Token) (annot ast.Annotation, remainder []tok.Token
 
 // namespaced_annotation = "@" namespace ":" identifier annotation_value eol .
 
-func NamespacedAnnotation(tokens []tok.Token) (annot *ast.NamespacedAnnotation, remainder []tok.Token, err error) {
+func (ctx *parserContext) NamespacedAnnotation(tokens []tok.Token) (annot *ast.NamespacedAnnotation, remainder []tok.Token, err error) {
 	var found bool
 	if remainder, found = At(tokens); !found {
 		return nil, tokens, ErrNoMatch
 	}
 
 	var namespace string
-	if namespace, remainder, err = Namespace(remainder); err == ErrNoMatch {
+	if namespace, remainder, err = ctx.Namespace(remainder); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, remainder, err
@@ -65,15 +65,15 @@ func NamespacedAnnotation(tokens []tok.Token) (annot *ast.NamespacedAnnotation, 
 	}
 
 	var identifier *ast.Identifier
-	if identifier, remainder, err = Identifier(remainder); err == ErrNoMatch {
-		return nil, tokens, errorExpecting("identifier", remainder)
+	if identifier, remainder, err = ctx.Identifier(remainder); err == ErrNoMatch {
+		return nil, tokens, ctx.errorExpecting("identifier", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	var annotationValue ast.AnnotationValue
-	if annotationValue, remainder, err = AnnotationValue(remainder); err != nil {
-		return nil, remainder, errorExpecting("annotation_value", remainder)
+	if annotationValue, remainder, err = ctx.AnnotationValue(remainder); err != nil {
+		return nil, remainder, ctx.errorExpecting("annotation_value", remainder)
 	}
 
 	if remainder, found = EOL(remainder); !found {
@@ -85,14 +85,14 @@ func NamespacedAnnotation(tokens []tok.Token) (annot *ast.NamespacedAnnotation, 
 
 // simple_annotation = "@" identifier eol .
 
-func SimpleAnnotation(tokens []tok.Token) (annot *ast.SimpleAnnotation, remainder []tok.Token, err error) {
+func (ctx *parserContext) SimpleAnnotation(tokens []tok.Token) (annot *ast.SimpleAnnotation, remainder []tok.Token, err error) {
 	var found bool
 	if remainder, found = At(tokens); !found {
 		return nil, tokens, ErrNoMatch
 	}
 
 	var identifier *ast.Identifier
-	if identifier, remainder, err = Identifier(remainder); err == ErrNoMatch {
+	if identifier, remainder, err = ctx.Identifier(remainder); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, remainder, err
@@ -107,10 +107,10 @@ func SimpleAnnotation(tokens []tok.Token) (annot *ast.SimpleAnnotation, remainde
 
 // namespace = letter { letter | decimal_digit | "_" } .
 
-func Namespace(tokens []tok.Token) (namespace string, remainder []tok.Token, err error) {
+func (ctx *parserContext) Namespace(tokens []tok.Token) (namespace string, remainder []tok.Token, err error) {
 	// identifier = ( lowercase_letter | "_" ) { letter | decimal_digit | "_" } .
 	var identifier *ast.Identifier
-	if identifier, remainder, err = Identifier(tokens); err == ErrNoMatch {
+	if identifier, remainder, err = ctx.Identifier(tokens); err == ErrNoMatch {
 		return "", tokens, ErrNoMatch
 	} else if err != nil {
 		return "", remainder, err
@@ -123,41 +123,65 @@ func Namespace(tokens []tok.Token) (namespace string, remainder []tok.Token, err
 
 // annotation_value = string_literal | ["-"] number | boolean_literal | type_reference .
 
-func AnnotationValue(tokens []tok.Token) (value ast.AnnotationValue, remainder []tok.Token, err error) {
+func (ctx *parserContext) AnnotationValue(tokens []tok.Token) (value ast.AnnotationValue, remainder []tok.Token, err error) {
 	var stringLiteral *ast.StringLiteral
-	if stringLiteral, remainder, err = StringLiteral(tokens); err == nil {
+	if stringLiteral, remainder, err = ctx.StringLiteral(tokens); err == nil {
 		return stringLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var integerLiteral *ast.IntegerLiteral
-	if integerLiteral, remainder, err = IntegerLiteral(tokens); err == nil {
+	if integerLiteral, remainder, err = ctx.IntegerLiteral(tokens); err == nil {
 		return integerLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var floatLiteral *ast.FloatLiteral
-	if floatLiteral, remainder, err = FloatLiteral(tokens); err == nil {
+	if floatLiteral, remainder, err = ctx.FloatLiteral(tokens); err == nil {
 		return floatLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var booleanLiteral *ast.BooleanLiteral
-	if booleanLiteral, remainder, err = BooleanLiteral(tokens); err == nil {
+	if booleanLiteral, remainder, err = ctx.BooleanLiteral(tokens); err == nil {
 		return booleanLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var typeReference *ast.TypeReference
-	if typeReference, remainder, err = TypeReference(tokens); err == nil {
+	if typeReference, remainder, err = ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	return nil, tokens, ErrNoMatch
+}
+
+func Annotations(tokens []tok.Token) (annots *ast.Annotations, remainder []tok.Token, err error) {
+	return (&parserContext{}).Annotations(tokens)
+}
+
+func Annotation(tokens []tok.Token) (annot ast.Annotation, remainder []tok.Token, err error) {
+	return (&parserContext{}).Annotation(tokens)
+}
+
+func NamespacedAnnotation(tokens []tok.Token) (annot *ast.NamespacedAnnotation, remainder []tok.Token, err error) {
+	return (&parserContext{}).NamespacedAnnotation(tokens)
+}
+
+func SimpleAnnotation(tokens []tok.Token) (annot *ast.SimpleAnnotation, remainder []tok.Token, err error) {
+	return (&parserContext{}).SimpleAnnotation(tokens)
+}
+
+func Namespace(tokens []tok.Token) (namespace string, remainder []tok.Token, err error) {
+	return (&parserContext{}).Namespace(tokens)
+}
+
+func AnnotationValue(tokens []tok.Token) (value ast.AnnotationValue, remainder []tok.Token, err error) {
+	return (&parserContext{}).AnnotationValue(tokens)
 }

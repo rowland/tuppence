@@ -7,8 +7,8 @@ import (
 
 // export_assignment = assignment_lhs ":" expression .
 
-func ExportAssignment(tokens []tok.Token) (*ast.ExportAssignment, []tok.Token, error) {
-	lhs, remainder, err := AssignmentLHS(tokens)
+func (ctx *parserContext) ExportAssignment(tokens []tok.Token) (*ast.ExportAssignment, []tok.Token, error) {
+	lhs, remainder, err := ctx.AssignmentLHS(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -18,7 +18,7 @@ func ExportAssignment(tokens []tok.Token) (*ast.ExportAssignment, []tok.Token, e
 		return nil, tokens, ErrNoMatch
 	}
 
-	expression, remainder, err := Expression(remainder)
+	expression, remainder, err := ctx.Expression(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -28,13 +28,13 @@ func ExportAssignment(tokens []tok.Token) (*ast.ExportAssignment, []tok.Token, e
 
 // export_function_declaration = annotations function_declaration_lhs ":" function_declaration_type block .
 
-func ExportFunctionDeclaration(tokens []tok.Token) (*ast.ExportFunctionDeclaration, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) ExportFunctionDeclaration(tokens []tok.Token) (*ast.ExportFunctionDeclaration, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	lhs, remainder, err := FunctionDeclarationLHS(remainder)
+	lhs, remainder, err := ctx.FunctionDeclarationLHS(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -44,18 +44,18 @@ func ExportFunctionDeclaration(tokens []tok.Token) (*ast.ExportFunctionDeclarati
 		return nil, tokens, ErrNoMatch
 	}
 
-	functionType, remainder, err := FunctionDeclarationType(remainder)
+	functionType, remainder, err := ctx.FunctionDeclarationType(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	body, remainder, err := Block(remainder)
+	body, remainder, err := ctx.Block(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	declaration := ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body)
-	first := skipTrivia(tokens)[0]
+	first := ctx.skipTrivia(tokens)[0]
 	last := tokens[len(tokens)-len(remainder)-1]
 	declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 	return ast.NewExportFunctionDeclaration(declaration), remainder, nil
@@ -63,8 +63,8 @@ func ExportFunctionDeclaration(tokens []tok.Token) (*ast.ExportFunctionDeclarati
 
 // export_function_type_declaration = function_type_declaration_lhs ":" function_type .
 
-func ExportFunctionTypeDeclaration(tokens []tok.Token) (*ast.ExportFunctionTypeDeclaration, []tok.Token, error) {
-	name, parameterTypes, remainder, err := FunctionTypeDeclarationLHS(tokens)
+func (ctx *parserContext) ExportFunctionTypeDeclaration(tokens []tok.Token) (*ast.ExportFunctionTypeDeclaration, []tok.Token, error) {
+	name, parameterTypes, remainder, err := ctx.FunctionTypeDeclarationLHS(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -74,7 +74,7 @@ func ExportFunctionTypeDeclaration(tokens []tok.Token) (*ast.ExportFunctionTypeD
 		return nil, tokens, ErrNoMatch
 	}
 
-	functionType, remainder, err := FunctionType(remainder)
+	functionType, remainder, err := ctx.FunctionType(remainder)
 	if err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
@@ -88,8 +88,8 @@ func ExportFunctionTypeDeclaration(tokens []tok.Token) (*ast.ExportFunctionTypeD
 
 // export_type_declaration = type_declaration_lhs ":" type_declaration_rhs .
 
-func ExportTypeDeclaration(tokens []tok.Token) (*ast.ExportTypeDeclaration, []tok.Token, error) {
-	lhs, remainder, err := TypeDeclarationLHS(tokens)
+func (ctx *parserContext) ExportTypeDeclaration(tokens []tok.Token) (*ast.ExportTypeDeclaration, []tok.Token, error) {
+	lhs, remainder, err := ctx.TypeDeclarationLHS(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -99,20 +99,20 @@ func ExportTypeDeclaration(tokens []tok.Token) (*ast.ExportTypeDeclaration, []to
 		return nil, tokens, ErrNoMatch
 	}
 
-	rhs, remainder, err := TypeDeclarationRHS(remainder)
+	rhs, remainder, err := ctx.TypeDeclarationRHS(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("type declaration right-hand side", remainder)
+		return nil, remainder, ctx.errorExpecting("type declaration right-hand side", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
-	return ast.NewExportTypeDeclaration(*newParsedTypeDeclaration(lhs, rhs, tokens, remainder)), remainder, nil
+	return ast.NewExportTypeDeclaration(*ctx.newParsedTypeDeclaration(lhs, rhs, tokens, remainder)), remainder, nil
 }
 
 // export_type_qualified_declaration = type_identifier "." identifier ":" expression .
 
-func ExportTypeQualifiedDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifiedDeclaration, []tok.Token, error) {
-	typeName, remainder, err := TypeIdentifier(tokens)
+func (ctx *parserContext) ExportTypeQualifiedDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifiedDeclaration, []tok.Token, error) {
+	typeName, remainder, err := ctx.TypeIdentifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -122,7 +122,7 @@ func ExportTypeQualifiedDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifie
 		return nil, tokens, ErrNoMatch
 	}
 
-	name, remainder, err := Identifier(remainder)
+	name, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -131,7 +131,7 @@ func ExportTypeQualifiedDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifie
 		return nil, tokens, ErrNoMatch
 	}
 
-	expression, remainder, err := Expression(remainder)
+	expression, remainder, err := ctx.Expression(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -150,13 +150,13 @@ func ExportTypeQualifiedDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifie
 
 // export_type_qualified_function_declaration = annotations type_identifier "." function_declaration_lhs ":" function_declaration_type block .
 
-func ExportTypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifiedFunctionDeclaration, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) ExportTypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifiedFunctionDeclaration, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	typeName, remainder, err := TypeIdentifier(remainder)
+	typeName, remainder, err := ctx.TypeIdentifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -166,7 +166,7 @@ func ExportTypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.ExportType
 		return nil, tokens, ErrNoMatch
 	}
 
-	lhs, remainder, err := FunctionDeclarationLHS(remainder)
+	lhs, remainder, err := ctx.FunctionDeclarationLHS(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -175,12 +175,12 @@ func ExportTypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.ExportType
 		return nil, tokens, ErrNoMatch
 	}
 
-	functionType, remainder, err := FunctionDeclarationType(remainder)
+	functionType, remainder, err := ctx.FunctionDeclarationType(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	body, remainder, err := Block(remainder)
+	body, remainder, err := ctx.Block(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -200,42 +200,70 @@ func ExportTypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.ExportType
 // 	                    | export_function_declaration
 // 	                    | export_assignment ) .
 
+func (ctx *parserContext) ExportDeclaration(tokens []tok.Token) (ast.ExportDeclaration, []tok.Token, error) {
+	if declaration, remainder, err := ctx.ExportTypeQualifiedFunctionDeclaration(tokens); err == nil {
+		return declaration, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	if declaration, remainder, err := ctx.ExportTypeQualifiedDeclaration(tokens); err == nil {
+		return declaration, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	if declaration, remainder, err := ctx.ExportFunctionTypeDeclaration(tokens); err == nil {
+		return declaration, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	if declaration, remainder, err := ctx.ExportTypeDeclaration(tokens); err == nil {
+		return declaration, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	if declaration, remainder, err := ctx.ExportFunctionDeclaration(tokens); err == nil {
+		return declaration, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	if declaration, remainder, err := ctx.ExportAssignment(tokens); err == nil {
+		return declaration, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	return nil, nil, ctx.errorExpecting("export declaration", tokens)
+}
+
+func ExportAssignment(tokens []tok.Token) (*ast.ExportAssignment, []tok.Token, error) {
+	return (&parserContext{}).ExportAssignment(tokens)
+}
+
+func ExportFunctionDeclaration(tokens []tok.Token) (*ast.ExportFunctionDeclaration, []tok.Token, error) {
+	return (&parserContext{}).ExportFunctionDeclaration(tokens)
+}
+
+func ExportFunctionTypeDeclaration(tokens []tok.Token) (*ast.ExportFunctionTypeDeclaration, []tok.Token, error) {
+	return (&parserContext{}).ExportFunctionTypeDeclaration(tokens)
+}
+
+func ExportTypeDeclaration(tokens []tok.Token) (*ast.ExportTypeDeclaration, []tok.Token, error) {
+	return (&parserContext{}).ExportTypeDeclaration(tokens)
+}
+
+func ExportTypeQualifiedDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifiedDeclaration, []tok.Token, error) {
+	return (&parserContext{}).ExportTypeQualifiedDeclaration(tokens)
+}
+
+func ExportTypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.ExportTypeQualifiedFunctionDeclaration, []tok.Token, error) {
+	return (&parserContext{}).ExportTypeQualifiedFunctionDeclaration(tokens)
+}
+
 func ExportDeclaration(tokens []tok.Token) (ast.ExportDeclaration, []tok.Token, error) {
-	if declaration, remainder, err := ExportTypeQualifiedFunctionDeclaration(tokens); err == nil {
-		return declaration, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if declaration, remainder, err := ExportTypeQualifiedDeclaration(tokens); err == nil {
-		return declaration, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if declaration, remainder, err := ExportFunctionTypeDeclaration(tokens); err == nil {
-		return declaration, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if declaration, remainder, err := ExportTypeDeclaration(tokens); err == nil {
-		return declaration, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if declaration, remainder, err := ExportFunctionDeclaration(tokens); err == nil {
-		return declaration, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if declaration, remainder, err := ExportAssignment(tokens); err == nil {
-		return declaration, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	return nil, nil, errorExpecting("export declaration", tokens)
+	return (&parserContext{}).ExportDeclaration(tokens)
 }

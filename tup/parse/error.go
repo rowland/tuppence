@@ -34,9 +34,9 @@ func (err *Error) Error() string {
 	return fmt.Sprintf("%s\n%s", msg, loc)
 }
 
-func errorExpecting(expecting string, tokens []tok.Token) *Error {
-	filename, got, line, column := errorGot(tokens)
-	return errorWithSource(tokens, &Error{
+func (ctx *parserContext) errorExpecting(expecting string, tokens []tok.Token) *Error {
+	filename, got, line, column := ctx.errorGot(tokens)
+	return ctx.errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: expecting,
 		Got:       got,
@@ -47,9 +47,9 @@ func errorExpecting(expecting string, tokens []tok.Token) *Error {
 	})
 }
 
-func errorExpectingOneOf(expecting string, tokens []tok.Token, errors []error) *Error {
-	filename, got, line, column := errorGot(tokens)
-	return errorWithSource(tokens, &Error{
+func (ctx *parserContext) errorExpectingOneOf(expecting string, tokens []tok.Token, errors []error) *Error {
+	filename, got, line, column := ctx.errorGot(tokens)
+	return ctx.errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: expecting,
 		Got:       got,
@@ -60,9 +60,9 @@ func errorExpectingOneOf(expecting string, tokens []tok.Token, errors []error) *
 	})
 }
 
-func errorExpectingTokenType(tokenType tok.TokenType, tokens []tok.Token) *Error {
-	filename, got, line, column := errorGot(tokens)
-	return errorWithSource(tokens, &Error{
+func (ctx *parserContext) errorExpectingTokenType(tokenType tok.TokenType, tokens []tok.Token) *Error {
+	filename, got, line, column := ctx.errorGot(tokens)
+	return ctx.errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: tok.TokenTypes[tokenType],
 		Got:       got,
@@ -73,9 +73,9 @@ func errorExpectingTokenType(tokenType tok.TokenType, tokens []tok.Token) *Error
 	})
 }
 
-func errorNotExpecting(tokens []tok.Token) *Error {
-	filename, got, line, column := errorGot(tokens)
-	return errorWithSource(tokens, &Error{
+func (ctx *parserContext) errorNotExpecting(tokens []tok.Token) *Error {
+	filename, got, line, column := ctx.errorGot(tokens)
+	return ctx.errorWithSource(tokens, &Error{
 		Filename:  filename,
 		Expecting: "not " + got,
 		Got:       got,
@@ -84,16 +84,16 @@ func errorNotExpecting(tokens []tok.Token) *Error {
 	})
 }
 
-func errorWithSource(tokens []tok.Token, err *Error) *Error {
-	tokens = skipTrivia(tokens)
+func (ctx *parserContext) errorWithSource(tokens []tok.Token, err *Error) *Error {
+	tokens = ctx.skipTrivia(tokens)
 	if len(tokens) > 0 {
 		err.source, err.offset = tokens[0].File, tokens[0].Offset
 	}
 	return err
 }
 
-func errorGot(tokens []tok.Token) (filename string, got string, line int, column int) {
-	tokens = skipTrivia(tokens)
+func (ctx *parserContext) errorGot(tokens []tok.Token) (filename string, got string, line int, column int) {
+	tokens = ctx.skipTrivia(tokens)
 	if len(tokens) > 0 {
 		if tokens[0].File != nil {
 			filename = tokens[0].File.Filename
@@ -103,4 +103,28 @@ func errorGot(tokens []tok.Token) (filename string, got string, line int, column
 		column = tokens[0].Column()
 	}
 	return filename, got, line, column
+}
+
+func errorExpecting(expecting string, tokens []tok.Token) *Error {
+	return (&parserContext{}).errorExpecting(expecting, tokens)
+}
+
+func errorExpectingOneOf(expecting string, tokens []tok.Token, errors []error) *Error {
+	return (&parserContext{}).errorExpectingOneOf(expecting, tokens, errors)
+}
+
+func errorExpectingTokenType(tokenType tok.TokenType, tokens []tok.Token) *Error {
+	return (&parserContext{}).errorExpectingTokenType(tokenType, tokens)
+}
+
+func errorNotExpecting(tokens []tok.Token) *Error {
+	return (&parserContext{}).errorNotExpecting(tokens)
+}
+
+func errorWithSource(tokens []tok.Token, err *Error) *Error {
+	return (&parserContext{}).errorWithSource(tokens, err)
+}
+
+func errorGot(tokens []tok.Token) (filename string, got string, line int, column int) {
+	return (&parserContext{}).errorGot(tokens)
 }

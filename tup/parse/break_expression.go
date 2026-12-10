@@ -7,8 +7,8 @@ import (
 
 // break_expression = "break" [ expression ] .
 
-func BreakExpression(tokens []tok.Token) (*ast.BreakExpression, []tok.Token, error) {
-	remainder, expression, matched, err := keywordOptionalExpression(tokens, tok.TokKwBreak)
+func (ctx *parserContext) BreakExpression(tokens []tok.Token) (*ast.BreakExpression, []tok.Token, error) {
+	remainder, expression, matched, err := ctx.keywordOptionalExpression(tokens, tok.TokKwBreak)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -17,4 +17,8 @@ func BreakExpression(tokens []tok.Token) (*ast.BreakExpression, []tok.Token, err
 	}
 
 	return ast.NewBreakExpression(expression), remainder, nil
+}
+
+func BreakExpression(tokens []tok.Token) (*ast.BreakExpression, []tok.Token, error) {
+	return (&parserContext{}).BreakExpression(tokens)
 }

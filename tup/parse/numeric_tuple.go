@@ -8,7 +8,7 @@ import (
 )
 
 // numericTupleLiteral tries the numeric form without claiming ordinary grouping.
-func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, error) {
+func (ctx *parserContext) numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, error) {
 	rest, ok := OpenParen(tokens)
 	if !ok {
 		return nil, tokens, ErrNoMatch
@@ -42,10 +42,10 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 	numeric := false
 	var labeledAt []tok.Token
 	for {
-		start := skipTrivia(rest)
+		start := ctx.skipTrivia(rest)
 		label := ""
 		var identifier *ast.Identifier
-		if peek(start).Type == tok.TokDecLit && !peek(start).Invalid {
+		if ctx.peek(start).Type == tok.TokDecLit && !ctx.peek(start).Invalid {
 			if after, found := Colon(start[1:]); found {
 				label = start[0].Value()
 				rest = after
@@ -53,7 +53,7 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 			}
 		}
 		if label == "" {
-			if id, after, err := Identifier(start); err == nil {
+			if id, after, err := ctx.Identifier(start); err == nil {
 				if afterColon, found := Colon(after); found {
 					identifier = id
 					rest = afterColon
@@ -63,13 +63,13 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 				}
 			}
 		}
-		value, after, err := Expression(rest)
+		value, after, err := ctx.Expression(rest)
 		if err != nil {
 			if err != ErrNoMatch {
 				return nil, after, err
 			}
 			if numeric {
-				return nil, rest, errorExpecting("tuple member expression", rest)
+				return nil, rest, ctx.errorExpecting("tuple member expression", rest)
 			}
 			return nil, tokens, ErrNoMatch
 		}
@@ -82,7 +82,7 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 		memberStarts = append(memberStarts, start)
 		rest = after
 		if afterComma, found := Comma(rest); found {
-			rest = skipTrivia(afterComma)
+			rest = ctx.skipTrivia(afterComma)
 			if afterClose, found := CloseParen(rest); found {
 				rest = afterClose
 				break
@@ -94,7 +94,7 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 			break
 		}
 		if numeric {
-			return nil, rest, errorExpectingTokenType(tok.TokCloseParen, rest)
+			return nil, rest, ctx.errorExpectingTokenType(tok.TokCloseParen, rest)
 		}
 		return nil, tokens, ErrNoMatch
 	}
@@ -102,7 +102,7 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 		return nil, tokens, ErrNoMatch
 	}
 	if labeledAt != nil {
-		return nil, labeledAt, errorExpecting("numeric tuple without identifier labels", labeledAt)
+		return nil, labeledAt, ctx.errorExpecting("numeric tuple without identifier labels", labeledAt)
 	}
 	seen := make(map[string]bool, len(members))
 	numericSeen := false
@@ -110,7 +110,7 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 		slot := member.NumericLabel
 		if slot == "" {
 			if numericSeen {
-				return nil, memberStarts[i], errorExpecting("numeric label after numeric tuple label", memberStarts[i])
+				return nil, memberStarts[i], ctx.errorExpecting("numeric label after numeric tuple label", memberStarts[i])
 			}
 			slot = strconv.Itoa(i)
 		} else {
@@ -121,7 +121,7 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 			}
 		}
 		if seen[slot] {
-			return nil, memberStarts[i], errorExpecting("unique tuple slots", memberStarts[i])
+			return nil, memberStarts[i], ctx.errorExpecting("unique tuple slots", memberStarts[i])
 		}
 		seen[slot] = true
 	}
@@ -134,12 +134,16 @@ func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, er
 						slot = "0"
 					}
 					if len(slot) > len(strconv.Itoa(len(members)-1)) || (len(slot) == len(strconv.Itoa(len(members)-1)) && slot > strconv.Itoa(len(members)-1)) {
-						return nil, memberStarts[j], errorExpecting("dense tuple slots", memberStarts[j])
+						return nil, memberStarts[j], ctx.errorExpecting("dense tuple slots", memberStarts[j])
 					}
 				}
 			}
-			return nil, memberStarts[0], errorExpecting("dense tuple slots", memberStarts[0])
+			return nil, memberStarts[0], ctx.errorExpecting("dense tuple slots", memberStarts[0])
 		}
 	}
 	return ast.NewTupleLiteral(true, members), rest, nil
+}
+
+func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, error) {
+	return (&parserContext{}).numericTupleLiteral(tokens)
 }

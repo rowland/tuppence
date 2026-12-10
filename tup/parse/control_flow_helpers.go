@@ -8,20 +8,20 @@ import (
 // keywordOptionalExpression parses a control-flow keyword followed by an
 // optional same-statement expression payload. Newlines, semicolons, and block
 // endings terminate the statement before any payload can begin.
-func keywordOptionalExpression(tokens []tok.Token, keyword tok.TokenType) ([]tok.Token, ast.Expression, bool, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != keyword {
+func (ctx *parserContext) keywordOptionalExpression(tokens []tok.Token, keyword tok.TokenType) ([]tok.Token, ast.Expression, bool, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != keyword {
 		return tokens, nil, false, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	remainder = skipComments(remainder)
-	switch peek(remainder).Type {
+	remainder = ctx.skipComments(remainder)
+	switch ctx.peek(remainder).Type {
 	case tok.TokEOF, tok.TokEOL, tok.TokSemiColon, tok.TokCloseBrace:
 		return remainder, nil, true, nil
 	}
 
-	expression, remainder, err := Expression(remainder)
+	expression, remainder, err := ctx.Expression(remainder)
 	if err == ErrNoMatch {
 		return remainder, nil, true, nil
 	} else if err != nil {
@@ -29,4 +29,8 @@ func keywordOptionalExpression(tokens []tok.Token, keyword tok.TokenType) ([]tok
 	}
 
 	return remainder, expression, true, nil
+}
+
+func keywordOptionalExpression(tokens []tok.Token, keyword tok.TokenType) ([]tok.Token, ast.Expression, bool, error) {
+	return (&parserContext{}).keywordOptionalExpression(tokens, keyword)
 }

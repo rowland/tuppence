@@ -8,9 +8,9 @@ import (
 
 // interpolation = "\\(" expression ")" .
 
-func Interpolation(tokens []tok.Token) (*ast.Interpolation, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	t := peek(remainder)
+func (ctx *parserContext) Interpolation(tokens []tok.Token) (*ast.Interpolation, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokInterpStrLit {
 		return nil, tokens, ErrNoMatch
 	}
@@ -20,7 +20,7 @@ func Interpolation(tokens []tok.Token) (*ast.Interpolation, []tok.Token, error) 
 		value = value[1 : len(value)-1]
 	}
 
-	expression, err := parseInterpolationExpression(t.File, t.Offset+3, value[2:len(value)-1])
+	expression, err := ctx.parseInterpolationExpression(t.File, t.Offset+3, value[2:len(value)-1])
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -38,20 +38,20 @@ func Interpolation(tokens []tok.Token) (*ast.Interpolation, []tok.Token, error) 
 
 // interpolated_string_literal = '"' { byte_escape_sequence | unicode_escape_sequence | escape_sequence | interpolation | character - '"' - eol } '"' .
 
-func InterpolatedStringLiteral(tokens []tok.Token) (*ast.InterpolatedStringLiteral, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	t := peek(remainder)
+func (ctx *parserContext) InterpolatedStringLiteral(tokens []tok.Token) (*ast.InterpolatedStringLiteral, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokInterpStrLit {
 		return nil, tokens, ErrNoMatch
 	}
 
 	value := t.Value()
 	if len(value) < 2 {
-		return nil, remainder, errorExpecting("interpolated string literal", remainder)
+		return nil, remainder, ctx.errorExpecting("interpolated string literal", remainder)
 	}
 
 	content := value[1 : len(value)-1]
-	parts, err := parseInterpolatedStringParts(t.File, t.Offset+1, content)
+	parts, err := ctx.parseInterpolatedStringParts(t.File, t.Offset+1, content)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -67,7 +67,7 @@ func InterpolatedStringLiteral(tokens []tok.Token) (*ast.InterpolatedStringLiter
 	}, remainder[1:], nil
 }
 
-func parseInterpolatedStringParts(src *source.Source, startOffset int32, content string) ([]ast.InterpolatedStringPart, error) {
+func (ctx *parserContext) parseInterpolatedStringParts(src *source.Source, startOffset int32, content string) ([]ast.InterpolatedStringPart, error) {
 	parts := []ast.InterpolatedStringPart{}
 	segmentStart := 0
 
@@ -90,7 +90,7 @@ func parseInterpolatedStringParts(src *source.Source, startOffset int32, content
 
 		// Find the matching closing ')' for this interpolation by tokenizing the
 		// interpolation body and reusing the tokenizer's parenthesis handling.
-		end, expression, err := parseInterpolationAt(src, startOffset, content, i+2)
+		end, expression, err := ctx.parseInterpolationAt(src, startOffset, content, i+2)
 		if err != nil {
 			return nil, err
 		}
@@ -122,7 +122,7 @@ func parseInterpolatedStringParts(src *source.Source, startOffset int32, content
 	return parts, nil
 }
 
-func parseInterpolationAt(original *source.Source, startOffset int32, content string, exprStart int) (end int, expression ast.Expression, err error) {
+func (ctx *parserContext) parseInterpolationAt(original *source.Source, startOffset int32, content string, exprStart int) (end int, expression ast.Expression, err error) {
 	// Tokenize from just after the opening "\(" and scan until the tokenizer
 	// reports the ')' that closes this interpolation, accounting for nested
 	// parentheses in the embedded expression.
@@ -158,7 +158,7 @@ func parseInterpolationAt(original *source.Source, startOffset int32, content st
 
 	// Re-tokenize just the expression body so Expression(...) sees the same
 	// input it would see in ordinary source code, without the closing ')'.
-	expression, err = parseInterpolationExpression(original, startOffset+int32(exprStart), content[exprStart:exprStart+closeOffset])
+	expression, err = ctx.parseInterpolationExpression(original, startOffset+int32(exprStart), content[exprStart:exprStart+closeOffset])
 	if err != nil {
 		return 0, nil, err
 	}
@@ -166,7 +166,7 @@ func parseInterpolationAt(original *source.Source, startOffset int32, content st
 	return exprStart + closeOffset, expression, nil
 }
 
-func parseInterpolationExpression(original *source.Source, offset int32, exprText string) (ast.Expression, error) {
+func (ctx *parserContext) parseInterpolationExpression(original *source.Source, offset int32, exprText string) (ast.Expression, error) {
 	src := source.NewSource([]byte(exprText), "interpolation.tup")
 	tokens, err := tok.Tokenize(src.Contents, src.Filename)
 	if err != nil {
@@ -183,15 +183,35 @@ func parseInterpolationExpression(original *source.Source, offset int32, exprTex
 		}
 	}
 
-	expression, remainder, err := Expression(tokens)
+	expression, remainder, err := ctx.Expression(tokens)
 	if err != nil {
 		return nil, err
 	}
 
-	remainder = skipTrivia(remainder)
-	if peek(remainder).Type != tok.TokEOF {
-		return nil, errorExpectingTokenType(tok.TokEOF, remainder)
+	remainder = ctx.skipTrivia(remainder)
+	if ctx.peek(remainder).Type != tok.TokEOF {
+		return nil, ctx.errorExpectingTokenType(tok.TokEOF, remainder)
 	}
 
 	return expression, nil
+}
+
+func Interpolation(tokens []tok.Token) (*ast.Interpolation, []tok.Token, error) {
+	return (&parserContext{}).Interpolation(tokens)
+}
+
+func InterpolatedStringLiteral(tokens []tok.Token) (*ast.InterpolatedStringLiteral, []tok.Token, error) {
+	return (&parserContext{}).InterpolatedStringLiteral(tokens)
+}
+
+func parseInterpolatedStringParts(src *source.Source, startOffset int32, content string) ([]ast.InterpolatedStringPart, error) {
+	return (&parserContext{}).parseInterpolatedStringParts(src, startOffset, content)
+}
+
+func parseInterpolationAt(original *source.Source, startOffset int32, content string, exprStart int) (end int, expression ast.Expression, err error) {
+	return (&parserContext{}).parseInterpolationAt(original, startOffset, content, exprStart)
+}
+
+func parseInterpolationExpression(original *source.Source, offset int32, exprText string) (ast.Expression, error) {
+	return (&parserContext{}).parseInterpolationExpression(original, offset, exprText)
 }

@@ -14,9 +14,9 @@ import (
 // 	                | export_declaration
 // 	                ) .
 
-func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.Token, err error) {
+func (ctx *parserContext) TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.Token, err error) {
 	var tqfd *ast.TypeQualifiedFunctionDeclaration
-	if tqfd, remainder, err = TypeQualifiedFunctionDeclaration(tokens); err == nil {
+	if tqfd, remainder, err = ctx.TypeQualifiedFunctionDeclaration(tokens); err == nil {
 		if tqfd != nil {
 			return tqfd, remainder, nil
 		}
@@ -25,7 +25,7 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 	}
 
 	var tqd *ast.TypeQualifiedDeclaration
-	if tqd, remainder, err = TypeQualifiedDeclaration(tokens); err == nil {
+	if tqd, remainder, err = ctx.TypeQualifiedDeclaration(tokens); err == nil {
 		if tqd != nil {
 			return tqd, remainder, nil
 		}
@@ -34,7 +34,7 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 	}
 
 	var td *ast.TypeDeclaration
-	if td, remainder, err = TypeDeclaration(tokens); err == nil {
+	if td, remainder, err = ctx.TypeDeclaration(tokens); err == nil {
 		if td != nil {
 			return td, remainder, nil
 		}
@@ -43,7 +43,7 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 	}
 
 	var ftd *ast.FunctionTypeDeclaration
-	if ftd, remainder, err = FunctionTypeDeclaration(tokens); err == nil {
+	if ftd, remainder, err = ctx.FunctionTypeDeclaration(tokens); err == nil {
 		if ftd != nil {
 			return ftd, remainder, nil
 		}
@@ -52,7 +52,7 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 	}
 
 	var fd *ast.FunctionDeclaration
-	if fd, remainder, err = FunctionDeclaration(tokens); err == nil {
+	if fd, remainder, err = ctx.FunctionDeclaration(tokens); err == nil {
 		if fd != nil {
 			return fd, remainder, nil
 		}
@@ -61,7 +61,7 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 	}
 
 	var a *ast.Assignment
-	if a, remainder, err = Assignment(tokens); err == nil {
+	if a, remainder, err = ctx.Assignment(tokens); err == nil {
 		if a != nil {
 			return a, remainder, nil
 		}
@@ -70,7 +70,7 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 	}
 
 	var ed ast.TopLevelItem
-	if ed, remainder, err = ExportDeclaration(tokens); err == nil {
+	if ed, remainder, err = ctx.ExportDeclaration(tokens); err == nil {
 		if ed != nil {
 			return ed, remainder, nil
 		}
@@ -78,5 +78,9 @@ func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.To
 		return nil, remainder, err
 	}
 
-	return nil, nil, errorExpecting("top-level item", tokens)
+	return nil, nil, ctx.errorExpecting("top-level item", tokens)
+}
+
+func TopLevelItem(tokens []tok.Token) (item ast.TopLevelItem, remainder []tok.Token, err error) {
+	return (&parserContext{}).TopLevelItem(tokens)
 }

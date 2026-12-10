@@ -8,11 +8,11 @@ import (
 // scoped_function_identifier = identifier { "." identifier } "." function_identifier
 //                            | function_identifier .
 
-func ScopedFunctionIdentifier(tokens []tok.Token) (ast.FunctionCallContextFunction, []tok.Token, error) {
+func (ctx *parserContext) ScopedFunctionIdentifier(tokens []tok.Token) (ast.FunctionCallContextFunction, []tok.Token, error) {
 	scope := []*ast.Identifier{}
 	remainder := tokens
 	for {
-		identifier, next, err := Identifier(remainder)
+		identifier, next, err := ctx.Identifier(remainder)
 		if err != nil {
 			break
 		}
@@ -25,7 +25,7 @@ func ScopedFunctionIdentifier(tokens []tok.Token) (ast.FunctionCallContextFuncti
 		scope = append(scope, identifier)
 		remainder = next
 
-		function, next, err := FunctionIdentifier(remainder)
+		function, next, err := ctx.FunctionIdentifier(remainder)
 		if err == nil {
 			return ast.NewScopedFunctionIdentifier(scope, function), next, nil
 		} else if err != ErrNoMatch {
@@ -33,7 +33,7 @@ func ScopedFunctionIdentifier(tokens []tok.Token) (ast.FunctionCallContextFuncti
 		}
 	}
 
-	if function, remainder, err := FunctionIdentifier(tokens); err == nil {
+	if function, remainder, err := ctx.FunctionIdentifier(tokens); err == nil {
 		return function, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -44,8 +44,8 @@ func ScopedFunctionIdentifier(tokens []tok.Token) (ast.FunctionCallContextFuncti
 
 // function_call_context = scoped_function_identifier [ "(" [ function_arguments ] ")" ] .
 
-func FunctionCallContext(tokens []tok.Token) (*ast.FunctionCallContext, []tok.Token, error) {
-	function, remainder, err := ScopedFunctionIdentifier(tokens)
+func (ctx *parserContext) FunctionCallContext(tokens []tok.Token) (*ast.FunctionCallContext, []tok.Token, error) {
+	function, remainder, err := ctx.ScopedFunctionIdentifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -56,13 +56,21 @@ func FunctionCallContext(tokens []tok.Token) (*ast.FunctionCallContext, []tok.To
 	}
 
 	var arguments *ast.FunctionArguments
-	if arguments, remainder2, err = FunctionArguments(remainder2); err != nil && err != ErrNoMatch {
+	if arguments, remainder2, err = ctx.FunctionArguments(remainder2); err != nil && err != ErrNoMatch {
 		return nil, remainder2, err
 	}
 
 	if remainder2, found = CloseParen(remainder2); !found {
-		return nil, remainder2, errorExpectingTokenType(tok.TokCloseParen, remainder2)
+		return nil, remainder2, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder2)
 	}
 
 	return ast.NewFunctionCallContext(function, arguments), remainder2, nil
+}
+
+func ScopedFunctionIdentifier(tokens []tok.Token) (ast.FunctionCallContextFunction, []tok.Token, error) {
+	return (&parserContext{}).ScopedFunctionIdentifier(tokens)
+}
+
+func FunctionCallContext(tokens []tok.Token) (*ast.FunctionCallContext, []tok.Token, error) {
+	return (&parserContext{}).FunctionCallContext(tokens)
 }

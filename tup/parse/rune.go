@@ -11,30 +11,30 @@ import (
 
 // rune_literal = "'" ( byte_escape_sequence | unicode_escape_sequence | escape_sequence | character - eol ) "'" .
 
-func RuneLiteral(tokens []tok.Token) (lit *ast.RuneLiteral, remainder []tok.Token, err error) {
+func (ctx *parserContext) RuneLiteral(tokens []tok.Token) (lit *ast.RuneLiteral, remainder []tok.Token, err error) {
 	// fmt.Println("RuneLiteral", tokens)
-	remainder = skipTrivia(tokens)
-	t := peek(remainder)
+	remainder = ctx.skipTrivia(tokens)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokRuneLit {
 		return nil, tokens, ErrNoMatch
 	} else if t.Invalid {
-		return nil, remainder, errorExpectingTokenType(tok.TokRuneLit, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokRuneLit, remainder)
 	}
 	value := t.Value()
 
 	var buf bytes.Buffer
 	for i := 1; i < len(value)-1; {
 		if value[i] == '\\' {
-			if bytes, length, matched := EscapeSequence(value[i:]); matched {
+			if bytes, length, matched := ctx.EscapeSequence(value[i:]); matched {
 				buf.Write(bytes)
 				i += length
-			} else if bytes, length, matched, err := ByteEscapeSequence(value[i:]); matched {
+			} else if bytes, length, matched, err := ctx.ByteEscapeSequence(value[i:]); matched {
 				if err != nil {
 					return nil, nil, err
 				}
 				buf.Write(bytes)
 				i += length
-			} else if bytes, length, matched, err := UnicodeEscapeSequence(value[i:]); matched {
+			} else if bytes, length, matched, err := ctx.UnicodeEscapeSequence(value[i:]); matched {
 				if err != nil {
 					return nil, nil, err
 				}
@@ -56,4 +56,8 @@ func RuneLiteral(tokens []tok.Token) (lit *ast.RuneLiteral, remainder []tok.Toke
 		return nil, nil, fmt.Errorf("rune literal contains multiple code points: %s", buf.String())
 	}
 	return ast.NewRuneLiteral(value, runeValue, t.File, t.Offset, t.Length), remainder[1:], nil
+}
+
+func RuneLiteral(tokens []tok.Token) (lit *ast.RuneLiteral, remainder []tok.Token, err error) {
+	return (&parserContext{}).RuneLiteral(tokens)
 }

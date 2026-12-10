@@ -7,8 +7,8 @@ import (
 
 // continue_expression = "continue" [ expression ] .
 
-func ContinueExpression(tokens []tok.Token) (*ast.ContinueExpression, []tok.Token, error) {
-	remainder, expression, matched, err := keywordOptionalExpression(tokens, tok.TokKwContinue)
+func (ctx *parserContext) ContinueExpression(tokens []tok.Token) (*ast.ContinueExpression, []tok.Token, error) {
+	remainder, expression, matched, err := ctx.keywordOptionalExpression(tokens, tok.TokKwContinue)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -17,4 +17,8 @@ func ContinueExpression(tokens []tok.Token) (*ast.ContinueExpression, []tok.Toke
 	}
 
 	return ast.NewContinueExpression(expression), remainder, nil
+}
+
+func ContinueExpression(tokens []tok.Token) (*ast.ContinueExpression, []tok.Token, error) {
+	return (&parserContext{}).ContinueExpression(tokens)
 }

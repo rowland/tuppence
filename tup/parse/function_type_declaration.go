@@ -7,8 +7,8 @@ import (
 
 // function_type_declaration = function_type_declaration_lhs "=" function_type .
 
-func FunctionTypeDeclaration(tokens []tok.Token) (*ast.FunctionTypeDeclaration, []tok.Token, error) {
-	name, parameterTypes, remainder, err := FunctionTypeDeclarationLHS(tokens)
+func (ctx *parserContext) FunctionTypeDeclaration(tokens []tok.Token) (*ast.FunctionTypeDeclaration, []tok.Token, error) {
+	name, parameterTypes, remainder, err := ctx.FunctionTypeDeclarationLHS(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -18,7 +18,7 @@ func FunctionTypeDeclaration(tokens []tok.Token) (*ast.FunctionTypeDeclaration, 
 		return nil, tokens, ErrNoMatch
 	}
 
-	functionType, remainder, err := FunctionType(remainder)
+	functionType, remainder, err := ctx.FunctionType(remainder)
 	if err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
@@ -30,13 +30,13 @@ func FunctionTypeDeclaration(tokens []tok.Token) (*ast.FunctionTypeDeclaration, 
 
 // function_type_declaration_lhs = function_type_identifier [ function_parameter_types ] .
 
-func FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.TypeIdentifier, *ast.FunctionParameterTypes, []tok.Token, error) {
-	name, remainder, err := FunctionTypeIdentifier(tokens)
+func (ctx *parserContext) FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.TypeIdentifier, *ast.FunctionParameterTypes, []tok.Token, error) {
+	name, remainder, err := ctx.FunctionTypeIdentifier(tokens)
 	if err != nil {
 		return nil, nil, remainder, err
 	}
 
-	parameterTypes, remainder, err := FunctionParameterTypes(remainder)
+	parameterTypes, remainder, err := ctx.FunctionParameterTypes(remainder)
 	if err == ErrNoMatch {
 		return name, nil, remainder, nil
 	} else if err != nil {
@@ -48,6 +48,18 @@ func FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.TypeIdentifier, *ast.F
 
 // function_type_identifier = type_identifier .
 
+func (ctx *parserContext) FunctionTypeIdentifier(tokens []tok.Token) (*ast.TypeIdentifier, []tok.Token, error) {
+	return ctx.TypeIdentifier(tokens)
+}
+
+func FunctionTypeDeclaration(tokens []tok.Token) (*ast.FunctionTypeDeclaration, []tok.Token, error) {
+	return (&parserContext{}).FunctionTypeDeclaration(tokens)
+}
+
+func FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.TypeIdentifier, *ast.FunctionParameterTypes, []tok.Token, error) {
+	return (&parserContext{}).FunctionTypeDeclarationLHS(tokens)
+}
+
 func FunctionTypeIdentifier(tokens []tok.Token) (*ast.TypeIdentifier, []tok.Token, error) {
-	return TypeIdentifier(tokens)
+	return (&parserContext{}).FunctionTypeIdentifier(tokens)
 }

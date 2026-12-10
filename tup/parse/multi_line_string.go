@@ -11,30 +11,30 @@ import (
 
 // multi_line_string_literal = "```" [ function_call_context ] eol { indented_line } indented_closing .
 
-func MultiLineStringLiteral(tokens []tok.Token) (*ast.MultiLineStringLiteral, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	t := peek(remainder)
+func (ctx *parserContext) MultiLineStringLiteral(tokens []tok.Token) (*ast.MultiLineStringLiteral, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokMultiStrLit {
 		return nil, tokens, ErrNoMatch
 	}
 
 	value := t.Value()
-	header, body, err := splitMultiLineStringToken(value)
+	header, body, err := ctx.splitMultiLineStringToken(value)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	var processor *ast.FunctionCallContext
 	if header != "" {
-		processor, err = parseFunctionCallContextText(header, t.File, t.Offset+3)
+		processor, err = ctx.parseFunctionCallContextText(header, t.File, t.Offset+3)
 		if err != nil {
 			return nil, remainder, err
 		}
 	}
 
-	newlineIndex, newlineLength := firstEOL(value[3:])
+	newlineIndex, newlineLength := ctx.firstEOL(value[3:])
 	bodyOffset := t.Offset + int32(3+newlineIndex+newlineLength)
-	contents, err := parseMultiLineStringContents(body, t.File, bodyOffset)
+	contents, err := ctx.parseMultiLineStringContents(body, t.File, bodyOffset)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -51,7 +51,7 @@ func MultiLineStringLiteral(tokens []tok.Token) (*ast.MultiLineStringLiteral, []
 	}, remainder[1:], nil
 }
 
-func splitMultiLineStringToken(value string) (header string, body string, err error) {
+func (ctx *parserContext) splitMultiLineStringToken(value string) (header string, body string, err error) {
 	if !strings.HasPrefix(value, "```") {
 		return "", "", ErrNoMatch
 	}
@@ -61,7 +61,7 @@ func splitMultiLineStringToken(value string) (header string, body string, err er
 	// - the dedentable body contents
 	// - the closing fence line, which is structural and not part of the value
 	rest := value[3:]
-	newlineIdx, newlineLen := firstEOL(rest)
+	newlineIdx, newlineLen := ctx.firstEOL(rest)
 	if newlineIdx < 0 {
 		return "", "", ErrNoMatch
 	}
@@ -69,7 +69,7 @@ func splitMultiLineStringToken(value string) (header string, body string, err er
 	header = rest[:newlineIdx]
 	bodyAndClosing := rest[newlineIdx+newlineLen:]
 
-	lastNewlineIdx, lastNewlineLen := lastEOL(bodyAndClosing)
+	lastNewlineIdx, lastNewlineLen := ctx.lastEOL(bodyAndClosing)
 	if lastNewlineIdx < 0 {
 		return "", "", ErrNoMatch
 	}
@@ -88,7 +88,7 @@ func splitMultiLineStringToken(value string) (header string, body string, err er
 	return header, body, nil
 }
 
-func parseFunctionCallContextText(text string, original *source.Source, offset int32) (*ast.FunctionCallContext, error) {
+func (ctx *parserContext) parseFunctionCallContextText(text string, original *source.Source, offset int32) (*ast.FunctionCallContext, error) {
 	src := source.NewSource([]byte(text), "function_call_context.tup")
 	tokens, err := tok.Tokenize(src.Contents, src.Filename)
 	if err != nil {
@@ -106,29 +106,29 @@ func parseFunctionCallContextText(text string, original *source.Source, offset i
 		}
 	}
 
-	context, remainder, err := FunctionCallContext(tokens)
+	context, remainder, err := ctx.FunctionCallContext(tokens)
 	if err != nil {
 		return nil, err
 	}
 
-	remainder = skipTrivia(remainder)
-	if peek(remainder).Type != tok.TokEOF {
-		return nil, errorExpectingTokenType(tok.TokEOF, remainder)
+	remainder = ctx.skipTrivia(remainder)
+	if ctx.peek(remainder).Type != tok.TokEOF {
+		return nil, ctx.errorExpectingTokenType(tok.TokEOF, remainder)
 	}
 
 	return context, nil
 }
 
-func parseMultiLineStringContents(body string, original *source.Source, bodyOffset int32) (*ast.InterpolatedStringLiteral, error) {
-	lines := splitLinesPreserveEndings(body)
-	indent := firstNonEmptyLineIndent(lines)
+func (ctx *parserContext) parseMultiLineStringContents(body string, original *source.Source, bodyOffset int32) (*ast.InterpolatedStringLiteral, error) {
+	lines := ctx.splitLinesPreserveEndings(body)
+	indent := ctx.firstNonEmptyLineIndent(lines)
 	var builder strings.Builder
 	var offsets []int32
 	var lineOffset int32
 
 	// Record each retained byte's original position, including UTF-8 and CRLF.
 	for _, line := range lines {
-		dedented := dedentSegment(line, indent)
+		dedented := ctx.dedentSegment(line, indent)
 		removed := len(line) - len(dedented)
 		builder.WriteString(dedented)
 		for i := range len(dedented) {
@@ -139,9 +139,9 @@ func parseMultiLineStringContents(body string, original *source.Source, bodyOffs
 
 	content := builder.String()
 	synthetic := source.NewSource([]byte(content), "multiline-interpolation.tup")
-	parts, err := parseInterpolatedStringParts(synthetic, 0, content)
+	parts, err := ctx.parseInterpolatedStringParts(synthetic, 0, content)
 	if err != nil {
-		remapMultilineError(err, synthetic, original, offsets, bodyOffset+int32(len(body)))
+		ctx.remapMultilineError(err, synthetic, original, offsets, bodyOffset+int32(len(body)))
 		return nil, err
 	}
 
@@ -151,17 +151,17 @@ func parseMultiLineStringContents(body string, original *source.Source, bodyOffs
 		},
 		Parts: parts,
 	}
-	remapMultilineSyntax(result, synthetic, original, offsets, bodyOffset+int32(len(body)))
+	ctx.remapMultilineSyntax(result, synthetic, original, offsets, bodyOffset+int32(len(body)))
 	return result, nil
 }
 
-func remapMultilineError(err error, synthetic, original *source.Source, offsets []int32, end int32) {
+func (ctx *parserContext) remapMultilineError(err error, synthetic, original *source.Source, offsets []int32, end int32) {
 	e, ok := err.(*Error)
 	if !ok {
 		return
 	}
 	for _, sub := range e.SubErrors {
-		remapMultilineError(sub, synthetic, original, offsets, end)
+		ctx.remapMultilineError(sub, synthetic, original, offsets, end)
 	}
 	if e.source != synthetic || original == nil || e.offset < 0 || int(e.offset) > len(offsets) {
 		return
@@ -177,7 +177,7 @@ func remapMultilineError(err error, synthetic, original *source.Source, offsets 
 // Remap after parsing: tokens must continue to read the dedented bytes during
 // parsing. Nested multiline strings first map to this synthetic source, so the
 // outer walk composes the two mappings.
-func remapMultilineSyntax(root any, synthetic, original *source.Source, offsets []int32, end int32) {
+func (ctx *parserContext) remapMultilineSyntax(root any, synthetic, original *source.Source, offsets []int32, end int32) {
 	baseType := reflect.TypeFor[ast.BaseNode]()
 	astPackage := baseType.PkgPath()
 	seen := map[any]bool{}
@@ -240,7 +240,7 @@ func remapMultilineSyntax(root any, synthetic, original *source.Source, offsets 
 	walk(reflect.ValueOf(root))
 }
 
-func splitLinesPreserveEndings(body string) []string {
+func (ctx *parserContext) splitLinesPreserveEndings(body string) []string {
 	if body == "" {
 		return []string{}
 	}
@@ -251,17 +251,17 @@ func splitLinesPreserveEndings(body string) []string {
 	return strings.SplitAfter(body, "\n")
 }
 
-func firstNonEmptyLineIndent(lines []string) string {
+func (ctx *parserContext) firstNonEmptyLineIndent(lines []string) string {
 	for _, line := range lines {
 		if strings.TrimSpace(line) == "" {
 			continue
 		}
-		return leadingWhitespace(line)
+		return ctx.leadingWhitespace(line)
 	}
 	return ""
 }
 
-func leadingWhitespace(line string) string {
+func (ctx *parserContext) leadingWhitespace(line string) string {
 	i := 0
 	for i < len(line) && (line[i] == ' ' || line[i] == '\t') {
 		i++
@@ -269,7 +269,7 @@ func leadingWhitespace(line string) string {
 	return line[:i]
 }
 
-func dedentSegment(line, indent string) string {
+func (ctx *parserContext) dedentSegment(line, indent string) string {
 	if strings.TrimSpace(line) == "" {
 		return strings.TrimLeft(line, " \t")
 	}
@@ -279,7 +279,7 @@ func dedentSegment(line, indent string) string {
 	return line
 }
 
-func firstEOL(s string) (index int, length int) {
+func (ctx *parserContext) firstEOL(s string) (index int, length int) {
 	for i := 0; i < len(s); i++ {
 		if s[i] == '\n' {
 			if i > 0 && s[i-1] == '\r' {
@@ -291,7 +291,7 @@ func firstEOL(s string) (index int, length int) {
 	return -1, 0
 }
 
-func lastEOL(s string) (index int, length int) {
+func (ctx *parserContext) lastEOL(s string) (index int, length int) {
 	for i := len(s) - 1; i >= 0; i-- {
 		if s[i] == '\n' {
 			if i > 0 && s[i-1] == '\r' {
@@ -302,3 +302,43 @@ func lastEOL(s string) (index int, length int) {
 	}
 	return -1, 0
 }
+
+func MultiLineStringLiteral(tokens []tok.Token) (*ast.MultiLineStringLiteral, []tok.Token, error) {
+	return (&parserContext{}).MultiLineStringLiteral(tokens)
+}
+
+func splitMultiLineStringToken(value string) (header string, body string, err error) {
+	return (&parserContext{}).splitMultiLineStringToken(value)
+}
+
+func parseFunctionCallContextText(text string, original *source.Source, offset int32) (*ast.FunctionCallContext, error) {
+	return (&parserContext{}).parseFunctionCallContextText(text, original, offset)
+}
+
+func parseMultiLineStringContents(body string, original *source.Source, bodyOffset int32) (*ast.InterpolatedStringLiteral, error) {
+	return (&parserContext{}).parseMultiLineStringContents(body, original, bodyOffset)
+}
+
+func remapMultilineError(err error, synthetic, original *source.Source, offsets []int32, end int32) {
+	(&parserContext{}).remapMultilineError(err, synthetic, original, offsets, end)
+}
+
+func remapMultilineSyntax(root any, synthetic, original *source.Source, offsets []int32, end int32) {
+	(&parserContext{}).remapMultilineSyntax(root, synthetic, original, offsets, end)
+}
+
+func splitLinesPreserveEndings(body string) []string {
+	return (&parserContext{}).splitLinesPreserveEndings(body)
+}
+
+func firstNonEmptyLineIndent(lines []string) string {
+	return (&parserContext{}).firstNonEmptyLineIndent(lines)
+}
+
+func leadingWhitespace(line string) string { return (&parserContext{}).leadingWhitespace(line) }
+
+func dedentSegment(line, indent string) string { return (&parserContext{}).dedentSegment(line, indent) }
+
+func firstEOL(s string) (index int, length int) { return (&parserContext{}).firstEOL(s) }
+
+func lastEOL(s string) (index int, length int) { return (&parserContext{}).lastEOL(s) }

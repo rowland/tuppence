@@ -7,8 +7,8 @@ import (
 
 // range_bound = postfix_expression .
 
-func RangeBound(tokens []tok.Token) (*ast.RangeBound, []tok.Token, error) {
-	expr, remainder, err := postfixExpression(tokens, postfixBaseExpressionWithoutRange, false)
+func (ctx *parserContext) RangeBound(tokens []tok.Token) (*ast.RangeBound, []tok.Token, error) {
+	expr, remainder, err := ctx.postfixExpression(tokens, ctx.postfixBaseExpressionWithoutRange, false)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -18,24 +18,32 @@ func RangeBound(tokens []tok.Token) (*ast.RangeBound, []tok.Token, error) {
 
 // range = range_bound ".." range_bound .
 
-func Range(tokens []tok.Token) (*ast.Range, []tok.Token, error) {
-	start, remainder, err := RangeBound(tokens)
+func (ctx *parserContext) Range(tokens []tok.Token) (*ast.Range, []tok.Token, error) {
+	start, remainder, err := ctx.RangeBound(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	remainder = skipTrivia(remainder)
-	if peek(remainder).Type != tok.TokOpRange {
+	remainder = ctx.skipTrivia(remainder)
+	if ctx.peek(remainder).Type != tok.TokOpRange {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	end, remainder, err := RangeBound(remainder)
+	end, remainder, err := ctx.RangeBound(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("range bound", remainder)
+		return nil, remainder, ctx.errorExpecting("range bound", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	return ast.NewRange(start, end), remainder, nil
+}
+
+func RangeBound(tokens []tok.Token) (*ast.RangeBound, []tok.Token, error) {
+	return (&parserContext{}).RangeBound(tokens)
+}
+
+func Range(tokens []tok.Token) (*ast.Range, []tok.Token, error) {
+	return (&parserContext{}).Range(tokens)
 }

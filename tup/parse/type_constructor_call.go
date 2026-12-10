@@ -7,14 +7,14 @@ import (
 
 // type_constructor_call = type_reference [ function_parameter_types ] "(" [ function_arguments ] ")" [ function_block ] .
 
-func TypeConstructorCall(tokens []tok.Token) (expr *ast.TypeConstructorCall, remainder []tok.Token, err error) {
+func (ctx *parserContext) TypeConstructorCall(tokens []tok.Token) (expr *ast.TypeConstructorCall, remainder []tok.Token, err error) {
 	var typeReference *ast.TypeReference
-	if typeReference, remainder, err = TypeReference(tokens); err != nil {
+	if typeReference, remainder, err = ctx.TypeReference(tokens); err != nil {
 		return nil, remainder, err
 	}
 
 	var parameterTypes *ast.FunctionParameterTypes
-	if parameterTypes, remainder, err = FunctionParameterTypes(remainder); err != nil && err != ErrNoMatch {
+	if parameterTypes, remainder, err = ctx.FunctionParameterTypes(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
@@ -24,18 +24,22 @@ func TypeConstructorCall(tokens []tok.Token) (expr *ast.TypeConstructorCall, rem
 	}
 
 	var arguments *ast.FunctionArguments
-	if arguments, remainder, err = FunctionArguments(remainder); err != nil && err != ErrNoMatch {
+	if arguments, remainder, err = ctx.FunctionArguments(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	var functionBlock *ast.FunctionBlock
-	if functionBlock, remainder, err = FunctionBlock(remainder); err != nil && err != ErrNoMatch {
+	if functionBlock, remainder, err = ctx.FunctionBlock(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	return ast.NewTypeConstructorCall(typeReference, parameterTypes, arguments, functionBlock), remainder, nil
+}
+
+func TypeConstructorCall(tokens []tok.Token) (expr *ast.TypeConstructorCall, remainder []tok.Token, err error) {
+	return (&parserContext{}).TypeConstructorCall(tokens)
 }

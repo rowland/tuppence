@@ -8,10 +8,10 @@ import (
 
 // identifier = ( lowercase_letter | "_" ) { letter | decimal_digit | "_" } .
 
-func Identifier(tokens []tok.Token) (ident *ast.Identifier, remainder []tok.Token, err error) {
+func (ctx *parserContext) Identifier(tokens []tok.Token) (ident *ast.Identifier, remainder []tok.Token, err error) {
 	// fmt.Println("Identifier", tokens)
-	remainder = skipTrivia(tokens)
-	t := peek(remainder)
+	remainder = ctx.skipTrivia(tokens)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokID {
 		return nil, tokens, ErrNoMatch
 	}
@@ -20,9 +20,9 @@ func Identifier(tokens []tok.Token) (ident *ast.Identifier, remainder []tok.Toke
 
 // it_expression = "it" .
 
-func ItExpression(tokens []tok.Token) (expr *ast.ItExpression, remainder []tok.Token, err error) {
-	remainder = skipTrivia(tokens)
-	t := peek(remainder)
+func (ctx *parserContext) ItExpression(tokens []tok.Token) (expr *ast.ItExpression, remainder []tok.Token, err error) {
+	remainder = ctx.skipTrivia(tokens)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokKwIt {
 		return nil, tokens, ErrNoMatch
 	}
@@ -31,14 +31,14 @@ func ItExpression(tokens []tok.Token) (expr *ast.ItExpression, remainder []tok.T
 
 // type_identifier = uppercase_letter { letter | decimal_digit | "_" } .
 
-func TypeIdentifier(tokens []tok.Token) (typeIdent *ast.TypeIdentifier, remainder []tok.Token, err error) {
-	remainder = skipTrivia(tokens)
+func (ctx *parserContext) TypeIdentifier(tokens []tok.Token) (typeIdent *ast.TypeIdentifier, remainder []tok.Token, err error) {
+	remainder = ctx.skipTrivia(tokens)
 
-	t := peek(remainder)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokTypeID {
 		return nil, tokens, ErrNoMatch
 	} else if t.Invalid {
-		return nil, remainder, errorExpectingTokenType(tok.TokTypeID, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokTypeID, remainder)
 	}
 
 	return ast.NewTypeIdentifier(t.Value(), t.File, t.Offset, t.Length), remainder[1:], nil
@@ -46,9 +46,9 @@ func TypeIdentifier(tokens []tok.Token) (typeIdent *ast.TypeIdentifier, remainde
 
 // rename_identifier = identifier [ ":" identifier ] .
 
-func RenameIdentifier(tokens []tok.Token) (ident *ast.RenameIdentifier, remainder []tok.Token, err error) {
+func (ctx *parserContext) RenameIdentifier(tokens []tok.Token) (ident *ast.RenameIdentifier, remainder []tok.Token, err error) {
 	var identifier *ast.Identifier
-	if identifier, remainder, err = Identifier(tokens); err == ErrNoMatch {
+	if identifier, remainder, err = ctx.Identifier(tokens); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, remainder, err
@@ -61,7 +61,7 @@ func RenameIdentifier(tokens []tok.Token) (ident *ast.RenameIdentifier, remainde
 	}
 
 	// colon found, so original identifier expected
-	original, remainder3, err3 := Identifier(remainder2)
+	original, remainder3, err3 := ctx.Identifier(remainder2)
 	if err3 != nil {
 		return nil, remainder3, err3
 	}
@@ -71,9 +71,9 @@ func RenameIdentifier(tokens []tok.Token) (ident *ast.RenameIdentifier, remainde
 
 // rename_type = type_identifier [ ":" type_identifier ] .
 
-func RenameType(tokens []tok.Token) (typeIdent *ast.RenameType, remainder []tok.Token, err error) {
+func (ctx *parserContext) RenameType(tokens []tok.Token) (typeIdent *ast.RenameType, remainder []tok.Token, err error) {
 	var typeIdentifier *ast.TypeIdentifier
-	if typeIdentifier, remainder, err = TypeIdentifier(tokens); err == ErrNoMatch {
+	if typeIdentifier, remainder, err = ctx.TypeIdentifier(tokens); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, remainder, err
@@ -86,7 +86,7 @@ func RenameType(tokens []tok.Token) (typeIdent *ast.RenameType, remainder []tok.
 	}
 
 	// colon found, so original type identifier expected
-	original, remainder3, err3 := TypeIdentifier(remainder2)
+	original, remainder3, err3 := ctx.TypeIdentifier(remainder2)
 	if err3 != nil {
 		return nil, remainder3, err3
 	}
@@ -96,15 +96,15 @@ func RenameType(tokens []tok.Token) (typeIdent *ast.RenameType, remainder []tok.
 
 // type_reference = [ identifier { "." identifier } "." ] type_identifier .
 
-func TypeReference(tokens []tok.Token) (typeRef *ast.TypeReference, remainder []tok.Token, err error) {
+func (ctx *parserContext) TypeReference(tokens []tok.Token) (typeRef *ast.TypeReference, remainder []tok.Token, err error) {
 	// fmt.Println("TypeReference", tokens)
-	remainder = skipTrivia(tokens)
+	remainder = ctx.skipTrivia(tokens)
 
 	var identifiers []*ast.Identifier
 	for {
 		var identifier *ast.Identifier
 		var remainder2 []tok.Token
-		identifier, remainder2, err = Identifier(remainder)
+		identifier, remainder2, err = ctx.Identifier(remainder)
 
 		if err == ErrNoMatch {
 			break
@@ -121,7 +121,7 @@ func TypeReference(tokens []tok.Token) (typeRef *ast.TypeReference, remainder []
 	}
 
 	var typeIdentifier *ast.TypeIdentifier
-	if typeIdentifier, remainder, err = TypeIdentifier(remainder); err == ErrNoMatch {
+	if typeIdentifier, remainder, err = ctx.TypeIdentifier(remainder); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, nil, err
@@ -143,16 +143,44 @@ func TypeReference(tokens []tok.Token) (typeRef *ast.TypeReference, remainder []
 
 // function_identifier = lowercase_letter { letter | decimal_digit | "_" } [ "?" | "!" ] .
 
-func FunctionIdentifier(tokens []tok.Token) (fundIdent *ast.FunctionIdentifier, remainder []tok.Token, err error) {
+func (ctx *parserContext) FunctionIdentifier(tokens []tok.Token) (fundIdent *ast.FunctionIdentifier, remainder []tok.Token, err error) {
 	// fmt.Println("FunctionIdentifier", tok.Types(tokens))
-	remainder = skipTrivia(tokens)
+	remainder = ctx.skipTrivia(tokens)
 
-	t := peek(remainder)
+	t := ctx.peek(remainder)
 	if t.Type != tok.TokFuncID && t.Type != tok.TokID {
 		return nil, tokens, ErrNoMatch
 	} else if t.Invalid {
-		return nil, remainder, errorExpectingTokenType(tok.TokFuncID, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokFuncID, remainder)
 	}
 
 	return ast.NewFunctionIdentifier(t.Value(), t.File, t.Offset, t.Length), remainder[1:], nil
+}
+
+func Identifier(tokens []tok.Token) (ident *ast.Identifier, remainder []tok.Token, err error) {
+	return (&parserContext{}).Identifier(tokens)
+}
+
+func ItExpression(tokens []tok.Token) (expr *ast.ItExpression, remainder []tok.Token, err error) {
+	return (&parserContext{}).ItExpression(tokens)
+}
+
+func TypeIdentifier(tokens []tok.Token) (typeIdent *ast.TypeIdentifier, remainder []tok.Token, err error) {
+	return (&parserContext{}).TypeIdentifier(tokens)
+}
+
+func RenameIdentifier(tokens []tok.Token) (ident *ast.RenameIdentifier, remainder []tok.Token, err error) {
+	return (&parserContext{}).RenameIdentifier(tokens)
+}
+
+func RenameType(tokens []tok.Token) (typeIdent *ast.RenameType, remainder []tok.Token, err error) {
+	return (&parserContext{}).RenameType(tokens)
+}
+
+func TypeReference(tokens []tok.Token) (typeRef *ast.TypeReference, remainder []tok.Token, err error) {
+	return (&parserContext{}).TypeReference(tokens)
+}
+
+func FunctionIdentifier(tokens []tok.Token) (fundIdent *ast.FunctionIdentifier, remainder []tok.Token, err error) {
+	return (&parserContext{}).FunctionIdentifier(tokens)
 }

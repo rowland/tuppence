@@ -7,8 +7,8 @@ import (
 
 // return_expression = "return" [ expression ] .
 
-func ReturnExpression(tokens []tok.Token) (*ast.ReturnExpression, []tok.Token, error) {
-	remainder, expression, matched, err := keywordOptionalExpression(tokens, tok.TokKwReturn)
+func (ctx *parserContext) ReturnExpression(tokens []tok.Token) (*ast.ReturnExpression, []tok.Token, error) {
+	remainder, expression, matched, err := ctx.keywordOptionalExpression(tokens, tok.TokKwReturn)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -17,4 +17,8 @@ func ReturnExpression(tokens []tok.Token) (*ast.ReturnExpression, []tok.Token, e
 	}
 
 	return ast.NewReturnExpression(expression), remainder, nil
+}
+
+func ReturnExpression(tokens []tok.Token) (*ast.ReturnExpression, []tok.Token, error) {
+	return (&parserContext{}).ReturnExpression(tokens)
 }

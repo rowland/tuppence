@@ -7,13 +7,13 @@ import (
 
 // type_qualified_function_declaration = annotations type_identifier "." function_declaration_lhs "=" function_declaration_type block .
 
-func TypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.TypeQualifiedFunctionDeclaration, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) TypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.TypeQualifiedFunctionDeclaration, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	typeName, remainder, err := TypeIdentifier(remainder)
+	typeName, remainder, err := ctx.TypeIdentifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -23,7 +23,7 @@ func TypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.TypeQualifiedFun
 		return nil, tokens, ErrNoMatch
 	}
 
-	lhs, remainder, err := FunctionDeclarationLHS(remainder)
+	lhs, remainder, err := ctx.FunctionDeclarationLHS(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -32,12 +32,12 @@ func TypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.TypeQualifiedFun
 		return nil, tokens, ErrNoMatch
 	}
 
-	functionType, remainder, err := FunctionDeclarationType(remainder)
+	functionType, remainder, err := ctx.FunctionDeclarationType(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	body, remainder, err := Block(remainder)
+	body, remainder, err := ctx.Block(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -46,4 +46,8 @@ func TypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.TypeQualifiedFun
 		typeName,
 		ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body),
 	), remainder, nil
+}
+
+func TypeQualifiedFunctionDeclaration(tokens []tok.Token) (*ast.TypeQualifiedFunctionDeclaration, []tok.Token, error) {
+	return (&parserContext{}).TypeQualifiedFunctionDeclaration(tokens)
 }

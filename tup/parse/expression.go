@@ -9,22 +9,22 @@ import (
 //            | binary_expression
 //            | unary_expression .
 
-func Expression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) Expression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("Expression", tok.Types(tokens))
-	if tryExpr, remainder, err := TryExpression(tokens); err == nil {
+	if tryExpr, remainder, err := ctx.TryExpression(tokens); err == nil {
 		return tryExpr, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if binaryExpr, remainder, err := BinaryExpression(tokens); err == nil {
+	if binaryExpr, remainder, err := ctx.BinaryExpression(tokens); err == nil {
 		return binaryExpr, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	// fmt.Println("UnaryExpression", tokens)
-	if unaryExpr, remainder, err := UnaryExpression(tokens); err == nil {
+	if unaryExpr, remainder, err := ctx.UnaryExpression(tokens); err == nil {
 		return unaryExpr, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, tokens, err
@@ -37,12 +37,12 @@ func Expression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token,
 //                | "try_continue" expression
 //                | "try_break" expression .
 
-func TryExpression(tokens []tok.Token) (expr *ast.TryExpression, remainder []tok.Token, err error) {
+func (ctx *parserContext) TryExpression(tokens []tok.Token) (expr *ast.TryExpression, remainder []tok.Token, err error) {
 	// fmt.Println("TryExpression", tokens)
-	remainder = skipTrivia(tokens)
+	remainder = ctx.skipTrivia(tokens)
 
 	var variant ast.TryVariant
-	tokenType := peek(remainder).Type
+	tokenType := ctx.peek(remainder).Type
 
 	switch tokenType {
 	case tok.TokKwTry:
@@ -56,7 +56,7 @@ func TryExpression(tokens []tok.Token) (expr *ast.TryExpression, remainder []tok
 	}
 
 	var expression ast.Expression
-	if expression, remainder, err = Expression(remainder); err != nil {
+	if expression, remainder, err = ctx.Expression(remainder); err != nil {
 		return nil, remainder, err
 	}
 
@@ -65,19 +65,19 @@ func TryExpression(tokens []tok.Token) (expr *ast.TryExpression, remainder []tok
 
 // binary_expression = chained_expression .
 
-func BinaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) BinaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("BinaryExpression", tokens)
-	return ChainedExpression(tokens)
+	return ctx.ChainedExpression(tokens)
 }
 
 // chained_expression = logical_or_expression { "|>" function_call } .
 
-func ChainedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) ChainedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("ChainedExpression", tokens)
-	remainder = skipTrivia(tokens)
+	remainder = ctx.skipTrivia(tokens)
 
 	var initial ast.Expression
-	if initial, remainder, err = LogicalOrExpression(remainder); err == ErrNoMatch {
+	if initial, remainder, err = ctx.LogicalOrExpression(remainder); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
@@ -92,7 +92,7 @@ func ChainedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok
 		}
 
 		var functionCall *ast.FunctionCall
-		if functionCall, remainder, err = FunctionCall(remainder); err != nil {
+		if functionCall, remainder, err = ctx.FunctionCall(remainder); err != nil {
 			return nil, remainder, err
 		}
 		functionCalls = append(functionCalls, functionCall)
@@ -107,10 +107,10 @@ func ChainedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok
 
 // logical_or_expression = logical_and_expression { logical_or_op logical_and_expression } .
 
-func LogicalOrExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) LogicalOrExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("LogicalOrExpression", tokens)
 	var initial ast.Expression
-	if initial, remainder, err = LogicalAndExpression(tokens); err == ErrNoMatch {
+	if initial, remainder, err = ctx.LogicalAndExpression(tokens); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
@@ -124,8 +124,8 @@ func LogicalOrExpression(tokens []tok.Token) (expr ast.Expression, remainder []t
 		}
 
 		var operand ast.Expression
-		if operand, remainder, err = LogicalAndExpression(remainder); err == ErrNoMatch {
-			return nil, remainder, errorExpecting("expression", remainder)
+		if operand, remainder, err = ctx.LogicalAndExpression(remainder); err == ErrNoMatch {
+			return nil, remainder, ctx.errorExpecting("expression", remainder)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -142,10 +142,10 @@ func LogicalOrExpression(tokens []tok.Token) (expr ast.Expression, remainder []t
 
 // logical_and_expression = comparison_expression { logical_and_op comparison_expression } .
 
-func LogicalAndExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) LogicalAndExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("LogicalAndExpression", tokens)
 	var initial ast.Expression
-	if initial, remainder, err = ComparisonExpression(tokens); err == ErrNoMatch {
+	if initial, remainder, err = ctx.ComparisonExpression(tokens); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
@@ -159,8 +159,8 @@ func LogicalAndExpression(tokens []tok.Token) (expr ast.Expression, remainder []
 		}
 
 		var operand ast.Expression
-		if operand, remainder, err = ComparisonExpression(remainder); err == ErrNoMatch {
-			return nil, remainder, errorExpecting("expression", remainder)
+		if operand, remainder, err = ctx.ComparisonExpression(remainder); err == ErrNoMatch {
+			return nil, remainder, ctx.errorExpecting("expression", remainder)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -177,24 +177,24 @@ func LogicalAndExpression(tokens []tok.Token) (expr ast.Expression, remainder []
 
 // comparison_expression = add_sub_expression [ type_comparison_tail | relational_comparison_tail ] .
 
-func ComparisonExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) ComparisonExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("ComparisonExpression", tokens)
 	var left ast.Expression
-	if left, remainder, err = AddSubExpression(tokens); err == ErrNoMatch {
+	if left, remainder, err = ctx.AddSubExpression(tokens); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	var typeComparison ast.Expression
-	if typeComparison, remainder, err = TypeComparisonTail(left, remainder); err == nil {
+	if typeComparison, remainder, err = ctx.TypeComparisonTail(left, remainder); err == nil {
 		return typeComparison, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var relationalComparison ast.Expression
-	if relationalComparison, remainder, err = RelationalComparisonTail(left, remainder); err == nil {
+	if relationalComparison, remainder, err = ctx.RelationalComparisonTail(left, remainder); err == nil {
 		return relationalComparison, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -205,10 +205,10 @@ func ComparisonExpression(tokens []tok.Token) (expr ast.Expression, remainder []
 
 // add_sub_expression = mul_div_expression { add_sub_op mul_div_expression } .
 
-func AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("AddSubExpression", tokens)
 	var left ast.Expression
-	if left, remainder, err = MulDivExpression(tokens); err == ErrNoMatch {
+	if left, remainder, err = ctx.MulDivExpression(tokens); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
@@ -216,14 +216,14 @@ func AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.
 
 	// Parse { add_sub_op mul_div_expression }
 	for {
-		op, remainder2, match := AddSubOp(remainder)
+		op, remainder2, match := ctx.AddSubOp(remainder)
 		if !match {
 			return left, remainder, nil // no tail => done
 		}
 
 		var right ast.Expression
-		if right, remainder, err = MulDivExpression(remainder2); err == ErrNoMatch {
-			return nil, remainder, errorExpecting("expression", remainder2)
+		if right, remainder, err = ctx.MulDivExpression(remainder2); err == ErrNoMatch {
+			return nil, remainder, ctx.errorExpecting("expression", remainder2)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -234,7 +234,7 @@ func AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.
 			end--
 		}
 		last := tokens[end-1]
-		first := skipTrivia(tokens)[0]
+		first := ctx.skipTrivia(tokens)[0]
 		combined := ast.NewAddSubExpression(left, op, right)
 		combined.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 		left = combined
@@ -243,10 +243,10 @@ func AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.
 
 // mul_div_expression = pow_expression { mul_div_op pow_expression } .
 
-func MulDivExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) MulDivExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("MulDivExpression", tokens)
 	var left ast.Expression
-	if left, remainder, err = PowExpression(tokens); err == ErrNoMatch {
+	if left, remainder, err = ctx.PowExpression(tokens); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
@@ -254,14 +254,14 @@ func MulDivExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.
 
 	// Parse { mul_div_op pow_expression }
 	for {
-		op, remainder2, match := MulDivOp(remainder)
+		op, remainder2, match := ctx.MulDivOp(remainder)
 		if !match {
 			return left, remainder, nil // no tail => done
 		}
 
 		var right ast.Expression
-		if right, remainder, err = PowExpression(remainder2); err == ErrNoMatch {
-			return nil, remainder, errorExpecting("expression", remainder2)
+		if right, remainder, err = ctx.PowExpression(remainder2); err == ErrNoMatch {
+			return nil, remainder, ctx.errorExpecting("expression", remainder2)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -272,10 +272,10 @@ func MulDivExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.
 
 // pow_expression = unary_expression { "^" unary_expression } .
 
-func PowExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) PowExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("PowExpression", tokens)
 	var left ast.Expression
-	if left, remainder, err = UnaryExpression(tokens); err == ErrNoMatch {
+	if left, remainder, err = ctx.UnaryExpression(tokens); err == ErrNoMatch {
 		return nil, tokens, err
 	} else if err != nil {
 		return nil, remainder, err
@@ -290,8 +290,8 @@ func PowExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Tok
 		}
 
 		var operand ast.Expression
-		if operand, remainder, err = UnaryExpression(remainder); err == ErrNoMatch {
-			return nil, remainder, errorExpecting("expression", remainder)
+		if operand, remainder, err = ctx.UnaryExpression(remainder); err == ErrNoMatch {
+			return nil, remainder, ctx.errorExpecting("expression", remainder)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -309,16 +309,16 @@ func PowExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Tok
 // unary_expression = prefixed_unary_expression
 //                  | primary_expression .
 
-func UnaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
-	remainder = skipTrivia(tokens)
+func (ctx *parserContext) UnaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	remainder = ctx.skipTrivia(tokens)
 
-	if unaryExpression, remainder, err := PrefixedUnaryExpression(remainder); err == nil {
+	if unaryExpression, remainder, err := ctx.PrefixedUnaryExpression(remainder); err == nil {
 		return unaryExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if primaryExpression, remainder, err := PrimaryExpression(remainder); err == nil {
+	if primaryExpression, remainder, err := ctx.PrimaryExpression(remainder); err == nil {
 		return primaryExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -329,15 +329,15 @@ func UnaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.T
 
 // prefixed_unary_expression = unary_op negatable_expression .
 
-func PrefixedUnaryExpression(tokens []tok.Token) (expr *ast.UnaryExpression, remainder []tok.Token, err error) {
+func (ctx *parserContext) PrefixedUnaryExpression(tokens []tok.Token) (expr *ast.UnaryExpression, remainder []tok.Token, err error) {
 	// fmt.Println("PrefixedUnaryExpression", tokens)
-	operator, remainder, match := UnaryOp(tokens)
+	operator, remainder, match := ctx.UnaryOp(tokens)
 	if !match {
 		return nil, tokens, ErrNoMatch
 	}
 
 	var expression ast.Expression
-	if expression, remainder, err = NegatableExpression(remainder); err != nil {
+	if expression, remainder, err = ctx.NegatableExpression(remainder); err != nil {
 		return nil, remainder, err
 	}
 
@@ -346,14 +346,14 @@ func PrefixedUnaryExpression(tokens []tok.Token) (expr *ast.UnaryExpression, rem
 
 // negatable_expression = negatable_postfix_expression .
 
-func NegatableExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
-	return postfixExpression(tokens, negatablePostfixBaseExpression, true)
+func (ctx *parserContext) NegatableExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return ctx.postfixExpression(tokens, ctx.negatablePostfixBaseExpression, true)
 }
 
 // primary_expression = postfix_expression .
 
-func PrimaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
-	return postfixExpression(tokens, postfixBaseExpression, true)
+func (ctx *parserContext) PrimaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return ctx.postfixExpression(tokens, ctx.postfixBaseExpression, true)
 }
 
 // postfix_expression = postfix_base_expression { postfix_tail }
@@ -362,19 +362,19 @@ func PrimaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok
 // The current expression is folded left-to-right through each matched tail, so
 // `a.b[0](x)` becomes a chain of AST nodes rooted in the most recently matched tail.
 
-func postfixExpression(tokens []tok.Token, base func([]tok.Token) (ast.Expression, []tok.Token, error), allowTypeMemberAccess bool) (expr ast.Expression, remainder []tok.Token, err error) {
-	return postfixExpressionWithTails(tokens, base, allowTypeMemberAccess, postfixTail)
+func (ctx *parserContext) postfixExpression(tokens []tok.Token, base func([]tok.Token) (ast.Expression, []tok.Token, error), allowTypeMemberAccess bool) (expr ast.Expression, remainder []tok.Token, err error) {
+	return ctx.postfixExpressionWithTails(tokens, base, allowTypeMemberAccess, ctx.postfixTail)
 }
 
-func postfixExpressionWithTails(
+func (ctx *parserContext) postfixExpressionWithTails(
 	tokens []tok.Token,
 	base func([]tok.Token) (ast.Expression, []tok.Token, error),
 	allowTypeMemberAccess bool,
 	nextTail func(ast.Expression, []tok.Token) (ast.Expression, []tok.Token, error),
 ) (expr ast.Expression, remainder []tok.Token, err error) {
 	if allowTypeMemberAccess {
-		if expr, remainder, err = typeMemberAccessExpression(tokens); err == nil {
-			return continuePostfixExpression(expr, tokens, remainder, nextTail)
+		if expr, remainder, err = ctx.typeMemberAccessExpression(tokens); err == nil {
+			return ctx.continuePostfixExpression(expr, tokens, remainder, nextTail)
 		} else if err != ErrNoMatch {
 			return nil, remainder, err
 		}
@@ -384,14 +384,14 @@ func postfixExpressionWithTails(
 		return nil, remainder, err
 	}
 
-	return continuePostfixExpression(expr, tokens, remainder, nextTail)
+	return ctx.continuePostfixExpression(expr, tokens, remainder, nextTail)
 }
 
 // postfix_expression = postfix_base_expression { postfix_tail } .
 // continuePostfixExpression parses the repeated postfix_tail portion by
 // wrapping the current expression in each matched tail node, left-to-right.
 
-func continuePostfixExpression(
+func (ctx *parserContext) continuePostfixExpression(
 	expr ast.Expression,
 	tokens []tok.Token,
 	remainder []tok.Token,
@@ -402,7 +402,7 @@ func continuePostfixExpression(
 			if access, ok := nextExpr.(*ast.MemberAccess); ok {
 				// Use the source tokens: grouping parentheses may be absent
 				// from the receiver AST.
-				first := skipTrivia(tokens)[0]
+				first := ctx.skipTrivia(tokens)[0]
 				last := tokens[len(tokens)-len(remainder2)-1]
 				access.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 			} else if call, ok := nextExpr.(*ast.FunctionCall); ok {
@@ -411,7 +411,7 @@ func continuePostfixExpression(
 				for tokens[end-1].Type == tok.TokComment || tokens[end-1].Type == tok.TokEOL {
 					end--
 				}
-				first, last := skipTrivia(tokens)[0], tokens[end-1]
+				first, last := ctx.skipTrivia(tokens)[0], tokens[end-1]
 				call.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 			}
 			expr = nextExpr
@@ -433,8 +433,8 @@ func continuePostfixExpression(
 //              | safe_indexed_access_tail
 //              | indexed_access_tail .
 
-func postfixTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
-	return matchPostfixTail(expr, tokens, true, true)
+func (ctx *parserContext) postfixTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
+	return ctx.matchPostfixTail(expr, tokens, true, true)
 }
 
 // function_call_tail
@@ -444,8 +444,8 @@ func postfixTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok
 //
 // This subset is used while parsing the receiver of tuple_update_expression.
 
-func postfixTailWithoutTupleUpdate(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
-	return matchPostfixTail(expr, tokens, true, false)
+func (ctx *parserContext) postfixTailWithoutTupleUpdate(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
+	return ctx.matchPostfixTail(expr, tokens, true, false)
 }
 
 // member_access_tail
@@ -455,39 +455,39 @@ func postfixTailWithoutTupleUpdate(expr ast.Expression, tokens []tok.Token) (ast
 // This subset is used while discovering a function-call receiver, so the first
 // function_call_tail is left for FunctionCall(...) itself to consume.
 
-func callableReceiverTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
-	return matchPostfixTail(expr, tokens, false, false)
+func (ctx *parserContext) callableReceiverTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
+	return ctx.matchPostfixTail(expr, tokens, false, false)
 }
 
-func matchPostfixTail(expr ast.Expression, tokens []tok.Token, includeFunctionCall bool, includeTupleUpdate bool) (ast.Expression, []tok.Token, error) {
+func (ctx *parserContext) matchPostfixTail(expr ast.Expression, tokens []tok.Token, includeFunctionCall bool, includeTupleUpdate bool) (ast.Expression, []tok.Token, error) {
 	if includeFunctionCall {
-		if functionCall, remainder2, err := functionCallTail(expr, tokens); err == nil {
+		if functionCall, remainder2, err := ctx.functionCallTail(expr, tokens); err == nil {
 			return functionCall, remainder2, nil
 		} else if err != ErrNoMatch {
 			return nil, remainder2, err
 		}
 	}
 
-	if memberAccess, remainder2, err := memberAccessTail(expr, tokens); err == nil {
+	if memberAccess, remainder2, err := ctx.memberAccessTail(expr, tokens); err == nil {
 		return memberAccess, remainder2, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder2, err
 	}
 
-	if safeIndexedAccess, remainder2, err := safeIndexedAccessTail(expr, tokens); err == nil {
+	if safeIndexedAccess, remainder2, err := ctx.safeIndexedAccessTail(expr, tokens); err == nil {
 		return safeIndexedAccess, remainder2, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder2, err
 	}
 
-	if indexedAccess, remainder2, err := indexedAccessTail(expr, tokens); err == nil {
+	if indexedAccess, remainder2, err := ctx.indexedAccessTail(expr, tokens); err == nil {
 		return indexedAccess, remainder2, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder2, err
 	}
 
 	if includeTupleUpdate {
-		if tupleUpdateExpression, remainder2, err := tupleUpdateTail(expr, tokens); err == nil {
+		if tupleUpdateExpression, remainder2, err := ctx.tupleUpdateTail(expr, tokens); err == nil {
 			return tupleUpdateExpression, remainder2, nil
 		} else if err != ErrNoMatch {
 			return nil, remainder2, err
@@ -520,126 +520,126 @@ func matchPostfixTail(expr ast.Expression, tokens []tok.Token, includeFunctionCa
 // The parser currently implements the forms listed below and leaves the others
 // as explicit follow-up work in the stacked postfix refactor.
 
-func postfixBaseExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
-	return postfixBaseExpressionWithRange(tokens, true)
+func (ctx *parserContext) postfixBaseExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return ctx.postfixBaseExpressionWithRange(tokens, true)
 }
 
-func postfixBaseExpressionWithoutRange(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
-	return postfixBaseExpressionWithRange(tokens, false)
+func (ctx *parserContext) postfixBaseExpressionWithoutRange(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return ctx.postfixBaseExpressionWithRange(tokens, false)
 }
 
-func postfixBaseExpressionWithRange(tokens []tok.Token, includeRange bool) (expr ast.Expression, remainder []tok.Token, err error) {
-	if expression, remainder, err := parenthesizedExpression(tokens); err == nil {
+func (ctx *parserContext) postfixBaseExpressionWithRange(tokens []tok.Token, includeRange bool) (expr ast.Expression, remainder []tok.Token, err error) {
+	if expression, remainder, err := ctx.parenthesizedExpression(tokens); err == nil {
 		return expression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if block, remainder, err := Block(tokens); err == nil {
+	if block, remainder, err := ctx.Block(tokens); err == nil {
 		return block, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if ifExpression, remainder, err := IfExpression(tokens); err == nil {
+	if ifExpression, remainder, err := ctx.IfExpression(tokens); err == nil {
 		return ifExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if switchExpression, remainder, err := SwitchExpression(tokens); err == nil {
+	if switchExpression, remainder, err := ctx.SwitchExpression(tokens); err == nil {
 		return switchExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if forExpression, remainder, err := ForExpression(tokens); err == nil {
+	if forExpression, remainder, err := ctx.ForExpression(tokens); err == nil {
 		return forExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if inlineForExpression, remainder, err := InlineForExpression(tokens); err == nil {
+	if inlineForExpression, remainder, err := ctx.InlineForExpression(tokens); err == nil {
 		return inlineForExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if arrayFunctionCall, remainder, err := ArrayFunctionCall(tokens); err == nil {
+	if arrayFunctionCall, remainder, err := ctx.ArrayFunctionCall(tokens); err == nil {
 		return arrayFunctionCall, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if importExpression, remainder, err := ImportExpression(tokens); err == nil {
+	if importExpression, remainder, err := ctx.ImportExpression(tokens); err == nil {
 		return importExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if typeofExpression, remainder, err := TypeofExpression(tokens); err == nil {
+	if typeofExpression, remainder, err := ctx.TypeofExpression(tokens); err == nil {
 		return typeofExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if metaExpression, remainder, err := MetaExpression(tokens); err == nil {
+	if metaExpression, remainder, err := ctx.MetaExpression(tokens); err == nil {
 		return metaExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if typeConstructorCall, remainder, err := TypeConstructorCall(tokens); err == nil {
+	if typeConstructorCall, remainder, err := ctx.TypeConstructorCall(tokens); err == nil {
 		return typeConstructorCall, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if returnExpression, remainder, err := ReturnExpression(tokens); err == nil {
+	if returnExpression, remainder, err := ctx.ReturnExpression(tokens); err == nil {
 		return returnExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if breakExpression, remainder, err := BreakExpression(tokens); err == nil {
+	if breakExpression, remainder, err := ctx.BreakExpression(tokens); err == nil {
 		return breakExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if continueExpression, remainder, err := ContinueExpression(tokens); err == nil {
+	if continueExpression, remainder, err := ctx.ContinueExpression(tokens); err == nil {
 		return continueExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	if includeRange {
-		if rangeExpression, remainder, err := Range(tokens); err == nil {
+		if rangeExpression, remainder, err := ctx.Range(tokens); err == nil {
 			return rangeExpression, remainder, nil
 		} else if err != ErrNoMatch {
 			return nil, remainder, err
 		}
 	}
 
-	if literal, remainder, err := Literal(tokens); err == nil {
+	if literal, remainder, err := ctx.Literal(tokens); err == nil {
 		return literal, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if itExpression, remainder, err := ItExpression(tokens); err == nil {
+	if itExpression, remainder, err := ctx.ItExpression(tokens); err == nil {
 		return itExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if functionIdentifier, remainder, err := FunctionIdentifier(tokens); err == nil {
+	if functionIdentifier, remainder, err := ctx.FunctionIdentifier(tokens); err == nil {
 		return functionIdentifier, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if identifier, remainder, err := Identifier(tokens); err == nil {
+	if identifier, remainder, err := ctx.Identifier(tokens); err == nil {
 		return ast.NewIdentifier(identifier.Name, identifier.Source, identifier.StartOffset, identifier.Length), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -655,38 +655,38 @@ func postfixBaseExpressionWithRange(tokens []tok.Token, includeRange bool) (expr
 //                                   | identifier
 //                                   | literal .
 
-func negatablePostfixBaseExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
-	if expression, remainder, err := parenthesizedExpression(tokens); err == nil {
+func (ctx *parserContext) negatablePostfixBaseExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	if expression, remainder, err := ctx.parenthesizedExpression(tokens); err == nil {
 		return expression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if block, remainder, err := Block(tokens); err == nil {
+	if block, remainder, err := ctx.Block(tokens); err == nil {
 		return block, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if literal, remainder, err := Literal(tokens); err == nil {
+	if literal, remainder, err := ctx.Literal(tokens); err == nil {
 		return literal, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if itExpression, remainder, err := ItExpression(tokens); err == nil {
+	if itExpression, remainder, err := ctx.ItExpression(tokens); err == nil {
 		return itExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if functionIdentifier, remainder, err := FunctionIdentifier(tokens); err == nil {
+	if functionIdentifier, remainder, err := ctx.FunctionIdentifier(tokens); err == nil {
 		return functionIdentifier, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if identifier, remainder, err := Identifier(tokens); err == nil {
+	if identifier, remainder, err := ctx.Identifier(tokens); err == nil {
 		return ast.NewIdentifier(identifier.Name, identifier.Source, identifier.StartOffset, identifier.Length), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -697,19 +697,19 @@ func negatablePostfixBaseExpression(tokens []tok.Token) (expr ast.Expression, re
 
 // type_identifier member_access_tail .
 
-func typeMemberAccessExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) typeMemberAccessExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	var typeIdentifier *ast.TypeIdentifier
-	if typeIdentifier, remainder, err = TypeIdentifier(tokens); err != nil {
+	if typeIdentifier, remainder, err = ctx.TypeIdentifier(tokens); err != nil {
 		return nil, remainder, err
 	}
 
-	return memberAccessTail(typeIdentifier, remainder)
+	return ctx.memberAccessTail(typeIdentifier, remainder)
 }
 
 // member_access_tail = "." field_selector .
 
-func memberAccessTail(object ast.Node, tokens []tok.Token) (expr *ast.MemberAccess, remainder []tok.Token, err error) {
-	remainder = skipTrivia(tokens)
+func (ctx *parserContext) memberAccessTail(object ast.Node, tokens []tok.Token) (expr *ast.MemberAccess, remainder []tok.Token, err error) {
+	remainder = ctx.skipTrivia(tokens)
 
 	var found bool
 	if remainder, found = Dot(remainder); !found {
@@ -717,12 +717,12 @@ func memberAccessTail(object ast.Node, tokens []tok.Token) (expr *ast.MemberAcce
 	}
 
 	var member ast.MemberAccessMember
-	if member, remainder, err = fieldSelector(remainder); err != nil {
+	if member, remainder, err = ctx.fieldSelector(remainder); err != nil {
 		if err == ErrNoMatch {
-			if peek(remainder).Type == tok.TokOpenParen {
+			if ctx.peek(remainder).Type == tok.TokOpenParen {
 				return nil, tokens, ErrNoMatch
 			}
-			return nil, remainder, errorExpecting("field name", remainder)
+			return nil, remainder, ctx.errorExpecting("field name", remainder)
 		}
 		return nil, remainder, err
 	}
@@ -732,14 +732,14 @@ func memberAccessTail(object ast.Node, tokens []tok.Token) (expr *ast.MemberAcce
 
 // field_selector = identifier | decimal_literal .
 
-func fieldSelector(tokens []tok.Token) (member ast.MemberAccessMember, remainder []tok.Token, err error) {
-	if decimalLiteral, remainder, err := DecimalLiteral(tokens); err == nil {
+func (ctx *parserContext) fieldSelector(tokens []tok.Token) (member ast.MemberAccessMember, remainder []tok.Token, err error) {
+	if decimalLiteral, remainder, err := ctx.DecimalLiteral(tokens); err == nil {
 		return decimalLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if identifier, remainder, err := Identifier(tokens); err == nil {
+	if identifier, remainder, err := ctx.Identifier(tokens); err == nil {
 		return identifier, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -750,8 +750,8 @@ func fieldSelector(tokens []tok.Token) (member ast.MemberAccessMember, remainder
 
 // indexed_access_tail = "[" index "]" .
 
-func indexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.IndexedAccess, remainder []tok.Token, err error) {
-	remainder = skipTrivia(tokens)
+func (ctx *parserContext) indexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.IndexedAccess, remainder []tok.Token, err error) {
+	remainder = ctx.skipTrivia(tokens)
 
 	var found bool
 	if remainder, found = OpenBracket(remainder); !found {
@@ -759,12 +759,12 @@ func indexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.Ind
 	}
 
 	var index ast.Expression
-	if index, remainder, err = Expression(remainder); err != nil {
+	if index, remainder, err = ctx.Expression(remainder); err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseBracket(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBracket, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder)
 	}
 
 	return ast.NewIndexedAccess(object, index), remainder, nil
@@ -772,14 +772,14 @@ func indexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.Ind
 
 // safe_indexed_access_tail = "[" index "]" "!" .
 
-func safeIndexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.SafeIndexedAccess, remainder []tok.Token, err error) {
+func (ctx *parserContext) safeIndexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.SafeIndexedAccess, remainder []tok.Token, err error) {
 	var indexedAccess *ast.IndexedAccess
-	if indexedAccess, remainder, err = indexedAccessTail(object, tokens); err != nil {
+	if indexedAccess, remainder, err = ctx.indexedAccessTail(object, tokens); err != nil {
 		return nil, remainder, err
 	}
 
 	var found bool
-	if remainder, found = expectFunc(tok.TokOpNot)(remainder); !found {
+	if remainder, found = ctx.expectFunc(tok.TokOpNot)(remainder); !found {
 		return nil, tokens, ErrNoMatch
 	}
 
@@ -788,16 +788,16 @@ func safeIndexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast
 
 // parenthesized_expression = "(" expression ")" .
 
-func parenthesizedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) parenthesizedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("ParenthesizedExpression", tokens)
-	remainder = skipTrivia(tokens)
+	remainder = ctx.skipTrivia(tokens)
 
 	var found bool
 	if remainder, found = OpenParen(remainder); !found {
 		return nil, remainder, ErrNoMatch
 	}
 
-	expression, remainder, err := Expression(remainder)
+	expression, remainder, err := ctx.Expression(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -811,16 +811,16 @@ func parenthesizedExpression(tokens []tok.Token) (expr ast.Expression, remainder
 
 // type_comparison_tail = is_op type_predicate .
 
-func TypeComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) TypeComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("TypeComparisonTail", tokens)
 	var found bool
 	if remainder, found = IsOp(tokens); !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	right, remainder, err := TypePredicate(remainder)
+	right, remainder, err := ctx.TypePredicate(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("type predicate", remainder)
+		return nil, remainder, ctx.errorExpecting("type predicate", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -830,15 +830,15 @@ func TypeComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expre
 
 // type_predicate = type_reference | inline_union .
 
-func TypePredicate(tokens []tok.Token) (expr ast.TypePredicate, remainder []tok.Token, err error) {
+func (ctx *parserContext) TypePredicate(tokens []tok.Token) (expr ast.TypePredicate, remainder []tok.Token, err error) {
 	// fmt.Println("TypePredicate", tokens)
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if inlineUnion, remainder, err := InlineUnion(tokens); err == nil {
+	if inlineUnion, remainder, err := ctx.InlineUnion(tokens); err == nil {
 		return inlineUnion, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -849,17 +849,163 @@ func TypePredicate(tokens []tok.Token) (expr ast.TypePredicate, remainder []tok.
 
 // relational_comparison_tail = rel_op add_sub_expression .
 
-func RelationalComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+func (ctx *parserContext) RelationalComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	// fmt.Println("RelationalComparisonTail", tokens)
-	operator, remainder, match := RelOp(tokens)
+	operator, remainder, match := ctx.RelOp(tokens)
 	if !match {
 		return nil, tokens, ErrNoMatch
 	}
 
-	right, remainder, err := AddSubExpression(remainder)
+	right, remainder, err := ctx.AddSubExpression(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	return ast.NewRelationalComparison(left, operator, right), remainder, nil
+}
+
+func Expression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).Expression(tokens)
+}
+
+func TryExpression(tokens []tok.Token) (expr *ast.TryExpression, remainder []tok.Token, err error) {
+	return (&parserContext{}).TryExpression(tokens)
+}
+
+func BinaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).BinaryExpression(tokens)
+}
+
+func ChainedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).ChainedExpression(tokens)
+}
+
+func LogicalOrExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).LogicalOrExpression(tokens)
+}
+
+func LogicalAndExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).LogicalAndExpression(tokens)
+}
+
+func ComparisonExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).ComparisonExpression(tokens)
+}
+
+func AddSubExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).AddSubExpression(tokens)
+}
+
+func MulDivExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).MulDivExpression(tokens)
+}
+
+func PowExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).PowExpression(tokens)
+}
+
+func UnaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).UnaryExpression(tokens)
+}
+
+func PrefixedUnaryExpression(tokens []tok.Token) (expr *ast.UnaryExpression, remainder []tok.Token, err error) {
+	return (&parserContext{}).PrefixedUnaryExpression(tokens)
+}
+
+func NegatableExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).NegatableExpression(tokens)
+}
+
+func PrimaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).PrimaryExpression(tokens)
+}
+
+func postfixExpression(tokens []tok.Token, base func([]tok.Token) (ast.Expression, []tok.Token, error), allowTypeMemberAccess bool) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).postfixExpression(tokens, base, allowTypeMemberAccess)
+}
+
+func postfixExpressionWithTails(
+	tokens []tok.Token,
+	base func([]tok.Token) (ast.Expression, []tok.Token, error),
+	allowTypeMemberAccess bool,
+	nextTail func(ast.Expression, []tok.Token) (ast.Expression, []tok.Token, error),
+) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).postfixExpressionWithTails(tokens, base, allowTypeMemberAccess, nextTail)
+}
+
+func continuePostfixExpression(
+	expr ast.Expression,
+	tokens []tok.Token,
+	remainder []tok.Token,
+	nextTail func(ast.Expression, []tok.Token) (ast.Expression, []tok.Token, error),
+) (ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).continuePostfixExpression(expr, tokens, remainder, nextTail)
+}
+
+func postfixTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).postfixTail(expr, tokens)
+}
+
+func postfixTailWithoutTupleUpdate(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).postfixTailWithoutTupleUpdate(expr, tokens)
+}
+
+func callableReceiverTail(expr ast.Expression, tokens []tok.Token) (ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).callableReceiverTail(expr, tokens)
+}
+
+func matchPostfixTail(expr ast.Expression, tokens []tok.Token, includeFunctionCall bool, includeTupleUpdate bool) (ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).matchPostfixTail(expr, tokens, includeFunctionCall, includeTupleUpdate)
+}
+
+func postfixBaseExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).postfixBaseExpression(tokens)
+}
+
+func postfixBaseExpressionWithoutRange(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).postfixBaseExpressionWithoutRange(tokens)
+}
+
+func postfixBaseExpressionWithRange(tokens []tok.Token, includeRange bool) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).postfixBaseExpressionWithRange(tokens, includeRange)
+}
+
+func negatablePostfixBaseExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).negatablePostfixBaseExpression(tokens)
+}
+
+func typeMemberAccessExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).typeMemberAccessExpression(tokens)
+}
+
+func memberAccessTail(object ast.Node, tokens []tok.Token) (expr *ast.MemberAccess, remainder []tok.Token, err error) {
+	return (&parserContext{}).memberAccessTail(object, tokens)
+}
+
+func fieldSelector(tokens []tok.Token) (member ast.MemberAccessMember, remainder []tok.Token, err error) {
+	return (&parserContext{}).fieldSelector(tokens)
+}
+
+func indexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.IndexedAccess, remainder []tok.Token, err error) {
+	return (&parserContext{}).indexedAccessTail(object, tokens)
+}
+
+func safeIndexedAccessTail(object ast.Expression, tokens []tok.Token) (expr *ast.SafeIndexedAccess, remainder []tok.Token, err error) {
+	return (&parserContext{}).safeIndexedAccessTail(object, tokens)
+}
+
+func parenthesizedExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).parenthesizedExpression(tokens)
+}
+
+func TypeComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).TypeComparisonTail(left, tokens)
+}
+
+func TypePredicate(tokens []tok.Token) (expr ast.TypePredicate, remainder []tok.Token, err error) {
+	return (&parserContext{}).TypePredicate(tokens)
+}
+
+func RelationalComparisonTail(left ast.Expression, tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
+	return (&parserContext{}).RelationalComparisonTail(left, tokens)
 }

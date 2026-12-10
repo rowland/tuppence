@@ -7,8 +7,8 @@ import (
 
 // type_qualified_declaration = type_identifier "." identifier "=" expression .
 
-func TypeQualifiedDeclaration(tokens []tok.Token) (*ast.TypeQualifiedDeclaration, []tok.Token, error) {
-	typeName, remainder, err := TypeIdentifier(tokens)
+func (ctx *parserContext) TypeQualifiedDeclaration(tokens []tok.Token) (*ast.TypeQualifiedDeclaration, []tok.Token, error) {
+	typeName, remainder, err := ctx.TypeIdentifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -18,7 +18,7 @@ func TypeQualifiedDeclaration(tokens []tok.Token) (*ast.TypeQualifiedDeclaration
 		return nil, tokens, ErrNoMatch
 	}
 
-	name, remainder, err := Identifier(remainder)
+	name, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -27,7 +27,7 @@ func TypeQualifiedDeclaration(tokens []tok.Token) (*ast.TypeQualifiedDeclaration
 		return nil, tokens, ErrNoMatch
 	}
 
-	expression, remainder, err := Expression(remainder)
+	expression, remainder, err := ctx.Expression(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -40,4 +40,8 @@ func TypeQualifiedDeclaration(tokens []tok.Token) (*ast.TypeQualifiedDeclaration
 			expression,
 		),
 	), remainder, nil
+}
+
+func TypeQualifiedDeclaration(tokens []tok.Token) (*ast.TypeQualifiedDeclaration, []tok.Token, error) {
+	return (&parserContext{}).TypeQualifiedDeclaration(tokens)
 }

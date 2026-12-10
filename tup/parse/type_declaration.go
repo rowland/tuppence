@@ -8,12 +8,12 @@ import (
 
 // type_declaration = type_declaration_lhs "=" type_declaration_rhs .
 
-func TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, error) {
+func (ctx *parserContext) TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, error) {
 	var lhs *ast.TypeDeclarationLHS
 	remainder := tokens
 	var err error
 
-	if lhs, remainder, err = TypeDeclarationLHS(remainder); err != nil {
+	if lhs, remainder, err = ctx.TypeDeclarationLHS(remainder); err != nil {
 		return nil, remainder, err
 	}
 
@@ -23,39 +23,39 @@ func TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, err
 	}
 
 	var rhs ast.TypeDeclarationRHS
-	if rhs, remainder, err = TypeDeclarationRHS(remainder); err == ErrNoMatch {
+	if rhs, remainder, err = ctx.TypeDeclarationRHS(remainder); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
-	return newParsedTypeDeclaration(lhs, rhs, tokens, remainder), remainder, nil
+	return ctx.newParsedTypeDeclaration(lhs, rhs, tokens, remainder), remainder, nil
 }
 
-func newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
+func (ctx *parserContext) newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
 	declaration := ast.NewTypeDeclaration(lhs, rhs)
 	switch rhs.(type) {
 	case *ast.TypeTuple, *ast.InlineImportTypeReference, *ast.TypeReference:
-		setTypeSpan(declaration, tokens, remainder)
+		ctx.setTypeSpan(declaration, tokens, remainder)
 	}
 	return declaration
 }
 
 // type_declaration_lhs = annotations type_identifier [ type_parameters ] .
 
-func TypeDeclarationLHS(tokens []tok.Token) (*ast.TypeDeclarationLHS, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) TypeDeclarationLHS(tokens []tok.Token) (*ast.TypeDeclarationLHS, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	var name *ast.TypeIdentifier
-	if name, remainder, err = TypeIdentifier(remainder); err != nil {
+	if name, remainder, err = ctx.TypeIdentifier(remainder); err != nil {
 		return nil, remainder, err
 	}
 
 	var typeParameters *ast.TypeParameters
-	if typeParameters, remainder, err = TypeParameters(remainder); err != nil && err != ErrNoMatch {
+	if typeParameters, remainder, err = ctx.TypeParameters(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
@@ -74,66 +74,66 @@ func TypeDeclarationLHS(tokens []tok.Token) (*ast.TypeDeclarationLHS, []tok.Toke
 //                      | type_reference
 //                      | inline_import_type_reference .
 
-func TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclarationRHS, []tok.Token, error) {
-	if imported, remainder, err := inlineImportTypeReference(tokens); err != ErrNoMatch {
+func (ctx *parserContext) TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclarationRHS, []tok.Token, error) {
+	if imported, remainder, err := ctx.inlineImportTypeReference(tokens); err != ErrNoMatch {
 		return imported, remainder, err
 	}
 
-	if nilableType, remainder, err := NilableType(tokens); err == nil {
+	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if tupleType, remainder, err := TypeTuple(tokens); err == nil {
+	if tupleType, remainder, err := ctx.TypeTuple(tokens); err == nil {
 		return tupleType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if errorTuple, remainder, err := ErrorTuple(tokens); err == nil {
+	if errorTuple, remainder, err := ctx.ErrorTuple(tokens); err == nil {
 		return errorTuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if dynamicArray, remainder, err := DynamicArray(tokens); err == nil {
+	if dynamicArray, remainder, err := ctx.DynamicArray(tokens); err == nil {
 		return dynamicArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if fixedSizeArray, remainder, err := FixedSizeArray(tokens); err == nil {
+	if fixedSizeArray, remainder, err := ctx.FixedSizeArray(tokens); err == nil {
 		return fixedSizeArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if unionType, remainder, err := UnionType(tokens); err == nil {
+	if unionType, remainder, err := ctx.UnionType(tokens); err == nil {
 		return unionType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if unionDeclaration, remainder, err := UnionDeclaration(tokens); err == nil {
+	if unionDeclaration, remainder, err := ctx.UnionDeclaration(tokens); err == nil {
 		return unionDeclaration, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if enumDeclaration, remainder, err := EnumDeclaration(tokens); err == nil {
+	if enumDeclaration, remainder, err := ctx.EnumDeclaration(tokens); err == nil {
 		return enumDeclaration, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if contractDeclaration, remainder, err := ContractDeclaration(tokens); err == nil {
+	if contractDeclaration, remainder, err := ctx.ContractDeclaration(tokens); err == nil {
 		return contractDeclaration, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -143,23 +143,23 @@ func TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclarationRHS, []tok.Token
 }
 
 // inline_import_type_reference = import_expression "." type_identifier .
-func inlineImportTypeReference(tokens []tok.Token) (*ast.InlineImportTypeReference, []tok.Token, error) {
-	imported, remainder, err := ImportExpression(tokens)
+func (ctx *parserContext) inlineImportTypeReference(tokens []tok.Token) (*ast.InlineImportTypeReference, []tok.Token, error) {
+	imported, remainder, err := ctx.ImportExpression(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 	remainder, found := Dot(remainder)
 	if !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokDot, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokDot, remainder)
 	}
-	member, remainder, err := TypeIdentifier(remainder)
+	member, remainder, err := ctx.TypeIdentifier(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("type identifier", remainder)
+		return nil, remainder, ctx.errorExpecting("type identifier", remainder)
 	}
 	if err != nil {
 		return nil, remainder, err
 	}
-	first := skipTrivia(tokens)[0]
+	first := ctx.skipTrivia(tokens)[0]
 	ref := ast.NewInlineImportTypeReference(imported, member)
 	ref.SetPos(first.File, first.Offset, member.StartOffset+member.Length-first.Offset)
 	return ref, remainder, nil
@@ -167,16 +167,16 @@ func inlineImportTypeReference(tokens []tok.Token) (*ast.InlineImportTypeReferen
 
 // nilable_type = "?" local_type_reference .
 
-func NilableType(tokens []tok.Token) (*ast.NilableType, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokQuestionMark {
+func (ctx *parserContext) NilableType(tokens []tok.Token) (*ast.NilableType, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokQuestionMark {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	localTypeReference, remainder, err := LocalTypeReference(remainder)
+	localTypeReference, remainder, err := ctx.LocalTypeReference(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("local type reference", remainder)
+		return nil, remainder, ctx.errorExpecting("local type reference", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -186,16 +186,16 @@ func NilableType(tokens []tok.Token) (*ast.NilableType, []tok.Token, error) {
 
 // fallible_type = "!" union_member .
 
-func FallibleType(tokens []tok.Token) (*ast.FallibleType, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokOpNot {
+func (ctx *parserContext) FallibleType(tokens []tok.Token) (*ast.FallibleType, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokOpNot {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	member, remainder, err := UnionMember(remainder)
+	member, remainder, err := ctx.UnionMember(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("union member", remainder)
+		return nil, remainder, ctx.errorExpecting("union member", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -205,8 +205,8 @@ func FallibleType(tokens []tok.Token) (*ast.FallibleType, []tok.Token, error) {
 
 // type_parameter = identifier .
 
-func TypeParameter(tokens []tok.Token) (*ast.TypeParameter, []tok.Token, error) {
-	identifier, remainder, err := Identifier(tokens)
+func (ctx *parserContext) TypeParameter(tokens []tok.Token) (*ast.TypeParameter, []tok.Token, error) {
+	identifier, remainder, err := ctx.Identifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -216,7 +216,7 @@ func TypeParameter(tokens []tok.Token) (*ast.TypeParameter, []tok.Token, error) 
 
 // type_parameters = "[" type_parameter { "," type_parameter } "]" .
 
-func TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error) {
+func (ctx *parserContext) TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
@@ -224,7 +224,7 @@ func TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error
 
 	var parameters []*ast.TypeParameter
 	for {
-		parameter, remainder2, err := TypeParameter(remainder)
+		parameter, remainder2, err := ctx.TypeParameter(remainder)
 		if err == ErrNoMatch {
 			if len(parameters) == 0 {
 				return nil, tokens, ErrNoMatch
@@ -245,7 +245,7 @@ func TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error
 	}
 
 	if remainder, found = CloseBracket(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBracket, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder)
 	}
 
 	return ast.NewTypeParameters(parameters), remainder, nil
@@ -253,16 +253,16 @@ func TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error
 
 // type_tuple = "type" tuple_type .
 
-func TypeTuple(tokens []tok.Token) (*ast.TypeTuple, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwType {
+func (ctx *parserContext) TypeTuple(tokens []tok.Token) (*ast.TypeTuple, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwType {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	tupleType, remainder, err := TupleType(remainder)
+	tupleType, remainder, err := ctx.TupleType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("tuple type", remainder)
+		return nil, remainder, ctx.errorExpecting("tuple type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -272,16 +272,16 @@ func TypeTuple(tokens []tok.Token) (*ast.TypeTuple, []tok.Token, error) {
 
 // error_tuple .
 
-func ErrorTuple(tokens []tok.Token) (*ast.ErrorTuple, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwError {
+func (ctx *parserContext) ErrorTuple(tokens []tok.Token) (*ast.ErrorTuple, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwError {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
-	tupleType, remainder, err := TupleType(remainder)
+	tupleType, remainder, err := ctx.TupleType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("tuple type", remainder)
+		return nil, remainder, ctx.errorExpecting("tuple type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -291,7 +291,7 @@ func ErrorTuple(tokens []tok.Token) (*ast.ErrorTuple, []tok.Token, error) {
 
 // dynamic_array = "[" "]" (type_reference | array_type) .
 
-func DynamicArray(tokens []tok.Token) (*ast.DynamicArrayType, []tok.Token, error) {
+func (ctx *parserContext) DynamicArray(tokens []tok.Token) (*ast.DynamicArrayType, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
@@ -301,56 +301,56 @@ func DynamicArray(tokens []tok.Token) (*ast.DynamicArrayType, []tok.Token, error
 		return nil, tokens, ErrNoMatch
 	}
 
-	elementType, remainder, err := ArrayElementType(remainder)
+	elementType, remainder, err := ctx.ArrayElementType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("array element type", remainder)
+		return nil, remainder, ctx.errorExpecting("array element type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	array := ast.NewDynamicArrayType(elementType)
-	setTypeSpan(array, tokens, remainder)
+	ctx.setTypeSpan(array, tokens, remainder)
 	return array, remainder, nil
 }
 
 // fixed_size_array .
 
-func FixedSizeArray(tokens []tok.Token) (*ast.FixedSizeArrayType, []tok.Token, error) {
+func (ctx *parserContext) FixedSizeArray(tokens []tok.Token) (*ast.FixedSizeArrayType, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	size, remainder, err := Size(remainder)
+	size, remainder, err := ctx.Size(remainder)
 	if err == ErrNoMatch {
-		if peek(remainder).Type == tok.TokCloseBracket {
+		if ctx.peek(remainder).Type == tok.TokCloseBracket {
 			return nil, tokens, ErrNoMatch
 		}
-		return nil, remainder, errorExpecting("array size", remainder)
+		return nil, remainder, ctx.errorExpecting("array size", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseBracket(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBracket, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder)
 	}
 
-	elementType, remainder, err := ArrayElementType(remainder)
+	elementType, remainder, err := ctx.ArrayElementType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("array element type", remainder)
+		return nil, remainder, ctx.errorExpecting("array element type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	array := ast.NewFixedSizeArrayType(elementType, size)
-	setTypeSpan(array, tokens, remainder)
+	ctx.setTypeSpan(array, tokens, remainder)
 	return array, remainder, nil
 }
 
-func setTypeSpan(node interface {
+func (ctx *parserContext) setTypeSpan(node interface {
 	SetPos(*source.Source, int32, int32)
 }, tokens, remainder []tok.Token) {
-	first := skipTrivia(tokens)[0]
+	first := ctx.skipTrivia(tokens)[0]
 	last := tokens[len(tokens)-len(remainder)-1]
 	node.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 }
@@ -358,13 +358,13 @@ func setTypeSpan(node interface {
 // union_type = "any"
 //            | union_member "|" union_member { "|" union_member } .
 
-func UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if identifier, remainder2, err := Identifier(remainder); err == nil && identifier.Name == "any" {
+func (ctx *parserContext) UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if identifier, remainder2, err := ctx.Identifier(remainder); err == nil && identifier.Name == "any" {
 		return ast.NewUnionType(nil), remainder2, nil
 	}
 
-	first, remainder, err := UnionMember(tokens)
+	first, remainder, err := ctx.UnionMember(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -374,9 +374,9 @@ func UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
 		return nil, tokens, ErrNoMatch
 	}
 
-	second, remainder, err := UnionMember(remainder2)
+	second, remainder, err := ctx.UnionMember(remainder2)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("union member", remainder)
+		return nil, remainder, ctx.errorExpecting("union member", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -388,9 +388,9 @@ func UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
 			break
 		}
 
-		member, remainder2, err := UnionMember(remainder)
+		member, remainder2, err := ctx.UnionMember(remainder)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("union member", remainder2)
+			return nil, remainder2, ctx.errorExpecting("union member", remainder2)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
@@ -400,27 +400,27 @@ func UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
 	}
 
 	union := ast.NewUnionType(members)
-	setTypeSpan(union, tokens, remainder)
+	ctx.setTypeSpan(union, tokens, remainder)
 	return union, remainder, nil
 }
 
 // inline_union = "(" union_type ")" .
 
-func InlineUnion(tokens []tok.Token) (*ast.InlineUnion, []tok.Token, error) {
+func (ctx *parserContext) InlineUnion(tokens []tok.Token) (*ast.InlineUnion, []tok.Token, error) {
 	remainder, found := OpenParen(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	unionType, remainder, err := UnionType(remainder)
+	unionType, remainder, err := ctx.UnionType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("union type", remainder)
+		return nil, remainder, ctx.errorExpecting("union type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewInlineUnion(unionType), remainder, nil
@@ -430,14 +430,14 @@ func InlineUnion(tokens []tok.Token) (*ast.InlineUnion, []tok.Token, error) {
 //                  | ( union_member { "|" union_member } "|" "error" )
 //                  | ( "(" union_member { "|" union_member } "|" "error" ")" ) .
 
-func UnionWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type == tok.TokOpNot {
+func (ctx *parserContext) UnionWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type == tok.TokOpNot {
 		remainder = remainder[1:]
 
-		member, remainder, err := UnionMember(remainder)
+		member, remainder, err := ctx.UnionMember(remainder)
 		if err == ErrNoMatch {
-			return nil, remainder, errorExpecting("union member", remainder)
+			return nil, remainder, ctx.errorExpecting("union member", remainder)
 		} else if err != nil {
 			return nil, remainder, err
 		}
@@ -446,23 +446,23 @@ func UnionWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error
 	}
 
 	if remainder, found := OpenParen(tokens); found {
-		unionWithError, remainder, err := unionMembersWithError(remainder)
+		unionWithError, remainder, err := ctx.unionMembersWithError(remainder)
 		if err != nil {
 			return nil, remainder, err
 		}
 
 		if remainder, found = CloseParen(remainder); !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 		}
 
 		return unionWithError, remainder, nil
 	}
 
-	return unionMembersWithError(tokens)
+	return ctx.unionMembersWithError(tokens)
 }
 
-func unionMembersWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error) {
-	first, remainder, err := UnionMember(tokens)
+func (ctx *parserContext) unionMembersWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error) {
+	first, remainder, err := ctx.UnionMember(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -475,14 +475,14 @@ func unionMembersWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token
 		}
 
 		remainder = remainder2
-		remainder2 = skipTrivia(remainder)
-		if peek(remainder2).Type == tok.TokKwError {
+		remainder2 = ctx.skipTrivia(remainder)
+		if ctx.peek(remainder2).Type == tok.TokKwError {
 			return ast.NewUnionWithError(members, false), remainder2[1:], nil
 		}
 
-		member, remainder2, err := UnionMember(remainder)
+		member, remainder2, err := ctx.UnionMember(remainder)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("union member or error", remainder2)
+			return nil, remainder2, ctx.errorExpecting("union member or error", remainder2)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
@@ -494,13 +494,13 @@ func unionMembersWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token
 
 // generic_type = type_reference type_argument_list .
 
-func GenericType(tokens []tok.Token) (*ast.GenericType, []tok.Token, error) {
-	typeReference, remainder, err := TypeReference(tokens)
+func (ctx *parserContext) GenericType(tokens []tok.Token) (*ast.GenericType, []tok.Token, error) {
+	typeReference, remainder, err := ctx.TypeReference(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	typeArguments, remainder, err := TypeArgumentList(remainder)
+	typeArguments, remainder, err := ctx.TypeArgumentList(remainder)
 	if err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
@@ -512,8 +512,8 @@ func GenericType(tokens []tok.Token) (*ast.GenericType, []tok.Token, error) {
 
 // type_argument = type .
 
-func TypeArgument(tokens []tok.Token) (*ast.TypeArgument, []tok.Token, error) {
-	if typeNode, remainder, err := Type(tokens); err == nil {
+func (ctx *parserContext) TypeArgument(tokens []tok.Token) (*ast.TypeArgument, []tok.Token, error) {
+	if typeNode, remainder, err := ctx.Type(tokens); err == nil {
 		return ast.NewTypeArgument(typeNode), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -524,15 +524,15 @@ func TypeArgument(tokens []tok.Token) (*ast.TypeArgument, []tok.Token, error) {
 
 // type_argument_list = "[" type_argument { "," type_argument } "]" .
 
-func TypeArgumentList(tokens []tok.Token) (*ast.TypeArgumentList, []tok.Token, error) {
+func (ctx *parserContext) TypeArgumentList(tokens []tok.Token) (*ast.TypeArgumentList, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
 	}
 
-	first, remainder, err := TypeArgument(remainder)
+	first, remainder, err := ctx.TypeArgument(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("type argument", remainder)
+		return nil, remainder, ctx.errorExpecting("type argument", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -544,9 +544,9 @@ func TypeArgumentList(tokens []tok.Token) (*ast.TypeArgumentList, []tok.Token, e
 			break
 		}
 
-		argument, remainder2, err := TypeArgument(remainder)
+		argument, remainder2, err := ctx.TypeArgument(remainder)
 		if err == ErrNoMatch {
-			return nil, remainder, errorExpecting("type argument", remainder)
+			return nil, remainder, ctx.errorExpecting("type argument", remainder)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
@@ -556,7 +556,7 @@ func TypeArgumentList(tokens []tok.Token) (*ast.TypeArgumentList, []tok.Token, e
 	}
 
 	if remainder, found = CloseBracket(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseBracket, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder)
 	}
 
 	return ast.NewTypeArgumentList(arguments), remainder, nil
@@ -568,32 +568,32 @@ func TypeArgumentList(tokens []tok.Token) (*ast.TypeArgumentList, []tok.Token, e
 //             | "error"
 //             | type .
 
-func ReturnType(tokens []tok.Token) (*ast.ReturnType, []tok.Token, error) {
-	if unionWithError, remainder, err := UnionWithError(tokens); err == nil {
+func (ctx *parserContext) ReturnType(tokens []tok.Token) (*ast.ReturnType, []tok.Token, error) {
+	if unionWithError, remainder, err := ctx.UnionWithError(tokens); err == nil {
 		return ast.NewReturnType(unionWithError), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if unionDeclarationWithError, remainder, err := UnionDeclarationWithError(tokens); err == nil {
+	if unionDeclarationWithError, remainder, err := ctx.UnionDeclarationWithError(tokens); err == nil {
 		return ast.NewReturnType(unionDeclarationWithError), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if nilableType, remainder, err := NilableType(tokens); err == nil {
+	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return ast.NewReturnType(nilableType), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if inferredErrorType, remainder, err := InferredErrorType(tokens); err == nil {
+	if inferredErrorType, remainder, err := ctx.InferredErrorType(tokens); err == nil {
 		return ast.NewReturnType(inferredErrorType), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if typeNode, remainder, err := Type(tokens); err == nil {
+	if typeNode, remainder, err := ctx.Type(tokens); err == nil {
 		return ast.NewReturnType(typeNode), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -604,9 +604,9 @@ func ReturnType(tokens []tok.Token) (*ast.ReturnType, []tok.Token, error) {
 
 // inferred_error_type = "error" .
 
-func InferredErrorType(tokens []tok.Token) (*ast.InferredErrorType, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwError {
+func (ctx *parserContext) InferredErrorType(tokens []tok.Token) (*ast.InferredErrorType, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwError {
 		return nil, tokens, ErrNoMatch
 	}
 
@@ -615,31 +615,31 @@ func InferredErrorType(tokens []tok.Token) (*ast.InferredErrorType, []tok.Token,
 
 // union_declaration = "union" "(" eol union_members ")" .
 
-func UnionDeclaration(tokens []tok.Token) (*ast.UnionDeclaration, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwUnion {
+func (ctx *parserContext) UnionDeclaration(tokens []tok.Token) (*ast.UnionDeclaration, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwUnion {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
 	var found bool
 	if remainder, found = OpenParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokOpenParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenParen, remainder)
 	}
 
 	if remainder, found = EOL(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 	}
 
-	members, remainder, err := UnionMembers(remainder)
+	members, remainder, err := ctx.UnionMembers(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("union members", remainder)
+		return nil, remainder, ctx.errorExpecting("union members", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewUnionDeclaration(members), remainder, nil
@@ -651,41 +651,41 @@ func UnionDeclaration(tokens []tok.Token) (*ast.UnionDeclaration, []tok.Token, e
 //                              "error" eol
 //                              ")" .
 
-func UnionDeclarationWithError(tokens []tok.Token) (*ast.UnionDeclarationWithError, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwUnion {
+func (ctx *parserContext) UnionDeclarationWithError(tokens []tok.Token) (*ast.UnionDeclarationWithError, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwUnion {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
 	var found bool
 	if remainder, found = OpenParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokOpenParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenParen, remainder)
 	}
 
 	if remainder, found = EOL(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 	}
 
-	members, remainder, err := UnionMembers(remainder)
+	members, remainder, err := ctx.UnionMembers(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("union members", remainder)
+		return nil, remainder, ctx.errorExpecting("union members", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
-	remainder = skipComments(remainder)
-	if peek(remainder).Type != tok.TokKwError {
-		return nil, remainder, errorExpecting("error", remainder)
+	remainder = ctx.skipComments(remainder)
+	if ctx.peek(remainder).Type != tok.TokKwError {
+		return nil, remainder, ctx.errorExpecting("error", remainder)
 	}
 	remainder = remainder[1:]
 
 	if remainder, found = EOL(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewUnionDeclarationWithError(members), remainder, nil
@@ -693,31 +693,31 @@ func UnionDeclarationWithError(tokens []tok.Token) (*ast.UnionDeclarationWithErr
 
 // enum_declaration = "enum" "(" eol enum_members ")" .
 
-func EnumDeclaration(tokens []tok.Token) (*ast.EnumDeclaration, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwEnum {
+func (ctx *parserContext) EnumDeclaration(tokens []tok.Token) (*ast.EnumDeclaration, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwEnum {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
 	var found bool
 	if remainder, found = OpenParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokOpenParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenParen, remainder)
 	}
 
 	if remainder, found = EOL(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 	}
 
-	members, remainder, err := EnumMembers(remainder)
+	members, remainder, err := ctx.EnumMembers(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("enum members", remainder)
+		return nil, remainder, ctx.errorExpecting("enum members", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewEnumDeclaration(members), remainder, nil
@@ -725,31 +725,31 @@ func EnumDeclaration(tokens []tok.Token) (*ast.EnumDeclaration, []tok.Token, err
 
 // contract_declaration = "contract" "(" eol contract_members ")" .
 
-func ContractDeclaration(tokens []tok.Token) (*ast.ContractDeclaration, []tok.Token, error) {
-	remainder := skipTrivia(tokens)
-	if peek(remainder).Type != tok.TokKwContract {
+func (ctx *parserContext) ContractDeclaration(tokens []tok.Token) (*ast.ContractDeclaration, []tok.Token, error) {
+	remainder := ctx.skipTrivia(tokens)
+	if ctx.peek(remainder).Type != tok.TokKwContract {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
 
 	var found bool
 	if remainder, found = OpenParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokOpenParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenParen, remainder)
 	}
 
 	if remainder, found = EOL(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 	}
 
-	members, remainder, err := ContractMembers(remainder)
+	members, remainder, err := ctx.ContractMembers(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("contract members", remainder)
+		return nil, remainder, ctx.errorExpecting("contract members", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return ast.NewContractDeclaration(members), remainder, nil
@@ -757,8 +757,8 @@ func ContractDeclaration(tokens []tok.Token) (*ast.ContractDeclaration, []tok.To
 
 // enum_members = enum_member_declaration { eol enum_member_declaration } eol .
 
-func EnumMembers(tokens []tok.Token) (*ast.EnumMembers, []tok.Token, error) {
-	first, remainder, err := EnumMemberDeclaration(tokens)
+func (ctx *parserContext) EnumMembers(tokens []tok.Token) (*ast.EnumMembers, []tok.Token, error) {
+	first, remainder, err := ctx.EnumMemberDeclaration(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -767,10 +767,10 @@ func EnumMembers(tokens []tok.Token) (*ast.EnumMembers, []tok.Token, error) {
 	for {
 		remainder2, found := EOL(remainder)
 		if !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 		}
 
-		next, remainder3, err := EnumMemberDeclaration(remainder2)
+		next, remainder3, err := ctx.EnumMemberDeclaration(remainder2)
 		if err == ErrNoMatch {
 			return ast.NewEnumMembers(members), remainder2, nil
 		} else if err != nil {
@@ -784,22 +784,22 @@ func EnumMembers(tokens []tok.Token) (*ast.EnumMembers, []tok.Token, error) {
 
 // enum_member_declaration = annotations identifier [ "=" integer_literal ] .
 
-func EnumMemberDeclaration(tokens []tok.Token) (*ast.EnumMember, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) EnumMemberDeclaration(tokens []tok.Token) (*ast.EnumMember, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	name, remainder, err := Identifier(remainder)
+	name, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	var value *ast.IntegerLiteral
 	if remainder2, found := AssignOp(remainder); found {
-		value, remainder2, err = IntegerLiteral(remainder2)
+		value, remainder2, err = ctx.IntegerLiteral(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("integer literal", remainder2)
+			return nil, remainder2, ctx.errorExpecting("integer literal", remainder2)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
@@ -811,8 +811,8 @@ func EnumMemberDeclaration(tokens []tok.Token) (*ast.EnumMember, []tok.Token, er
 
 // contract_members = contract_member { eol contract_member } eol .
 
-func ContractMembers(tokens []tok.Token) (*ast.ContractMembers, []tok.Token, error) {
-	first, remainder, err := ContractMember(tokens)
+func (ctx *parserContext) ContractMembers(tokens []tok.Token) (*ast.ContractMembers, []tok.Token, error) {
+	first, remainder, err := ctx.ContractMember(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -821,10 +821,10 @@ func ContractMembers(tokens []tok.Token) (*ast.ContractMembers, []tok.Token, err
 	for {
 		remainder2, found := EOL(remainder)
 		if !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 		}
 
-		next, remainder3, err := ContractMember(remainder2)
+		next, remainder3, err := ctx.ContractMember(remainder2)
 		if err == ErrNoMatch {
 			return ast.NewContractMembers(members), remainder2, nil
 		} else if err != nil {
@@ -838,14 +838,14 @@ func ContractMembers(tokens []tok.Token) (*ast.ContractMembers, []tok.Token, err
 
 // contract_member = contract_function | contract_field .
 
-func ContractMember(tokens []tok.Token) (ast.ContractMemberNode, []tok.Token, error) {
-	if contractFunction, remainder, err := ContractFunction(tokens); err == nil {
+func (ctx *parserContext) ContractMember(tokens []tok.Token) (ast.ContractMemberNode, []tok.Token, error) {
+	if contractFunction, remainder, err := ctx.ContractFunction(tokens); err == nil {
 		return contractFunction, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if contractField, remainder, err := ContractField(tokens); err == nil {
+	if contractField, remainder, err := ctx.ContractField(tokens); err == nil {
 		return contractField, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -856,8 +856,8 @@ func ContractMember(tokens []tok.Token) (ast.ContractMemberNode, []tok.Token, er
 
 // contract_function = function_declaration_lhs "=" function_type .
 
-func ContractFunction(tokens []tok.Token) (*ast.ContractFunction, []tok.Token, error) {
-	lhs, remainder, err := FunctionDeclarationLHS(tokens)
+func (ctx *parserContext) ContractFunction(tokens []tok.Token) (*ast.ContractFunction, []tok.Token, error) {
+	lhs, remainder, err := ctx.FunctionDeclarationLHS(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -867,9 +867,9 @@ func ContractFunction(tokens []tok.Token) (*ast.ContractFunction, []tok.Token, e
 		return nil, tokens, ErrNoMatch
 	}
 
-	functionType, remainder, err := FunctionType(remainder)
+	functionType, remainder, err := ctx.FunctionType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("function type", remainder)
+		return nil, remainder, ctx.errorExpecting("function type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -879,23 +879,23 @@ func ContractFunction(tokens []tok.Token) (*ast.ContractFunction, []tok.Token, e
 
 // contract_field = identifier [ "[" type_parameter "]" ] ":" ( nilable_type | type ) .
 
-func ContractField(tokens []tok.Token) (*ast.ContractField, []tok.Token, error) {
-	name, remainder, err := Identifier(tokens)
+func (ctx *parserContext) ContractField(tokens []tok.Token) (*ast.ContractField, []tok.Token, error) {
+	name, remainder, err := ctx.Identifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	var typeParameter *ast.TypeParameter
 	if remainder2, found := OpenBracket(remainder); found {
-		typeParameter, remainder2, err = TypeParameter(remainder2)
+		typeParameter, remainder2, err = ctx.TypeParameter(remainder2)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("type parameter", remainder2)
+			return nil, remainder2, ctx.errorExpecting("type parameter", remainder2)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
 
 		if remainder2, found = CloseBracket(remainder2); !found {
-			return nil, remainder2, errorExpectingTokenType(tok.TokCloseBracket, remainder2)
+			return nil, remainder2, ctx.errorExpectingTokenType(tok.TokCloseBracket, remainder2)
 		}
 
 		remainder = remainder2
@@ -906,9 +906,9 @@ func ContractField(tokens []tok.Token) (*ast.ContractField, []tok.Token, error) 
 		return nil, tokens, ErrNoMatch
 	}
 
-	fieldType, remainder, err := ContractFieldType(remainder)
+	fieldType, remainder, err := ctx.ContractFieldType(remainder)
 	if err == ErrNoMatch {
-		return nil, remainder, errorExpecting("contract field type", remainder)
+		return nil, remainder, ctx.errorExpecting("contract field type", remainder)
 	} else if err != nil {
 		return nil, remainder, err
 	}
@@ -919,8 +919,8 @@ func ContractField(tokens []tok.Token) (*ast.ContractField, []tok.Token, error) 
 // union_member_declaration = annotations named_tuple
 //                          | union_member_no_annotations .
 
-func UnionMemberDeclaration(tokens []tok.Token) (*ast.UnionMemberDeclaration, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) UnionMemberDeclaration(tokens []tok.Token) (*ast.UnionMemberDeclaration, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -929,17 +929,17 @@ func UnionMemberDeclaration(tokens []tok.Token) (*ast.UnionMemberDeclaration, []
 	// may appear with or without annotations. We give that form precedence over
 	// union_member_no_annotations so Ok() and Err(a) are treated as introduced
 	// members, not as failed existing-type members.
-	if namedTuple, remainder, err := NamedTuple(remainder); err == nil {
+	if namedTuple, remainder, err := ctx.NamedTuple(remainder); err == nil {
 		return ast.NewUnionMemberDeclaration(annotations.Annotations, namedTuple), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	if len(annotations.Annotations) > 0 {
-		return nil, remainder, errorExpecting("named tuple", remainder)
+		return nil, remainder, ctx.errorExpecting("named tuple", remainder)
 	}
 
-	member, remainder, err := UnionMemberNoAnnotations(remainder)
+	member, remainder, err := ctx.UnionMemberNoAnnotations(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -949,8 +949,8 @@ func UnionMemberDeclaration(tokens []tok.Token) (*ast.UnionMemberDeclaration, []
 
 // union_members = union_member_declaration { eol union_member_declaration } eol .
 
-func UnionMembers(tokens []tok.Token) (ast.UnionMembers, []tok.Token, error) {
-	first, remainder, err := UnionMemberDeclaration(tokens)
+func (ctx *parserContext) UnionMembers(tokens []tok.Token) (ast.UnionMembers, []tok.Token, error) {
+	first, remainder, err := ctx.UnionMemberDeclaration(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -959,10 +959,10 @@ func UnionMembers(tokens []tok.Token) (ast.UnionMembers, []tok.Token, error) {
 	for {
 		remainder2, found := EOL(remainder)
 		if !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokEOL, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokEOL, remainder)
 		}
 
-		next, remainder3, err := UnionMemberDeclaration(remainder2)
+		next, remainder3, err := ctx.UnionMemberDeclaration(remainder2)
 		if err == ErrNoMatch {
 			return members, remainder2, nil
 		} else if err != nil {
@@ -979,26 +979,26 @@ func UnionMembers(tokens []tok.Token) (ast.UnionMembers, []tok.Token, error) {
 //                             | fixed_size_array
 //                             | type_reference .
 
-func UnionMemberNoAnnotations(tokens []tok.Token) (ast.UnionDeclarationMemberType, []tok.Token, error) {
-	if genericType, remainder, err := GenericType(tokens); err == nil {
+func (ctx *parserContext) UnionMemberNoAnnotations(tokens []tok.Token) (ast.UnionDeclarationMemberType, []tok.Token, error) {
+	if genericType, remainder, err := ctx.GenericType(tokens); err == nil {
 		return genericType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if dynamicArray, remainder, err := DynamicArray(tokens); err == nil {
+	if dynamicArray, remainder, err := ctx.DynamicArray(tokens); err == nil {
 		return dynamicArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if fixedSizeArray, remainder, err := FixedSizeArray(tokens); err == nil {
+	if fixedSizeArray, remainder, err := ctx.FixedSizeArray(tokens); err == nil {
 		return fixedSizeArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -1017,26 +1017,26 @@ func UnionMemberNoAnnotations(tokens []tok.Token) (ast.UnionDeclarationMemberTyp
 // The parser currently implements the already-supported subset: local type
 // references, array types, and named tuples.
 
-func UnionMember(tokens []tok.Token) (ast.UnionMemberType, []tok.Token, error) {
-	if namedTuple, remainder, err := NamedTuple(tokens); err == nil {
+func (ctx *parserContext) UnionMember(tokens []tok.Token) (ast.UnionMemberType, []tok.Token, error) {
+	if namedTuple, remainder, err := ctx.NamedTuple(tokens); err == nil {
 		return namedTuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if genericType, remainder, err := GenericType(tokens); err == nil {
+	if genericType, remainder, err := ctx.GenericType(tokens); err == nil {
 		return genericType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if dynamicArray, remainder, err := DynamicArray(tokens); err == nil {
+	if dynamicArray, remainder, err := ctx.DynamicArray(tokens); err == nil {
 		return dynamicArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if fixedSizeArray, remainder, err := FixedSizeArray(tokens); err == nil {
+	if fixedSizeArray, remainder, err := ctx.FixedSizeArray(tokens); err == nil {
 		return fixedSizeArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -1046,19 +1046,19 @@ func UnionMember(tokens []tok.Token) (ast.UnionMemberType, []tok.Token, error) {
 	// We spell those alternatives out here instead of calling
 	// LocalTypeReference(...) so UnionMember(...) can return the narrower
 	// UnionMemberType interface directly.
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if identifier, remainder, err := Identifier(tokens); err == nil {
+	if identifier, remainder, err := ctx.Identifier(tokens); err == nil {
 		return identifier, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if contractDeclaration, remainder, err := ContractDeclaration(tokens); err == nil {
+	if contractDeclaration, remainder, err := ctx.ContractDeclaration(tokens); err == nil {
 		return contractDeclaration, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -1069,13 +1069,13 @@ func UnionMember(tokens []tok.Token) (ast.UnionMemberType, []tok.Token, error) {
 
 // named_tuple = type_identifier tuple_type .
 
-func NamedTuple(tokens []tok.Token) (*ast.NamedTuple, []tok.Token, error) {
-	typeIdentifier, remainder, err := TypeIdentifier(tokens)
+func (ctx *parserContext) NamedTuple(tokens []tok.Token) (*ast.NamedTuple, []tok.Token, error) {
+	typeIdentifier, remainder, err := ctx.TypeIdentifier(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	tupleType, remainder, err := TupleType(remainder)
+	tupleType, remainder, err := ctx.TupleType(remainder)
 	if err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch
 	} else if err != nil {
@@ -1087,14 +1087,14 @@ func NamedTuple(tokens []tok.Token) (*ast.NamedTuple, []tok.Token, error) {
 
 // array_type = fixed_size_array | dynamic_array .
 
-func ArrayType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
-	if fixedSizeArray, remainder, err := FixedSizeArray(tokens); err == nil {
+func (ctx *parserContext) ArrayType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
+	if fixedSizeArray, remainder, err := ctx.FixedSizeArray(tokens); err == nil {
 		return fixedSizeArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if dynamicArray, remainder, err := DynamicArray(tokens); err == nil {
+	if dynamicArray, remainder, err := ctx.DynamicArray(tokens); err == nil {
 		return dynamicArray, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -1103,14 +1103,14 @@ func ArrayType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
 	return nil, tokens, ErrNoMatch
 }
 
-func ArrayElementType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
-	if typeReference, remainder, err := TypeReference(tokens); err == nil {
+func (ctx *parserContext) ArrayElementType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
+	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if arrayType, remainder, err := ArrayType(tokens); err == nil {
+	if arrayType, remainder, err := ctx.ArrayType(tokens); err == nil {
 		return arrayType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
@@ -1121,7 +1121,7 @@ func ArrayElementType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, er
 
 // tuple_type = "(" [ labeled_tuple_type_members | tuple_type_members ] ")" .
 
-func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
+func (ctx *parserContext) TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
 	remainder, found := OpenParen(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
@@ -1129,33 +1129,33 @@ func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
 
 	withSpan := func(members []ast.TupleTypeMemberNode, remainder []tok.Token) *ast.TupleType {
 		tuple := ast.NewTupleType(members)
-		first := skipTrivia(tokens)[0]
+		first := ctx.skipTrivia(tokens)[0]
 		last := tokens[len(tokens)-len(remainder)-1]
 		tuple.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 		return tuple
 	}
-	remainder = skipTrivia(remainder)
+	remainder = ctx.skipTrivia(remainder)
 	if remainder, found = CloseParen(remainder); found {
 		return withSpan(nil, remainder), remainder, nil
 	}
 
 	var members []ast.TupleTypeMemberNode
 	var err error
-	if members, remainder, err = LabeledTupleTypeMembers(remainder); err == nil {
+	if members, remainder, err = ctx.LabeledTupleTypeMembers(remainder); err == nil {
 		if remainder, found = CloseParen(remainder); !found {
-			return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+			return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 		}
 		return withSpan(members, remainder), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if members, remainder, err = TupleTypeMembers(remainder); err != nil {
+	if members, remainder, err = ctx.TupleTypeMembers(remainder); err != nil {
 		return nil, remainder, err
 	}
 
 	if remainder, found = CloseParen(remainder); !found {
-		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
+		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
 	return withSpan(members, remainder), remainder, nil
@@ -1163,13 +1163,13 @@ func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
 
 // labeled_tuple_type_member = annotations identifier ":" tuple_type_member .
 
-func LabeledTupleTypeMember(tokens []tok.Token) (*ast.LabeledTupleTypeMember, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) LabeledTupleTypeMember(tokens []tok.Token) (*ast.LabeledTupleTypeMember, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
-	identifier, remainder, err := Identifier(remainder)
+	identifier, remainder, err := ctx.Identifier(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -1179,7 +1179,7 @@ func LabeledTupleTypeMember(tokens []tok.Token) (*ast.LabeledTupleTypeMember, []
 		return nil, tokens, ErrNoMatch
 	}
 
-	member, remainder, err := tupleTypeMember(remainder, true)
+	member, remainder, err := ctx.tupleTypeMember(remainder, true)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -1189,8 +1189,8 @@ func LabeledTupleTypeMember(tokens []tok.Token) (*ast.LabeledTupleTypeMember, []
 
 // labeled_tuple_type_members = labeled_tuple_type_member { "," labeled_tuple_type_member } .
 
-func LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
-	first, remainder, err := LabeledTupleTypeMember(tokens)
+func (ctx *parserContext) LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
+	first, remainder, err := ctx.LabeledTupleTypeMember(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
@@ -1202,9 +1202,9 @@ func LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []t
 			break
 		}
 
-		next, remainder2, err := LabeledTupleTypeMember(remainder)
+		next, remainder2, err := ctx.LabeledTupleTypeMember(remainder)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("field name", remainder2)
+			return nil, remainder2, ctx.errorExpecting("field name", remainder2)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
@@ -1225,19 +1225,19 @@ func LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []t
 // The parser currently implements the subset that is already in use elsewhere:
 // nilable types, tuple types, local type references, and literals.
 
-func TupleTypeMember(tokens []tok.Token) (*ast.TupleTypeMember, []tok.Token, error) {
-	return tupleTypeMember(tokens, false)
+func (ctx *parserContext) TupleTypeMember(tokens []tok.Token) (*ast.TupleTypeMember, []tok.Token, error) {
+	return ctx.tupleTypeMember(tokens, false)
 }
 
-func tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
-	annotations, remainder, err := Annotations(tokens)
+func (ctx *parserContext) tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
+	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 
 	var memberType ast.FunctionTypeParameterType
 	var defaultValue ast.Expression
-	if memberType, defaultValue, remainder, err = tupleTypeMemberValue(remainder, literalAsDefault); err != nil {
+	if memberType, defaultValue, remainder, err = ctx.tupleTypeMemberValue(remainder, literalAsDefault); err != nil {
 		return nil, remainder, err
 	}
 
@@ -1246,13 +1246,13 @@ func tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeM
 
 // tuple_type_members = tuple_type_member { "," tuple_type_member } .
 
-func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
-	first, remainder, err := TupleTypeMember(tokens)
+func (ctx *parserContext) TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
+	first, remainder, err := ctx.TupleTypeMember(tokens)
 	if err != nil {
 		return nil, remainder, err
 	}
 	if first.Default != nil {
-		return nil, remainder, errorExpecting("tuple type member type", remainder)
+		return nil, remainder, ctx.errorExpecting("tuple type member type", remainder)
 	}
 
 	members := []ast.TupleTypeMemberNode{first}
@@ -1262,14 +1262,14 @@ func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Toke
 			break
 		}
 
-		next, remainder2, err := TupleTypeMember(remainder)
+		next, remainder2, err := ctx.TupleTypeMember(remainder)
 		if err == ErrNoMatch {
-			return nil, remainder2, errorExpecting("tuple type member", remainder2)
+			return nil, remainder2, ctx.errorExpecting("tuple type member", remainder2)
 		} else if err != nil {
 			return nil, remainder2, err
 		}
 		if next.Default != nil {
-			return nil, remainder2, errorExpecting("tuple type member type", remainder2)
+			return nil, remainder2, ctx.errorExpecting("tuple type member type", remainder2)
 		}
 
 		members = append(members, next)
@@ -1279,50 +1279,50 @@ func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Toke
 	return members, remainder, nil
 }
 
-func tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
-	if nilableType, remainder, err := NilableType(tokens); err == nil {
+func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, nil, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, nil, remainder, err
 	}
 
-	if functionType, remainder, err := FunctionType(tokens); err == nil {
+	if functionType, remainder, err := ctx.FunctionType(tokens); err == nil {
 		return functionType, nil, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, nil, remainder, err
 	}
 
 	if literalAsDefault {
-		if literal, remainder, err := Literal(tokens); err == nil {
+		if literal, remainder, err := ctx.Literal(tokens); err == nil {
 			return nil, literal, remainder, nil
 		} else if err != ErrNoMatch {
 			return nil, nil, remainder, err
 		}
 	}
 
-	if tupleType, remainder, err := TupleType(tokens); err == nil {
+	if tupleType, remainder, err := ctx.TupleType(tokens); err == nil {
 		return tupleType, nil, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, nil, remainder, err
 	}
 
-	if localTypeReference, remainder, err := LocalTypeReference(tokens); err == nil {
+	if localTypeReference, remainder, err := ctx.LocalTypeReference(tokens); err == nil {
 		memberType, ok := any(localTypeReference).(ast.FunctionTypeParameterType)
 		if !ok {
-			return nil, nil, remainder, errorExpecting("tuple type member type", remainder)
+			return nil, nil, remainder, ctx.errorExpecting("tuple type member type", remainder)
 		}
 		return memberType, nil, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, nil, remainder, err
 	}
 
-	if literal, remainder, err := Literal(tokens); err == nil {
+	if literal, remainder, err := ctx.Literal(tokens); err == nil {
 		if literalAsDefault {
 			return nil, literal, remainder, nil
 		}
 		memberType, ok := any(literal).(ast.FunctionTypeParameterType)
 		if !ok {
-			return nil, nil, remainder, errorExpecting("tuple type member type", remainder)
+			return nil, nil, remainder, ctx.errorExpecting("tuple type member type", remainder)
 		}
 		return memberType, nil, remainder, nil
 	} else if err != ErrNoMatch {
@@ -1332,18 +1332,212 @@ func tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.Functi
 	return nil, nil, tokens, ErrNoMatch
 }
 
-func ContractFieldType(tokens []tok.Token) (ast.ContractFieldType, []tok.Token, error) {
-	if nilableType, remainder, err := NilableType(tokens); err == nil {
+func (ctx *parserContext) ContractFieldType(tokens []tok.Token) (ast.ContractFieldType, []tok.Token, error) {
+	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
-	if fieldType, remainder, err := Type(tokens); err == nil {
+	if fieldType, remainder, err := ctx.Type(tokens); err == nil {
 		return fieldType, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	return nil, tokens, ErrNoMatch
+}
+
+func TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclaration, []tok.Token, error) {
+	return (&parserContext{}).TypeDeclaration(tokens)
+}
+
+func newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
+	return (&parserContext{}).newParsedTypeDeclaration(lhs, rhs, tokens, remainder)
+}
+
+func TypeDeclarationLHS(tokens []tok.Token) (*ast.TypeDeclarationLHS, []tok.Token, error) {
+	return (&parserContext{}).TypeDeclarationLHS(tokens)
+}
+
+func TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclarationRHS, []tok.Token, error) {
+	return (&parserContext{}).TypeDeclarationRHS(tokens)
+}
+
+func inlineImportTypeReference(tokens []tok.Token) (*ast.InlineImportTypeReference, []tok.Token, error) {
+	return (&parserContext{}).inlineImportTypeReference(tokens)
+}
+
+func NilableType(tokens []tok.Token) (*ast.NilableType, []tok.Token, error) {
+	return (&parserContext{}).NilableType(tokens)
+}
+
+func FallibleType(tokens []tok.Token) (*ast.FallibleType, []tok.Token, error) {
+	return (&parserContext{}).FallibleType(tokens)
+}
+
+func TypeParameter(tokens []tok.Token) (*ast.TypeParameter, []tok.Token, error) {
+	return (&parserContext{}).TypeParameter(tokens)
+}
+
+func TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error) {
+	return (&parserContext{}).TypeParameters(tokens)
+}
+
+func TypeTuple(tokens []tok.Token) (*ast.TypeTuple, []tok.Token, error) {
+	return (&parserContext{}).TypeTuple(tokens)
+}
+
+func ErrorTuple(tokens []tok.Token) (*ast.ErrorTuple, []tok.Token, error) {
+	return (&parserContext{}).ErrorTuple(tokens)
+}
+
+func DynamicArray(tokens []tok.Token) (*ast.DynamicArrayType, []tok.Token, error) {
+	return (&parserContext{}).DynamicArray(tokens)
+}
+
+func FixedSizeArray(tokens []tok.Token) (*ast.FixedSizeArrayType, []tok.Token, error) {
+	return (&parserContext{}).FixedSizeArray(tokens)
+}
+
+func setTypeSpan(node interface {
+	SetPos(*source.Source, int32, int32)
+}, tokens, remainder []tok.Token) {
+	(&parserContext{}).setTypeSpan(node, tokens, remainder)
+}
+
+func UnionType(tokens []tok.Token) (*ast.UnionType, []tok.Token, error) {
+	return (&parserContext{}).UnionType(tokens)
+}
+
+func InlineUnion(tokens []tok.Token) (*ast.InlineUnion, []tok.Token, error) {
+	return (&parserContext{}).InlineUnion(tokens)
+}
+
+func UnionWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error) {
+	return (&parserContext{}).UnionWithError(tokens)
+}
+
+func unionMembersWithError(tokens []tok.Token) (*ast.UnionWithError, []tok.Token, error) {
+	return (&parserContext{}).unionMembersWithError(tokens)
+}
+
+func GenericType(tokens []tok.Token) (*ast.GenericType, []tok.Token, error) {
+	return (&parserContext{}).GenericType(tokens)
+}
+
+func TypeArgument(tokens []tok.Token) (*ast.TypeArgument, []tok.Token, error) {
+	return (&parserContext{}).TypeArgument(tokens)
+}
+
+func TypeArgumentList(tokens []tok.Token) (*ast.TypeArgumentList, []tok.Token, error) {
+	return (&parserContext{}).TypeArgumentList(tokens)
+}
+
+func ReturnType(tokens []tok.Token) (*ast.ReturnType, []tok.Token, error) {
+	return (&parserContext{}).ReturnType(tokens)
+}
+
+func InferredErrorType(tokens []tok.Token) (*ast.InferredErrorType, []tok.Token, error) {
+	return (&parserContext{}).InferredErrorType(tokens)
+}
+
+func UnionDeclaration(tokens []tok.Token) (*ast.UnionDeclaration, []tok.Token, error) {
+	return (&parserContext{}).UnionDeclaration(tokens)
+}
+
+func UnionDeclarationWithError(tokens []tok.Token) (*ast.UnionDeclarationWithError, []tok.Token, error) {
+	return (&parserContext{}).UnionDeclarationWithError(tokens)
+}
+
+func EnumDeclaration(tokens []tok.Token) (*ast.EnumDeclaration, []tok.Token, error) {
+	return (&parserContext{}).EnumDeclaration(tokens)
+}
+
+func ContractDeclaration(tokens []tok.Token) (*ast.ContractDeclaration, []tok.Token, error) {
+	return (&parserContext{}).ContractDeclaration(tokens)
+}
+
+func EnumMembers(tokens []tok.Token) (*ast.EnumMembers, []tok.Token, error) {
+	return (&parserContext{}).EnumMembers(tokens)
+}
+
+func EnumMemberDeclaration(tokens []tok.Token) (*ast.EnumMember, []tok.Token, error) {
+	return (&parserContext{}).EnumMemberDeclaration(tokens)
+}
+
+func ContractMembers(tokens []tok.Token) (*ast.ContractMembers, []tok.Token, error) {
+	return (&parserContext{}).ContractMembers(tokens)
+}
+
+func ContractMember(tokens []tok.Token) (ast.ContractMemberNode, []tok.Token, error) {
+	return (&parserContext{}).ContractMember(tokens)
+}
+
+func ContractFunction(tokens []tok.Token) (*ast.ContractFunction, []tok.Token, error) {
+	return (&parserContext{}).ContractFunction(tokens)
+}
+
+func ContractField(tokens []tok.Token) (*ast.ContractField, []tok.Token, error) {
+	return (&parserContext{}).ContractField(tokens)
+}
+
+func UnionMemberDeclaration(tokens []tok.Token) (*ast.UnionMemberDeclaration, []tok.Token, error) {
+	return (&parserContext{}).UnionMemberDeclaration(tokens)
+}
+
+func UnionMembers(tokens []tok.Token) (ast.UnionMembers, []tok.Token, error) {
+	return (&parserContext{}).UnionMembers(tokens)
+}
+
+func UnionMemberNoAnnotations(tokens []tok.Token) (ast.UnionDeclarationMemberType, []tok.Token, error) {
+	return (&parserContext{}).UnionMemberNoAnnotations(tokens)
+}
+
+func UnionMember(tokens []tok.Token) (ast.UnionMemberType, []tok.Token, error) {
+	return (&parserContext{}).UnionMember(tokens)
+}
+
+func NamedTuple(tokens []tok.Token) (*ast.NamedTuple, []tok.Token, error) {
+	return (&parserContext{}).NamedTuple(tokens)
+}
+
+func ArrayType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
+	return (&parserContext{}).ArrayType(tokens)
+}
+
+func ArrayElementType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
+	return (&parserContext{}).ArrayElementType(tokens)
+}
+
+func TupleType(tokens []tok.Token) (*ast.TupleType, []tok.Token, error) {
+	return (&parserContext{}).TupleType(tokens)
+}
+
+func LabeledTupleTypeMember(tokens []tok.Token) (*ast.LabeledTupleTypeMember, []tok.Token, error) {
+	return (&parserContext{}).LabeledTupleTypeMember(tokens)
+}
+
+func LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
+	return (&parserContext{}).LabeledTupleTypeMembers(tokens)
+}
+
+func TupleTypeMember(tokens []tok.Token) (*ast.TupleTypeMember, []tok.Token, error) {
+	return (&parserContext{}).TupleTypeMember(tokens)
+}
+
+func tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
+	return (&parserContext{}).tupleTypeMember(tokens, literalAsDefault)
+}
+
+func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
+	return (&parserContext{}).TupleTypeMembers(tokens)
+}
+
+func tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).tupleTypeMemberValue(tokens, literalAsDefault)
+}
+
+func ContractFieldType(tokens []tok.Token) (ast.ContractFieldType, []tok.Token, error) {
+	return (&parserContext{}).ContractFieldType(tokens)
 }
