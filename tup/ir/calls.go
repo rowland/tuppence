@@ -5,6 +5,7 @@ import "strings"
 // CallArgument describes one positional or named argument in source order.
 type CallArgument struct {
 	Name                     string
+	Ordinal                  *int
 	Type                     TypeID
 	Literal                  LiteralKind
 	LiteralTemplate          bool
@@ -20,6 +21,9 @@ type CallArgument struct {
 // Valid reports whether the argument has either a known type or a numeric literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if a.Ordinal != nil && (a.Name != "" || *a.Ordinal < 0) {
+		return false
+	}
 	if a.Name != "" && strings.TrimSpace(a.Name) == "" {
 		return false
 	}
@@ -66,17 +70,25 @@ func (c CallExpr) Valid() bool {
 	}
 	named := false
 	seenNames := make(map[string]struct{})
+	seenOrdinals := make(map[int]struct{})
 	for _, argument := range c.Arguments {
 		if !argument.Valid() {
 			return false
 		}
-		if argument.Name == "" {
+		if argument.Name == "" && argument.Ordinal == nil {
 			if named {
 				return false
 			}
 			continue
 		}
 		named = true
+		if argument.Ordinal != nil {
+			if _, exists := seenOrdinals[*argument.Ordinal]; exists {
+				return false
+			}
+			seenOrdinals[*argument.Ordinal] = struct{}{}
+			continue
+		}
 		if _, exists := seenNames[argument.Name]; exists {
 			return false
 		}

@@ -55,8 +55,9 @@ func (a *Arguments) String() string {
 
 type LabeledArgument struct {
 	BaseNode
-	Identifier *Identifier // The argument identifier
-	Argument   *Argument   // The argument value
+	Identifier *Identifier     // The argument identifier
+	Ordinal    *IntegerLiteral // Numeric formal slot label, when present
+	Argument   *Argument       // The argument value
 }
 
 func NewLabeledArgument(identifier *Identifier, argument *Argument) *LabeledArgument {
@@ -68,6 +69,9 @@ func NewLabeledArgument(identifier *Identifier, argument *Argument) *LabeledArgu
 }
 
 func (l *LabeledArgument) String() string {
+	if l.Ordinal != nil {
+		return l.Ordinal.String() + ": " + l.Argument.String()
+	}
 	return l.Identifier.String() + ": " + l.Argument.String()
 }
 

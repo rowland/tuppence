@@ -1011,6 +1011,16 @@ or using ordinal arguments followed by named arguments:
 
 Using a combination of ordinal and named arguments is convenient when some parameters have default arguments.
 
+A decimal numeric label addresses a zero-based formal parameter slot, whether
+or not that parameter has a name. For example, `bar(1: boom, 0: baz)` passes
+`baz` to slot 0 and `boom` to slot 1. Unlabeled positional arguments form a
+prefix; named and numeric labels follow in any order. A slot may be supplied
+only once, including through different aliases or an overlapping positional
+argument, and a numeric label outside the candidate's parameter list does not
+match that candidate. Arguments are evaluated in source order, not slot order.
+These rules apply to constructor calls as well as ordinary calls, and do not
+otherwise change overload selection, generic binding, defaults, or currying.
+
 ## Scope Resolution
 
 Unqualified names are looked up in the current lexical scope, then in

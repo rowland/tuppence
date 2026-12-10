@@ -485,9 +485,20 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 	}
 	matched := make([]bool, len(parameters))
 	positional := 0
+	labeled := false
 	for _, argument := range call.Arguments {
+		if argument.Ordinal != nil && argument.Name != "" {
+			return false
+		}
+		if argument.Ordinal != nil || argument.Name != "" {
+			labeled = true
+		} else if labeled {
+			return false
+		}
 		index := positional
-		if argument.Name != "" {
+		if argument.Ordinal != nil {
+			index = *argument.Ordinal
+		} else if argument.Name != "" {
 			index = namedParameterIndex(parameters, argument.Name)
 		} else {
 			positional++

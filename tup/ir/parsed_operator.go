@@ -8,7 +8,8 @@ type ParsedOperatorCall struct {
 	Name          string
 	Arguments     [2]ast.Expression
 	Origin        Origin
-	argumentNames [2]string // Call labels in source order; operators have none.
+	callArguments [2]CallArgument // Labels in source order; operators have none.
+	hasLabels     bool
 	ufcs          bool
 }
 

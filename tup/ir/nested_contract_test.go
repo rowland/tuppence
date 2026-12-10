@@ -22,6 +22,14 @@ func TestNestedFieldContractCoversBodyOperation(t *testing.T) {
 		{"uncovered direct call", "add", "sub(v.id, v.id) # trailing\n", `operation "sub"`, "sub(v.id, v.id)"},
 		{"uncovered direct call argument", "add", "add(v.id, v.other)", `field "other"`, "v.other"},
 		{"covered arbitrary member", "combineIDs", "combineIDs(v.id, v.id)", "", ""},
+		{"numeric arguments in reverse order", "add", "add(1: v.id, 0: v.id)", "", ""},
+		{"UFCS numeric argument", "add", "v.id.add(1: v.id)", "", ""},
+		{"numeric duplicate", "add", "add(1: v.id, 1: v.id)", `operation "add"`, "add(1: v.id, 1: v.id)"},
+		{"numeric named duplicate", "add", "add(1: v.id, rhs: v.id)", `operation "add"`, "add(1: v.id, rhs: v.id)"},
+		{"numeric positional duplicate", "add", "add(v.id, 0: v.id)", `operation "add"`, "add(v.id, 0: v.id)"},
+		{"numeric out of bounds", "add", "add(2: v.id, 0: v.id)", `operation "add"`, "add(2: v.id, 0: v.id)"},
+		{"numeric overflow", "add", "add(184467440737095516160: v.id, 0: v.id)", "cannot check this body", ""},
+		{"UFCS numeric receiver duplicate", "add", "v.id.add(0: v.id)", `operation "add"`, "v.id.add(0: v.id)"},
 		{"named arguments in reverse order", "add", "add(rhs: v.id, lhs: v.id)", "", ""},
 		{"positional prefix and named suffix", "add", "add(v.id, rhs: v.id)", "", ""},
 		{"unknown label", "add", "add(rhs: v.id, extra: v.id)", `operation "add"`, "add(rhs: v.id, extra: v.id)"},
@@ -77,6 +85,14 @@ func TestNestedFieldContractCoversBodyOperation(t *testing.T) {
 	}
 }
 
+func TestNestedFieldContractRejectsFloatLabel(t *testing.T) {
+	input := "Arithmetic[x] = contract(\n add[x] = fn(lhs: x, rhs: x) x\n)\nHasID = contract(\n id[a]: Arithmetic[a]\n)\ncombine[HasID] = fn(v: HasID) _ { add(1.0: v.id, 0: v.id) }\n"
+	_, err := parse.Module(source.NewSource([]byte(input), "main.tup"), ast.NewModule("main"))
+	if err == nil {
+		t.Fatal("float argument label must not parse")
+	}
+}
+
 func TestDirectFieldContractCallStaysWithinSupportedScope(t *testing.T) {
 	for _, test := range []struct{ name, fieldType, result string }{
 		{"unconstrained field", "a", "_"},
@@ -98,7 +114,7 @@ func TestDirectFieldContractCallStaysWithinSupportedScope(t *testing.T) {
 }
 
 func TestNestedFieldContractChecksProjectedOperation(t *testing.T) {
-	for _, body := range []string{"v.id", "v.id + v.id", "add(v.id, v.id)", "add(rhs: v.id, lhs: v.id)", "v.id.add(v.id)", "v.id.add(rhs: v.id)"} {
+	for _, body := range []string{"v.id", "v.id + v.id", "add(v.id, v.id)", "add(rhs: v.id, lhs: v.id)", "add(1: v.id, 0: v.id)", "v.id.add(v.id)", "v.id.add(rhs: v.id)", "v.id.add(1: v.id)"} {
 		t.Run(body, func(t *testing.T) { checkNestedFieldContractCall(t, body) })
 	}
 }

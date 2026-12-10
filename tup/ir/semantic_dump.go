@@ -176,6 +176,9 @@ func (p IndexedProgram) Dump() string {
 			if i > 0 {
 				out.WriteString(",")
 			}
+			if argument.Ordinal != nil {
+				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
+			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
 		}
 		out.WriteString("]\n")

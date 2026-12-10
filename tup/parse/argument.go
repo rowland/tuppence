@@ -1,6 +1,9 @@
 package parse
 
 import (
+	"strconv"
+	"strings"
+
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/tok"
 )
@@ -44,7 +47,7 @@ func Arguments(tokens []tok.Token) (args *ast.Arguments, remainder []tok.Token, 
 		if !found {
 			break
 		}
-		if _, _, err = ArgumentLabel(remainder2); err == nil {
+		if _, _, err = ArgumentLabel(remainder2); err == nil || numericArgumentLabel(remainder2) {
 			break // argument label found, so we're done
 		}
 		if _, _, err = Argument(remainder2); err != nil {
@@ -64,10 +67,16 @@ func Arguments(tokens []tok.Token) (args *ast.Arguments, remainder []tok.Token, 
 // argument_label = identifier ":" .
 
 func ArgumentLabel(tokens []tok.Token) (ident *ast.Identifier, remainder []tok.Token, err error) {
-	if len(tokens) >= 2 && tokens[0].Type == tok.TokID && tokens[1].Type == tok.TokColon {
-		return ast.NewIdentifier(tokens[0].Value(), tokens[0].File, tokens[0].Offset, tokens[0].Length), tokens[2:], nil
+	remainder = skipTrivia(tokens)
+	if len(remainder) >= 2 && remainder[0].Type == tok.TokID && remainder[1].Type == tok.TokColon {
+		return ast.NewIdentifier(remainder[0].Value(), remainder[0].File, remainder[0].Offset, remainder[0].Length), remainder[2:], nil
 	}
 	return nil, tokens, ErrNoMatch
+}
+
+func numericArgumentLabel(tokens []tok.Token) bool {
+	tokens = skipTrivia(tokens)
+	return len(tokens) >= 2 && tokens[0].Type == tok.TokDecLit && !tokens[0].Invalid && tokens[1].Type == tok.TokColon
 }
 
 // labeled_argument = ( identifier ":" argument ) .
@@ -76,7 +85,15 @@ func LabeledArgument(tokens []tok.Token) (arg *ast.LabeledArgument, remainder []
 	// fmt.Println("LabeledArgument", tokens)
 
 	var identifier *ast.Identifier
-	if identifier, remainder, err = ArgumentLabel(tokens); err != nil {
+	var ordinal *ast.IntegerLiteral
+	if numericArgumentLabel(tokens) {
+		ordinal, remainder, err = DecimalLiteral(tokens)
+		if _, parseErr := strconv.ParseInt(strings.ReplaceAll(ordinal.Value, "_", ""), 10, 64); parseErr != nil {
+			ordinal.Overflow = true
+			ordinal.IntegerValue = 0
+		}
+		remainder = remainder[1:]
+	} else if identifier, remainder, err = ArgumentLabel(tokens); err != nil {
 		return nil, remainder, err
 	}
 
@@ -85,7 +102,9 @@ func LabeledArgument(tokens []tok.Token) (arg *ast.LabeledArgument, remainder []
 		return nil, remainder, err
 	}
 
-	return ast.NewLabeledArgument(identifier, argument), remainder, nil
+	result := ast.NewLabeledArgument(identifier, argument)
+	result.Ordinal = ordinal
+	return result, remainder, nil
 }
 
 // labeled_arguments = labeled_argument { "," ( labeled_argument ) } .

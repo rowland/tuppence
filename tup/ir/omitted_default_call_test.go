@@ -99,6 +99,14 @@ func TestGeneratedConstructorCallOmittingDefault(t *testing.T) {
 	if !ok || len(plan.Defaults) != 1 || plan.Defaults[0].Parameter != 1 || plan.Defaults[0].Default != constructor.Parameters[1].Default {
 		t.Fatalf("default mapping lost: %#v, ok=%v", plan, ok)
 	}
+	numeric := call
+	numeric.Arguments = []CallArgument{numericArg(0, 20)}
+	if got := p.FindCallCandidates(numeric); len(got) != 1 || got[0] != constructor.ID {
+		t.Fatalf("numeric constructor candidate: %v", got)
+	}
+	if got, ok := p.ResolveCallPlan(numeric, constructor.ID); !ok || len(got.Arguments) != 1 || got.Arguments[0].Parameter != 0 || len(got.Defaults) != 1 {
+		t.Fatalf("numeric constructor plan: %+v, %v", got, ok)
+	}
 	named := call
 	named.Arguments = []CallArgument{{Name: "required", Type: 20}}
 	if got := p.FindCallCandidates(named); len(got) != 1 {
@@ -121,5 +129,8 @@ func TestGeneratedConstructorCallOmittingDefault(t *testing.T) {
 	ids = p.FindCallCandidates(call)
 	if len(ids) != 1 || ids[0] != 40 {
 		t.Fatalf("exact overload must win: %v", ids)
+	}
+	if got := p.FindCallCandidates(numeric); len(got) != 1 || got[0] != 40 {
+		t.Fatalf("exact constructor overload must win for numeric label: %v", got)
 	}
 }

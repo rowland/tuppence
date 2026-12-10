@@ -2,9 +2,12 @@ package ir
 
 import (
 	"fmt"
+	"math/big"
 	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
+	"github.com/rowland/tuppence/tup/tok"
 )
 
 // This slice resolves a single unqualified contract selector declared in the
@@ -162,7 +165,7 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, contr
 		// The lowerer already checks the types and effect. Names on a direct
 		// call must additionally bind to slots in the contract signature.
 		if binary && (!slices.ContainsFunc(f.Requirements, func(member OperationRequirement) bool { return member.Name == operation.Name }) ||
-			(operation.argumentNames != [2]string{} && !matchesContractArgumentNames(nested, operation))) {
+			(operation.hasLabels && !matchesContractArgumentNames(nested, operation))) {
 			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover operation %q", operation.Name), operation.Origin)
 		}
 		if binary && operation.ufcs {
@@ -239,12 +242,34 @@ func parsedFieldBoundCall(expression ast.Expression, formal string, files Source
 		operation.Arguments[firstExplicit+i] = arg.Expr
 	}
 	for i, arg := range named {
-		if arg == nil || arg.Identifier == nil || arg.Identifier.Name == "" || arg.Identifier.Name == "_" || arg.Argument == nil || arg.Argument.Spread {
+		if arg == nil || arg.Argument == nil || arg.Argument.Spread || (arg.Identifier == nil) == (arg.Ordinal == nil) {
 			return ParsedOperatorCall{}, false
 		}
 		slot := firstExplicit + len(positional) + i
 		operation.Arguments[slot] = arg.Argument.Expr
-		operation.argumentNames[slot] = arg.Identifier.Name
+		operation.hasLabels = true
+		if arg.Identifier != nil {
+			if arg.Identifier.Name == "" || arg.Identifier.Name == "_" {
+				return ParsedOperatorCall{}, false
+			}
+			operation.callArguments[slot].Name = arg.Identifier.Name
+		} else {
+			tokens, tokenErr := tok.Tokenize([]byte(arg.Ordinal.Value), "")
+			if tokenErr != nil || len(tokens) != 2 || tokens[0].Value() != arg.Ordinal.Value {
+				return ParsedOperatorCall{}, false
+			}
+			_, rest, parseErr := parse.DecimalLiteral(tokens)
+			if parseErr != nil || len(rest) != 1 || rest[0].Type != tok.TokEOF {
+				return ParsedOperatorCall{}, false
+			}
+			_, _, magnitude, valid := integerLiteralFacts(arg.Ordinal.Value)
+			value := new(big.Int).SetBytes(magnitude)
+			if !valid || !value.IsInt64() || int64(int(value.Int64())) != value.Int64() {
+				return ParsedOperatorCall{}, false
+			}
+			ordinal := int(value.Int64())
+			operation.callArguments[slot].Ordinal = &ordinal
+		}
 	}
 	origin := parsedFunctionOriginNode(call, files)
 	file, ok := files.Find(origin.Primary.File)
@@ -257,11 +282,7 @@ func parsedFieldBoundCall(expression ast.Expression, formal string, files Source
 
 // Check coverage against the contract's source labels, not the eventual provider's.
 func matchesContractArgumentNames(bound *ast.TypeDeclaration, operation ParsedOperatorCall) bool {
-	var arguments [2]CallArgument
-	for i, name := range operation.argumentNames {
-		arguments[i].Name = name
-	}
-	call := CallExpr{Arguments: arguments[:]}
+	call := CallExpr{Arguments: operation.callArguments[:]}
 	for _, entry := range bound.RHS.(*ast.ContractDeclaration).Members.Members {
 		member := entry.(*ast.ContractFunction)
 		if member.LHS.Name.Name != operation.Name {

@@ -1,11 +1,25 @@
 package parse
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/source"
 	"github.com/rowland/tuppence/tup/tok"
 )
+
+func TestMetaExpressionRejectsNumericKey(t *testing.T) {
+	for _, input := range []string{"$(0: x)", "$(name: x, 2: y)"} {
+		tokens, err := tok.Tokenize([]byte(input), "test.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, _, err = Expression(tokens)
+		if err == nil || !strings.Contains(err.Error(), "meta expression key") {
+			t.Fatalf("Expression(%q): expected meta expression key diagnostic, got %v", input, err)
+		}
+	}
+}
 
 func TestMetaExpression(t *testing.T) {
 	tests := []struct {
@@ -28,6 +42,11 @@ func TestMetaExpression(t *testing.T) {
 				"hash":      `"hello"`,
 				"algorithm": `"sha256"`,
 			},
+		},
+		{
+			name:  "trailing comma followed by comment",
+			input: "$(name: x, # comment\n)",
+			want:  map[string]string{"name": "x"},
 		},
 		{
 			name:    "missing labeled arguments",

@@ -270,7 +270,7 @@ iterable = expression .
 
 iterable_header = assignment_lhs "in" iterable .
 
-labeled_argument = ( identifier ":" argument ) .
+labeled_argument = ( identifier | decimal_literal ) ":" argument .
 
 labeled_arguments = labeled_argument { "," ( labeled_argument ) } .
 
@@ -288,7 +288,7 @@ labeled_pattern = "(" identifier ":" pattern { "," identifier ":" pattern } ")" 
 
 labeled_rest_parameter = annotations identifier ":" rest_parameter .
 
-labeled_tuple = "(" labeled_arguments [ "," ] ")" .
+labeled_tuple = "(" identifier ":" argument { "," identifier ":" argument } [ "," ] ")" .
 
 labeled_tuple_member = identifier ":" tuple_member .
 

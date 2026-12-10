@@ -19,22 +19,28 @@ func MetaExpression(tokens []tok.Token) (expr *ast.MetaExpression, remainder []t
 		return nil, remainder, errorExpectingTokenType(tok.TokOpenParen, remainder)
 	}
 
-	var labeledArgs *ast.LabeledArguments
-	if labeledArgs, remainder, err = LabeledArguments(remainder); err == ErrNoMatch {
-		return nil, remainder, errorExpecting("labeled argument", remainder)
-	} else if err != nil {
-		return nil, remainder, err
+	keyValues := make(map[string]ast.Node)
+	for {
+		if numericArgumentLabel(remainder) {
+			return nil, remainder, errorExpecting("identifier as meta expression key", remainder)
+		}
+		var arg *ast.LabeledArgument
+		if arg, remainder, err = LabeledArgument(remainder); err == ErrNoMatch {
+			return nil, remainder, errorExpecting("labeled argument", remainder)
+		} else if err != nil {
+			return nil, remainder, err
+		}
+		keyValues[arg.Identifier.Name] = arg.Argument
+		var comma bool
+		remainder, comma = Comma(remainder)
+		next := skipTrivia(remainder)
+		if !comma || (len(next) > 0 && next[0].Type == tok.TokCloseParen) {
+			break
+		}
 	}
-
-	remainder, _ = Comma(remainder)
 
 	if remainder, found = CloseParen(remainder); !found {
 		return nil, remainder, errorExpectingTokenType(tok.TokCloseParen, remainder)
-	}
-
-	keyValues := make(map[string]ast.Node, len(labeledArgs.Args))
-	for _, arg := range labeledArgs.Args {
-		keyValues[arg.Identifier.Name] = arg.Argument
 	}
 
 	return ast.NewMetaExpression(keyValues), remainder, nil

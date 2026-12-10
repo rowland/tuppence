@@ -32,7 +32,10 @@ type IntegerLiteral struct {
 	BaseNode
 	Value        string
 	IntegerValue int64
-	Base         int
+	// Overflow is set for numeric argument labels that do not fit in int64.
+	// Value remains authoritative; IntegerValue is invalid when Overflow is true.
+	Overflow bool
+	Base     int
 }
 
 func (i *IntegerLiteral) String() string {
