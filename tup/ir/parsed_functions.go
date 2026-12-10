@@ -389,6 +389,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			for _, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter)
+				if diagnostic, bad := invalidTupleFieldDiagnostic(node, files); bad {
+					diagnostics = append(diagnostics, diagnostic)
+					continue
+				}
 				spec, ok := parsedFunctionTypeSpec(node, scope, files)
 				if !ok {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
@@ -400,6 +404,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				}
 			}
 			if declaration.Type.ReturnType != nil {
+				if diagnostic, bad := invalidTupleFieldDiagnostic(declaration.Type.ReturnType, files); bad {
+					diagnostics = append(diagnostics, diagnostic)
+					continue
+				}
 				spec, ok := parsedFunctionResultSpec(declaration.Type.ReturnType, scope, files)
 				if !ok && !declaration.Type.InferredReturn {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function result type is not representable", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
@@ -424,9 +432,22 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		usedTypes[typ.ID] = true
 	}
 	var stagedTypes TypeTable
+	invalidBodyTypes := make(map[TypeID]bool)
 	// Keep signature-generated IDs separate from declaration-derived IDs.
 	var nextType TypeID = 0x73000000
 	addType := func(typ Type) TypeID {
+		// Anonymous tuple identity is the ordered member types and field names.
+		// A declared tuple with the same shape stays a different type.
+		if typ.Kind == TypeTuple {
+			for _, existing := range stagedTypes {
+				if invalidBodyTypes[existing.ID] || existing.Kind != TypeTuple || existing.Declaration.Valid() || existing.DefaultConstructor.Valid() {
+					continue
+				}
+				if slices.Equal(existing.Elements, typ.Elements) && slices.Equal(existing.ElementNames, typ.ElementNames) && slices.Equal(existing.ElementDefaults, typ.ElementDefaults) {
+					return existing.ID
+				}
+			}
+		}
 		for usedTypes[nextType] {
 			nextType++
 		}
@@ -436,7 +457,6 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return typ.ID
 	}
 	var resolved, publishedResolved []ResolvedTypeReference
-	invalidBodyTypes := make(map[TypeID]bool)
 	var resolutionDiagnostics []Diagnostic
 	privateResolutionFailed := false
 	for i := range pending {
@@ -523,19 +543,15 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		decl := candidate.declaration
 		var signature []Type
 		for _, parameter := range candidate.parameters {
-			term := resolveTerm(parameter.spec)
+			term := anonymousTupleTerm(resolveTerm(parameter.spec), parameter.spec)
 			if !candidate.invalidBody {
 				typeID := materialize(term)
 				candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
 			}
-			// Keep tuple labels in the comparison without changing stored types.
-			if parameter.spec.structured != nil {
-				term.ElementNames = parameter.spec.structured.elementNames
-			}
 			signature = append(signature, term)
 		}
 		if candidate.result != nil && !candidate.invalidBody {
-			candidate.function.Result = materialize(resolveTerm(*candidate.result))
+			candidate.function.Result = materialize(anonymousTupleTerm(resolveTerm(*candidate.result), *candidate.result))
 		}
 		key := scopedName{decl.Scope, decl.Name}
 		// In addition to modeled local functions, check module overloads
@@ -650,6 +666,16 @@ func sameLocalSignatureTerm(left, right Type) bool {
 		left.FixedLength == right.FixedLength && left.Length == right.Length &&
 		left.ErrorPlaceholder == right.ErrorPlaceholder &&
 		slices.Equal(left.Elements, right.Elements) && slices.Equal(left.ElementNames, right.ElementNames)
+}
+
+// anonymousTupleTerm copies identifier labels onto a structural tuple.
+// Positional tuples keep a nil name list. Names are part of anonymous identity.
+func anonymousTupleTerm(term Type, spec pendingFunctionType) Type {
+	if spec.structured == nil || spec.structured.kind != TypeTuple || spec.structured.elementNames == nil {
+		return term
+	}
+	term.ElementNames = append([]string(nil), spec.structured.elementNames...)
+	return term
 }
 
 func materializeFunctionStructured(structured *pendingFunctionStructured, resolved map[TypeReferenceID]TypeID) Type {
@@ -838,6 +864,47 @@ func parsedFunctionParameter(parameter ast.FunctionTypeParameter) (string, ast.N
 		}
 	}
 	return name, nil
+}
+
+// invalidTupleFieldDiagnostic rejects tuple field names that a declared tuple
+// would reject. Signature lowering must not publish that shape.
+func invalidTupleFieldDiagnostic(node ast.Node, files SourceFileTable) (Diagnostic, bool) {
+	if node == nil {
+		return Diagnostic{}, false
+	}
+	switch n := node.(type) {
+	case *ast.ReturnType:
+		child, _ := n.Type.(ast.Node)
+		return invalidTupleFieldDiagnostic(child, files)
+	case *ast.TupleType:
+		names := parsedTupleElementNames(n)
+		if invalid := invalidTupleElementName(names); invalid >= 0 {
+			originNode := ast.Node(n)
+			if labeled, ok := n.Members[invalid].(*ast.LabeledTupleTypeMember); ok && labeled != nil && labeled.Identifier != nil {
+				originNode = labeled.Identifier
+			}
+			return Diagnostic{Severity: SeverityError, Code: "TUPLE_FIELD_NAMES_INVALID", Message: "tuple field names must be valid and unique", Origin: parsedFunctionOriginNode(originNode, files)}, true
+		}
+		for _, member := range n.Members {
+			var child ast.Node
+			switch member := member.(type) {
+			case *ast.TupleTypeMember:
+				if member != nil {
+					child, _ = member.Type.(ast.Node)
+				}
+			case *ast.LabeledTupleTypeMember:
+				if member != nil {
+					child, _ = member.Type.(ast.Node)
+				}
+			default:
+				continue
+			}
+			if diagnostic, found := invalidTupleFieldDiagnostic(child, files); found {
+				return diagnostic, true
+			}
+		}
+	}
+	return Diagnostic{}, false
 }
 
 func parsedFunctionTypeReference(node ast.Node, scope ScopeID, files SourceFileTable) (TypeReference, bool) {
