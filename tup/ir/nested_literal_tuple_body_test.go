@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -23,6 +24,67 @@ func compileNestedLiteralMain(t *testing.T, text string) (IndexedProgram, Diagno
 	parsed := map[ModuleID]*ast.Module{1: module}
 	sources := map[FileID]*source.Source{1: src}
 	p, invalid := BuildIndexedProgram([]string{"main.tup"}, CompilationTarget{
+		OS: "linux", Architecture: "amd64", PrimaryPath: "main",
+	}, PrologConfig{})
+	if len(invalid) != 0 {
+		t.Fatal(invalid)
+	}
+	mainID := p.PrimaryModule
+	scopeID := ScopeID(mainID)
+	mainMod, ok := p.Modules.Find(mainID)
+	if !ok {
+		t.Fatal("main module missing")
+	}
+	origin := mainMod.Origin
+	wordDecl := DeclID(100)
+	newDecl := DeclID(101)
+	wordType := TypeID(100)
+	newFn := FunctionID(100)
+	p.Declarations = append(p.Declarations,
+		Declaration{ID: wordDecl, Scope: scopeID, Name: "Word", Kind: DeclType, Exported: true, Origin: origin},
+		Declaration{ID: newDecl, Scope: scopeID, Name: "new", Kind: DeclFunction, OwnerType: wordDecl, Origin: origin},
+	)
+	p.Types = append(p.Types, Type{ID: wordType, Name: "Word", Kind: TypeNominal, Declaration: wordDecl, HomeModule: mainID, Origin: origin})
+	p.Functions = append(p.Functions, Function{
+		ID: newFn, Declaration: newDecl, Parameters: []FunctionParameter{{Storage: StorageI8}},
+		Result: wordType, Storage: StorageI8, Effect: EffectPure, Origin: origin,
+	})
+	for i := range p.Scopes {
+		if p.Scopes[i].ID == scopeID {
+			p.Scopes[i].Entries = append(p.Scopes[i].Entries,
+				ScopeEntry{Name: "Word", Declaration: wordDecl},
+				ScopeEntry{Name: "new", Declaration: newDecl},
+			)
+		}
+	}
+	p.LiteralDefaults = LiteralDefaults{Int: wordType, IntConstructor: newFn}
+	p.compileParsedModules(parsed)
+	return p, p.DiagnosticReport(sources)
+}
+
+func buildSelectiveWithLiteralDefaults(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
+	t.Helper()
+	names := []string{provider, "main"}
+	slices.Sort(names)
+	var filenames []string
+	parsed := make(map[ModuleID]*ast.Module)
+	sources := make(map[FileID]*source.Source)
+	for i, name := range names {
+		text := library
+		if name == "main" {
+			text = consumer
+		}
+		filename := name + ".tup"
+		filenames = append(filenames, filename)
+		id := ModuleID(i + 1)
+		sources[FileID(id)] = source.NewSource([]byte(text), filename)
+		var err error
+		parsed[id], err = parse.Module(sources[FileID(id)], ast.NewModule(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, invalid := BuildIndexedProgram(filenames, CompilationTarget{
 		OS: "linux", Architecture: "amd64", PrimaryPath: "main",
 	}, PrologConfig{})
 	if len(invalid) != 0 {
@@ -153,6 +215,105 @@ func assertNestedLiteralTupleBody(t *testing.T, p IndexedProgram, fn Function) {
 	outerThird, _ := p.Expressions.Find(fn.BodyTuple.Members[1])
 	if outerThird.LiteralText != "3" {
 		t.Fatalf("third literal = %#v", outerThird)
+	}
+}
+
+func TestMixedNestedLiteralImportBodyLowers(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const consumer = "Int = Word\n(right, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { ((1, right), third) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertMixedNestedLiteralImportBody(t, p, fn)
+}
+
+func TestMixedNestedLiteralImportBodyAcceptsReturn(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const importLine = "Int = Word\n(right, third) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ ((1, right), third) }",
+		"{ return ((1, right), third) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertMixedNestedLiteralImportBody(t, p, fn)
+		})
+	}
+}
+
+func TestMixedNestedLiteralImportReturnMatchesBareBody(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const consumer = "Int = Word\n(right, third) = import(\"lib\")\n" +
+		"bare = fn() ((Int, Int), Int) { ((1, right), third) }\n" +
+		"ret = fn() ((Int, Int), Int) { return ((1, right), third) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+	bare, bareOK := functionByName(p, "bare")
+	ret, retOK := functionByName(p, "ret")
+	if len(report.Diagnostics) != 0 || !bareOK || !retOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertMixedNestedLiteralImportBody(t, p, bare)
+	assertMixedNestedLiteralImportBody(t, p, ret)
+	if bare.Result != ret.Result {
+		t.Fatalf("result mismatch: %v vs %v", bare.Result, ret.Result)
+	}
+	compareMixedNestedBodyMembers(t, p, bare, ret)
+}
+
+func compareMixedNestedBodyMembers(t *testing.T, p IndexedProgram, bare, ret Function) {
+	t.Helper()
+	bareInner := bare.BodyTuple.Nested[0]
+	retInner := ret.BodyTuple.Nested[0]
+	bareLit, _ := p.Expressions.Find(bareInner.Members[0])
+	retLit, _ := p.Expressions.Find(retInner.Members[0])
+	if bareLit.LiteralText != retLit.LiteralText || bareLit.Literal != retLit.Literal {
+		t.Fatalf("inner literal: bare=%#v ret=%#v", bareLit, retLit)
+	}
+	bareRight, _ := p.Expressions.Find(bareInner.Members[1])
+	retRight, _ := p.Expressions.Find(retInner.Members[1])
+	if bareRight.Declaration != retRight.Declaration || bareRight.Name != retRight.Name {
+		t.Fatalf("right ref: bare=%#v ret=%#v", bareRight, retRight)
+	}
+	bareThird, _ := p.Expressions.Find(bare.BodyTuple.Members[1])
+	retThird, _ := p.Expressions.Find(ret.BodyTuple.Members[1])
+	if bareThird.Declaration != retThird.Declaration || bareThird.Name != retThird.Name {
+		t.Fatalf("third ref: bare=%#v ret=%#v", bareThird, retThird)
+	}
+}
+
+func assertMixedNestedLiteralImportBody(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if fn.BodyTuple == nil {
+		t.Fatalf("body not lowered: %s", p.Dump())
+	}
+	if fn.BodyTuple.Nested == nil || fn.BodyTuple.Nested[0] == nil || fn.BodyTuple.Nested[1] != nil {
+		t.Fatalf("outer nested layout = %#v", fn.BodyTuple.Nested)
+	}
+	inner := fn.BodyTuple.Nested[0]
+	if len(inner.Members) != 2 || inner.Nested != nil || fn.BodyTuple.Members[0].Valid() || !fn.BodyTuple.Members[1].Valid() {
+		t.Fatalf("slots = inner %#v outer %#v", inner, fn.BodyTuple.Members)
+	}
+	lit, found := p.Expressions.Find(inner.Members[0])
+	if !found || !lit.Literal.Valid() || lit.Literal != LiteralInteger || lit.LiteralText != "1" {
+		t.Fatalf("inner[0] literal = %#v", lit)
+	}
+	rightDecl := declarationByName(p, "right")
+	rightExpr, found := p.Expressions.Find(inner.Members[1])
+	if !found || rightExpr.Declaration != rightDecl.ID || rightExpr.Name != "right" {
+		t.Fatalf("inner[1] right = %#v", rightExpr)
+	}
+	thirdDecl := declarationByName(p, "third")
+	thirdExpr, found := p.Expressions.Find(fn.BodyTuple.Members[1])
+	if !found || thirdExpr.Declaration != thirdDecl.ID || thirdExpr.Name != "third" {
+		t.Fatalf("outer third = %#v", thirdExpr)
 	}
 }
 
