@@ -100,18 +100,74 @@ func TestNestedImportReferenceTupleBodyLowers(t *testing.T) {
 		"use = fn() ((Int, Int), Int) { ((left, right), third) }\n"
 	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
 	fn, ok := functionByName(p, "use")
-	if len(report.Diagnostics) != 0 || !ok || fn.BodyTuple == nil || len(p.Expressions) != 3 || !p.Valid() {
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
 		t.Fatalf("nested import reference tuple body was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertDecomposedNestedImportBody(t, p, fn)
+}
+
+func TestStructuredDecomposedImportBodyAcceptsReturn(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const importLine = "Int: type ()\n(left, right, third) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ ((left, right), third) }",
+		"{ return ((left, right), third) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertDecomposedNestedImportBody(t, p, fn)
+		})
+	}
+}
+
+func TestStructuredDecomposedImportReturnMatchesBareBody(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
+		"bare = fn() ((Int, Int), Int) { ((left, right), third) }\n" +
+		"ret = fn() ((Int, Int), Int) { return ((left, right), third) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	bare, bareOK := functionByName(p, "bare")
+	ret, retOK := functionByName(p, "ret")
+	if len(report.Diagnostics) != 0 || !bareOK || !retOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertDecomposedNestedImportBody(t, p, bare)
+	assertDecomposedNestedImportBody(t, p, ret)
+	if bare.Result != ret.Result {
+		t.Fatalf("result mismatch: %v vs %v", bare.Result, ret.Result)
+	}
+	bareInner := bare.BodyTuple.Nested[0]
+	retInner := ret.BodyTuple.Nested[0]
+	for i := range bareInner.Members {
+		bareExpr, _ := p.Expressions.Find(bareInner.Members[i])
+		retExpr, _ := p.Expressions.Find(retInner.Members[i])
+		if bareExpr.Declaration != retExpr.Declaration || bareExpr.Name != retExpr.Name {
+			t.Fatalf("inner[%d]: bare=%#v ret=%#v", i, bareExpr, retExpr)
+		}
+	}
+	bareThird, _ := p.Expressions.Find(bare.BodyTuple.Members[1])
+	retThird, _ := p.Expressions.Find(ret.BodyTuple.Members[1])
+	if bareThird.Declaration != retThird.Declaration || bareThird.Name != retThird.Name {
+		t.Fatalf("third: bare=%#v ret=%#v", bareThird, retThird)
+	}
+}
+
+func assertDecomposedNestedImportBody(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if fn.BodyTuple == nil {
+		t.Fatalf("body not lowered: bodyTuple=%#v\n%s", fn.BodyTuple, p.Dump())
 	}
 	if fn.BodyTuple.Nested == nil || fn.BodyTuple.Nested[0] == nil || fn.BodyTuple.Nested[1] != nil {
 		t.Fatalf("outer nested layout = %#v", fn.BodyTuple.Nested)
 	}
 	inner := fn.BodyTuple.Nested[0]
-	if len(inner.Members) != 2 || inner.Nested != nil {
-		t.Fatalf("inner body = %#v", inner)
-	}
-	if fn.BodyTuple.Members[0].Valid() || !fn.BodyTuple.Members[1].Valid() {
-		t.Fatalf("outer scalar slot = %#v", fn.BodyTuple.Members)
+	if len(inner.Members) != 2 || inner.Nested != nil || fn.BodyTuple.Members[0].Valid() || !fn.BodyTuple.Members[1].Valid() {
+		t.Fatalf("inner/outer slots = %#v %#v", inner, fn.BodyTuple.Members)
 	}
 	for i, name := range []string{"left", "right"} {
 		decl := declarationByName(p, name)
