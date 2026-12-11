@@ -464,6 +464,85 @@ func TestParsedNumericStructuredNestedTupleBodyReference(t *testing.T) {
 	}
 }
 
+func TestNumericStructuredImportOnlyNestedBodyLowers(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { (1: third, 0: (1: right, 0: left)) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertNumericDecomposedNestedImportBody(t, p, fn)
+}
+
+func TestNumericStructuredImportOnlyMatchesPositional(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const importLine = "Int: type ()\n(left, right, third) = import(\"lib\")\n"
+	positional, reportPos := buildSelectiveFunctions(t, "lib", library, importLine+
+		"pos = fn() ((Int, Int), Int) { ((left, right), third) }\n")
+	numeric, reportNum := buildSelectiveFunctions(t, "lib", library, importLine+
+		"num = fn() ((Int, Int), Int) { (1: third, 0: (1: right, 0: left)) }\n")
+	pos, posOK := functionByName(positional, "pos")
+	num, numOK := functionByName(numeric, "num")
+	if len(reportPos.Diagnostics) != 0 || len(reportNum.Diagnostics) != 0 || !posOK || !numOK || !positional.Valid() || !numeric.Valid() {
+		t.Fatalf("build failed: pos=%+v num=%+v", reportPos.Diagnostics, reportNum.Diagnostics)
+	}
+	if pos.Result != num.Result {
+		t.Fatalf("result mismatch: %v vs %v", pos.Result, num.Result)
+	}
+	assertDecomposedNestedImportBody(t, positional, pos)
+	assertNumericDecomposedNestedImportBody(t, numeric, num)
+	compareDecomposedImportBodiesByName(t, positional, pos, numeric, num)
+}
+
+func TestNumericStructuredImportOnlyBodyAcceptsReturn(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const importLine = "Int: type ()\n(left, right, third) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ (1: third, 0: (1: right, 0: left)) }",
+		"{ return (1: third, 0: (1: right, 0: left)) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertNumericDecomposedNestedImportBody(t, p, fn)
+		})
+	}
+}
+
+func TestParsedNumericStructuredImportOnlyNestedTupleBodyReference(t *testing.T) {
+	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { (1: third, 0: (1: right, 0: left)) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[2].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 2, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedPositionalTupleBodyReference(fn, owner, files)
+	if !ok || body.structured == nil || len(body.structured.members) != 2 {
+		t.Fatalf("parse = %v %#v", ok, body)
+	}
+	if body.structured.members[0].ref == nil || body.structured.members[0].ref.name != "third" ||
+		body.structured.members[1].nested == nil ||
+		!slices.Equal(body.structured.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("outer = %#v", body.structured)
+	}
+	inner := body.structured.members[1].nested
+	if len(inner.members) != 2 || inner.members[0].ref == nil || inner.members[0].ref.name != "right" ||
+		inner.members[1].ref == nil || inner.members[1].ref.name != "left" ||
+		!slices.Equal(inner.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner = %#v", inner)
+	}
+}
+
 func TestNestedImportReferenceTupleBodyLowers(t *testing.T) {
 	const library = "left: 1\nright: 2\nthird: 3\n"
 	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
@@ -524,6 +603,74 @@ func TestStructuredDecomposedImportReturnMatchesBareBody(t *testing.T) {
 	retThird, _ := p.Expressions.Find(ret.BodyTuple.Members[1])
 	if bareThird.Declaration != retThird.Declaration || bareThird.Name != retThird.Name {
 		t.Fatalf("third: bare=%#v ret=%#v", bareThird, retThird)
+	}
+}
+
+func nestedImportRefByName(p IndexedProgram, body *TupleBody, name string) (ReferenceExpr, bool) {
+	if body == nil {
+		return ReferenceExpr{}, false
+	}
+	collect := func(tb *TupleBody) (ReferenceExpr, bool) {
+		if tb == nil {
+			return ReferenceExpr{}, false
+		}
+		for _, id := range tb.Members {
+			if !id.Valid() {
+				continue
+			}
+			expr, found := p.Expressions.Find(id)
+			if found && expr.Name == name {
+				return expr, true
+			}
+		}
+		return ReferenceExpr{}, false
+	}
+	if expr, ok := collect(body); ok {
+		return expr, true
+	}
+	if inner := decomposedNestedInnerSlot(body); inner != nil {
+		return collect(inner)
+	}
+	return ReferenceExpr{}, false
+}
+
+func compareDecomposedImportBodiesByName(t *testing.T, pPos IndexedProgram, pos Function, pNum IndexedProgram, num Function) {
+	t.Helper()
+	for _, name := range []string{"left", "right", "third"} {
+		posExpr, posOK := nestedImportRefByName(pPos, pos.BodyTuple, name)
+		numExpr, numOK := nestedImportRefByName(pNum, num.BodyTuple, name)
+		if !posOK || !numOK || posExpr.Declaration != numExpr.Declaration || posExpr.Name != numExpr.Name {
+			t.Fatalf("%q: pos=%#v ok=%v num=%#v ok=%v", name, posExpr, posOK, numExpr, numOK)
+		}
+	}
+}
+
+func assertNumericDecomposedNestedImportBody(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if fn.BodyTuple == nil {
+		t.Fatalf("body not lowered: bodyTuple=%#v\n%s", fn.BodyTuple, p.Dump())
+	}
+	inner := decomposedNestedInnerSlot(fn.BodyTuple)
+	if inner == nil || len(inner.Members) != 2 || inner.Nested != nil {
+		t.Fatalf("inner layout = %#v nested=%#v", inner, fn.BodyTuple.Nested)
+	}
+	if !slices.Equal(inner.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner logical slots = %#v", inner.LogicalSlots)
+	}
+	if !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("outer logical slots = %#v", fn.BodyTuple.LogicalSlots)
+	}
+	for _, name := range []string{"left", "right"} {
+		decl := declarationByName(p, name)
+		expr, found := nestedImportRefByName(p, fn.BodyTuple, name)
+		if !found || expr.Declaration != decl.ID || expr.Name != name {
+			t.Fatalf("inner ref %q = %#v found=%v", name, expr, found)
+		}
+	}
+	thirdDecl := declarationByName(p, "third")
+	thirdExpr, found := nestedImportRefByName(p, fn.BodyTuple, "third")
+	if !found || thirdExpr.Declaration != thirdDecl.ID || thirdExpr.Name != "third" {
+		t.Fatalf("third ref = %#v found=%v", thirdExpr, found)
 	}
 }
 
