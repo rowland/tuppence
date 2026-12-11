@@ -79,13 +79,22 @@ func parsedStructuredPositionalTupleBodyReference(fn *ast.FunctionDeclaration, o
 	return parsedPositionalTupleBody{structured: &structured}, true
 }
 
+func structuredBodyHasNested(body parsedStructuredTupleBody) bool {
+	for _, member := range body.members {
+		if member.nested != nil {
+			return true
+		}
+	}
+	return false
+}
+
 func structuredTupleBodyNeedsStructuredLowering(body parsedStructuredTupleBody) bool {
 	for _, member := range body.members {
 		if member.nested != nil || member.literal != nil {
 			return true
 		}
 	}
-	return false
+	return body.identifierLabels
 }
 
 func parseStructuredTupleLiteral(expr ast.Node, fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedStructuredTupleBody, bool) {
@@ -573,6 +582,9 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, struct
 	}
 	result, found := p.Types.Find(fn.Result)
 	if !found || result.Kind != TypeTuple || len(result.Elements) != len(structured.members) {
+		return
+	}
+	if structured.identifierLabels && !structuredBodyHasNested(*structured) && result.ElementNames == nil {
 		return
 	}
 	scope, ok := p.addFunctionBodyScope(fn, nextScope)
