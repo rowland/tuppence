@@ -96,6 +96,86 @@ func TestIdentifierLabeledFlatPositionalResultIsNotLowered(t *testing.T) {
 	}
 }
 
+func assertFlatNamedLiteralBodyLogicalOrder(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if fn.BodyTuple == nil || len(fn.BodyTuple.Members) != 2 {
+		t.Fatalf("body tuple = %#v", fn.BodyTuple)
+	}
+	if !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("logical slots = %#v", fn.BodyTuple.LogicalSlots)
+	}
+	logicalLeft, logicalRight := fn.BodyTuple.Members[1], fn.BodyTuple.Members[0]
+	leftExpr, leftOK := p.Expressions.Find(logicalLeft)
+	rightExpr, rightOK := p.Expressions.Find(logicalRight)
+	if !leftOK || !rightOK || !leftExpr.Literal.Valid() || leftExpr.LiteralText != "1" ||
+		!rightExpr.Literal.Valid() || rightExpr.LiteralText != "2" {
+		t.Fatalf("logical literals left=%#v right=%#v", leftExpr, rightExpr)
+	}
+}
+
+func compareFlatNamedLiteralBodies(t *testing.T, pA IndexedProgram, fnA Function, pB IndexedProgram, fnB Function) {
+	t.Helper()
+	for logical := range 2 {
+		sourceA := logical
+		sourceB := logical
+		if fnA.BodyTuple.LogicalSlots != nil {
+			sourceA = int(fnA.BodyTuple.LogicalSlots[logical])
+		}
+		if fnB.BodyTuple.LogicalSlots != nil {
+			sourceB = int(fnB.BodyTuple.LogicalSlots[logical])
+		}
+		a, _ := pA.Expressions.Find(fnA.BodyTuple.Members[sourceA])
+		b, _ := pB.Expressions.Find(fnB.BodyTuple.Members[sourceB])
+		if a.LiteralText != b.LiteralText || a.Literal != b.Literal || a.ResolvedType != b.ResolvedType {
+			t.Fatalf("slot %d: a=%#v b=%#v", logical, a, b)
+		}
+	}
+}
+
+func TestIdentifierLabeledFlatNamedResultLiteralPermutedBodyLowers(t *testing.T) {
+	const consumer = "Int = Word\n" +
+		"use = fn() (left: Int, right: Int) { (right: 2, left: 1) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertFlatNamedLiteralBodyLogicalOrder(t, p, fn)
+}
+
+func TestIdentifierLabeledFlatNamedResultLiteralMatchesPositional(t *testing.T) {
+	const importLine = "Int = Word\n"
+	const sig = "(left: Int, right: Int) "
+	positional, reportPos := buildSelectiveWithLiteralDefaults(t, "lib", "", importLine+
+		"pos = fn() "+sig+"{ (1, 2) }\n")
+	labeled, reportLab := buildSelectiveWithLiteralDefaults(t, "lib", "", importLine+
+		"lab = fn() "+sig+"{ (right: 2, left: 1) }\n")
+	pos, posOK := functionByName(positional, "pos")
+	lab, labOK := functionByName(labeled, "lab")
+	if len(reportPos.Diagnostics) != 0 || len(reportLab.Diagnostics) != 0 || !posOK || !labOK || !positional.Valid() || !labeled.Valid() {
+		t.Fatalf("build failed")
+	}
+	compareFlatNamedLiteralBodies(t, positional, pos, labeled, lab)
+}
+
+func TestIdentifierLabeledFlatNamedResultLiteralBodyAcceptsReturn(t *testing.T) {
+	const importLine = "Int = Word\n"
+	for _, body := range []string{
+		"{ (right: 2, left: 1) }",
+		"{ return (right: 2, left: 1) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() (left: Int, right: Int) " + body + "\n"
+			p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertFlatNamedLiteralBodyLogicalOrder(t, p, fn)
+		})
+	}
+}
+
 func TestParsedIdentifierLabeledFlatTupleBodyReference(t *testing.T) {
 	const consumer = "Int: type ()\n(left, right) = import(\"lib\")\n" +
 		"use = fn() (left: Int, right: Int) { (right: right, left: left) }\n"
@@ -110,6 +190,25 @@ func TestParsedIdentifierLabeledFlatTupleBodyReference(t *testing.T) {
 	body, ok := parsedStructuredPositionalTupleBodyReference(fn, owner, files)
 	if !ok || body.structured == nil || !body.structured.identifierLabels || body.structured.numericLabels ||
 		len(body.structured.members) != 2 || body.structured.members[0].ref == nil || body.structured.members[1].ref == nil ||
+		!slices.Equal(body.structured.memberLabels, []string{"right", "left"}) {
+		t.Fatalf("parse = %v %#v", ok, body.structured)
+	}
+}
+
+func TestParsedIdentifierLabeledFlatLiteralTupleBodyReference(t *testing.T) {
+	const consumer = "Int = Word\nuse = fn() (left: Int, right: Int) { (right: 2, left: 1) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[1].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 1, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedStructuredPositionalTupleBodyReference(fn, owner, files)
+	if !ok || body.structured == nil || !body.structured.identifierLabels ||
+		len(body.structured.members) != 2 || body.structured.members[0].literal == nil || body.structured.members[0].literal.text != "2" ||
+		body.structured.members[1].literal == nil || body.structured.members[1].literal.text != "1" ||
 		!slices.Equal(body.structured.memberLabels, []string{"right", "left"}) {
 		t.Fatalf("parse = %v %#v", ok, body.structured)
 	}
