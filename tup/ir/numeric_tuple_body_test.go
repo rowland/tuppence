@@ -133,6 +133,28 @@ func TestTupleMemberFitsIntegerTupleExport(t *testing.T) {
 	}
 }
 
+func TestIntegerTupleExportPublishesNestedTupleSlot(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nleft: 1\n"
+	consumer := "Int: type ()\n(pair, left) = import(\"lib\")\nuse = fn() ((Int, Int), Int) { (pair, left) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	result, found := p.Types.Find(fn.Result)
+	intType, intOK := aliasTargetByName(p, "Int")
+	if len(report.Diagnostics) != 0 || !ok || !found || !intOK || fn.BodyTuple == nil || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("nested tuple slot body was not published: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	if result.Kind != TypeTuple || len(result.Elements) != 2 {
+		t.Fatalf("result = %#v", result)
+	}
+	nested, nestedOK := p.Types.Find(result.Elements[0])
+	if !nestedOK || nested.Kind != TypeTuple || !slices.Equal(nested.Elements, []TypeID{intType, intType}) || result.Elements[1] != intType {
+		t.Fatalf("nested slot type = %#v", nested)
+	}
+	if len(fn.BodyTuple.Members) != 2 || fn.BodyTuple.LogicalSlots != nil {
+		t.Fatalf("body tuple = %#v", fn.BodyTuple)
+	}
+}
+
 func TestIntegerTupleExportRejectsScalarSlots(t *testing.T) {
 	const library = "pair: (1: 20, 0: 10)\nleft: 1\n"
 	consumer := "Int: type ()\n(pair, left) = import(\"lib\")\nuse = fn() (Int, Int) { (pair, left) }\n"

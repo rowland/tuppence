@@ -33,8 +33,8 @@ type pendingFunctionType struct {
 }
 
 type pendingFunctionStructured struct {
-	element          TypeReference
-	elements         []TypeReference
+	member           *pendingFunctionType
+	members          []pendingFunctionType
 	elementNames     []string
 	kind             TypeKind
 	fixed            bool
@@ -584,17 +584,21 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	for _, reference := range resolved {
 		resolvedByID[reference.Reference.ID] = reference.Type
 	}
-	resolveTerm := func(spec pendingFunctionType) Type {
-		if spec.ref != nil {
-			return Type{ID: resolvedByID[spec.ref.ID]}
-		}
-		return materializeFunctionStructured(spec.structured, resolvedByID)
-	}
 	materialize := func(term Type) TypeID {
 		if term.ID.Valid() {
 			return term.ID
 		}
 		return addType(term)
+	}
+	var materializeTerm func(pendingFunctionType) TypeID
+	resolveTerm := func(spec pendingFunctionType) Type {
+		if spec.ref != nil {
+			return Type{ID: resolvedByID[spec.ref.ID]}
+		}
+		return materializeFunctionStructured(spec.structured, materializeTerm)
+	}
+	materializeTerm = func(spec pendingFunctionType) TypeID {
+		return materialize(resolveTerm(spec))
 	}
 	type parsedSignature struct {
 		parameters []Type
@@ -771,22 +775,22 @@ func anonymousTupleTerm(term Type, spec pendingFunctionType) Type {
 	return term
 }
 
-func materializeFunctionStructured(structured *pendingFunctionStructured, resolved map[TypeReferenceID]TypeID) Type {
+func materializeFunctionStructured(structured *pendingFunctionStructured, memberID func(pendingFunctionType) TypeID) Type {
 	typ := Type{Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, ErrorPlaceholder: structured.errorPlaceholder, Origin: structured.origin}
-	// An empty tuple has no element type. A nil member list would fail Type.Valid.
-	if structured.kind == TypeTuple && len(structured.elements) == 0 {
+	if structured.member != nil {
+		typ.Element = memberID(*structured.member)
+		return typ
+	}
+	if structured.kind == TypeTuple && len(structured.members) == 0 {
 		typ.Elements = []TypeID{}
 		return typ
 	}
-	if len(structured.elements) > 0 {
-		for _, element := range structured.elements {
-			typ.Elements = append(typ.Elements, resolved[element.ID])
-		}
-	} else {
-		typ.Element = resolved[structured.element.ID]
+	for _, member := range structured.members {
+		typ.Elements = append(typ.Elements, memberID(member))
 	}
 	return typ
 }
+
 func (spec *pendingFunctionType) references() []*TypeReference {
 	if spec.ref != nil {
 		return []*TypeReference{spec.ref}
@@ -794,12 +798,12 @@ func (spec *pendingFunctionType) references() []*TypeReference {
 	if spec.structured == nil {
 		return nil
 	}
-	if spec.structured.element.Name != "" {
-		return []*TypeReference{&spec.structured.element}
+	if spec.structured.member != nil {
+		return spec.structured.member.references()
 	}
 	var references []*TypeReference
-	for i := range spec.structured.elements {
-		references = append(references, &spec.structured.elements[i])
+	for i := range spec.structured.members {
+		references = append(references, spec.structured.members[i].references()...)
 	}
 	return references
 }
@@ -822,7 +826,7 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 		return parsedFunctionErrorUnion(withError.Members, withError, scope, files, true)
 	}
 	if tuple, ok := node.(*ast.TupleType); ok {
-		var elements []TypeReference
+		var members []pendingFunctionType
 		for _, member := range tuple.Members {
 			var memberNode ast.Node
 			switch member := member.(type) {
@@ -831,34 +835,34 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 			case *ast.LabeledTupleTypeMember:
 				memberNode = member.Type
 			}
-			ref, ok := parsedFunctionTypeReference(memberNode, scope, files)
+			spec, ok := parsedFunctionTypeSpec(memberNode, scope, files)
 			if !ok {
 				return pendingFunctionType{}, false
 			}
-			elements = append(elements, ref)
+			members = append(members, spec)
 		}
-		return pendingFunctionType{structured: &pendingFunctionStructured{elements: elements, elementNames: parsedTupleElementNames(tuple), kind: TypeTuple, origin: parsedFunctionOriginNode(node, files)}}, true
+		return pendingFunctionType{structured: &pendingFunctionStructured{members: members, elementNames: parsedTupleElementNames(tuple), kind: TypeTuple, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 	if union, ok := node.(*ast.UnionType); ok {
 		if len(union.Members) == 0 {
 			return pendingFunctionType{structured: &pendingFunctionStructured{kind: TypeAny, origin: parsedFunctionOriginNode(node, files)}}, true
 		}
-		var elements []TypeReference
+		var members []pendingFunctionType
 		for _, member := range union.Members {
-			ref, ok := parsedFunctionTypeReference(member, scope, files)
+			spec, ok := parsedFunctionTypeSpec(member, scope, files)
 			if !ok {
 				return pendingFunctionType{}, false
 			}
-			elements = append(elements, ref)
+			members = append(members, spec)
 		}
-		return pendingFunctionType{structured: &pendingFunctionStructured{elements: elements, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
+		return pendingFunctionType{structured: &pendingFunctionStructured{members: members, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 	if optional, ok := node.(*ast.NilableType); ok {
-		inner, ok := parsedFunctionTypeReference(optional.InnerType, scope, files)
+		inner, ok := parsedFunctionTypeSpec(optional.InnerType, scope, files)
 		if !ok {
 			return pendingFunctionType{}, false
 		}
-		return pendingFunctionType{structured: &pendingFunctionStructured{element: inner, kind: TypeNilable, origin: parsedFunctionOriginNode(node, files)}}, true
+		return pendingFunctionType{structured: &pendingFunctionStructured{member: &inner, kind: TypeNilable, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 
 	var element ast.ArrayElementType
@@ -882,20 +886,20 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 	if !ok {
 		return pendingFunctionType{}, false
 	}
-	elementRef, ok := parsedFunctionTypeReference(elementNode, scope, files)
+	elementSpec, ok := parsedFunctionTypeSpec(elementNode, scope, files)
 	if !ok {
 		return pendingFunctionType{}, false
 	}
-	return pendingFunctionType{structured: &pendingFunctionStructured{element: elementRef, kind: TypeArray, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
+	return pendingFunctionType{structured: &pendingFunctionStructured{member: &elementSpec, kind: TypeArray, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
 }
 func parsedFunctionErrorUnion(members interface{}, node ast.Node, scope ScopeID, files SourceFileTable, errorPlaceholder bool) (pendingFunctionType, bool) {
-	var elements []TypeReference
+	var specs []pendingFunctionType
 	appendMember := func(member ast.Node) bool {
-		ref, ok := parsedFunctionTypeReference(member, scope, files)
+		spec, ok := parsedFunctionTypeSpec(member, scope, files)
 		if !ok {
 			return false
 		}
-		elements = append(elements, ref)
+		specs = append(specs, spec)
 		return true
 	}
 	switch members := members.(type) {
@@ -914,7 +918,7 @@ func parsedFunctionErrorUnion(members interface{}, node ast.Node, scope ScopeID,
 	default:
 		return pendingFunctionType{}, false
 	}
-	return pendingFunctionType{structured: &pendingFunctionStructured{elements: elements, kind: TypeUnion, errorPlaceholder: errorPlaceholder, origin: parsedFunctionOriginNode(node, files)}}, true
+	return pendingFunctionType{structured: &pendingFunctionStructured{members: specs, kind: TypeUnion, errorPlaceholder: errorPlaceholder, origin: parsedFunctionOriginNode(node, files)}}, true
 }
 
 func duplicateParsedFormalName(signature *ast.FunctionDeclarationType) *ast.Identifier {

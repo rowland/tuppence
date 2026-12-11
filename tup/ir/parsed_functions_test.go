@@ -321,6 +321,37 @@ func TestCompileParsedModuleFunctionDeclarationsLowersAnyParameter(t *testing.T)
 	}
 }
 
+func TestCompileParsedModuleFunctionDeclarationsLowersNestedTupleResult(t *testing.T) {
+	src := source.NewSource([]byte("run = fn() ((Int, Int), Int) {}"), "main.tup")
+	name := ast.NewFunctionIdentifier("run", src, 0, 3)
+	lhs := ast.NewFunctionDeclarationLHS(name, nil)
+	first := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 12, 3), src, 12, 3)
+	second := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 17, 3), src, 17, 3)
+	inner := ast.NewTupleType([]ast.TupleTypeMemberNode{ast.NewTupleTypeMember(nil, first), ast.NewTupleTypeMember(nil, second)})
+	outerInt := ast.NewTypeReference(nil, ast.NewTypeIdentifier("Int", src, 24, 3), src, 24, 3)
+	result := ast.NewTupleType([]ast.TupleTypeMemberNode{ast.NewTupleTypeMember(nil, inner), ast.NewTupleTypeMember(nil, outerInt)})
+	declaration := ast.NewFunctionDeclaration(nil, lhs, ast.NewFunctionDeclarationType(false, nil, result, false), nil)
+	declaration.SetPos(src, 0, 33)
+	module := ast.NewModule("main")
+	module.AddTopLevelItem(declaration)
+	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}, Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}}, Types: TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}}}
+	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
+	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 3 {
+		t.Fatalf("nested tuple result was not lowered: installed=%t diagnostics=%#v types=%#v", installed, diagnostics, program.Types)
+	}
+	innerTuple, ok := program.Types.Find(program.Functions[0].Result)
+	if !ok || innerTuple.Kind != TypeTuple || len(innerTuple.Elements) != 2 {
+		t.Fatalf("outer result = %#v", innerTuple)
+	}
+	nested, ok := program.Types.Find(innerTuple.Elements[0])
+	if !ok || nested.Kind != TypeTuple || len(nested.Elements) != 2 || nested.Elements[0] != TypeID(10) || nested.Elements[1] != TypeID(10) {
+		t.Fatalf("inner tuple member = %#v", nested)
+	}
+	if innerTuple.Elements[1] != TypeID(10) {
+		t.Fatalf("scalar tail = %v want %v", innerTuple.Elements[1], TypeID(10))
+	}
+}
+
 func TestCompileParsedModuleFunctionDeclarationsLowersTupleParameter(t *testing.T) {
 	src := source.NewSource([]byte("run = fn((Int, Int)) Int {}"), "main.tup")
 	name := ast.NewFunctionIdentifier("run", src, 0, 3)
