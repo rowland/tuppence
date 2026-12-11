@@ -1185,6 +1185,95 @@ func TestParsedIdentifierLabeledNestedMixedLiteralImportTupleBodyReference(t *te
 	}
 }
 
+func assertNumericNamedNestedMixedLiteralImportBody(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("outer logical slots = %#v", fn.BodyTuple.LogicalSlots)
+	}
+	inner := decomposedNestedInnerSlot(fn.BodyTuple)
+	if inner == nil || !slices.Equal(inner.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner logical slots = %#v", inner)
+	}
+	assertMixedNestedLiteralImportBody(t, p, fn)
+}
+
+func TestNumericNamedNestedMixedLiteralImportBodyLowers(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const consumer = "Int = Word\n(right, third) = import(\"lib\")\n" +
+		"use = fn() (inner: (left: Int, right: Int), third: Int) { (1: third, 0: (1: right, 0: 1)) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertNumericNamedNestedMixedLiteralImportBody(t, p, fn)
+}
+
+func TestNumericNamedNestedMixedLiteralImportMatchesPositional(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const importLine = "Int = Word\n(right, third) = import(\"lib\")\n"
+	const sig = "(inner: (left: Int, right: Int), third: Int) "
+	consumer := importLine +
+		"pos = fn() " + sig + "{ ((1, right), third) }\n" +
+		"num = fn() " + sig + "{ (1: third, 0: (1: right, 0: 1)) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+	pos, posOK := functionByName(p, "pos")
+	num, numOK := functionByName(p, "num")
+	if len(report.Diagnostics) != 0 || !posOK || !numOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertMixedNestedLiteralImportBody(t, p, pos)
+	assertNumericNamedNestedMixedLiteralImportBody(t, p, num)
+	compareMixedNestedBodyMembersAcross(t, p, pos, num)
+}
+
+func TestNumericNamedNestedMixedLiteralImportBodyAcceptsReturn(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const importLine = "Int = Word\n(right, third) = import(\"lib\")\n"
+	const sig = "(inner: (left: Int, right: Int), third: Int) "
+	for _, body := range []string{
+		"{ (1: third, 0: (1: right, 0: 1)) }",
+		"{ return (1: third, 0: (1: right, 0: 1)) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() " + sig + body + "\n"
+			p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertNumericNamedNestedMixedLiteralImportBody(t, p, fn)
+		})
+	}
+}
+
+func TestParsedNumericNamedNestedMixedLiteralImportTupleBodyReference(t *testing.T) {
+	const consumer = "Int = Word\n(right) = import(\"lib\")\n" +
+		"use = fn() (inner: (left: Int, right: Int), third: Int) { (1: third, 0: (1: right, 0: 1)) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[2].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 2, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedPositionalTupleBodyReference(fn, owner, files)
+	if !ok || body.structured == nil || len(body.structured.members) != 2 {
+		t.Fatalf("parse = %v %#v", ok, body)
+	}
+	if body.structured.members[0].ref == nil || body.structured.members[0].ref.name != "third" ||
+		body.structured.members[1].nested == nil || !slices.Equal(body.structured.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("outer = %#v", body.structured)
+	}
+	inner := body.structured.members[1].nested
+	if len(inner.members) != 2 || inner.members[0].ref == nil || inner.members[0].ref.name != "right" ||
+		inner.members[1].literal == nil || inner.members[1].literal.text != "1" ||
+		!slices.Equal(inner.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner = %#v", inner)
+	}
+}
+
 func TestParsedIdentifierLabeledNestedTupleBodyReference(t *testing.T) {
 	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
 		"use = fn() ((Int, Int), Int) { (inner: (left: left, right: right), third: third) }\n"
