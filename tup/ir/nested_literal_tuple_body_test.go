@@ -149,6 +149,55 @@ func TestWholeSlotNestedIntegerTupleExportLowers(t *testing.T) {
 	}
 }
 
+func TestStructuredWholeSlotBodyAcceptsReturn(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const importLine = "Int: type ()\n(pair, third) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ ((pair), third) }",
+		"{ return ((pair), third) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || fn.BodyTuple == nil || len(p.Expressions) != 2 || !p.Valid() {
+				t.Fatalf("structured whole-slot body was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			if fn.BodyTuple.Nested != nil || fn.BodyTuple.LogicalSlots != nil {
+				t.Fatalf("body shape = %#v", fn.BodyTuple)
+			}
+			decls, names := bodyTupleMemberTargets(p, fn.BodyTuple)
+			if len(decls) != 2 || names[0] != "pair" || names[1] != "third" ||
+				decls[0] != declarationByName(p, "pair").ID || decls[1] != declarationByName(p, "third").ID {
+				t.Fatalf("targets = %#v %q", decls, names)
+			}
+		})
+	}
+}
+
+func TestStructuredWholeSlotReturnMatchesBareBody(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const consumer = "Int: type ()\n(pair, third) = import(\"lib\")\n" +
+		"bare = fn() ((Int, Int), Int) { ((pair), third) }\n" +
+		"ret = fn() ((Int, Int), Int) { return ((pair), third) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	bare, bareOK := functionByName(p, "bare")
+	ret, retOK := functionByName(p, "ret")
+	if len(report.Diagnostics) != 0 || !bareOK || !retOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	bareDecls, bareNames := bodyTupleMemberTargets(p, bare.BodyTuple)
+	retDecls, retNames := bodyTupleMemberTargets(p, ret.BodyTuple)
+	if bare.Result != ret.Result {
+		t.Fatalf("result mismatch: %v vs %v", bare.Result, ret.Result)
+	}
+	for i := range bareDecls {
+		if bareDecls[i] != retDecls[i] || bareNames[i] != retNames[i] {
+			t.Fatalf("slot %d: bare=%v %q ret=%v %q", i, bareDecls[i], bareNames[i], retDecls[i], retNames[i])
+		}
+	}
+}
+
 func TestStructuredWholeSlotMatchesFlatPositionalBody(t *testing.T) {
 	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
 	const consumer = "Int: type ()\n(pair, third) = import(\"lib\")\n" +
