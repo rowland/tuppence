@@ -10,7 +10,11 @@ import (
 
 func buildNestedLiteralTupleFunctions(t *testing.T) (IndexedProgram, DiagnosticReport) {
 	t.Helper()
-	const text = "Int = Word\nwrap = fn() ((Int, Int), Int) { ((1, 2), 3) }\n"
+	return compileNestedLiteralMain(t, "Int = Word\nwrap = fn() ((Int, Int), Int) { ((1, 2), 3) }\n")
+}
+
+func compileNestedLiteralMain(t *testing.T, text string) (IndexedProgram, DiagnosticReport) {
+	t.Helper()
 	src := source.NewSource([]byte(text), "main.tup")
 	module, err := parse.Module(src, ast.NewModule("main"))
 	if err != nil {
@@ -60,8 +64,65 @@ func buildNestedLiteralTupleFunctions(t *testing.T) (IndexedProgram, DiagnosticR
 func TestNestedLiteralTupleBodyLowers(t *testing.T) {
 	p, report := buildNestedLiteralTupleFunctions(t)
 	fn, ok := functionByName(p, "wrap")
-	if len(report.Diagnostics) != 0 || !ok || fn.BodyTuple == nil || len(p.Expressions) != 3 || !p.Valid() {
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
 		t.Fatalf("nested literal tuple body was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertNestedLiteralTupleBody(t, p, fn)
+}
+
+func TestStructuredNestedLiteralBodyAcceptsReturn(t *testing.T) {
+	const prefix = "Int = Word\n"
+	for _, body := range []string{
+		"{ ((1, 2), 3) }",
+		"{ return ((1, 2), 3) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			text := prefix + "wrap = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := compileNestedLiteralMain(t, text)
+			fn, ok := functionByName(p, "wrap")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertNestedLiteralTupleBody(t, p, fn)
+		})
+	}
+}
+
+func TestStructuredNestedLiteralReturnMatchesBareBody(t *testing.T) {
+	const text = "Int = Word\n" +
+		"bare = fn() ((Int, Int), Int) { ((1, 2), 3) }\n" +
+		"ret = fn() ((Int, Int), Int) { return ((1, 2), 3) }\n"
+	p, report := compileNestedLiteralMain(t, text)
+	bare, bareOK := functionByName(p, "bare")
+	ret, retOK := functionByName(p, "ret")
+	if len(report.Diagnostics) != 0 || !bareOK || !retOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertNestedLiteralTupleBody(t, p, bare)
+	assertNestedLiteralTupleBody(t, p, ret)
+	if bare.Result != ret.Result {
+		t.Fatalf("result mismatch: %v vs %v", bare.Result, ret.Result)
+	}
+	bareInner := bare.BodyTuple.Nested[0]
+	retInner := ret.BodyTuple.Nested[0]
+	for i := range bareInner.Members {
+		bareExpr, _ := p.Expressions.Find(bareInner.Members[i])
+		retExpr, _ := p.Expressions.Find(retInner.Members[i])
+		if bareExpr.LiteralText != retExpr.LiteralText || bareExpr.Literal != retExpr.Literal {
+			t.Fatalf("inner[%d]: bare=%#v ret=%#v", i, bareExpr, retExpr)
+		}
+	}
+	bareThird, _ := p.Expressions.Find(bare.BodyTuple.Members[1])
+	retThird, _ := p.Expressions.Find(ret.BodyTuple.Members[1])
+	if bareThird.LiteralText != retThird.LiteralText {
+		t.Fatalf("third: bare=%#v ret=%#v", bareThird, retThird)
+	}
+}
+
+func assertNestedLiteralTupleBody(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if fn.BodyTuple == nil {
+		t.Fatalf("body not lowered: %s", p.Dump())
 	}
 	result, found := p.Types.Find(fn.Result)
 	if !found || result.Kind != TypeTuple || len(result.Elements) != 2 {
@@ -82,10 +143,11 @@ func TestNestedLiteralTupleBodyLowers(t *testing.T) {
 	if fn.BodyTuple.Members[0].Valid() || !fn.BodyTuple.Members[1].Valid() {
 		t.Fatalf("outer member expr ids = %#v", fn.BodyTuple.Members)
 	}
+	innerTexts := []string{"1", "2"}
 	for i, id := range inner.Members {
 		expr, found := p.Expressions.Find(id)
-		if !found || !expr.Literal.Valid() || expr.Literal != LiteralInteger {
-			t.Fatalf("inner[%d] expr = %#v", i, expr)
+		if !found || !expr.Literal.Valid() || expr.Literal != LiteralInteger || expr.LiteralText != innerTexts[i] {
+			t.Fatalf("inner[%d] expr = %#v want literal %q", i, expr, innerTexts[i])
 		}
 	}
 	outerThird, _ := p.Expressions.Find(fn.BodyTuple.Members[1])
