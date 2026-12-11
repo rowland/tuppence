@@ -1,0 +1,283 @@
+package ir
+
+import (
+	"math/big"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
+
+func (p IndexedProgram) parsedCallArgumentsFromAST(scope ScopeID, origin Origin, args *ast.FunctionArguments, enclosing FunctionID) (arguments []CallArgument, curry bool, ok bool) {
+	if args == nil {
+		return nil, false, true
+	}
+	if args.PartialApplication {
+		curry = true
+	}
+	if args.Args != nil {
+		for _, arg := range args.Args.Args {
+			if arg == nil || arg.Spread {
+				return nil, false, false
+			}
+			lowered, argOK := p.parsedCallArgumentFromExpression(scope, origin, arg.Expr, enclosing)
+			if !argOK {
+				return nil, false, false
+			}
+			arguments = append(arguments, lowered)
+		}
+	}
+	if args.LabeledArgs != nil {
+		for _, labeled := range args.LabeledArgs.Args {
+			if labeled == nil || labeled.Argument == nil || labeled.Argument.Spread {
+				return nil, false, false
+			}
+			lowered, argOK := p.parsedCallArgumentFromExpression(scope, origin, labeled.Argument.Expr, enclosing)
+			if !argOK {
+				return nil, false, false
+			}
+			if labeled.Ordinal != nil {
+				ord, ordOK := ordinalFromIntegerLiteral(labeled.Ordinal)
+				if !ordOK {
+					return nil, false, false
+				}
+				lowered.Ordinal = &ord
+			} else if labeled.Identifier != nil {
+				lowered.Name = labeled.Identifier.Name
+			} else {
+				return nil, false, false
+			}
+			arguments = append(arguments, lowered)
+		}
+	}
+	return arguments, curry, true
+}
+
+// parsedCallArgumentFromExpression lowers call-site argument expressions to CallArgument.
+//
+// The spec restricts formal parameters and tuple member names to identifier, and callable
+// names to function_identifier (including ? and !). At a call argument position the parser
+// still emits a general expression: the same token can be a value reference, a function
+// reference, or part of a larger call, so the grammar stays loose there and we do not
+// infer meaning from whether the AST used *ast.Identifier vs *ast.FunctionIdentifier.
+// Bare names are normalized to a string and resolved in context (enclosing formals, lexical
+// scope, bindings, type names, type predicates). Tighter identifier-only parsing belongs
+// only at sites where function_identifier is prohibited, not in this lowering path.
+func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin Origin, expr ast.Expression, enclosing FunctionID) (CallArgument, bool) {
+	if expr == nil {
+		return CallArgument{}, false
+	}
+	switch node := expr.(type) {
+	case *ast.IntegerLiteral:
+		if node == nil {
+			return CallArgument{}, false
+		}
+		sign, _, magnitude, factsOK := integerLiteralFacts(node.Value)
+		if !factsOK {
+			return CallArgument{}, false
+		}
+		arg := CallArgument{
+			Literal:         LiteralInteger,
+			LiteralTemplate: true,
+			LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude),
+		}
+		if sign == IntegerLiteralSignNegative {
+			arg.LiteralNegated = true
+		}
+		return arg, arg.Valid()
+	case *ast.StringLiteral:
+		if node == nil {
+			return CallArgument{}, false
+		}
+		if _, decodedOK := decodeStringLiteral(node.Value); !decodedOK {
+			return CallArgument{}, false
+		}
+		return CallArgument{Literal: LiteralString, LiteralTemplate: true}, true
+	case *ast.FloatLiteral:
+		if node == nil {
+			return CallArgument{}, false
+		}
+		return CallArgument{Literal: LiteralFloat, LiteralTemplate: true}, true
+	case *ast.UnaryExpression:
+		if node == nil || node.Operator != ast.OpNegSign {
+			return CallArgument{}, false
+		}
+		inner, ok := p.parsedCallArgumentFromExpression(scope, origin, node.Expression, enclosing)
+		if !ok || inner.Literal != LiteralInteger {
+			return CallArgument{}, false
+		}
+		inner.LiteralNegated = !inner.LiteralNegated
+		return inner, inner.Valid()
+	case *ast.Identifier, *ast.FunctionIdentifier:
+		name := parsedCallArgumentValueName(expr)
+		if name == "" {
+			return CallArgument{}, false
+		}
+		exprOrigin := origin
+		if o := parsedFunctionOriginNode(expr, nil); o.Valid() {
+			exprOrigin = o
+		}
+		return p.parsedCallArgumentFromIdentifier(scope, exprOrigin, name, enclosing)
+	case *ast.TypeComparison:
+		if node == nil || node.Right == nil {
+			return CallArgument{}, false
+		}
+		exprOrigin := origin
+		if o := parsedFunctionOriginNode(node, nil); o.Valid() {
+			exprOrigin = o
+		}
+		annotated, ok := p.parsedCallArgumentTypeFromTypePredicate(scope, exprOrigin, node.Right)
+		if !ok {
+			return CallArgument{}, false
+		}
+		if node.Left != nil {
+			if left, leftOK := p.parsedCallArgumentFromExpression(scope, origin, node.Left, enclosing); leftOK && left.Literal.Valid() {
+				return left, left.Valid()
+			}
+		}
+		return CallArgument{Type: annotated}, true
+	default:
+		return CallArgument{}, false
+	}
+}
+
+func (p IndexedProgram) parsedCallArgumentFromIdentifier(scope ScopeID, origin Origin, name string, enclosing FunctionID) (CallArgument, bool) {
+	if typ, ok := p.parameterTypeOfEnclosingFunction(enclosing, name); ok {
+		return CallArgument{Type: typ}, true
+	}
+	if typ, ok := p.parameterTypeAtCallScope(scope, name); ok {
+		return CallArgument{Type: typ}, true
+	}
+	if typ, ok := p.parsedCallArgumentTypeFromTypeName(scope, origin, name); ok {
+		return CallArgument{Type: typ}, true
+	}
+	if typ, ok := p.bindingTypeAtScope(scope, name); ok {
+		return CallArgument{Type: typ}, true
+	}
+	return CallArgument{}, false
+}
+
+func (p IndexedProgram) parameterTypeOfEnclosingFunction(enclosing FunctionID, name string) (TypeID, bool) {
+	if !enclosing.Valid() || name == "" {
+		return 0, false
+	}
+	fn, ok := p.Functions.Find(enclosing)
+	if !ok {
+		return 0, false
+	}
+	index := namedParameterIndex(fn.Parameters, name)
+	if index < 0 {
+		return 0, false
+	}
+	typ := fn.Parameters[index].Type
+	return typ, typ.Valid()
+}
+
+func (p IndexedProgram) parameterTypeAtCallScope(scope ScopeID, name string) (TypeID, bool) {
+	seen := make(map[ScopeID]bool)
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			break
+		}
+		seen[current.ID] = true
+		if fn, ok := p.bodyScopeFunction(current); ok {
+			if index := namedParameterIndex(fn.Parameters, name); index >= 0 {
+				return fn.Parameters[index].Type, fn.Parameters[index].Type.Valid()
+			}
+		}
+	}
+	return 0, false
+}
+
+func (p IndexedProgram) bindingTypeAtScope(scope ScopeID, name string) (TypeID, bool) {
+	seen := make(map[ScopeID]bool)
+	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		if seen[current.ID] {
+			break
+		}
+		seen[current.ID] = true
+		var selected BindingID
+		for _, binding := range p.Bindings {
+			if binding.Scope != current.ID || binding.Name != name {
+				continue
+			}
+			selected = binding.ID
+		}
+		if selected.Valid() {
+			binding, ok := p.Bindings.Find(selected)
+			if !ok || !binding.TypeSlot.Valid() {
+				return 0, false
+			}
+			typ := TypeID(binding.TypeSlot)
+			return typ, typ.Valid()
+		}
+	}
+	return 0, false
+}
+
+func (p IndexedProgram) parsedCallArgumentTypeFromTypePredicate(scope ScopeID, origin Origin, predicate ast.TypePredicate) (TypeID, bool) {
+	if predicate == nil {
+		return 0, false
+	}
+	switch node := predicate.(type) {
+	case *ast.TypeReference:
+		return p.parsedCallArgumentTypeFromTypeReference(scope, origin, node)
+	default:
+		return 0, false
+	}
+}
+
+func (p IndexedProgram) parsedCallArgumentTypeFromTypeReference(scope ScopeID, origin Origin, ref *ast.TypeReference) (TypeID, bool) {
+	if ref == nil {
+		return 0, false
+	}
+	typ, diag := p.resolveOverloadSelectorTypeReference(scope, ref, origin)
+	if diag != nil {
+		return 0, false
+	}
+	return typ, typ.Valid()
+}
+
+func (p IndexedProgram) parsedCallArgumentTypeFromTypeName(scope ScopeID, origin Origin, name string) (TypeID, bool) {
+	matches := p.findSelectorTypeCandidates(scope, name)
+	selected, ok, _ := resolveTypeCandidates(matches, name, origin)
+	if !ok {
+		return 0, false
+	}
+	return selected, selected.Valid()
+}
+
+func parsedCallArgumentValueName(expr ast.Expression) string {
+	switch node := expr.(type) {
+	case *ast.Identifier:
+		if node == nil {
+			return ""
+		}
+		return node.Name
+	case *ast.FunctionIdentifier:
+		if node == nil {
+			return ""
+		}
+		return node.Name
+	default:
+		return ""
+	}
+}
+
+func ordinalFromIntegerLiteral(lit *ast.IntegerLiteral) (int, bool) {
+	if lit == nil {
+		return 0, false
+	}
+	sign, _, magnitude, ok := integerLiteralFacts(lit.Value)
+	if !ok || sign == IntegerLiteralSignNegative {
+		return 0, false
+	}
+	value := new(big.Int).SetBytes(magnitude)
+	if !value.IsInt64() {
+		return 0, false
+	}
+	ord64 := value.Int64()
+	ord := int(ord64)
+	if int64(ord) != ord64 {
+		return 0, false
+	}
+	return ord, true
+}

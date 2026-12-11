@@ -961,6 +961,11 @@ the function to invoke:
     foo = atoi("123")
     bar = atoi([]Byte['4', '5', '6'])
 
+When argument types alone identify the overload, call-site selector brackets on
+the function may be omitted, as above. Brackets after a **type** identifier
+instead supply type arguments for parameterized types when inference cannot; see
+*Parameterized types* under Type Constructors.
+
 ### Return Types
 
 #### Union Types in Function Return Types
@@ -1170,6 +1175,32 @@ because it returns that type. For example:
     make_foo = fn(x: Int) Foo { Foo(x) }
     a = Foo(123)       # Foo.new(123)
     b = make_foo(123)  # ordinary function call
+
+#### Parameterized types
+
+Generic type declarations may introduce type parameters in brackets, as in
+`List[a]` or `Cons[a] = type(head: a, tail: List[a])`.
+
+At a use site, brackets immediately after a **type** identifier supply **type
+arguments** when the specialized type cannot be inferred from constructor
+arguments or surrounding context. When inference fixes the parameters, explicit
+brackets may be omitted—for example, when argument types already determine the
+generic parameters.
+
+    my_empty = empty[Int]()
+    ints_from_array = List.from_array([1, 2, 3])  # may omit [Int] when inferable
+
+Brackets after a type name are **not** function overload selectors. Overload
+selectors (return type first, then formal parameter types in declaration order)
+apply only to **callable** names: unqualified functions, qualified functions, and
+member calls such as `Type.new[Selector](args)`. Reusing overload-selector
+semantics on a bare type head (for example, imagining `Type[Return, Formal](args)`
+as overload disambiguation) is not part of the language; it would conflate type
+instantiation with function overload resolution.
+
+Overload disambiguation on constructors uses the **function** call form on `new`,
+not brackets on the type alone: `Type.new[Selector](args)` is a `FunctionCall`,
+while `Type[Arg](args)` is type argument application on a type constructor call.
 
 When defining a new type, a default constructor is automatically created with 
 parameters matching the fields of the type, including default values:

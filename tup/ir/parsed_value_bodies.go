@@ -190,7 +190,16 @@ func parseTupleBodyMemberValue(expr ast.Node, fn *ast.FunctionDeclaration, owner
 	return parsedTupleBodyMember{}, false
 }
 
+func tupleBodyLiteralOwner(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) Origin {
+	fnOwner := parsedFunctionOriginNode(fn, files)
+	if fnOwner.Valid() {
+		return fnOwner
+	}
+	return owner
+}
+
 func tupleBodyScalarLiteral(expr ast.Node, fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (tupleBodyLiteral, bool) {
+	owner = tupleBodyLiteralOwner(fn, owner, files)
 	switch literal := expr.(type) {
 	case *ast.IntegerLiteral:
 		if literal == nil {
@@ -209,6 +218,26 @@ func tupleBodyScalarLiteral(expr ast.Node, fn *ast.FunctionDeclaration, owner Or
 		}
 		return tupleBodyLiteral{
 			argument: CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude)},
+			text:     literal.Value,
+			origin:   origin,
+		}, true
+	case *ast.StringLiteral:
+		if literal == nil {
+			return tupleBodyLiteral{}, false
+		}
+		decoded, decodedOK := decodeStringLiteral(literal.Value)
+		if !decodedOK || decoded != literal.StringValue {
+			return tupleBodyLiteral{}, false
+		}
+		origin := parsedFunctionOriginNode(literal, files)
+		span := origin.Primary
+		file, indexed := files.Find(span.File)
+		if !indexed || file.Path != literal.Pos().Filename || file.Path != fn.Pos().Filename ||
+			!owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End {
+			return tupleBodyLiteral{}, false
+		}
+		return tupleBodyLiteral{
+			argument: CallArgument{Literal: LiteralString, LiteralTemplate: true},
 			text:     literal.Value,
 			origin:   origin,
 		}, true
@@ -735,16 +764,23 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 	return TupleBody{Members: members, Nested: nested, LogicalSlots: logicalSlots}, exprCount, true
 }
 
-func (p *IndexedProgram) buildTupleBodyLiteral(scope Scope, literal tupleBodyLiteral, slot TypeID, id ExprID) (ReferenceExpr, bool) {
-	resolved, ok := p.defaultLiteralType(scope.ID, literal.argument)
-	if !ok || resolved != slot {
-		return ReferenceExpr{}, false
+func (p *IndexedProgram) tupleBodyLiteralConstructor(scope ScopeID, literal tupleBodyLiteral, resolved TypeID) (FunctionID, bool) {
+	if constructor, ok := p.defaultLiteralConstructor(CallExpr{Scope: scope}, literal.argument, resolved); ok {
+		return constructor, true
 	}
-	constructor, ok := p.defaultLiteralConstructor(CallExpr{Scope: scope.ID}, literal.argument, resolved)
+	typ, ok := p.Types.Find(resolved)
+	if !ok || !typ.DefaultConstructor.Valid() {
+		return 0, false
+	}
+	fn, ok := p.functionByDeclaration(typ.DefaultConstructor)
 	if !ok {
-		return ReferenceExpr{}, false
+		return 0, false
 	}
-	return ReferenceExpr{
+	return fn.ID, true
+}
+
+func (p *IndexedProgram) buildTupleBodyLiteralReference(scope Scope, literal tupleBodyLiteral, resolved TypeID, constructor FunctionID, id ExprID) (ReferenceExpr, bool) {
+	expr := ReferenceExpr{
 		ID:                   id,
 		Scope:                scope.ID,
 		Literal:              literal.argument.Literal,
@@ -756,7 +792,94 @@ func (p *IndexedProgram) buildTupleBodyLiteral(scope Scope, literal tupleBodyLit
 		Constructor:          constructor,
 		Adaptation:           AdaptLiteral,
 		Origin:               literal.origin,
-	}, true
+	}
+	if literal.argument.Literal == LiteralString {
+		decoded, ok := decodeStringLiteral(literal.text)
+		if !ok {
+			return ReferenceExpr{}, false
+		}
+		expr.LiteralValue = decoded
+	}
+	if !expr.Valid() {
+		return ReferenceExpr{}, false
+	}
+	return expr, true
+}
+
+func (p *IndexedProgram) buildTupleBodyLiteral(scope Scope, literal tupleBodyLiteral, slot TypeID, id ExprID) (ReferenceExpr, bool) {
+	resolved, ok := p.defaultLiteralType(scope.ID, literal.argument)
+	if !ok {
+		return ReferenceExpr{}, false
+	}
+	if resolved != slot {
+		return p.buildTupleBodyLiteralUnrestricted(scope, literal, resolved, id)
+	}
+	constructor, ok := p.tupleBodyLiteralConstructor(scope.ID, literal, resolved)
+	if !ok {
+		return ReferenceExpr{}, false
+	}
+	return p.buildTupleBodyLiteralReference(scope, literal, resolved, constructor, id)
+}
+
+func (p *IndexedProgram) buildTupleBodyLiteralUnrestricted(scope Scope, literal tupleBodyLiteral, resolved TypeID, id ExprID) (ReferenceExpr, bool) {
+	constructor, ok := p.tupleBodyLiteralConstructor(scope.ID, literal, resolved)
+	if !ok {
+		return ReferenceExpr{}, false
+	}
+	return p.buildTupleBodyLiteralReference(scope, literal, resolved, constructor, id)
+}
+
+func (p IndexedProgram) functionInModuleScope(module ScopeID, name string) (Function, bool) {
+	for _, fn := range p.Functions {
+		decl, ok := p.Declarations.Find(fn.Declaration)
+		if !ok || decl.Kind != DeclFunction || decl.Scope != module || decl.Name != name {
+			continue
+		}
+		return fn, true
+	}
+	return Function{}, false
+}
+
+func (p *IndexedProgram) reconcileParsedPositionalTupleBodies(parsed map[ModuleID]*ast.Module) {
+	if p == nil || len(parsed) == 0 {
+		return
+	}
+	indexByID := make(map[FunctionID]int, len(p.Functions))
+	for i := range p.Functions {
+		indexByID[p.Functions[i].ID] = i
+	}
+	var missed []parsedPositionalTupleBody
+	for _, module := range p.Modules {
+		syntax := parsed[module.ID]
+		if syntax == nil {
+			continue
+		}
+		rootScope := ScopeID(module.ID)
+		for _, item := range syntax.TopLevelItems {
+			declaration, exported := parsedModuleFunction(item)
+			if declaration == nil || exported || declaration.LHS == nil || declaration.LHS.Name == nil {
+				continue
+			}
+			irFn, ok := p.functionInModuleScope(rootScope, declaration.LHS.Name.Name)
+			if !ok || irFn.Generic || irFn.BodyTuple != nil || irFn.BodyReference.Valid() {
+				continue
+			}
+			owner := parsedFunctionOriginNode(declaration, p.SourceFiles)
+			tuple, ok := parsedPositionalTupleBodyReference(declaration, owner, p.SourceFiles)
+			if !ok {
+				continue
+			}
+			idx, ok := indexByID[irFn.ID]
+			if !ok {
+				continue
+			}
+			tuple.function = idx
+			missed = append(missed, tuple)
+		}
+	}
+	if len(missed) != 0 {
+		p.lowerParsedPositionalTupleBodies(missed)
+	}
 }
 
 func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositionalTupleBody) {
@@ -803,6 +926,9 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 					failed = true
 					break
 				}
+			}
+			if failed && p.declaredPositionalTupleConstructorMatch(scope.ID, result, exprs, body.logicalSlots) {
+				failed = false
 			}
 		}
 		if failed {

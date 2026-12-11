@@ -91,13 +91,16 @@ type Function struct {
 	Effect               EffectKind
 	Generic              bool // Set by generic analysis; parsed ordinary parameters do not imply genericity.
 	GeneratedConstructor bool // Compiler-generated field-mirroring constructor provenance.
-	GenericParameters    []string
-	Requirements         []OperationRequirement
-	FieldRequirements    []FieldProjectionRequirement
-	Any                  bool // Set when a parsed formal parameter has the open any type.
-	Cast                 bool
-	Storage              StorageKind // Internal storage descriptor for an ordinary literal constructor.
-	BodyReference        ExprID      // Direct imported value use; not a lowered return or result type.
+	// OverloadSelectors is the canonical return-first selector identity for this
+	// overload: result type followed by formal parameter types in order.
+	OverloadSelectors []TypeID
+	GenericParameters []string
+	Requirements      []OperationRequirement
+	FieldRequirements []FieldProjectionRequirement
+	Any               bool // Set when a parsed formal parameter has the open any type.
+	Cast              bool
+	Storage           StorageKind // Internal storage descriptor for an ordinary literal constructor.
+	BodyReference     ExprID      // Direct imported value use; not a lowered return or result type.
 	// BodyTuple is a positional tuple of direct references, in source order.
 	// A non-nil value with no members is the empty tuple. It is not a result type.
 	BodyTuple *TupleBody

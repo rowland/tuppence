@@ -124,7 +124,7 @@ func (p IndexedProgram) Dump() string {
 			}
 			fmt.Fprintf(&out, "{%q %d storage=%d default=%d}", parameter.Name, parameter.Type, parameter.Storage, parameter.Default)
 		}
-		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.GenericParameters, function.Any, function.Cast, function.Storage)
+		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		if function.BodyReference.Valid() {
 			fmt.Fprintf(&out, " body_reference=%d", function.BodyReference)
 		}
@@ -138,6 +138,12 @@ func (p IndexedProgram) Dump() string {
 			fmt.Fprintf(&out, " body_tuple=%v", function.BodyTuple.Members)
 			if function.BodyTuple.LogicalSlots != nil {
 				fmt.Fprintf(&out, " logical=%v", function.BodyTuple.LogicalSlots)
+			}
+			if function.BodyTuple.Nested != nil {
+				fmt.Fprintf(&out, " nested=%v", dumpTupleBodyNested(function.BodyTuple))
+			}
+			if function.BodyTuple.NestedCall != nil {
+				fmt.Fprintf(&out, " nested_call=%v", function.BodyTuple.NestedCall)
 			}
 		}
 		out.WriteByte('\n')
@@ -203,7 +209,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("calls:\n")
 	for _, call := range p.Calls {
-		fmt.Fprintf(&out, "  %d scope=%d callee=%d qualifier=%s name=%s curry=%t arguments=[", call.ID, call.Scope, call.Callee, call.Qualifier, call.Name, call.Curry)
+		fmt.Fprintf(&out, "  %d scope=%d callee=%d qualifier=%s name=%s curry=%t overload_selectors=%v arguments=[", call.ID, call.Scope, call.Callee, call.Qualifier, call.Name, call.Curry, call.SelectorTypes)
 		for i, argument := range call.Arguments {
 			if i > 0 {
 				out.WriteString(",")
@@ -248,4 +254,18 @@ func (p IndexedProgram) Dump() string {
 	}
 
 	return out.String()
+}
+
+func dumpTupleBodyNested(body *TupleBody) []string {
+	if body == nil || body.Nested == nil {
+		return nil
+	}
+	out := make([]string, len(body.Nested))
+	for i, nested := range body.Nested {
+		if nested == nil {
+			continue
+		}
+		out[i] = fmt.Sprintf("m=%v", nested.Members)
+	}
+	return out
 }

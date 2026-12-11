@@ -1,6 +1,10 @@
 package ir
 
-import "slices"
+import (
+	"fmt"
+	"slices"
+	"strings"
+)
 
 // FunctionKey identifies an overload by lexical scope, base name, and ordered parameter types.
 type FunctionKey struct {
@@ -62,6 +66,7 @@ type CallCandidateResult struct {
 	FieldEvidence       []FieldProjectionEvidence
 	GenericBindings     []GenericCandidateBindings
 	RequirementFailures []GenericRequirementFailure
+	OverloadAmbiguity   *Diagnostic
 }
 
 // GenericCandidateBindings is the provisional substitution after argument and
@@ -108,6 +113,13 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 				call.Arguments[i].LiteralAmbiguous = true
 			}
 		}
+		amb := Diagnostic{
+			Severity: SeverityError,
+			Code:     "OVERLOAD_CALL_AMBIGUOUS",
+			Message:  fmt.Sprintf("call to %q is ambiguous between %d overloads", callLabel(call), len(matches)),
+			Origin:   call.Origin,
+		}
+		result.OverloadAmbiguity = &amb
 	}
 	result.Call, result.Functions = call, matches
 	result.OperationEvidence = slices.DeleteFunc(result.OperationEvidence, func(e GenericOperationEvidence) bool {
@@ -151,6 +163,8 @@ candidates:
 			if !matched {
 				continue
 			}
+		} else if !callMatchesOverloadSelectorPrefix(call, function) {
+			continue
 		} else if !callMatchesFunction(p, call, function) {
 			continue
 		} else if len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 {
@@ -755,9 +769,16 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 	if !argument.Literal.Valid() {
 		return false
 	}
-	if !p.typeVisible(scope, parameter.Type) {
-		return false
+	if _, _, ok := p.literalConstructor(scope, parameter.Type, argument); ok {
+		return true
 	}
-	_, _, ok := p.literalConstructor(scope, parameter.Type, argument)
+	_, _, ok := p.literalNominalConstructorForParameter(scope, parameter.Type, argument)
 	return ok
+}
+
+func callLabel(call CallExpr) string {
+	if call.Qualifier != "" {
+		return strings.TrimSpace(call.Qualifier) + "." + strings.TrimSpace(call.Name)
+	}
+	return strings.TrimSpace(call.Name)
 }

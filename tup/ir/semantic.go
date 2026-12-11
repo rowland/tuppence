@@ -274,7 +274,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		function, ok := p.functionByDeclaration(declaration.ID)
-		if !ok || !function.GeneratedConstructor || function.Result != typ.ID || function.Effect != EffectPure || function.Generic || function.ResultPending {
+		if !ok || !function.GeneratedConstructor || function.Result != typ.ID || function.Effect != EffectPure || function.Generic || function.ResultPending || !overloadSelectorsMatchCanonical(function) {
 			return false
 		}
 		if len(function.GenericParameters) != 0 || len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 || function.Any || function.Cast || function.Storage != 0 || function.BodyReference.Valid() || function.BodyTuple != nil {
@@ -429,7 +429,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			var memberScope ScopeID
-			if !p.validateTupleBody(function, declaration.Origin.Primary, function.BodyTuple, result.Elements, bodyReferences, &memberScope) {
+			if !p.validateTupleBody(function, declaration.Origin.Primary, function.BodyTuple, result.Elements, function.BodyCall.Valid(), bodyReferences, &memberScope) {
 				return false
 			}
 			scopes := 0
@@ -445,7 +445,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			if function.BodyCall.Valid() {
-				if !function.BodyConstructor.Valid() || function.BodyReference.Valid() {
+				if function.BodyReference.Valid() {
 					return false
 				}
 				bodyScope, bodyScopeOK := p.functionBodyScope(function.ID)
@@ -454,7 +454,10 @@ func (p IndexedProgram) Valid() bool {
 					return false
 				}
 				candidates := p.FindCallCandidates(call)
-				if len(candidates) != 1 || candidates[0] != function.BodyConstructor {
+				if len(candidates) != 1 || !function.BodyConstructor.Valid() || candidates[0] != function.BodyConstructor {
+					return false
+				}
+				if !p.constructorCallMatchesResultType(call, result) {
 					return false
 				}
 				bodyReferences[function.BodyCall] = true
@@ -552,7 +555,14 @@ func (p IndexedProgram) Valid() bool {
 			if expression.Literal != LiteralInteger && expression.LiteralApplicability != (IntegerLiteralApplicability{}) {
 				return false
 			}
-			if !expression.Valid() || !p.typeVisible(expression.Scope, expression.ResolvedType) {
+			argument := CallArgument{
+				Literal:                  expression.Literal,
+				LiteralTemplate:          expression.LiteralTemplate,
+				LiteralApplicability:     expression.LiteralApplicability,
+				LiteralNegated:           expression.LiteralNegated,
+				LiteralOutOfIntegerRange: expression.LiteralOutOfRange,
+			}
+			if !expression.Valid() || !p.literalResolvedTypeVisible(expression.Scope, expression.ResolvedType, argument) {
 				return false
 			}
 			if expression.InsertedDefault {
@@ -571,7 +581,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			typ, ok := p.Types.Find(expression.ResolvedType)
-			if !ok || declaration.OwnerType != typ.Declaration || declaration.Name != "new" {
+			if !ok || declaration.Name != "new" || !p.literalConstructorOwnsResolvedType(declaration, typ) {
 				return false
 			}
 			if constructor.Parameters[0].Storage != 0 {
@@ -852,13 +862,9 @@ func scopeParentsAcyclic(scopes ScopeTable) bool {
 
 func (p IndexedProgram) validateTupleBodyNestedCall(function Function, slotType Type, body *TupleBody, source int, bodyReferences map[ExprID]bool) bool {
 	if body.NestedCall == nil || source >= len(body.NestedCall) || !body.NestedCall[source].Valid() {
-		return !slotType.DefaultConstructor.Valid()
+		return !p.resultTypeSupportsConstructorLowering(slotType)
 	}
-	if !slotType.DefaultConstructor.Valid() {
-		return false
-	}
-	constructor, ok := p.functionByDeclaration(slotType.DefaultConstructor)
-	if !ok || !constructor.GeneratedConstructor {
+	if !p.resultTypeSupportsConstructorLowering(slotType) {
 		return false
 	}
 	bodyScope, bodyScopeOK := p.functionBodyScope(function.ID)
@@ -867,14 +873,22 @@ func (p IndexedProgram) validateTupleBodyNestedCall(function Function, slotType 
 		return false
 	}
 	candidates := p.FindCallCandidates(call)
-	if len(candidates) != 1 || candidates[0] != constructor.ID {
+	if len(candidates) != 1 || !p.constructorCallMatchesResultType(call, slotType) {
 		return false
 	}
 	bodyReferences[body.NestedCall[source]] = true
 	return true
 }
 
-func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *TupleBody, slotTypes []TypeID, bodyReferences map[ExprID]bool, memberScope *ScopeID) bool {
+func (p IndexedProgram) constructorCallMatchesResultType(call CallExpr, result Type) bool {
+	if call.Name != "new" {
+		return false
+	}
+	ownerType := p.callConstructorType(call)
+	return ownerType.Valid() && ownerType == result.ID
+}
+
+func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *TupleBody, slotTypes []TypeID, allowLiteralMismatch bool, bodyReferences map[ExprID]bool, memberScope *ScopeID) bool {
 	if body == nil || len(body.Members) != len(slotTypes) {
 		return false
 	}
@@ -896,7 +910,11 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 			if !ok || slotType.Kind != TypeTuple {
 				return false
 			}
-			if !p.validateTupleBody(function, owner, body.Nested[source], slotType.Elements, bodyReferences, memberScope) {
+			nestedLiteralMismatch := false
+			if body.NestedCall != nil && source < len(body.NestedCall) && body.NestedCall[source].Valid() {
+				nestedLiteralMismatch = true
+			}
+			if !p.validateTupleBody(function, owner, body.Nested[source], slotType.Elements, nestedLiteralMismatch, bodyReferences, memberScope) {
 				return false
 			}
 			if !p.validateTupleBodyNestedCall(function, slotType, body, source, bodyReferences) {
@@ -926,7 +944,10 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 			return false
 		}
 		if expr.Literal.Valid() {
-			if !expr.Valid() || expr.ResolvedType != slot {
+			if !expr.Valid() {
+				return false
+			}
+			if expr.ResolvedType != slot && !allowLiteralMismatch {
 				return false
 			}
 		} else if expr.Name == "" {

@@ -1,5 +1,7 @@
 package ir
 
+import "strings"
+
 func (p *IndexedProgram) lowerTupleReturnsToConstructorCalls() {
 	for i := range p.Functions {
 		p.lowerTupleReturnToConstructorCall(&p.Functions[i])
@@ -7,19 +9,11 @@ func (p *IndexedProgram) lowerTupleReturnsToConstructorCalls() {
 }
 
 func (p *IndexedProgram) lowerTupleReturnToConstructorCall(fn *Function) {
-	if fn == nil || fn.BodyTuple == nil || !fn.BodyConstructor.Valid() || fn.BodyCall.Valid() {
-		return
-	}
-	ctor, ok := p.Functions.Find(fn.BodyConstructor)
-	if !ok || !ctor.GeneratedConstructor {
-		return
-	}
-	ctorDecl, ok := p.Declarations.Find(ctor.Declaration)
-	if !ok {
+	if fn == nil || fn.BodyTuple == nil || fn.BodyCall.Valid() {
 		return
 	}
 	result, ok := p.Types.Find(fn.Result)
-	if !ok || result.Kind != TypeTuple {
+	if !ok || result.Kind != TypeTuple || !p.resultTypeSupportsConstructorLowering(result) {
 		return
 	}
 	bodyScope, ok := p.functionBodyScope(fn.ID)
@@ -29,25 +23,36 @@ func (p *IndexedProgram) lowerTupleReturnToConstructorCall(fn *Function) {
 	if !p.lowerNestedTupleBodyConstructorCalls(fn.BodyTuple, result.Elements, bodyScope) {
 		return
 	}
-	arguments, ok := p.tupleReturnCallArguments(*fn.BodyTuple, result.Elements, ctor.Parameters)
+	arguments, ok := p.tupleReturnCallArgumentsForResult(*fn.BodyTuple, result)
 	if !ok {
 		return
 	}
-	qualifier, name := p.constructorCallName(result, ctorDecl)
+	qualifier, ok := p.typeConstructorQualifier(result)
+	if !ok {
+		return
+	}
+	const ctorName = "new"
 	id := p.nextCallExprID()
 	call := CallExpr{
 		ID:        id,
 		Scope:     bodyScope,
 		Qualifier: qualifier,
-		Name:      name,
+		Name:      ctorName,
 		Arguments: arguments,
 		Origin:    fn.Origin,
 	}
 	if !call.Valid() {
 		return
 	}
-	p.Calls = append(p.Calls, call)
+	candidates := p.FindCallCandidates(call)
+	if len(candidates) != 1 {
+		return
+	}
+	if !p.recordCallExpr(call, nil, nil) {
+		return
+	}
 	fn.BodyCall = id
+	fn.BodyConstructor = candidates[0]
 }
 
 func (p *IndexedProgram) lowerNestedTupleBodyConstructorCalls(body *TupleBody, slotTypes []TypeID, bodyScope ScopeID) bool {
@@ -70,40 +75,40 @@ func (p *IndexedProgram) lowerNestedTupleBodyConstructorCalls(body *TupleBody, s
 				continue
 			}
 			slotType, ok := p.Types.Find(slot)
-			if !ok || slotType.Kind != TypeTuple || !slotType.DefaultConstructor.Valid() {
+			if !ok || slotType.Kind != TypeTuple || !p.resultTypeSupportsConstructorLowering(slotType) {
 				return false
 			}
 			nested := body.Nested[source]
 			if !p.lowerNestedTupleBodyConstructorCalls(nested, slotType.Elements, bodyScope) {
 				return false
 			}
-			ctor, ok := p.functionByDeclaration(slotType.DefaultConstructor)
-			if !ok || !ctor.GeneratedConstructor {
-				return false
-			}
-			ctorDecl, ok := p.Declarations.Find(ctor.Declaration)
+			arguments, ok := p.tupleReturnCallArgumentsForResult(*nested, slotType)
 			if !ok {
 				return false
 			}
-			arguments, ok := p.tupleReturnCallArguments(*nested, slotType.Elements, ctor.Parameters)
+			qualifier, ok := p.typeConstructorQualifier(slotType)
 			if !ok {
 				return false
 			}
-			qualifier, name := p.constructorCallName(slotType, ctorDecl)
 			origin := fnOriginFromTupleBody(*p, nested)
 			id := p.nextCallExprID()
 			call := CallExpr{
 				ID:        id,
 				Scope:     bodyScope,
 				Qualifier: qualifier,
-				Name:      name,
+				Name:      "new",
 				Arguments: arguments,
 				Origin:    origin,
 			}
 			if !call.Valid() {
 				return false
 			}
-			p.Calls = append(p.Calls, call)
+			if len(p.FindCallCandidates(call)) != 1 {
+				return false
+			}
+			if !p.recordCallExpr(call, nil, nil) {
+				return false
+			}
 			body.NestedCall[source] = id
 		}
 	}
@@ -147,20 +152,32 @@ func (p *IndexedProgram) functionBodyScope(function FunctionID) (ScopeID, bool) 
 	return found, count == 1
 }
 
-func (p *IndexedProgram) constructorCallName(result Type, ctorDecl Declaration) (qualifier, name string) {
-	name = ctorDecl.Name
-	if !ctorDecl.OwnerType.Valid() {
-		return "", name
-	}
-	owner, ok := p.Declarations.Find(ctorDecl.OwnerType)
-	if !ok || owner.Kind != DeclType || owner.Name == "" {
-		return "", name
-	}
-	return owner.Name, name
+func (p IndexedProgram) resultTypeSupportsConstructorLowering(typ Type) bool {
+	return typ.DefaultConstructor.Valid() || typ.Declaration.Valid()
 }
 
-func (p *IndexedProgram) tupleReturnCallArguments(body TupleBody, slotTypes []TypeID, parameters []FunctionParameter) ([]CallArgument, bool) {
-	if len(body.Members) != len(slotTypes) || len(slotTypes) != len(parameters) {
+func (p IndexedProgram) typeConstructorQualifier(typ Type) (string, bool) {
+	if typ.Declaration.Valid() {
+		owner, ok := p.Declarations.Find(typ.Declaration)
+		return owner.Name, ok && owner.Kind == DeclType && owner.Name != ""
+	}
+	if !typ.DefaultConstructor.Valid() {
+		return "", false
+	}
+	ctorDecl, ok := p.Declarations.Find(typ.DefaultConstructor)
+	if !ok {
+		return "", false
+	}
+	owner, ok := p.Declarations.Find(ctorDecl.OwnerType)
+	return owner.Name, ok && owner.Kind == DeclType && owner.Name != ""
+}
+
+func (p *IndexedProgram) tupleReturnCallArgumentsForResult(body TupleBody, result Type) ([]CallArgument, bool) {
+	return p.tupleReturnCallArguments(body, result.Elements, result.ElementNames)
+}
+
+func (p *IndexedProgram) tupleReturnCallArguments(body TupleBody, slotTypes []TypeID, elementNames []string) ([]CallArgument, bool) {
+	if len(body.Members) != len(slotTypes) {
 		return nil, false
 	}
 	arguments := make([]CallArgument, len(slotTypes))
@@ -177,8 +194,8 @@ func (p *IndexedProgram) tupleReturnCallArguments(body TupleBody, slotTypes []Ty
 				return nil, false
 			}
 			arg := CallArgument{Type: slot}
-			if parameters[i].Name != "" {
-				arg.Name = parameters[i].Name
+			if elementNames != nil && i < len(elementNames) {
+				arg.Name = elementNames[i]
 			}
 			arguments[i] = arg
 			continue
@@ -191,21 +208,59 @@ func (p *IndexedProgram) tupleReturnCallArguments(body TupleBody, slotTypes []Ty
 		if !found {
 			return nil, false
 		}
-		arg, ok := p.expressionCallArgument(expr, slot)
+		arg, ok := p.expressionCallArgumentForConstructor(expr, slot)
 		if !ok {
 			return nil, false
 		}
-		if parameters[i].Name != "" {
-			arg.Name = parameters[i].Name
+		if !arg.Literal.Valid() && elementNames != nil && i < len(elementNames) {
+			arg.Name = elementNames[i]
 		}
 		arguments[i] = arg
 	}
 	return arguments, true
 }
 
-func (p IndexedProgram) expressionCallArgument(expr ReferenceExpr, slot TypeID) (CallArgument, bool) {
+func (p IndexedProgram) declaredPositionalTupleConstructorMatch(scope ScopeID, result Type, exprs []ReferenceExpr, logicalSlots []uint32) bool {
+	qualifier, ok := p.typeConstructorQualifier(result)
+	if !ok || strings.HasPrefix(qualifier, "$tuple_") {
+		return false
+	}
+	args, ok := p.tupleReturnArgumentsFromReferences(scope, result.Elements, result.ElementNames, exprs, logicalSlots)
+	if !ok {
+		return false
+	}
+	call := CallExpr{Scope: scope, Qualifier: qualifier, Name: "new", Arguments: args}
+	return call.Valid() && len(p.FindCallCandidates(call)) == 1
+}
+
+func (p IndexedProgram) tupleReturnArgumentsFromReferences(scope ScopeID, slotTypes []TypeID, elementNames []string, exprs []ReferenceExpr, logicalSlots []uint32) ([]CallArgument, bool) {
+	if len(exprs) != len(slotTypes) {
+		return nil, false
+	}
+	arguments := make([]CallArgument, len(slotTypes))
+	for i, slot := range slotTypes {
+		source := i
+		if logicalSlots != nil {
+			source = int(logicalSlots[i])
+		}
+		if source < 0 || source >= len(exprs) {
+			return nil, false
+		}
+		arg, ok := p.expressionCallArgumentForConstructor(exprs[source], slot)
+		if !ok {
+			return nil, false
+		}
+		if !arg.Literal.Valid() && elementNames != nil && i < len(elementNames) {
+			arg.Name = elementNames[i]
+		}
+		arguments[i] = arg
+	}
+	return arguments, true
+}
+
+func (p IndexedProgram) expressionCallArgumentForConstructor(expr ReferenceExpr, slot TypeID) (CallArgument, bool) {
 	if expr.Literal.Valid() {
-		if !expr.ResolvedType.Valid() || expr.ResolvedType != slot {
+		if !expr.Valid() {
 			return CallArgument{}, false
 		}
 		return CallArgument{

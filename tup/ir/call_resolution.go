@@ -131,10 +131,14 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 				resolved.Cast = casts[0]
 			}
 		} else if argument.Literal.Valid() {
-			if !p.literalTypeVisible(call.Scope, parameter.Type) {
-				return false
-			}
 			if constructor, storage, ok := p.literalConstructor(call.Scope, parameter.Type, argument); ok {
+				if !p.literalTypeVisible(call.Scope, parameter.Type) {
+					return false
+				}
+				resolved.Adaptation = AdaptLiteral
+				resolved.Constructor = constructor
+				resolved.Storage = storage
+			} else if constructor, storage, ok := p.literalNominalConstructorForParameter(call.Scope, parameter.Type, argument); ok {
 				resolved.Adaptation = AdaptLiteral
 				resolved.Constructor = constructor
 				resolved.Storage = storage
@@ -390,6 +394,58 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 		return 0, 0, false
 	}
 	return byStorage[storage], storage, true
+}
+
+func (p IndexedProgram) literalNominalConstructorForParameter(scope ScopeID, parameterType TypeID, argument CallArgument) (FunctionID, StorageKind, bool) {
+	if constructor, ok := p.defaultLiteralConstructor(CallExpr{Scope: scope}, argument, parameterType); ok {
+		selected, found := p.Functions.Find(constructor)
+		if found {
+			return constructor, selected.Storage, true
+		}
+	}
+	typ, ok := p.Types.Find(parameterType)
+	if !ok || !typ.DefaultConstructor.Valid() {
+		return 0, 0, false
+	}
+	defaultType, ok := p.defaultLiteralType(scope, argument)
+	if !ok || defaultType != parameterType {
+		return 0, 0, false
+	}
+	selected, ok := p.functionByDeclaration(typ.DefaultConstructor)
+	if !ok {
+		return 0, 0, false
+	}
+	return selected.ID, selected.Storage, true
+}
+
+// literalConstructorForParameter resolves a literal argument to a type-owned constructor,
+// including nominal default constructors used for string literals.
+func (p IndexedProgram) literalConstructorForParameter(scope ScopeID, parameterType TypeID, argument CallArgument) (FunctionID, StorageKind, bool) {
+	if constructor, storage, ok := p.literalConstructor(scope, parameterType, argument); ok {
+		return constructor, storage, true
+	}
+	return p.literalNominalConstructorForParameter(scope, parameterType, argument)
+}
+
+func (p IndexedProgram) literalResolvedTypeVisible(scope ScopeID, resolved TypeID, argument CallArgument) bool {
+	if p.typeVisible(scope, resolved) {
+		return true
+	}
+	_, _, ok := p.literalConstructorForParameter(scope, resolved, argument)
+	return ok
+}
+
+func (p IndexedProgram) literalConstructorOwnsResolvedType(constructorDecl Declaration, resolved Type) bool {
+	if !constructorDecl.OwnerType.Valid() {
+		return false
+	}
+	if resolved.Declaration.Valid() {
+		return constructorDecl.OwnerType == resolved.Declaration
+	}
+	if alias, ok := p.Aliases.Find(constructorDecl.OwnerType); ok && alias.Target == resolved.ID {
+		return true
+	}
+	return TypeID(constructorDecl.OwnerType) == resolved.ID
 }
 
 func (p IndexedProgram) defaultLiteralConstructor(call CallExpr, argument CallArgument, target TypeID) (FunctionID, bool) {

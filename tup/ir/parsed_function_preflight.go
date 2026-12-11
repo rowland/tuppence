@@ -14,20 +14,52 @@ type scopedParsedFunction struct {
 	exported        bool
 	declarationOnly bool
 	invalidBody     bool
+	ownerType       string
+}
+
+type moduleTopLevelFunction struct {
+	declaration *ast.FunctionDeclaration
+	exported    bool
+	ownerType   string
+}
+
+func parseModuleTopLevelFunction(item ast.TopLevelItem) (moduleTopLevelFunction, bool) {
+	switch item := item.(type) {
+	case *ast.FunctionDeclaration:
+		if item == nil || item.LHS == nil || item.LHS.Name == nil {
+			return moduleTopLevelFunction{}, false
+		}
+		return moduleTopLevelFunction{declaration: item}, true
+	case *ast.ExportFunctionDeclaration:
+		if item == nil || item.Function == nil || item.Function.LHS == nil || item.Function.LHS.Name == nil {
+			return moduleTopLevelFunction{}, false
+		}
+		return moduleTopLevelFunction{declaration: item.Function, exported: true}, true
+	case *ast.TypeQualifiedFunctionDeclaration:
+		if item == nil || item.TypeName == nil || item.TypeName.Name == "" || item.Function == nil || item.Function.LHS == nil || item.Function.LHS.Name == nil {
+			return moduleTopLevelFunction{}, false
+		}
+		return moduleTopLevelFunction{declaration: item.Function, ownerType: item.TypeName.Name}, true
+	case *ast.ExportTypeQualifiedFunctionDeclaration:
+		if item == nil || item.Declaration == nil {
+			return moduleTopLevelFunction{}, false
+		}
+		inner := item.Declaration
+		if inner.TypeName == nil || inner.TypeName.Name == "" || inner.Function == nil || inner.Function.LHS == nil || inner.Function.LHS.Name == nil {
+			return moduleTopLevelFunction{}, false
+		}
+		return moduleTopLevelFunction{declaration: inner.Function, exported: true, ownerType: inner.TypeName.Name}, true
+	default:
+		return moduleTopLevelFunction{}, false
+	}
 }
 
 func parsedModuleFunction(item ast.TopLevelItem) (*ast.FunctionDeclaration, bool) {
-	switch item := item.(type) {
-	case *ast.FunctionDeclaration:
-		return item, false
-	case *ast.ExportFunctionDeclaration:
-		if item == nil {
-			return nil, false
-		}
-		return item.Function, true
-	default:
+	top, ok := parseModuleTopLevelFunction(item)
+	if !ok {
 		return nil, false
 	}
+	return top.declaration, top.exported
 }
 
 // Only plain functions reached through other plain functions' direct body

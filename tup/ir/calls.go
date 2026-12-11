@@ -44,14 +44,15 @@ func (a CallArgument) Valid() bool {
 
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
-	ID        ExprID
-	Scope     ScopeID
-	Callee    ExprID
-	Qualifier string
-	Name      string
-	Arguments []CallArgument
-	Curry     bool
-	Origin    Origin
+	ID            ExprID
+	Scope         ScopeID
+	Callee        ExprID
+	Qualifier     string
+	Name          string
+	SelectorTypes []TypeID // Optional call-site overload prefix; return type first.
+	Arguments     []CallArgument
+	Curry         bool
+	Origin        Origin
 }
 
 // Valid reports whether the call site has identity, scope, name, and provenance.

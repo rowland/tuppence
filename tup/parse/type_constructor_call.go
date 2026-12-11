@@ -6,6 +6,12 @@ import (
 )
 
 // type_constructor_call = type_reference [ function_parameter_types ] "(" [ function_arguments ] ")" [ function_block ] .
+//
+// The bracket production matches function call overload brackets syntactically.
+// Semantically, brackets here are type arguments when a generic type cannot be
+// inferred from arguments or context—not function overload selectors (see
+// SPECIFICATION.md § Parameterized types). Overload brackets on constructors
+// appear on Type.new via FunctionCall.
 
 func (ctx *parserContext) TypeConstructorCall(tokens []tok.Token) (expr *ast.TypeConstructorCall, remainder []tok.Token, err error) {
 	var typeReference *ast.TypeReference

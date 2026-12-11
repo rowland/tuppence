@@ -247,6 +247,26 @@ candidate for that type call. Such a function follows its own name and visibilit
 rules and does not collide with `Foo.new` merely by returning `Foo`. Do not
 introduce a special classification for functions that construct or return types.
 
+#### Brackets: overload selectors versus type arguments
+
+The parser shares an optional bracket list before `(` between `FunctionCall` and
+`TypeConstructorCall`. The language assigns two roles:
+
+- **Callable** (`foo`, `module.foo`, `Type.new`): brackets are overload selector
+  prefixes (return-first, then formals in order) on calls, or generic binder
+  declarations on function/type declarations—not type-argument lists on a bare type
+  head.
+- **Type head** (`TypeConstructorCall`): brackets are **type arguments** for
+  generic instantiation when constructor arguments and context do not infer them
+  (for example `empty[Int]()`). They do not select function overloads by
+  return/formal types; library style (`lib/list.tup`) uses this form only for
+  type parameters, not overload selectors.
+
+`Type(args)` desugars to `Type.new` resolution; `Type.new[Selector](args)` is a
+function call with overload brackets. Implementations must not treat
+`TypeConstructorCall.ParameterTypes` as overload-prefix semantics in new language
+rules merely because the AST field name matches function call brackets.
+
 Collect function/type declarations independently of checking bodies. Proposed
 block policy: functions/types are visible throughout their scope, ordinary values
 only after initialization. This policy is not yet a settled language rule.

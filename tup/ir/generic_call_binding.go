@@ -42,6 +42,12 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		TypeArguments:     make([]TypeID, len(function.GenericParameters)),
 		ArgumentsDeferred: call.Curry && len(call.Arguments) < len(function.Parameters),
 	}
+	if len(call.SelectorTypes) != 0 {
+		if len(call.SelectorTypes) != len(function.GenericParameters) {
+			return genericArgumentMatch{}, false
+		}
+		copy(bindings.TypeArguments, call.SelectorTypes)
+	}
 	if !matchCallArguments(call, function.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
 		if !argument.Valid() {
 			return false

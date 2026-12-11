@@ -10,14 +10,11 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 	f := candidate.function
 	// The parser stores the binder separately, so the selectors index the
 	// result followed by the formals, regardless of the binder's position.
+	scope := candidate.declaration.Scope
 	for i, selector := range selectors {
 		origin := parsedFunctionOriginNode(selector, files)
 		diagnose := func(code, message string) *Diagnostic {
 			return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
-		}
-		ref, ok := selector.(*ast.TypeReference)
-		if !ok || ref == nil || ref.TypeIdentifier == nil || len(ref.Identifiers) > 1 || (len(ref.Identifiers) == 1 && ref.Identifiers[0] == nil) {
-			return diagnose("BOUNDED_SELECTOR_UNSUPPORTED", "expected a named overload selector with at most one module qualifier")
 		}
 		var expected TypeID
 		var slot string
@@ -32,24 +29,64 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 		default:
 			return diagnose("BOUNDED_SELECTOR_EXCESS", "overload selector has no corresponding formal parameter")
 		}
-		scope, name := candidate.declaration.Scope, ref.TypeIdentifier.Name
-		var matches []TypeID
-		if len(ref.Identifiers) == 1 {
-			qualifier := ref.Identifiers[0].Name
-			matches = program.findQualifiedSelectorTypeCandidates(scope, qualifier, name)
-			name = qualifier + "." + name
-		} else {
-			matches = program.findSelectorTypeCandidates(scope, name)
-		}
-		selected, ok, diagnostic := resolveTypeCandidates(matches, name, origin)
-		if !ok {
-			return &diagnostic
+		selected, diagnostic := program.resolveOverloadSelectorTypeReference(scope, selector, origin)
+		if diagnostic != nil {
+			if diagnostic.Code == "CALL_SELECTOR_UNSUPPORTED" {
+				diagnostic.Code = "BOUNDED_SELECTOR_UNSUPPORTED"
+				diagnostic.Message = "expected a named overload selector with at most one module qualifier"
+			}
+			return diagnostic
 		}
 		if selected != expected {
+			name := overloadSelectorDisplayName(selector)
 			return diagnose("BOUNDED_SELECTOR_MISMATCH", fmt.Sprintf("overload selector %q does not match %s", name, slot))
 		}
 	}
 	return nil
+}
+
+// resolveOverloadSelectorTypeReference resolves one declaration or call-site
+// overload selector AST node to a semantic TypeID at the given scope.
+func (p IndexedProgram) resolveOverloadSelectorTypeReference(scope ScopeID, selector ast.FunctionParameterType, origin Origin) (TypeID, *Diagnostic) {
+	nodeOrigin := origin
+	if selector != nil {
+		if o := parsedFunctionOriginNode(selector, nil); o.Valid() {
+			nodeOrigin = o
+		}
+	}
+	diagnose := func(code, message string) *Diagnostic {
+		d := Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: nodeOrigin}
+		return &d
+	}
+	ref, ok := selector.(*ast.TypeReference)
+	if !ok || ref == nil || ref.TypeIdentifier == nil || len(ref.Identifiers) > 1 || (len(ref.Identifiers) == 1 && ref.Identifiers[0] == nil) {
+		return 0, diagnose("CALL_SELECTOR_UNSUPPORTED", "expected a named call-site selector with at most one module qualifier")
+	}
+	name := ref.TypeIdentifier.Name
+	var matches []TypeID
+	if len(ref.Identifiers) == 1 {
+		qualifier := ref.Identifiers[0].Name
+		matches = p.findQualifiedSelectorTypeCandidates(scope, qualifier, name)
+		name = qualifier + "." + name
+	} else {
+		matches = p.findSelectorTypeCandidates(scope, name)
+	}
+	selected, ok, diagnostic := resolveTypeCandidates(matches, name, nodeOrigin)
+	if !ok {
+		return 0, &diagnostic
+	}
+	return selected, nil
+}
+
+func overloadSelectorDisplayName(selector ast.FunctionParameterType) string {
+	ref, ok := selector.(*ast.TypeReference)
+	if !ok || ref == nil || ref.TypeIdentifier == nil {
+		return ""
+	}
+	if len(ref.Identifiers) == 1 && ref.Identifiers[0] != nil {
+		return ref.Identifiers[0].Name + "." + ref.TypeIdentifier.Name
+	}
+	return ref.TypeIdentifier.Name
 }
 
 // Declaration selectors resolve type names at their lexical binding site.

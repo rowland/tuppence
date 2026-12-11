@@ -336,9 +336,28 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	var declarations []scopedParsedFunction
 	for itemIndex, item := range module.TopLevelItems {
 		first := len(declarations)
-		declaration, exported := parsedModuleFunction(item)
+		top, topOK := parseModuleTopLevelFunction(item)
+		var declaration *ast.FunctionDeclaration
+		var exported bool
+		var ownerTypeName string
+		if topOK {
+			declaration = top.declaration
+			exported = top.exported
+			ownerTypeName = top.ownerType
+		}
 		if !exported {
-			declarations = collectScopedParsedFunctions(declarations, declaration, rootScope, addBodyScope)
+			boundedTypeQualified := ownerTypeName != "" && declaration != nil && declaration.LHS != nil && len(mixedBoundedSelectors(declaration.LHS)) != 0
+			if !boundedTypeQualified {
+				declBefore := len(declarations)
+				declarations = collectScopedParsedFunctions(declarations, declaration, rootScope, addBodyScope)
+				if ownerTypeName != "" && declaration != nil {
+					for i := declBefore; i < len(declarations); i++ {
+						if declarations[i].declaration == declaration {
+							declarations[i].ownerType = ownerTypeName
+						}
+					}
+				}
+			}
 		}
 		supported := make(map[*ast.FunctionDeclarationLHS]bool)
 		for _, scoped := range declarations[first:] {
@@ -389,7 +408,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			// Keep the declaration even when preflight or signature shape makes
 			// this overload uncallable. Selection must see the incomplete set.
 			declarations = append(declarations, scopedParsedFunction{
-				declaration: declaration, scope: rootScope, exported: true,
+				declaration: declaration, scope: rootScope, exported: true, ownerType: ownerTypeName,
 				declarationOnly: len(preflight) != 0 || unsupportedExportSignature(declaration.Type, rootScope, files),
 				invalidBody:     invalidBody,
 			})
@@ -437,8 +456,39 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	for _, scoped := range declarations {
 		declaration, scope := scoped.declaration, scoped.scope
 		origin := parsedFunctionOriginNode(declaration, files)
+		var ownerTypeDecl DeclID
+		if scoped.ownerType != "" && !scoped.declarationOnly {
+			moduleScope := scope
+			if current, ok := staged.Scopes.Find(scope); ok && current.Kind != ScopeModule {
+				moduleScope = ScopeID(current.Module)
+			}
+			if decl, ok := staged.moduleScopeTypeDeclaration(moduleScope, scoped.ownerType); ok {
+				ownerTypeDecl = decl
+			}
+			if !ownerTypeDecl.Valid() {
+				if resolved, ok := staged.ResolveTypeName(scope, scoped.ownerType); ok {
+					if typ, ok := staged.Types.Find(resolved); ok && typ.Declaration.Valid() {
+						ownerTypeDecl = typ.Declaration
+					}
+				}
+			}
+			if !ownerTypeDecl.Valid() {
+				ownerTypeDecl = staged.findFunctionScopedTypeDeclaration(scope, scoped.ownerType)
+			}
+			if !ownerTypeDecl.Valid() {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_NOT_FOUND",
+					Message: fmt.Sprintf("type %q was not found", scoped.ownerType), Origin: origin})
+				continue
+			}
+			owner, ok := staged.Declarations.Find(ownerTypeDecl)
+			if !ok || owner.Kind != DeclType {
+				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_NOT_FOUND",
+					Message: fmt.Sprintf("type %q was not found", scoped.ownerType), Origin: origin})
+				continue
+			}
+		}
 		candidate := pendingFunction{
-			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, Exported: scoped.exported, Origin: origin},
+			declaration: Declaration{ID: nextDecl, Scope: scope, Name: declaration.LHS.Name.Name, Kind: DeclFunction, OwnerType: ownerTypeDecl, Exported: scoped.exported, Origin: origin},
 			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
 			parsed:      declaration,
 			invalidBody: scoped.invalidBody,
@@ -682,6 +732,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}) {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
 				Message: fmt.Sprintf("function %q is already declared with these parameter types in this scope", decl.Name), Origin: parsedFunctionOriginNode(candidate.parsed.LHS.Name, files)})
+			candidate.function = Function{}
 			continue
 		}
 		signatures[key] = append(signatures[key], parsedSignature{signature, decl.Exported})
@@ -692,6 +743,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		selectors := mixedBoundedSelectors(candidate.parsed.LHS)
 		if len(selectors) != 0 {
 			if diagnostic := checkBoundedSelectors(staged, candidate, selectors, files); diagnostic != nil {
+				diagnostics = append(diagnostics, *diagnostic)
+				continue
+			}
+		} else if concrete := concreteOverloadSelectorAST(candidate.parsed.LHS); len(concrete) != 0 && !candidate.function.Generic {
+			if diagnostic := checkBoundedSelectors(staged, candidate, concrete, files); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 				continue
 			}
@@ -709,6 +765,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 		}
 	}
+	diagnostics = append(diagnostics, validateAndAssignPendingOverloadSelectors(&staged, pending, files)...)
 	if len(diagnostics) != 0 {
 		return false, diagnostics
 	}
@@ -739,10 +796,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		staged.Declarations = append(staged.Declarations, candidate.declaration)
 		if candidate.function.ID.Valid() {
 			if bodiesToLower != nil && candidate.declaration.Scope == rootScope && !candidate.function.Generic {
-				if body, ok := parsedDirectValueBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok {
+				bodyOwner := parsedFunctionOriginNode(candidate.parsed, files)
+				if body, ok := parsedDirectValueBodyReference(candidate.parsed, bodyOwner, files); ok {
 					body.function = len(staged.Functions)
 					*bodiesToLower = append(*bodiesToLower, body)
-				} else if tuple, ok := parsedPositionalTupleBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok && tupleBodies != nil {
+				} else if tuple, ok := parsedPositionalTupleBodyReference(candidate.parsed, bodyOwner, files); ok && tupleBodies != nil {
 					tuple.function = len(staged.Functions)
 					*tupleBodies = append(*tupleBodies, tuple)
 				} else if tupleBodies != nil {

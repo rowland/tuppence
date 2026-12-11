@@ -1,7 +1,12 @@
 package ir
 
 import (
+	"slices"
 	"testing"
+
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
+	"github.com/rowland/tuppence/tup/source"
 )
 
 func TestExplicitAndImplicitTupleReturnShareSemanticConstructor(t *testing.T) {
@@ -77,5 +82,75 @@ func TestNestedTupleReturnLowersConstructorCalls(t *testing.T) {
 	innerCtor, _ := p.functionByDeclaration(innerResult.DefaultConstructor)
 	if got := p.FindCallCandidates(innerCall); len(got) != 1 || got[0] != innerCtor.ID {
 		t.Fatalf("inner call candidates = %v want %d", got, innerCtor.ID)
+	}
+}
+
+func TestParsedStringTupleReturnBodyReference(t *testing.T) {
+	const text = "Int = Word\nString = Text\nText = type(value: String)\nPoint = type(x: Int, y: Int)\n" +
+		"strs = fn() Point { (\"a\", \"b\") }\n"
+	src := source.NewSource([]byte(text), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var fn *ast.FunctionDeclaration
+	for _, item := range module.TopLevelItems {
+		candidate, ok := item.(*ast.FunctionDeclaration)
+		if ok && candidate.LHS != nil && candidate.LHS.Name != nil && candidate.LHS.Name.Name == "strs" {
+			fn = candidate
+			break
+		}
+	}
+	if fn == nil {
+		t.Fatal("missing strs declaration")
+	}
+	p, invalid := BuildIndexedProgram([]string{"main.tup"}, CompilationTarget{
+		OS: "linux", Architecture: "amd64", PrimaryPath: "main",
+	}, PrologConfig{})
+	if len(invalid) != 0 {
+		t.Fatal(invalid)
+	}
+	owner := parsedFunctionOriginNode(fn, p.SourceFiles)
+	if _, ok := parsedPositionalTupleBodyReference(fn, owner, p.SourceFiles); !ok {
+		t.Fatalf("expected positional tuple body; owner=%+v files=%+v", owner, p.SourceFiles)
+	}
+}
+
+func TestDeclaredTypeReturnSelectsConstructorOverload(t *testing.T) {
+	const src = `Int = Word
+String = Text
+Text = type(value: String)
+Point = type(x: Int, y: Int)
+Point.new[Point, String] = fn(a: String, b: String) Point { Point.new(Int.new(a), Int.new(b)) }
+ints = fn() Point { (1, 2) }
+strs = fn() Point { ("a", "b") }
+`
+	p, report := compileNestedLiteralMain(t, src)
+	if len(report.Diagnostics) != 0 || !p.Valid() {
+		t.Fatalf("build failed: %+v\n%s", report.Diagnostics, p.Dump())
+	}
+	ints, ok := functionByName(p, "ints")
+	strs, strsOK := functionByName(p, "strs")
+	if !ok || !strsOK || ints.BodyTuple == nil || strs.BodyTuple == nil || !ints.BodyCall.Valid() || !strs.BodyCall.Valid() {
+		t.Fatalf("missing tuple returns or constructor calls: ints=%#v strs=%#v", ints, strs)
+	}
+	intsCall, _ := p.Calls.Find(ints.BodyCall)
+	strsCall, _ := p.Calls.Find(strs.BodyCall)
+	if intsCall.Qualifier != "Point" || strsCall.Qualifier != "Point" || intsCall.Name != "new" || strsCall.Name != "new" {
+		t.Fatalf("calls = %#v %#v", intsCall, strsCall)
+	}
+	intsCtor, _ := p.Functions.Find(ints.BodyConstructor)
+	strsCtor, _ := p.Functions.Find(strs.BodyConstructor)
+	if intsCtor.GeneratedConstructor == strsCtor.GeneratedConstructor {
+		t.Fatalf("expected different constructor overloads: %#v %#v", intsCtor, strsCtor)
+	}
+	if !intsCtor.GeneratedConstructor || strsCtor.GeneratedConstructor {
+		t.Fatalf("ints=%#v strs=%#v", intsCtor, strsCtor)
+	}
+	if want := append([]TypeID{strsCtor.Result}, strsCtor.Parameters[0].Type, strsCtor.Parameters[1].Type); !slices.Equal(strsCtor.OverloadSelectors, want) {
+		t.Fatalf("user overload selectors = %v want %v", strsCtor.OverloadSelectors, want)
+	}
+	if want := append([]TypeID{intsCtor.Result}, intsCtor.Parameters[0].Type, intsCtor.Parameters[1].Type); !slices.Equal(intsCtor.OverloadSelectors, want) {
+		t.Fatalf("generated overload selectors = %v want %v", intsCtor.OverloadSelectors, want)
 	}
 }

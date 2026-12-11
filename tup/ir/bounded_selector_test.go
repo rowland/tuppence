@@ -22,9 +22,9 @@ func TestMixedBoundedSelectorsResolveConcreteSignature(t *testing.T) {
 		t.Run(selectors, func(t *testing.T) {
 			p, installed, diagnostics := compileBoundedSelectorTest(t, boundedSelectorTypes+
 				"pick["+selectors+"] = fn(tag: Tag, n: Count, value: t) Count { n }\n"+
-				"add = fn(x: Token, y: Token) Token { x }\n"+
+				"add[Token] = fn(x: Token, y: Token) Token { x }\n"+
 				"sub = fn(x: Token, y: Token) Token { x }\n"+
-				"add = fn(x: Tag, y: Tag) Tag { x }\n")
+				"add[Tag] = fn(x: Tag, y: Tag) Tag { x }\n")
 			if !installed || len(diagnostics) != 0 || len(p.Functions) != 4 || !p.Valid() {
 				t.Fatalf("expected a valid concrete-result generic and its providers:\n%s", p.Dump())
 			}
@@ -633,8 +633,8 @@ func TestLocalFunctionSignaturesAcceptDistinctGeneratedShapes(t *testing.T) {
 func TestLocalFunctionSignaturesKeepUnrelatedScopesIndependent(t *testing.T) {
 	const text = boundedSelectorTypes + `pick = fn(x: Count) Count { x }
 outer = fn() _ {
-    pick = fn(x: Count) Count { x }
-    pick = fn(x: Tag) Tag { x }
+    pick[Count] = fn(x: Count) Count { x }
+    pick[Tag] = fn(x: Tag) Tag { x }
     sibling = fn() _ {
         Alias = Tag
         1

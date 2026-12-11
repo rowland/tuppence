@@ -29,6 +29,23 @@ func (p IndexedProgram) lexicalNameBindings(scope Scope, name string) (int, Scop
 	return count, entry, imported
 }
 
+func (p IndexedProgram) moduleScopeTypeDeclaration(moduleScope ScopeID, name string) (DeclID, bool) {
+	module, ok := p.Scopes.Find(moduleScope)
+	if !ok || !module.Initial || name == "" {
+		return 0, false
+	}
+	for _, entry := range module.Entries {
+		if entry.Name != name {
+			continue
+		}
+		decl, found := p.Declarations.Find(entry.Declaration)
+		if found && decl.Kind == DeclType {
+			return decl.ID, true
+		}
+	}
+	return 0, false
+}
+
 // ResolveTypeName resolves one visible type name in lexical scope.
 // Ambiguous names are rejected rather than selecting by storage or table order.
 func (p IndexedProgram) ResolveTypeName(scope ScopeID, name string) (TypeID, bool) {
