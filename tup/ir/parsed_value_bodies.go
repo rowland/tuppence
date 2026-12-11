@@ -28,9 +28,11 @@ type parsedPositionalTupleBody struct {
 }
 
 type parsedStructuredTupleBody struct {
-	members       []parsedTupleBodyMember
-	logicalSlots  []uint32
-	numericLabels bool
+	members          []parsedTupleBodyMember
+	logicalSlots     []uint32
+	numericLabels    bool
+	identifierLabels bool
+	memberLabels     []string
 }
 
 type parsedTupleBodyMember struct {
@@ -100,34 +102,64 @@ func parseStructuredTupleLiteral(expr ast.Node, fn *ast.FunctionDeclaration, own
 	logical := make([]uint32, n)
 	seen := make([]bool, n)
 	numericSeen := false
+	identifierSeen := false
+	memberLabels := make([]string, n)
 	positional := 0
 	for i, member := range tuple.Members {
-		if member == nil || member.Label != nil {
+		if member == nil {
 			return parsedStructuredTupleBody{}, false
+		}
+		hasIdentifier := member.Label != nil
+		hasNumeric := member.NumericLabel != ""
+		if hasIdentifier && hasNumeric {
+			return parsedStructuredTupleBody{}, false
+		}
+		if hasIdentifier {
+			if numericSeen {
+				return parsedStructuredTupleBody{}, false
+			}
+			identifierSeen = true
+			memberLabels[i] = member.Label.Name
+		} else if hasNumeric {
+			if identifierSeen {
+				return parsedStructuredTupleBody{}, false
+			}
+			numericSeen = true
+		} else if identifierSeen || numericSeen {
+			return parsedStructuredTupleBody{}, false
+		}
+		parsed, ok := parseTupleBodyMemberValue(member.Value, fn, owner, files)
+		if !ok {
+			return parsedStructuredTupleBody{}, false
+		}
+		if identifierSeen {
+			if member.Label == nil {
+				return parsedStructuredTupleBody{}, false
+			}
+			sourceOrder[i] = parsed
+			continue
+		}
+		if parsed.nested != nil && parsed.nested.numericLabels {
+			numericSeen = true
 		}
 		slot, slotOK := parsedIntegerTupleSlot(member.NumericLabel, positional, n)
 		if !slotOK || seen[slot] {
 			return parsedStructuredTupleBody{}, false
 		}
 		if member.NumericLabel == "" {
-			if numericSeen {
-				return parsedStructuredTupleBody{}, false
-			}
 			positional++
-		} else {
-			numericSeen = true
-		}
-		parsed, ok := parseTupleBodyMemberValue(member.Value, fn, owner, files)
-		if !ok {
-			return parsedStructuredTupleBody{}, false
-		}
-		if parsed.nested != nil && parsed.nested.numericLabels {
-			numericSeen = true
 		}
 		seen[slot] = true
 		bySlot[slot] = parsed
 		logical[slot] = uint32(i)
 		sourceOrder[i] = parsed
+	}
+	if identifierSeen {
+		return parsedStructuredTupleBody{
+			members:          sourceOrder,
+			identifierLabels: true,
+			memberLabels:     memberLabels,
+		}, true
 	}
 	if numericSeen {
 		return parsedStructuredTupleBody{members: sourceOrder, logicalSlots: logical, numericLabels: true}, true
@@ -547,7 +579,7 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, struct
 	if !ok {
 		return
 	}
-	body, exprCount, ok := p.lowerStructuredTupleBody(scope, structured, result.Elements, *nextExpr)
+	body, exprCount, ok := p.lowerStructuredTupleBody(scope, structured, result.Elements, result.ElementNames, *nextExpr)
 	if !ok {
 		p.Scopes = p.Scopes[:len(p.Scopes)-1]
 		return
@@ -573,8 +605,53 @@ func (p *IndexedProgram) lowerStructuredWholeSlotNestedRef(scope Scope, inner *p
 	return expr.ID, 1, true
 }
 
-func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parsedStructuredTupleBody, slotTypes []TypeID, nextExpr ExprID) (TupleBody, int, bool) {
+func logicalSlotsFromIdentifierLabels(memberLabels []string, elementNames []string) ([]uint32, bool) {
+	if elementNames == nil {
+		return nil, true
+	}
+	if len(memberLabels) != len(elementNames) {
+		return nil, false
+	}
+	logical := make([]uint32, len(elementNames))
+	seen := make([]bool, len(memberLabels))
+	for logicalIdx, wantName := range elementNames {
+		found := false
+		for sourceIdx, label := range memberLabels {
+			if label == wantName {
+				logical[logicalIdx] = uint32(sourceIdx)
+				seen[sourceIdx] = true
+				found = true
+				break
+			}
+		}
+		if !found {
+			return nil, false
+		}
+	}
+	for _, used := range seen {
+		if !used {
+			return nil, false
+		}
+	}
+	return logical, true
+}
+
+func structuredBodyLogicalSlots(structured *parsedStructuredTupleBody, elementNames []string) ([]uint32, bool) {
+	if structured == nil {
+		return nil, false
+	}
+	if structured.identifierLabels {
+		return logicalSlotsFromIdentifierLabels(structured.memberLabels, elementNames)
+	}
+	return structured.logicalSlots, true
+}
+
+func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parsedStructuredTupleBody, slotTypes []TypeID, slotElementNames []string, nextExpr ExprID) (TupleBody, int, bool) {
 	if structured == nil || len(structured.members) != len(slotTypes) {
+		return TupleBody{}, 0, false
+	}
+	logicalSlots, ok := structuredBodyLogicalSlots(structured, slotElementNames)
+	if !ok {
 		return TupleBody{}, 0, false
 	}
 	n := len(structured.members)
@@ -584,8 +661,8 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 	current := nextExpr
 	for logical := range slotTypes {
 		source := logical
-		if structured.logicalSlots != nil {
-			source = int(structured.logicalSlots[logical])
+		if logicalSlots != nil {
+			source = int(logicalSlots[logical])
 		}
 		if source < 0 || source >= n {
 			return TupleBody{}, 0, false
@@ -604,7 +681,7 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 			if !ok || slotType.Kind != TypeTuple {
 				return TupleBody{}, 0, false
 			}
-			inner, count, ok := p.lowerStructuredTupleBody(scope, member.nested, slotType.Elements, current)
+			inner, count, ok := p.lowerStructuredTupleBody(scope, member.nested, slotType.Elements, slotType.ElementNames, current)
 			if !ok {
 				return TupleBody{}, 0, false
 			}
@@ -639,11 +716,7 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 	if !slices.ContainsFunc(nested, func(b *TupleBody) bool { return b != nil }) {
 		nested = nil
 	}
-	var outLogical []uint32
-	if structured.logicalSlots != nil {
-		outLogical = structured.logicalSlots
-	}
-	return TupleBody{Members: members, Nested: nested, LogicalSlots: outLogical}, exprCount, true
+	return TupleBody{Members: members, Nested: nested, LogicalSlots: logicalSlots}, exprCount, true
 }
 
 func (p *IndexedProgram) buildTupleBodyLiteral(scope Scope, literal tupleBodyLiteral, slot TypeID, id ExprID) (ReferenceExpr, bool) {
