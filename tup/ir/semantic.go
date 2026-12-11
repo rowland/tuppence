@@ -429,22 +429,8 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			var memberScope ScopeID
-			var previousEnd uint32
-			for i, id := range function.BodyTuple.Members {
-				if !id.Valid() || bodyReferences[id] {
-					return false
-				}
-				expr, found := p.Expressions.Find(id)
-				scope, scoped := p.Scopes.Find(expr.Scope)
-				owner, span := declaration.Origin.Primary, expr.Origin.Primary
-				if !found || expr.Name == "" || !scoped || scope.Function != function.ID || len(scope.Entries) != 0 ||
-					!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End ||
-					i > 0 && (span.Start <= previousEnd || scope.ID != memberScope) {
-					return false
-				}
-				memberScope = scope.ID
-				previousEnd = span.End
-				bodyReferences[id] = true
+			if !p.validateTupleBody(function, declaration.Origin.Primary, function.BodyTuple, result.Elements, bodyReferences, &memberScope) {
+				return false
 			}
 			scopes := 0
 			for _, scope := range p.Scopes {
@@ -457,18 +443,6 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if scopes != 1 {
 				return false
-			}
-			if slots := function.BodyTuple.LogicalSlots; slots != nil {
-				if len(slots) != len(function.BodyTuple.Members) {
-					return false
-				}
-				seen := make([]bool, len(slots))
-				for _, source := range slots {
-					if int(source) >= len(seen) || seen[source] {
-						return false
-					}
-					seen[source] = true
-				}
 			}
 		}
 		bindings := genericNames[function.Declaration]
@@ -851,6 +825,74 @@ func scopeParentsAcyclic(scopes ScopeTable) bool {
 				return false
 			}
 			current = next
+		}
+	}
+	return true
+}
+
+func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *TupleBody, slotTypes []TypeID, bodyReferences map[ExprID]bool, memberScope *ScopeID) bool {
+	if body == nil || len(body.Members) != len(slotTypes) {
+		return false
+	}
+	if body.Nested != nil && len(body.Nested) != len(body.Members) {
+		return false
+	}
+	var previousEnd uint32
+	first := true
+	for i, slot := range slotTypes {
+		if body.Nested != nil && i < len(body.Nested) && body.Nested[i] != nil {
+			slotType, ok := p.Types.Find(slot)
+			if !ok || slotType.Kind != TypeTuple {
+				return false
+			}
+			if !p.validateTupleBody(function, owner, body.Nested[i], slotType.Elements, bodyReferences, memberScope) {
+				return false
+			}
+			for _, id := range body.Nested[i].Members {
+				if id.Valid() {
+					expr, found := p.Expressions.Find(id)
+					if found && expr.Origin.Primary.End > previousEnd {
+						previousEnd = expr.Origin.Primary.End
+					}
+				}
+			}
+			first = false
+			continue
+		}
+		id := body.Members[i]
+		if !id.Valid() || bodyReferences[id] {
+			return false
+		}
+		expr, found := p.Expressions.Find(id)
+		scope, scoped := p.Scopes.Find(expr.Scope)
+		span := expr.Origin.Primary
+		if !found || !scoped || scope.Function != function.ID || len(scope.Entries) != 0 ||
+			!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End ||
+			!first && (span.Start <= previousEnd || scope.ID != *memberScope) {
+			return false
+		}
+		if expr.Literal.Valid() {
+			if !expr.Valid() || expr.ResolvedType != slot {
+				return false
+			}
+		} else if expr.Name == "" {
+			return false
+		}
+		*memberScope = scope.ID
+		previousEnd = span.End
+		first = false
+		bodyReferences[id] = true
+	}
+	if slots := body.LogicalSlots; slots != nil {
+		if len(slots) != len(body.Members) {
+			return false
+		}
+		seen := make([]bool, len(slots))
+		for _, source := range slots {
+			if int(source) >= len(seen) || seen[source] {
+				return false
+			}
+			seen[source] = true
 		}
 	}
 	return true

@@ -22,8 +22,25 @@ type parsedValueBodyReference struct {
 type parsedPositionalTupleBody struct {
 	function     int
 	members      []parsedValueBodyReference
+	structured   *parsedStructuredTupleBody
 	logicalSlots []uint32
 	unsupported  Diagnostic
+}
+
+type parsedStructuredTupleBody struct {
+	members []parsedTupleBodyMember
+}
+
+type parsedTupleBodyMember struct {
+	ref     *parsedValueBodyReference
+	literal *tupleBodyLiteral
+	nested  *parsedStructuredTupleBody
+}
+
+type tupleBodyLiteral struct {
+	argument CallArgument
+	text     string
+	origin   Origin
 }
 
 func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedValueBodyReference, bool) {
@@ -40,7 +57,80 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 
 func parsedPositionalTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedPositionalTupleBody, bool) {
 	body, ok := parsedTupleBodyReference(fn, owner, files, false)
-	return body, ok
+	if ok {
+		return body, true
+	}
+	return parsedStructuredPositionalTupleBodyReference(fn, owner, files)
+}
+
+func parsedStructuredPositionalTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedPositionalTupleBody, bool) {
+	expr, _, ok := statementFreeBodyExpression(fn)
+	if !ok {
+		return parsedPositionalTupleBody{}, false
+	}
+	structured, ok := parseStructuredTupleLiteral(expr, fn, owner, files)
+	if !ok {
+		return parsedPositionalTupleBody{}, false
+	}
+	return parsedPositionalTupleBody{structured: &structured}, true
+}
+
+func parseStructuredTupleLiteral(expr ast.Node, fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedStructuredTupleBody, bool) {
+	tuple, ok := expr.(*ast.TupleLiteral)
+	if !ok || tuple == nil {
+		return parsedStructuredTupleBody{}, false
+	}
+	members := make([]parsedTupleBodyMember, 0, len(tuple.Members))
+	for _, member := range tuple.Members {
+		if member == nil || member.Label != nil || member.NumericLabel != "" {
+			return parsedStructuredTupleBody{}, false
+		}
+		parsed, ok := parseTupleBodyMemberValue(member.Value, fn, owner, files)
+		if !ok {
+			return parsedStructuredTupleBody{}, false
+		}
+		members = append(members, parsed)
+	}
+	return parsedStructuredTupleBody{members: members}, true
+}
+
+func parseTupleBodyMemberValue(expr ast.Node, fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedTupleBodyMember, bool) {
+	if ref, ok := directValueReference(expr, fn, owner, files); ok {
+		return parsedTupleBodyMember{ref: &ref}, true
+	}
+	if literal, ok := tupleBodyScalarLiteral(expr, fn, owner, files); ok {
+		return parsedTupleBodyMember{literal: &literal}, true
+	}
+	if nested, ok := parseStructuredTupleLiteral(expr, fn, owner, files); ok {
+		return parsedTupleBodyMember{nested: &nested}, true
+	}
+	return parsedTupleBodyMember{}, false
+}
+
+func tupleBodyScalarLiteral(expr ast.Node, fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (tupleBodyLiteral, bool) {
+	switch literal := expr.(type) {
+	case *ast.IntegerLiteral:
+		if literal == nil {
+			return tupleBodyLiteral{}, false
+		}
+		sign, _, magnitude, factsOK := integerLiteralFacts(literal.Value)
+		if !factsOK || sign != IntegerLiteralSignPositive {
+			return tupleBodyLiteral{}, false
+		}
+		origin := parsedFunctionOriginNode(literal, files)
+		span := origin.Primary
+		file, indexed := files.Find(span.File)
+		if !indexed || file.Path != literal.Pos().Filename || file.Path != fn.Pos().Filename ||
+			!owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End {
+			return tupleBodyLiteral{}, false
+		}
+		return tupleBodyLiteral{
+			argument: CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude)},
+			text:     literal.Value,
+			origin:   origin,
+		}, true
+	}
+	return tupleBodyLiteral{}, false
 }
 
 func parsedNumericTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedPositionalTupleBody, bool) {
@@ -403,10 +493,113 @@ func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, 
 	return ok && resolved == slot
 }
 
+func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, structured *parsedStructuredTupleBody, nextScope *ScopeID, nextExpr *ExprID) {
+	if fn == nil || structured == nil || fn.BodyReference.Valid() {
+		return
+	}
+	result, found := p.Types.Find(fn.Result)
+	if !found || result.Kind != TypeTuple || len(result.Elements) != len(structured.members) {
+		return
+	}
+	scope, ok := p.addFunctionBodyScope(fn, nextScope)
+	if !ok {
+		return
+	}
+	body, exprCount, ok := p.lowerStructuredTupleBody(scope, structured, result.Elements, *nextExpr)
+	if !ok {
+		p.Scopes = p.Scopes[:len(p.Scopes)-1]
+		return
+	}
+	*nextExpr += ExprID(exprCount)
+	fn.BodyTuple = &body
+}
+
+func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parsedStructuredTupleBody, slotTypes []TypeID, nextExpr ExprID) (TupleBody, int, bool) {
+	if structured == nil || len(structured.members) != len(slotTypes) {
+		return TupleBody{}, 0, false
+	}
+	members := make([]ExprID, len(structured.members))
+	nested := make([]*TupleBody, len(structured.members))
+	exprCount := 0
+	current := nextExpr
+	for i, member := range structured.members {
+		slot := slotTypes[i]
+		switch {
+		case member.nested != nil:
+			slotType, ok := p.Types.Find(slot)
+			if !ok || slotType.Kind != TypeTuple {
+				return TupleBody{}, 0, false
+			}
+			inner, count, ok := p.lowerStructuredTupleBody(scope, member.nested, slotType.Elements, current)
+			if !ok {
+				return TupleBody{}, 0, false
+			}
+			nested[i] = &inner
+			exprCount += count
+			current += ExprID(count)
+		case member.literal != nil:
+			expr, ok := p.buildTupleBodyLiteral(scope, *member.literal, slot, current)
+			if !ok {
+				return TupleBody{}, 0, false
+			}
+			p.Expressions = append(p.Expressions, expr)
+			members[i] = expr.ID
+			exprCount++
+			current++
+		case member.ref != nil:
+			expr, diag, built := p.buildImportedBodyReference(scope, *member.ref, current)
+			if diag != nil {
+				p.Diagnostics = append(p.Diagnostics, *diag)
+			}
+			if !built || !p.tupleMemberFitsSlot(scope.ID, expr.Declaration, slot) {
+				return TupleBody{}, 0, false
+			}
+			p.Expressions = append(p.Expressions, expr)
+			members[i] = expr.ID
+			exprCount++
+			current++
+		default:
+			return TupleBody{}, 0, false
+		}
+	}
+	if !slices.ContainsFunc(nested, func(b *TupleBody) bool { return b != nil }) {
+		nested = nil
+	}
+	return TupleBody{Members: members, Nested: nested}, exprCount, true
+}
+
+func (p *IndexedProgram) buildTupleBodyLiteral(scope Scope, literal tupleBodyLiteral, slot TypeID, id ExprID) (ReferenceExpr, bool) {
+	resolved, ok := p.defaultLiteralType(scope.ID, literal.argument)
+	if !ok || resolved != slot {
+		return ReferenceExpr{}, false
+	}
+	constructor, ok := p.defaultLiteralConstructor(CallExpr{Scope: scope.ID}, literal.argument, resolved)
+	if !ok {
+		return ReferenceExpr{}, false
+	}
+	return ReferenceExpr{
+		ID:                   id,
+		Scope:                scope.ID,
+		Literal:              literal.argument.Literal,
+		LiteralText:          literal.text,
+		LiteralTemplate:      true,
+		LiteralApplicability: literal.argument.LiteralApplicability,
+		LiteralNegated:       literal.argument.LiteralNegated,
+		ResolvedType:         resolved,
+		Constructor:          constructor,
+		Adaptation:           AdaptLiteral,
+		Origin:               literal.origin,
+	}, true
+}
+
 func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositionalTupleBody) {
 	nextScope, nextExpr := p.nextBodyIDs()
 	for _, body := range bodies {
 		fn := &p.Functions[body.function]
+		if body.structured != nil {
+			p.lowerStructuredPositionalTupleBody(fn, body.structured, &nextScope, &nextExpr)
+			continue
+		}
 		result, found := p.Types.Find(fn.Result)
 		if !found || result.Kind != TypeTuple || len(result.Elements) != len(body.members) || fn.BodyReference.Valid() {
 			if body.unsupported.Code != "" {

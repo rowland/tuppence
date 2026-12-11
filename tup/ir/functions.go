@@ -110,6 +110,9 @@ type Function struct {
 type TupleBody struct {
 	Members      []ExprID
 	LogicalSlots []uint32
+	// Nested is parallel to Members. When Nested[i] is non-nil, that slot is a
+	// nested tuple body and Members[i] is not used.
+	Nested []*TupleBody
 }
 
 // Valid reports whether the function and its requirements are locally valid.
