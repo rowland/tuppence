@@ -98,18 +98,7 @@ func numericTuplePreflightWithExports(module *ast.Module, files SourceFileTable,
 				}
 				for _, member := range tuple.Members {
 					if member != nil && member.NumericLabel != "" {
-						var origin Origin
-						switch {
-						case member.Source != nil:
-							origin = parsedFunctionOriginNode(member, files)
-						case tuple.Source != nil:
-							origin = parsedFunctionOriginNode(tuple, files)
-						case member.Value != nil && !(reflect.ValueOf(member.Value).Kind() == reflect.Pointer && reflect.ValueOf(member.Value).IsNil()) && member.Value.Pos().Filename != "":
-							origin = parsedFunctionOriginNode(member.Value, files)
-						default:
-							origin = parsedFunctionOriginNode(item, files)
-						}
-						result[i] = append(result[i], Diagnostic{Severity: SeverityError, Code: "NUMERIC_TUPLE_UNSUPPORTED", Message: "numeric tuple literal lowering is not supported", Origin: origin})
+						result[i] = append(result[i], Diagnostic{Severity: SeverityError, Code: "NUMERIC_TUPLE_UNSUPPORTED", Message: "numeric tuple literal lowering is not supported", Origin: numericTupleMemberOrigin(tuple, member, item, files)})
 						break
 					}
 				}
@@ -118,6 +107,19 @@ func numericTuplePreflightWithExports(module *ast.Module, files SourceFileTable,
 		slices.SortStableFunc(result[i], compareNumericTupleDiagnostics)
 	}
 	return result
+}
+
+func numericTupleMemberOrigin(tuple *ast.TupleLiteral, member *ast.TupleMember, item ast.Node, files SourceFileTable) Origin {
+	switch {
+	case member != nil && member.Source != nil:
+		return parsedFunctionOriginNode(member, files)
+	case tuple != nil && tuple.Source != nil:
+		return parsedFunctionOriginNode(tuple, files)
+	case member != nil && member.Value != nil && !(reflect.ValueOf(member.Value).Kind() == reflect.Pointer && reflect.ValueOf(member.Value).IsNil()) && member.Value.Pos().Filename != "":
+		return parsedFunctionOriginNode(member.Value, files)
+	default:
+		return parsedFunctionOriginNode(item, files)
+	}
 }
 
 func compareNumericTupleDiagnostics(a, b Diagnostic) int {
@@ -146,13 +148,71 @@ func orderNumericTupleDiagnostics(diagnostics []Diagnostic) {
 	}
 }
 
+type withheldNumericTuple struct {
+	parsed   *ast.FunctionDeclaration
+	body     parsedPositionalTupleBody
+	exported bool
+	queued   bool
+}
+
+func withoutNumericOrigin(diagnostics []Diagnostic, origin Origin) []Diagnostic {
+	filtered := make([]Diagnostic, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == "NUMERIC_TUPLE_UNSUPPORTED" && diagnostic.Origin.Primary == origin.Primary {
+			continue
+		}
+		filtered = append(filtered, diagnostic)
+	}
+	return filtered
+}
+
+func pendingFunctionByParsed(pending []pendingFunction, parsed *ast.FunctionDeclaration) (pendingFunction, bool) {
+	for _, candidate := range pending {
+		if candidate.parsed == parsed {
+			return candidate, true
+		}
+	}
+	return pendingFunction{}, false
+}
+
+func tupleBodyMatchesResult(program *IndexedProgram, staged TypeTable, id TypeID, members int) bool {
+	typ, ok := program.Types.Find(id)
+	if !ok {
+		for _, candidate := range staged {
+			if candidate.ID == id {
+				typ = candidate
+				ok = true
+				break
+			}
+		}
+	}
+	return ok && typ.Kind == TypeTuple && len(typ.Elements) == members
+}
+
 func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
 	var exportDiagnostics []Diagnostic
 	var privateNumericDiagnostics []Diagnostic
+	var numericBodies []withheldNumericTuple
+	publishNumeric := false
+	var skippedNumeric []withheldNumericTuple
 	defer func() {
+		chosen := numericBodies
+		if publishNumeric {
+			chosen = skippedNumeric
+		}
+		for _, withheld := range chosen {
+			if withheld.queued {
+				continue
+			}
+			if withheld.exported {
+				exportDiagnostics = append(exportDiagnostics, withheld.body.unsupported)
+			} else {
+				privateNumericDiagnostics = append(privateNumericDiagnostics, withheld.body.unsupported)
+			}
+		}
 		reported = append(privateNumericDiagnostics, reported...)
 		reported = append(exportDiagnostics, reported...)
 		orderNumericTupleDiagnostics(reported)
@@ -239,7 +299,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		// Preflight even syntax that isn't lowered. In particular, walking an
 		// export's body here must not make its private locals part of the batch.
-		preflight := numericPreflight[itemIndex]
+		preflight := append([]Diagnostic(nil), numericPreflight[itemIndex]...)
+		if declaration != nil {
+			if body, ok := parsedNumericTupleBodyReference(declaration, parsedFunctionOriginNode(declaration, files), files); ok {
+				preflight = withoutNumericOrigin(preflight, body.unsupported.Origin)
+				numericBodies = append(numericBodies, withheldNumericTuple{parsed: declaration, body: body, exported: exported})
+			}
+		}
 		invalidBody := exported && len(preflight) != 0
 		if invalidBody {
 			exportDiagnostics = append(exportDiagnostics, preflight...)
@@ -592,6 +658,15 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	if len(diagnostics) != 0 {
 		return false, diagnostics
 	}
+	var ready []withheldNumericTuple
+	for _, withheld := range numericBodies {
+		candidate, found := pendingFunctionByParsed(pending, withheld.parsed)
+		if !found || !candidate.function.ID.Valid() || candidate.invalidBody || candidate.function.Generic || candidate.declaration.Scope != rootScope || !tupleBodyMatchesResult(&staged, stagedTypes, candidate.function.Result, len(withheld.body.members)) {
+			skippedNumeric = append(skippedNumeric, withheld)
+			continue
+		}
+		ready = append(ready, withheld)
+	}
 	if len(privateNumericDiagnostics) != 0 {
 		return false, nil
 	}
@@ -616,6 +691,15 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				} else if tuple, ok := parsedPositionalTupleBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok && tupleBodies != nil {
 					tuple.function = len(staged.Functions)
 					*tupleBodies = append(*tupleBodies, tuple)
+				} else if tupleBodies != nil {
+					for i := range ready {
+						if ready[i].parsed == candidate.parsed {
+							body := ready[i].body
+							body.function = len(staged.Functions)
+							*tupleBodies = append(*tupleBodies, body)
+							ready[i].queued = true
+						}
+					}
 				}
 			}
 			if index, ok := bodyScopeIndices[candidate.parsed]; ok {
@@ -628,6 +712,12 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	staged.Types = append(staged.Types, stagedTypes...)
 	staged.TypeReferences = append(staged.TypeReferences, publishedResolved...)
 	*program = staged
+	for _, withheld := range ready {
+		if !withheld.queued {
+			skippedNumeric = append(skippedNumeric, withheld)
+		}
+	}
+	publishNumeric = true
 	return true, nil
 }
 

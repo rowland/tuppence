@@ -19,8 +19,10 @@ type parsedValueBodyReference struct {
 }
 
 type parsedPositionalTupleBody struct {
-	function int
-	members  []parsedValueBodyReference
+	function     int
+	members      []parsedValueBodyReference
+	logicalSlots []uint32
+	unsupported  Diagnostic
 }
 
 func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedValueBodyReference, bool) {
@@ -36,29 +38,67 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 }
 
 func parsedPositionalTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedPositionalTupleBody, bool) {
+	body, ok := parsedTupleBodyReference(fn, owner, files, false)
+	return body, ok
+}
+
+func parsedNumericTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedPositionalTupleBody, bool) {
+	return parsedTupleBodyReference(fn, owner, files, true)
+}
+
+func parsedTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable, numeric bool) (parsedPositionalTupleBody, bool) {
 	expr, returned, ok := statementFreeBodyExpression(fn)
 	if !ok {
 		return parsedPositionalTupleBody{}, false
 	}
 	tuple, ok := expr.(*ast.TupleLiteral)
-	if !ok || tuple == nil || tuple.Labeled {
+	if !ok || tuple == nil {
 		return parsedPositionalTupleBody{}, false
 	}
 	members := make([]parsedValueBodyReference, 0, len(tuple.Members))
-	for _, member := range tuple.Members {
-		if member == nil || member.Label != nil || member.NumericLabel != "" {
+	labels := make([]string, 0, len(tuple.Members))
+	seen := make([]bool, len(tuple.Members))
+	logical := make([]uint32, len(tuple.Members))
+	numericSeen := false
+	positional := 0
+	var labeledMember *ast.TupleMember
+	for i, member := range tuple.Members {
+		if member == nil || member.Label != nil {
 			return parsedPositionalTupleBody{}, false
+		}
+		slot, slotOK := parsedIntegerTupleSlot(member.NumericLabel, positional, len(tuple.Members))
+		if !slotOK || seen[slot] {
+			return parsedPositionalTupleBody{}, false
+		}
+		if member.NumericLabel == "" {
+			if numericSeen {
+				return parsedPositionalTupleBody{}, false
+			}
+			positional++
+		} else {
+			numericSeen = true
+			if labeledMember == nil {
+				labeledMember = member
+			}
 		}
 		ref, ok := directValueReference(member.Value, fn, owner, files)
 		if !ok {
 			return parsedPositionalTupleBody{}, false
 		}
+		seen[slot] = true
+		logical[slot] = uint32(i)
 		members = append(members, ref)
+		labels = append(labels, member.NumericLabel)
 	}
-	if !matchesPositionalTupleBodyTokens(fn.Body, members, returned) {
+	if numericSeen != numeric || !matchesTupleBodyTokens(fn.Body, members, labels, returned) {
 		return parsedPositionalTupleBody{}, false
 	}
-	return parsedPositionalTupleBody{members: members}, true
+	body := parsedPositionalTupleBody{members: members}
+	if numeric {
+		body.logicalSlots = logical
+		body.unsupported = Diagnostic{Severity: SeverityError, Code: "NUMERIC_TUPLE_UNSUPPORTED", Message: "numeric tuple literal lowering is not supported", Origin: numericTupleMemberOrigin(tuple, labeledMember, fn, files)}
+	}
+	return body, true
 }
 
 func statementFreeBodyExpression(fn *ast.FunctionDeclaration) (ast.Node, bool, bool) {
@@ -129,7 +169,7 @@ func directValueIdentifier(node ast.Node) (string, bool) {
 	}
 }
 
-func matchesPositionalTupleBodyTokens(block *ast.Block, members []parsedValueBodyReference, returned bool) bool {
+func matchesTupleBodyTokens(block *ast.Block, members []parsedValueBodyReference, labels []string, returned bool) bool {
 	if block == nil || block.Source == nil || block.StartOffset < 0 || block.Length <= 0 {
 		return false
 	}
@@ -145,6 +185,16 @@ func matchesPositionalTupleBodyTokens(block *ast.Block, members []parsedValueBod
 	for i, member := range members {
 		if i > 0 && next().Type != tok.TokComma {
 			return false
+		}
+		label := ""
+		if i < len(labels) {
+			label = labels[i]
+		}
+		if label != "" {
+			token := next()
+			if token.Type != tok.TokDecLit || token.Invalid || token.Value() != label || next().Type != tok.TokColon {
+				return false
+			}
 		}
 		if !consumeDirectValueTokens(next, member, start) {
 			return false
@@ -300,6 +350,10 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 		fn := &p.Functions[body.function]
 		result, found := p.Types.Find(fn.Result)
 		if !found || result.Kind != TypeTuple || len(result.Elements) != len(body.members) || fn.BodyReference.Valid() {
+			if body.unsupported.Code != "" {
+				p.Diagnostics = append(p.Diagnostics, body.unsupported)
+				orderNumericTupleDiagnostics(p.Diagnostics)
+			}
 			continue
 		}
 		scope, ok := p.addFunctionBodyScope(fn, &nextScope)
@@ -323,6 +377,10 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 		if failed {
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
 			nextExpr -= ExprID(len(exprs))
+			if body.unsupported.Code != "" {
+				p.Diagnostics = append(p.Diagnostics, body.unsupported)
+				orderNumericTupleDiagnostics(p.Diagnostics)
+			}
 			continue
 		}
 		p.Expressions = append(p.Expressions, exprs...)
@@ -330,7 +388,7 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 		for i := range exprs {
 			ids[i] = exprs[i].ID
 		}
-		fn.BodyTuple = &TupleBody{Members: ids}
+		fn.BodyTuple = &TupleBody{Members: ids, LogicalSlots: body.logicalSlots}
 	}
 }
 

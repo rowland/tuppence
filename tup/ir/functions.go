@@ -104,9 +104,12 @@ type Function struct {
 	Origin    Origin
 }
 
-// TupleBody retains the source order of a positional tuple body.
+// TupleBody retains the source order of a tuple body. LogicalSlots is nil
+// for a positional tuple, where slot i is source index i. For a numeric-labeled
+// tuple it maps each logical slot to a source index.
 type TupleBody struct {
-	Members []ExprID
+	Members      []ExprID
+	LogicalSlots []uint32
 }
 
 // Valid reports whether the function and its requirements are locally valid.

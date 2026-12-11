@@ -80,7 +80,6 @@ func TestPositionalTupleBodyRejectsMismatchedShapes(t *testing.T) {
 		"{ (left,) }",
 		"{ (x: left, y: right) }",
 		"{ (missing, left) }",
-		"{ (1: right, 0: left) }",
 	} {
 		t.Run(body, func(t *testing.T) {
 			consumer := "Int: type ()\n(left, right) = import(\"lib\")\nuse = fn() (Int, Int) " + body + "\n"

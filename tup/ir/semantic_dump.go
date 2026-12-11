@@ -130,6 +130,9 @@ func (p IndexedProgram) Dump() string {
 		}
 		if function.BodyTuple != nil {
 			fmt.Fprintf(&out, " body_tuple=%v", function.BodyTuple.Members)
+			if function.BodyTuple.LogicalSlots != nil {
+				fmt.Fprintf(&out, " logical=%v", function.BodyTuple.LogicalSlots)
+			}
 		}
 		out.WriteByte('\n')
 		for _, requirement := range function.Requirements {

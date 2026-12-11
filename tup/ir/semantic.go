@@ -458,6 +458,18 @@ func (p IndexedProgram) Valid() bool {
 			if scopes != 1 {
 				return false
 			}
+			if slots := function.BodyTuple.LogicalSlots; slots != nil {
+				if len(slots) != len(function.BodyTuple.Members) {
+					return false
+				}
+				seen := make([]bool, len(slots))
+				for _, source := range slots {
+					if int(source) >= len(seen) || seen[source] {
+						return false
+					}
+					seen[source] = true
+				}
+			}
 		}
 		bindings := genericNames[function.Declaration]
 		if len(bindings) != len(function.GenericParameters) {

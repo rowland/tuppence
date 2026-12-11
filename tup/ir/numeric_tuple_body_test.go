@@ -1,0 +1,93 @@
+package ir
+
+import (
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
+	"github.com/rowland/tuppence/tup/source"
+)
+
+func TestNumericTupleBodyKeepsSourceOrder(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	for _, body := range []string{"{ (1: right, 0: left) }", "{ return (1: right, 0: left) }"} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int: type ()\n(left, right) = import(\"lib\")\nuse = fn() (Int, Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || fn.BodyTuple == nil || len(p.Expressions) != 2 || !p.Valid() {
+				t.Fatalf("numeric tuple body was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			result, found := p.Types.Find(fn.Result)
+			if !found || result.Kind != TypeTuple || len(result.Elements) != 2 || result.Elements[0] != result.Elements[1] {
+				t.Fatalf("result tuple = %#v", result)
+			}
+			if fn.BodyReference.Valid() || !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) ||
+				fn.BodyTuple.Members[0] != p.Expressions[0].ID || fn.BodyTuple.Members[1] != p.Expressions[1].ID {
+				t.Fatalf("body tuple = %#v\n%s", fn.BodyTuple, p.Dump())
+			}
+			right := slices.IndexFunc(p.Declarations, func(decl Declaration) bool { return decl.Name == "right" && decl.IntegerLiteral != nil })
+			left := slices.IndexFunc(p.Declarations, func(decl Declaration) bool { return decl.Name == "left" && decl.IntegerLiteral != nil })
+			if right < 0 || left < 0 || p.Expressions[0].Name != "right" || p.Expressions[0].Declaration != p.Declarations[right].ID ||
+				p.Expressions[1].Name != "left" || p.Expressions[1].Declaration != p.Declarations[left].ID {
+				t.Fatalf("source order was not preserved: %s", p.Dump())
+			}
+			main, _ := p.Modules.Find(p.PrimaryModule)
+			rightStart := uint32(strings.LastIndex(consumer, "right"))
+			leftStart := uint32(strings.LastIndex(consumer, "left"))
+			if p.Expressions[0].Origin.Primary != (Span{File: main.Files[0], Start: rightStart, End: rightStart + 5}) ||
+				p.Expressions[1].Origin.Primary != (Span{File: main.Files[0], Start: leftStart, End: leftStart + 4}) {
+				t.Fatalf("member origins = %#v %#v", p.Expressions[0].Origin, p.Expressions[1].Origin)
+			}
+		})
+	}
+}
+
+func TestUnpublishedNumericTupleBodyKeepsDiagnostic(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	const consumer = "Int: type ()\n(left, right) = import(\"lib\")\nuse = fn() (Int, Int) { (1: missing, 0: left) }\n"
+	p, report := buildNumericTupleBody(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	numeric := 0
+	for _, diagnostic := range report.Diagnostics {
+		if diagnostic.Code == "NUMERIC_TUPLE_UNSUPPORTED" {
+			numeric++
+		}
+	}
+	if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 || numeric != 1 || !p.Valid() {
+		t.Fatalf("unpublished numeric body: function=%v diagnostics=%+v\n%s", ok, report.Diagnostics, p.Dump())
+	}
+}
+
+func buildNumericTupleBody(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
+	t.Helper()
+	names := []string{provider, "main"}
+	slices.Sort(names)
+	var filenames []string
+	parsed := make(map[ModuleID]*ast.Module)
+	sources := make(map[FileID]*source.Source)
+	for i, name := range names {
+		text := library
+		if name == "main" {
+			text = consumer
+		}
+		filename := name + ".tup"
+		filenames = append(filenames, filename)
+		id := ModuleID(i + 1)
+		sources[FileID(id)] = source.NewSource([]byte(text), filename)
+		var err error
+		parsed[id], err = parse.Module(sources[FileID(id)], ast.NewModule(name))
+		if err != nil {
+			t.Fatal(err)
+		}
+	}
+	p, report, invalid := BuildIndexedProgramWithParsedModulesReport(filenames, CompilationTarget{
+		OS: "linux", Architecture: "amd64", PrimaryPath: "main",
+	}, PrologConfig{}, parsed, sources)
+	if len(invalid) != 0 || !report.Valid() || !p.Valid() {
+		t.Fatalf("invalid inputs = %v, report = %+v:\n%s", invalid, report, p.Dump())
+	}
+	return p, report
+}
