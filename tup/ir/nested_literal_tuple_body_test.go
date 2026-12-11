@@ -149,6 +149,51 @@ func TestWholeSlotNestedIntegerTupleExportLowers(t *testing.T) {
 	}
 }
 
+func TestStructuredWholeSlotMatchesFlatPositionalBody(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const consumer = "Int: type ()\n(pair, third) = import(\"lib\")\n" +
+		"flat = fn() ((Int, Int), Int) { (pair, third) }\n" +
+		"nested = fn() ((Int, Int), Int) { ((pair), third) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	flat, flatOK := functionByName(p, "flat")
+	nested, nestedOK := functionByName(p, "nested")
+	if len(report.Diagnostics) != 0 || !flatOK || !nestedOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	flatDecls, flatNames := bodyTupleMemberTargets(p, flat.BodyTuple)
+	nestedDecls, nestedNames := bodyTupleMemberTargets(p, nested.BodyTuple)
+	if flat.Result != nested.Result || len(flatDecls) != 2 || len(nestedDecls) != 2 {
+		t.Fatalf("result or arity: flat=%v nested=%v flatBody=%#v nestedBody=%#v", flat.Result, nested.Result, flat.BodyTuple, nested.BodyTuple)
+	}
+	if flat.BodyTuple == nil || nested.BodyTuple == nil ||
+		flat.BodyTuple.Nested != nil || nested.BodyTuple.Nested != nil ||
+		flat.BodyTuple.LogicalSlots != nil || nested.BodyTuple.LogicalSlots != nil {
+		t.Fatalf("body shape mismatch: flat=%#v nested=%#v", flat.BodyTuple, nested.BodyTuple)
+	}
+	for i := range flatDecls {
+		if flatDecls[i] != nestedDecls[i] || flatNames[i] != nestedNames[i] {
+			t.Fatalf("slot %d: flat=%v %q nested=%v %q", i, flatDecls[i], flatNames[i], nestedDecls[i], nestedNames[i])
+		}
+	}
+}
+
+func bodyTupleMemberTargets(p IndexedProgram, body *TupleBody) ([]DeclID, []string) {
+	if body == nil {
+		return nil, nil
+	}
+	decls := make([]DeclID, len(body.Members))
+	names := make([]string, len(body.Members))
+	for i, id := range body.Members {
+		expr, ok := p.Expressions.Find(id)
+		if !ok {
+			return nil, nil
+		}
+		decls[i] = expr.Declaration
+		names[i] = expr.Name
+	}
+	return decls, names
+}
+
 func TestIntegerTupleExportInDecomposedNestedInnerSlotPublishesNoBody(t *testing.T) {
 	const library = "pair: (1: 20, 0: 10)\nleft: 1\nthird: 3\n"
 	const consumer = "Int: type ()\n(pair, left, third) = import(\"lib\")\n" +
