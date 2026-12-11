@@ -990,33 +990,73 @@ func declarationByName(p IndexedProgram, name string) Declaration {
 	return Declaration{}
 }
 
-func TestIdentifierLabeledNestedImportBodyLowers(t *testing.T) {
+func TestIdentifierLabeledNestedOnPositionalOuterIsNotLowered(t *testing.T) {
 	const library = "left: 1\nright: 2\nthird: 3\n"
-	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
-		"use = fn() ((Int, Int), Int) { (inner: (left: left, right: right), third: third) }\n"
-	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
-	fn, ok := functionByName(p, "use")
-	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
-		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	for _, body := range []string{
+		"{ (inner: (left: left, right: right), third: third) }",
+		"{ return (inner: (left: left, right: right), third: third) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int: type ()\n(left, right, third) = import(\"lib\")\nuse = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 {
+				t.Fatalf("identifier-labeled nested body was lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+		})
 	}
-	assertDecomposedNestedImportBody(t, p, fn)
 }
 
-func TestIdentifierLabeledNestedImportMatchesPositional(t *testing.T) {
+func TestIdentifierLabeledInnerOnPositionalOuterIsNotLowered(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	for _, body := range []string{
+		"{ ((left: left, right: right), third) }",
+		"{ return ((left: left, right: right), third) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int: type ()\n(left, right, third) = import(\"lib\")\nuse = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 {
+				t.Fatalf("identifier-labeled inner on positional outer was lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+		})
+	}
+}
+
+func TestNumericOuterIdentifierInnerOnPositionalResultIsNotLowered(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	for _, body := range []string{
+		"{ (1: third, 0: (left: left, right: right)) }",
+		"{ return (1: third, 0: (left: left, right: right)) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int: type ()\n(left, right, third) = import(\"lib\")\nuse = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 {
+				t.Fatalf("numeric outer with identifier inner was lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+		})
+	}
+}
+
+func TestPositionalNestedImportOnPositionalOuterMatchesLabeledNamed(t *testing.T) {
 	const library = "left: 1\nright: 2\nthird: 3\n"
 	const importLine = "Int: type ()\n(left, right, third) = import(\"lib\")\n"
+	const namedSig = "(inner: (left: Int, right: Int), third: Int) "
 	positional, reportPos := buildSelectiveFunctions(t, "lib", library, importLine+
 		"pos = fn() ((Int, Int), Int) { ((left, right), third) }\n")
-	labeled, reportLab := buildSelectiveFunctions(t, "lib", library, importLine+
-		"lab = fn() ((Int, Int), Int) { (inner: (left: left, right: right), third: third) }\n")
+	named, reportNamed := buildSelectiveFunctions(t, "lib", library, importLine+
+		"named = fn() "+namedSig+"{ (inner: (left: left, right: right), third: third) }\n")
 	pos, posOK := functionByName(positional, "pos")
-	lab, labOK := functionByName(labeled, "lab")
-	if len(reportPos.Diagnostics) != 0 || len(reportLab.Diagnostics) != 0 || !posOK || !labOK || !positional.Valid() || !labeled.Valid() {
+	namedFn, namedOK := functionByName(named, "named")
+	if len(reportPos.Diagnostics) != 0 || len(reportNamed.Diagnostics) != 0 || !posOK || !namedOK || !positional.Valid() || !named.Valid() {
 		t.Fatalf("build failed")
 	}
 	assertDecomposedNestedImportBody(t, positional, pos)
-	assertDecomposedNestedImportBody(t, labeled, lab)
-	compareDecomposedImportBodiesByName(t, positional, pos, labeled, lab)
+	assertDecomposedNestedImportBody(t, named, namedFn)
+	compareDecomposedImportBodiesByName(t, positional, pos, named, namedFn)
 }
 
 func TestIdentifierLabeledNamedResultPermutedNestedBodyLowers(t *testing.T) {

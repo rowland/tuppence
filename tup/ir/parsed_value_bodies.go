@@ -585,7 +585,7 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, struct
 		return
 	}
 	// Identifier-labeled bodies require a named result tuple; numeric labels work on positional results.
-	if structured.identifierLabels && !structuredBodyHasNested(*structured) && result.ElementNames == nil {
+	if structured.identifierLabels && result.ElementNames == nil {
 		return
 	}
 	scope, ok := p.addFunctionBodyScope(fn, nextScope)
@@ -661,6 +661,9 @@ func structuredBodyLogicalSlots(structured *parsedStructuredTupleBody, elementNa
 
 func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parsedStructuredTupleBody, slotTypes []TypeID, slotElementNames []string, nextExpr ExprID) (TupleBody, int, bool) {
 	if structured == nil || len(structured.members) != len(slotTypes) {
+		return TupleBody{}, 0, false
+	}
+	if structured.identifierLabels && slotElementNames == nil {
 		return TupleBody{}, 0, false
 	}
 	logicalSlots, ok := structuredBodyLogicalSlots(structured, slotElementNames)
