@@ -93,6 +93,20 @@ func aliasTargetByName(p IndexedProgram, name string) (TypeID, bool) {
 	return 0, false
 }
 
+func TestIntegerTupleExportMemberPublishesNoBody(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nleft: 1\n"
+	for _, body := range []string{"{ (pair, left) }", "{ (1: left, 0: pair) }"} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int: type ()\nString: type ()\n(pair, left) = import(\"lib\")\nuse = fn() (String, Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || !p.Valid() {
+				t.Fatalf("integer tuple export body was published: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+		})
+	}
+}
+
 func TestSwappedTupleSlotTypesPublishNoBody(t *testing.T) {
 	const library = "left: 1\nright: \"x\"\n"
 	for _, body := range []string{"{ (left, right) }", "{ (1: right, 0: left) }"} {

@@ -348,9 +348,13 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 // logical result slot. Integer, float, and string templates take the type
 // that an unconstrained literal of that kind resolves to at the use site.
 // (1: right, 0: left) therefore fits the same slots as (left, right).
+// Integer-tuple exports are not compared to slots yet and never fit.
 func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, slot TypeID) bool {
 	decl, ok := p.Declarations.Find(declaration)
 	if !ok {
+		return false
+	}
+	if decl.IntegerTuple != nil {
 		return false
 	}
 	var kind LiteralKind
@@ -362,7 +366,7 @@ func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, 
 	case decl.StringLiteral != nil:
 		kind = LiteralString
 	default:
-		return decl.IntegerTuple != nil
+		return false
 	}
 	resolved, ok := p.defaultLiteralType(scope, CallArgument{Literal: kind})
 	return ok && resolved == slot
