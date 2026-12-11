@@ -287,6 +287,72 @@ func TestParsedNumericFlatNamedTupleBodyReference(t *testing.T) {
 	}
 }
 
+func TestNumericFlatNamedResultLiteralPermutedBodyLowers(t *testing.T) {
+	const consumer = "Int = Word\n" +
+		"use = fn() (left: Int, right: Int) { (1: 2, 0: 1) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertFlatNamedLiteralBodyLogicalOrder(t, p, fn)
+}
+
+func TestNumericFlatNamedResultLiteralMatchesPositional(t *testing.T) {
+	const importLine = "Int = Word\n"
+	const sig = "(left: Int, right: Int) "
+	consumer := importLine +
+		"pos = fn() " + sig + "{ (1, 2) }\n" +
+		"num = fn() " + sig + "{ (1: 2, 0: 1) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
+	pos, posOK := functionByName(p, "pos")
+	num, numOK := functionByName(p, "num")
+	if len(report.Diagnostics) != 0 || !posOK || !numOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	compareFlatNamedLiteralBodies(t, p, pos, p, num)
+}
+
+func TestNumericFlatNamedResultLiteralBodyAcceptsReturn(t *testing.T) {
+	const importLine = "Int = Word\n"
+	for _, body := range []string{
+		"{ (1: 2, 0: 1) }",
+		"{ return (1: 2, 0: 1) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() (left: Int, right: Int) " + body + "\n"
+			p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertFlatNamedLiteralBodyLogicalOrder(t, p, fn)
+		})
+	}
+}
+
+func TestParsedNumericFlatNamedLiteralTupleBodyReference(t *testing.T) {
+	const consumer = "Int = Word\n" +
+		"use = fn() (left: Int, right: Int) { (1: 2, 0: 1) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[1].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 2, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedStructuredPositionalTupleBodyReference(fn, owner, files)
+	if !ok || body.structured == nil || !body.structured.numericLabels || body.structured.identifierLabels ||
+		len(body.structured.members) != 2 || !slices.Equal(body.structured.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("parse = %v %#v", ok, body.structured)
+	}
+	if body.structured.members[0].literal == nil || body.structured.members[0].literal.text != "2" ||
+		body.structured.members[1].literal == nil || body.structured.members[1].literal.text != "1" {
+		t.Fatalf("members = %#v", body.structured.members)
+	}
+}
+
 func buildNumericTupleBody(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
 	t.Helper()
 	names := []string{provider, "main"}

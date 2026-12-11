@@ -170,12 +170,18 @@ func structuredNumericTuplePreflightExempt(body *parsedStructuredTupleBody) bool
 	if body == nil {
 		return false
 	}
+	hasLiteral := false
 	for _, member := range body.members {
 		if member.nested != nil {
 			return true
 		}
+		if member.literal != nil {
+			hasLiteral = true
+		}
 	}
-	return false
+	// Flat multi-member numeric literals lower on named tuple results; single-slot
+	// bodies remain diagnosed as unsupported numeric tuple spellings.
+	return hasLiteral && len(body.members) > 1
 }
 
 func withoutNumericTupleLiteralsInFunction(diagnostics []Diagnostic, declaration *ast.FunctionDeclaration, files SourceFileTable) []Diagnostic {
