@@ -2,6 +2,29 @@ package ir
 
 import "strconv"
 
+func collectAnonymousTupleTypesInBody(p IndexedProgram, body *TupleBody, slotTypes []TypeID, out map[TypeID]bool) {
+	if body == nil {
+		return
+	}
+	for i, slot := range slotTypes {
+		source := i
+		if body.LogicalSlots != nil {
+			source = int(body.LogicalSlots[i])
+		}
+		if body.Nested == nil || source < 0 || source >= len(body.Nested) || body.Nested[source] == nil {
+			continue
+		}
+		typ, ok := p.Types.Find(slot)
+		if !ok || typ.Kind != TypeTuple {
+			continue
+		}
+		if !typ.Declaration.Valid() {
+			out[typ.ID] = true
+		}
+		collectAnonymousTupleTypesInBody(p, body.Nested[source], typ.Elements, out)
+	}
+}
+
 // anonymousTypeOwnerName is the compiler-internal declaration spelling for an
 // interned anonymous tuple type. It is not a user binding.
 func anonymousTypeOwnerName(typ Type) string {
@@ -19,6 +42,11 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 			continue
 		}
 		resultTypes[function.Result] = true
+		if function.BodyTuple != nil {
+			if result, ok := p.Types.Find(function.Result); ok {
+				collectAnonymousTupleTypesInBody(*p, function.BodyTuple, result.Elements, resultTypes)
+			}
+		}
 	}
 	if len(resultTypes) == 0 {
 		return true

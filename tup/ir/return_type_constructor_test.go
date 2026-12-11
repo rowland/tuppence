@@ -57,3 +57,25 @@ baz = fn() (left: Int, right: Int) { (left: left, right: right) }
 		t.Fatalf("baz call candidates = %v want %d", got, baz.BodyConstructor)
 	}
 }
+
+func TestNestedTupleReturnLowersConstructorCalls(t *testing.T) {
+	p, report := buildNestedLiteralTupleFunctions(t)
+	if len(report.Diagnostics) != 0 || !p.Valid() {
+		t.Fatalf("build failed: %+v\n%s", report.Diagnostics, p.Dump())
+	}
+	fn, ok := functionByName(p, "wrap")
+	if !ok || fn.BodyTuple == nil || !fn.BodyCall.Valid() || fn.BodyTuple.NestedCall == nil || !fn.BodyTuple.NestedCall[0].Valid() {
+		t.Fatalf("nested return missing constructor calls: fn=%#v", fn)
+	}
+	result, _ := p.Types.Find(fn.Result)
+	innerResult, _ := p.Types.Find(result.Elements[0])
+	outerCall, _ := p.Calls.Find(fn.BodyCall)
+	innerCall, _ := p.Calls.Find(fn.BodyTuple.NestedCall[0])
+	if outerCall.Name != "new" || innerCall.Name != "new" || outerCall.Qualifier[0] != '$' || innerCall.Qualifier[0] != '$' {
+		t.Fatalf("calls = %#v %#v", outerCall, innerCall)
+	}
+	innerCtor, _ := p.functionByDeclaration(innerResult.DefaultConstructor)
+	if got := p.FindCallCandidates(innerCall); len(got) != 1 || got[0] != innerCtor.ID {
+		t.Fatalf("inner call candidates = %v want %d", got, innerCtor.ID)
+	}
+}

@@ -10,9 +10,6 @@ func (p *IndexedProgram) lowerTupleReturnToConstructorCall(fn *Function) {
 	if fn == nil || fn.BodyTuple == nil || !fn.BodyConstructor.Valid() || fn.BodyCall.Valid() {
 		return
 	}
-	if fn.BodyTuple.Nested != nil {
-		return
-	}
 	ctor, ok := p.Functions.Find(fn.BodyConstructor)
 	if !ok || !ctor.GeneratedConstructor {
 		return
@@ -27,6 +24,9 @@ func (p *IndexedProgram) lowerTupleReturnToConstructorCall(fn *Function) {
 	}
 	bodyScope, ok := p.functionBodyScope(fn.ID)
 	if !ok {
+		return
+	}
+	if !p.lowerNestedTupleBodyConstructorCalls(fn.BodyTuple, result.Elements, bodyScope) {
 		return
 	}
 	arguments, ok := p.tupleReturnCallArguments(*fn.BodyTuple, result.Elements, ctor.Parameters)
@@ -50,6 +50,91 @@ func (p *IndexedProgram) lowerTupleReturnToConstructorCall(fn *Function) {
 	fn.BodyCall = id
 }
 
+func (p *IndexedProgram) lowerNestedTupleBodyConstructorCalls(body *TupleBody, slotTypes []TypeID, bodyScope ScopeID) bool {
+	if body == nil || len(slotTypes) == 0 {
+		return body != nil && len(slotTypes) == 0
+	}
+	if body.Nested != nil {
+		if body.NestedCall == nil {
+			body.NestedCall = make([]ExprID, len(body.Members))
+		}
+		for i, slot := range slotTypes {
+			source := i
+			if body.LogicalSlots != nil {
+			source = int(body.LogicalSlots[i])
+			}
+			if source < 0 || source >= len(body.Nested) || body.Nested[source] == nil {
+				continue
+			}
+			if body.NestedCall[source].Valid() {
+				continue
+			}
+			slotType, ok := p.Types.Find(slot)
+			if !ok || slotType.Kind != TypeTuple || !slotType.DefaultConstructor.Valid() {
+				return false
+			}
+			nested := body.Nested[source]
+			if !p.lowerNestedTupleBodyConstructorCalls(nested, slotType.Elements, bodyScope) {
+				return false
+			}
+			ctor, ok := p.functionByDeclaration(slotType.DefaultConstructor)
+			if !ok || !ctor.GeneratedConstructor {
+				return false
+			}
+			ctorDecl, ok := p.Declarations.Find(ctor.Declaration)
+			if !ok {
+				return false
+			}
+			arguments, ok := p.tupleReturnCallArguments(*nested, slotType.Elements, ctor.Parameters)
+			if !ok {
+				return false
+			}
+			qualifier, name := p.constructorCallName(slotType, ctorDecl)
+			origin := fnOriginFromTupleBody(*p, nested)
+			id := p.nextCallExprID()
+			call := CallExpr{
+				ID:        id,
+				Scope:     bodyScope,
+				Qualifier: qualifier,
+				Name:      name,
+				Arguments: arguments,
+				Origin:    origin,
+			}
+			if !call.Valid() {
+				return false
+			}
+			p.Calls = append(p.Calls, call)
+			body.NestedCall[source] = id
+		}
+	}
+	return true
+}
+
+func fnOriginFromTupleBody(p IndexedProgram, body *TupleBody) Origin {
+	if body == nil {
+		return Origin{}
+	}
+	for _, id := range body.Members {
+		if !id.Valid() {
+			continue
+		}
+		if expr, ok := p.Expressions.Find(id); ok && expr.Origin.Valid() {
+			return expr.Origin
+		}
+	}
+	if body.Nested != nil {
+		for _, nested := range body.Nested {
+			if nested == nil {
+				continue
+			}
+			if origin := fnOriginFromTupleBody(p, nested); origin.Valid() {
+				return origin
+			}
+		}
+	}
+	return Origin{}
+}
+
 func (p *IndexedProgram) functionBodyScope(function FunctionID) (ScopeID, bool) {
 	var found ScopeID
 	count := 0
@@ -62,7 +147,7 @@ func (p *IndexedProgram) functionBodyScope(function FunctionID) (ScopeID, bool) 
 	return found, count == 1
 }
 
-func (p *IndexedProgram) constructorCallName(_ Type, ctorDecl Declaration) (qualifier, name string) {
+func (p *IndexedProgram) constructorCallName(result Type, ctorDecl Declaration) (qualifier, name string) {
 	name = ctorDecl.Name
 	if !ctorDecl.OwnerType.Valid() {
 		return "", name
@@ -86,6 +171,17 @@ func (p *IndexedProgram) tupleReturnCallArguments(body TupleBody, slotTypes []Ty
 		}
 		if source < 0 || source >= len(body.Members) {
 			return nil, false
+		}
+		if body.Nested != nil && source < len(body.Nested) && body.Nested[source] != nil {
+			if body.NestedCall == nil || source >= len(body.NestedCall) || !body.NestedCall[source].Valid() {
+				return nil, false
+			}
+			arg := CallArgument{Type: slot}
+			if parameters[i].Name != "" {
+				arg.Name = parameters[i].Name
+			}
+			arguments[i] = arg
+			continue
 		}
 		memberID := body.Members[source]
 		if !memberID.Valid() {
@@ -137,4 +233,3 @@ func (p *IndexedProgram) nextCallExprID() ExprID {
 	}
 	return next
 }
-

@@ -850,6 +850,30 @@ func scopeParentsAcyclic(scopes ScopeTable) bool {
 	return true
 }
 
+func (p IndexedProgram) validateTupleBodyNestedCall(function Function, slotType Type, body *TupleBody, source int, bodyReferences map[ExprID]bool) bool {
+	if body.NestedCall == nil || source >= len(body.NestedCall) || !body.NestedCall[source].Valid() {
+		return !slotType.DefaultConstructor.Valid()
+	}
+	if !slotType.DefaultConstructor.Valid() {
+		return false
+	}
+	constructor, ok := p.functionByDeclaration(slotType.DefaultConstructor)
+	if !ok || !constructor.GeneratedConstructor {
+		return false
+	}
+	bodyScope, bodyScopeOK := p.functionBodyScope(function.ID)
+	call, callOK := p.Calls.Find(body.NestedCall[source])
+	if !bodyScopeOK || !callOK || call.Scope != bodyScope || bodyReferences[body.NestedCall[source]] {
+		return false
+	}
+	candidates := p.FindCallCandidates(call)
+	if len(candidates) != 1 || candidates[0] != constructor.ID {
+		return false
+	}
+	bodyReferences[body.NestedCall[source]] = true
+	return true
+}
+
 func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *TupleBody, slotTypes []TypeID, bodyReferences map[ExprID]bool, memberScope *ScopeID) bool {
 	if body == nil || len(body.Members) != len(slotTypes) {
 		return false
@@ -873,6 +897,9 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 				return false
 			}
 			if !p.validateTupleBody(function, owner, body.Nested[source], slotType.Elements, bodyReferences, memberScope) {
+				return false
+			}
+			if !p.validateTupleBodyNestedCall(function, slotType, body, source, bodyReferences) {
 				return false
 			}
 			for _, id := range body.Nested[source].Members {

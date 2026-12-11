@@ -118,6 +118,9 @@ type TupleBody struct {
 	// Nested is parallel to Members. When Nested[i] is non-nil, that slot is a
 	// nested tuple body and Members[i] is not used.
 	Nested []*TupleBody
+	// NestedCall is parallel to Members. When Nested[i] is non-nil, NestedCall[i]
+	// is the constructor CallExpr that builds that nested slot.
+	NestedCall []ExprID
 }
 
 // Valid reports whether the function and its requirements are locally valid.
