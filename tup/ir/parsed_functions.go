@@ -832,6 +832,9 @@ func materializeFunctionStructured(structured *pendingFunctionStructured, member
 	for _, member := range structured.members {
 		typ.Elements = append(typ.Elements, memberID(member))
 	}
+	if structured.kind == TypeTuple && structured.elementNames != nil {
+		typ.ElementNames = append([]string(nil), structured.elementNames...)
+	}
 	return typ
 }
 

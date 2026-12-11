@@ -1050,6 +1050,57 @@ func TestIdentifierLabeledNamedResultPermutedMatchesPositional(t *testing.T) {
 	compareDecomposedImportBodiesByName(t, positional, pos, labeled, lab)
 }
 
+func TestIdentifierLabeledInnerPermutedNestedBodyLowers(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
+		"use = fn() (inner: (left: Int, right: Int), third: Int) { (inner: (right: right, left: left), third: third) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	inner := decomposedNestedInnerSlot(fn.BodyTuple)
+	if inner == nil || !slices.Equal(inner.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner logical slots = %#v", inner)
+	}
+	assertDecomposedNestedImportBody(t, p, fn)
+}
+
+func TestIdentifierLabeledInnerPermutedMatchesPositional(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const importLine = "Int: type ()\n(left, right, third) = import(\"lib\")\n"
+	const sig = "(inner: (left: Int, right: Int), third: Int) "
+	positional, reportPos := buildSelectiveFunctions(t, "lib", library, importLine+
+		"pos = fn() "+sig+"{ ((left, right), third) }\n")
+	labeled, reportLab := buildSelectiveFunctions(t, "lib", library, importLine+
+		"lab = fn() "+sig+"{ (inner: (right: right, left: left), third: third) }\n")
+	pos, posOK := functionByName(positional, "pos")
+	lab, labOK := functionByName(labeled, "lab")
+	if len(reportPos.Diagnostics) != 0 || len(reportLab.Diagnostics) != 0 || !posOK || !labOK || !positional.Valid() || !labeled.Valid() {
+		t.Fatalf("build failed")
+	}
+	compareDecomposedImportBodiesByName(t, positional, pos, labeled, lab)
+}
+
+func TestIdentifierLabeledOuterAndInnerPermutedNestedBodyLowers(t *testing.T) {
+	const library = "left: 1\nright: 2\nthird: 3\n"
+	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
+		"use = fn() (inner: (left: Int, right: Int), third: Int) { (third: third, inner: (right: right, left: left)) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 3 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	if !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("outer logical slots = %#v", fn.BodyTuple.LogicalSlots)
+	}
+	inner := decomposedNestedInnerSlot(fn.BodyTuple)
+	if inner == nil || !slices.Equal(inner.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner logical slots = %#v", inner)
+	}
+	assertDecomposedNestedImportBody(t, p, fn)
+}
+
 func TestParsedIdentifierLabeledNestedTupleBodyReference(t *testing.T) {
 	const consumer = "Int: type ()\n(left, right, third) = import(\"lib\")\n" +
 		"use = fn() ((Int, Int), Int) { (inner: (left: left, right: right), third: third) }\n"
