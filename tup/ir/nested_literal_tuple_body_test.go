@@ -816,6 +816,154 @@ func bodyTupleMemberTargets(p IndexedProgram, body *TupleBody) ([]DeclID, []stri
 	return decls, names
 }
 
+func bodyTupleMemberTargetsLogical(p IndexedProgram, body *TupleBody) ([]DeclID, []string) {
+	if body == nil {
+		return nil, nil
+	}
+	n := len(body.Members)
+	decls := make([]DeclID, n)
+	names := make([]string, n)
+	for logical := range n {
+		source := logical
+		if body.LogicalSlots != nil {
+			source = int(body.LogicalSlots[logical])
+		}
+		if source < 0 || source >= n {
+			return nil, nil
+		}
+		expr, ok := p.Expressions.Find(body.Members[source])
+		if !ok {
+			return nil, nil
+		}
+		decls[logical] = expr.Declaration
+		names[logical] = expr.Name
+	}
+	return decls, names
+}
+
+func assertFlattenedPairThirdWholeSlotBody(t *testing.T, p IndexedProgram, fn Function, numericLabeled bool) {
+	t.Helper()
+	if fn.BodyTuple == nil {
+		t.Fatalf("body not lowered: %s", p.Dump())
+	}
+	if fn.BodyTuple.Nested != nil || len(p.Expressions) != 2 {
+		t.Fatalf("expected flattened whole-slot body, got %#v exprs=%d", fn.BodyTuple, len(p.Expressions))
+	}
+	if numericLabeled {
+		if !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+			t.Fatalf("logical slots = %#v", fn.BodyTuple.LogicalSlots)
+		}
+	} else if fn.BodyTuple.LogicalSlots != nil {
+		t.Fatalf("positional whole-slot should not have logical slots: %#v", fn.BodyTuple.LogicalSlots)
+	}
+	decls, names := bodyTupleMemberTargetsLogical(p, fn.BodyTuple)
+	pairDecl := declarationByName(p, "pair")
+	thirdDecl := declarationByName(p, "third")
+	if len(decls) != 2 || names[0] != "pair" || names[1] != "third" ||
+		decls[0] != pairDecl.ID || decls[1] != thirdDecl.ID {
+		t.Fatalf("logical targets = decls %#v names %q", decls, names)
+	}
+}
+
+func TestNumericStructuredWholeSlotNestedBodyLowers(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const consumer = "Int: type ()\n(pair, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { (1: third, 0: (pair)) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertFlattenedPairThirdWholeSlotBody(t, p, fn, true)
+}
+
+func TestNumericStructuredWholeSlotMatchesPositionalNested(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const importLine = "Int: type ()\n(pair, third) = import(\"lib\")\n"
+	nested, reportNested := buildSelectiveFunctions(t, "lib", library, importLine+
+		"nested = fn() ((Int, Int), Int) { ((pair), third) }\n")
+	numeric, reportNum := buildSelectiveFunctions(t, "lib", library, importLine+
+		"num = fn() ((Int, Int), Int) { (1: third, 0: (pair)) }\n")
+	nestedFn, nestedOK := functionByName(nested, "nested")
+	numFn, numOK := functionByName(numeric, "num")
+	if len(reportNested.Diagnostics) != 0 || len(reportNum.Diagnostics) != 0 || !nestedOK || !numOK ||
+		!nested.Valid() || !numeric.Valid() {
+		t.Fatalf("build failed")
+	}
+	assertFlattenedPairThirdWholeSlotBody(t, nested, nestedFn, false)
+	assertFlattenedPairThirdWholeSlotBody(t, numeric, numFn, true)
+	nDecls, nNames := bodyTupleMemberTargetsLogical(nested, nestedFn.BodyTuple)
+	numDecls, numNames := bodyTupleMemberTargetsLogical(numeric, numFn.BodyTuple)
+	for i := range nDecls {
+		if nDecls[i] != numDecls[i] || nNames[i] != numNames[i] {
+			t.Fatalf("slot %d: nested=%v %q numeric=%v %q", i, nDecls[i], nNames[i], numDecls[i], numNames[i])
+		}
+	}
+}
+
+func TestNumericFlatWholeSlotPairMatchesGroupedNested(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const importLine = "Int: type ()\n(pair, third) = import(\"lib\")\n"
+	grouped, reportG := buildSelectiveFunctions(t, "lib", library, importLine+
+		"grouped = fn() ((Int, Int), Int) { (1: third, 0: (pair)) }\n")
+	flatNum, reportF := buildSelectiveFunctions(t, "lib", library, importLine+
+		"flatNum = fn() ((Int, Int), Int) { (1: third, 0: pair) }\n")
+	gFn, gOK := functionByName(grouped, "grouped")
+	fFn, fOK := functionByName(flatNum, "flatNum")
+	if len(reportG.Diagnostics) != 0 || len(reportF.Diagnostics) != 0 || !gOK || !fOK || !grouped.Valid() || !flatNum.Valid() {
+		t.Fatalf("build failed")
+	}
+	assertFlattenedPairThirdWholeSlotBody(t, grouped, gFn, true)
+	assertFlattenedPairThirdWholeSlotBody(t, flatNum, fFn, true)
+	gDecls, gNames := bodyTupleMemberTargetsLogical(grouped, gFn.BodyTuple)
+	fDecls, fNames := bodyTupleMemberTargetsLogical(flatNum, fFn.BodyTuple)
+	for i := range gDecls {
+		if gDecls[i] != fDecls[i] || gNames[i] != fNames[i] {
+			t.Fatalf("slot %d: grouped=%v %q flatNum=%v %q", i, gDecls[i], gNames[i], fDecls[i], fNames[i])
+		}
+	}
+}
+
+func TestNumericStructuredWholeSlotBodyAcceptsReturn(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const importLine = "Int: type ()\n(pair, third) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ (1: third, 0: (pair)) }",
+		"{ return (1: third, 0: (pair)) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertFlattenedPairThirdWholeSlotBody(t, p, fn, true)
+		})
+	}
+}
+
+func TestParsedNumericWholeSlotPairTupleBodyReference(t *testing.T) {
+	const consumer = "Int: type ()\n(pair, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { (1: third, 0: (pair)) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[2].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 2, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedNumericTupleBodyReference(fn, owner, files)
+	if !ok || body.structured != nil || len(body.members) != 2 ||
+		!slices.Equal(body.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("parse = %v %#v", ok, body)
+	}
+	if body.members[0].name != "third" || body.members[1].name != "pair" {
+		t.Fatalf("members = %#v", body.members)
+	}
+}
+
 func TestIntegerTupleExportInDecomposedNestedInnerSlotPublishesNoBody(t *testing.T) {
 	const library = "pair: (1: 20, 0: 10)\nleft: 1\nthird: 3\n"
 	const consumer = "Int: type ()\n(pair, left, third) = import(\"lib\")\n" +
