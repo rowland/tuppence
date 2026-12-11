@@ -166,6 +166,47 @@ func withoutNumericOrigin(diagnostics []Diagnostic, origin Origin) []Diagnostic 
 	return filtered
 }
 
+func structuredNumericTuplePreflightExempt(body *parsedStructuredTupleBody) bool {
+	if body == nil {
+		return false
+	}
+	for _, member := range body.members {
+		if member.nested != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func withoutNumericTupleLiteralsInFunction(diagnostics []Diagnostic, declaration *ast.FunctionDeclaration, files SourceFileTable) []Diagnostic {
+	if declaration == nil {
+		return diagnostics
+	}
+	origins := make(map[Span]struct{})
+	walkParsedSyntax(declaration, func(node ast.Node) {
+		tuple, ok := node.(*ast.TupleLiteral)
+		if !ok || tuple == nil {
+			return
+		}
+		for _, member := range tuple.Members {
+			if member != nil && member.NumericLabel != "" {
+				origins[numericTupleMemberOrigin(tuple, member, declaration, files).Primary] = struct{}{}
+				break
+			}
+		}
+	})
+	filtered := make([]Diagnostic, 0, len(diagnostics))
+	for _, diagnostic := range diagnostics {
+		if diagnostic.Code == "NUMERIC_TUPLE_UNSUPPORTED" {
+			if _, skip := origins[diagnostic.Origin.Primary]; skip {
+				continue
+			}
+		}
+		filtered = append(filtered, diagnostic)
+	}
+	return filtered
+}
+
 func pendingFunctionByParsed(pending []pendingFunction, parsed *ast.FunctionDeclaration) (pendingFunction, bool) {
 	for _, candidate := range pending {
 		if candidate.parsed == parsed {
@@ -301,9 +342,12 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		// export's body here must not make its private locals part of the batch.
 		preflight := append([]Diagnostic(nil), numericPreflight[itemIndex]...)
 		if declaration != nil {
-			if body, ok := parsedNumericTupleBodyReference(declaration, parsedFunctionOriginNode(declaration, files), files); ok {
+			owner := parsedFunctionOriginNode(declaration, files)
+			if body, ok := parsedNumericTupleBodyReference(declaration, owner, files); ok {
 				preflight = withoutNumericOrigin(preflight, body.unsupported.Origin)
 				numericBodies = append(numericBodies, withheldNumericTuple{parsed: declaration, body: body, exported: exported})
+			} else if structured, ok := parsedStructuredPositionalTupleBodyReference(declaration, owner, files); ok && structured.structured != nil && structured.structured.numericLabels && structuredNumericTuplePreflightExempt(structured.structured) {
+				preflight = withoutNumericTupleLiteralsInFunction(preflight, declaration, files)
 			}
 		}
 		invalidBody := exported && len(preflight) != 0

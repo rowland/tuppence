@@ -270,23 +270,75 @@ func TestMixedNestedLiteralImportReturnMatchesBareBody(t *testing.T) {
 
 func compareMixedNestedBodyMembers(t *testing.T, p IndexedProgram, bare, ret Function) {
 	t.Helper()
-	bareInner := bare.BodyTuple.Nested[0]
-	retInner := ret.BodyTuple.Nested[0]
-	bareLit, _ := p.Expressions.Find(bareInner.Members[0])
-	retLit, _ := p.Expressions.Find(retInner.Members[0])
-	if bareLit.LiteralText != retLit.LiteralText || bareLit.Literal != retLit.Literal {
-		t.Fatalf("inner literal: bare=%#v ret=%#v", bareLit, retLit)
+	compareMixedNestedBodyMembersAcross(t, p, bare, ret)
+}
+
+func mixedInnerLiteralAndRight(p IndexedProgram, inner *TupleBody) (ReferenceExpr, ReferenceExpr) {
+	var lit, right ReferenceExpr
+	for _, id := range inner.Members {
+		if !id.Valid() {
+			continue
+		}
+		expr, found := p.Expressions.Find(id)
+		if !found {
+			continue
+		}
+		if expr.Literal.Valid() && expr.Literal == LiteralInteger {
+			lit = expr
+		}
+		if expr.Name == "right" {
+			right = expr
+		}
 	}
-	bareRight, _ := p.Expressions.Find(bareInner.Members[1])
-	retRight, _ := p.Expressions.Find(retInner.Members[1])
-	if bareRight.Declaration != retRight.Declaration || bareRight.Name != retRight.Name {
-		t.Fatalf("right ref: bare=%#v ret=%#v", bareRight, retRight)
+	return lit, right
+}
+
+func compareMixedNestedBodyMembersAcross(t *testing.T, p IndexedProgram, a, b Function) {
+	t.Helper()
+	aInner := decomposedNestedInnerSlot(a.BodyTuple)
+	bInner := decomposedNestedInnerSlot(b.BodyTuple)
+	if aInner == nil || bInner == nil {
+		t.Fatalf("inner missing: a=%#v b=%#v", aInner, bInner)
 	}
-	bareThird, _ := p.Expressions.Find(bare.BodyTuple.Members[1])
-	retThird, _ := p.Expressions.Find(ret.BodyTuple.Members[1])
-	if bareThird.Declaration != retThird.Declaration || bareThird.Name != retThird.Name {
-		t.Fatalf("third ref: bare=%#v ret=%#v", bareThird, retThird)
+	aLit, aRight := mixedInnerLiteralAndRight(p, aInner)
+	bLit, bRight := mixedInnerLiteralAndRight(p, bInner)
+	if aLit.LiteralText != bLit.LiteralText || aLit.Literal != bLit.Literal ||
+		aRight.Declaration != bRight.Declaration || aRight.Name != bRight.Name {
+		t.Fatalf("inner: a lit=%#v right=%#v b lit=%#v right=%#v", aLit, aRight, bLit, bRight)
 	}
+	aThird, _ := p.Expressions.Find(outerTupleScalarMember(a.BodyTuple))
+	bThird, _ := p.Expressions.Find(outerTupleScalarMember(b.BodyTuple))
+	if aThird.Declaration != bThird.Declaration || aThird.Name != bThird.Name {
+		t.Fatalf("third ref: a=%#v b=%#v", aThird, bThird)
+	}
+}
+
+func decomposedNestedInnerSlot(body *TupleBody) *TupleBody {
+	if body == nil || body.Nested == nil {
+		return nil
+	}
+	for _, nested := range body.Nested {
+		if nested != nil {
+			return nested
+		}
+	}
+	return nil
+}
+
+func outerTupleScalarMember(body *TupleBody) ExprID {
+	if body == nil {
+		return 0
+	}
+	for i, id := range body.Members {
+		if !id.Valid() {
+			continue
+		}
+		if body.Nested != nil && i < len(body.Nested) && body.Nested[i] != nil {
+			continue
+		}
+		return id
+	}
+	return 0
 }
 
 func assertMixedNestedLiteralImportBody(t *testing.T, p IndexedProgram, fn Function) {
@@ -294,26 +346,121 @@ func assertMixedNestedLiteralImportBody(t *testing.T, p IndexedProgram, fn Funct
 	if fn.BodyTuple == nil {
 		t.Fatalf("body not lowered: %s", p.Dump())
 	}
-	if fn.BodyTuple.Nested == nil || fn.BodyTuple.Nested[0] == nil || fn.BodyTuple.Nested[1] != nil {
-		t.Fatalf("outer nested layout = %#v", fn.BodyTuple.Nested)
+	inner := decomposedNestedInnerSlot(fn.BodyTuple)
+	if inner == nil || len(inner.Members) != 2 || inner.Nested != nil {
+		t.Fatalf("inner layout = %#v nested=%#v", inner, fn.BodyTuple.Nested)
 	}
-	inner := fn.BodyTuple.Nested[0]
-	if len(inner.Members) != 2 || inner.Nested != nil || fn.BodyTuple.Members[0].Valid() || !fn.BodyTuple.Members[1].Valid() {
-		t.Fatalf("slots = inner %#v outer %#v", inner, fn.BodyTuple.Members)
+	var lit, rightExpr ReferenceExpr
+	for _, id := range inner.Members {
+		if !id.Valid() {
+			continue
+		}
+		expr, found := p.Expressions.Find(id)
+		if !found {
+			continue
+		}
+		if expr.Literal.Valid() && expr.Literal == LiteralInteger {
+			lit = expr
+		}
+		if expr.Name == "right" {
+			rightExpr = expr
+		}
 	}
-	lit, found := p.Expressions.Find(inner.Members[0])
-	if !found || !lit.Literal.Valid() || lit.Literal != LiteralInteger || lit.LiteralText != "1" {
-		t.Fatalf("inner[0] literal = %#v", lit)
+	if !lit.Literal.Valid() || lit.LiteralText != "1" {
+		t.Fatalf("inner literal = %#v", lit)
 	}
 	rightDecl := declarationByName(p, "right")
-	rightExpr, found := p.Expressions.Find(inner.Members[1])
-	if !found || rightExpr.Declaration != rightDecl.ID || rightExpr.Name != "right" {
-		t.Fatalf("inner[1] right = %#v", rightExpr)
+	if rightExpr.Declaration != rightDecl.ID || rightExpr.Name != "right" {
+		t.Fatalf("inner right = %#v", rightExpr)
+	}
+	if inner.LogicalSlots != nil && !slices.Equal(inner.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner logical slots = %#v", inner.LogicalSlots)
 	}
 	thirdDecl := declarationByName(p, "third")
-	thirdExpr, found := p.Expressions.Find(fn.BodyTuple.Members[1])
+	thirdExpr, found := p.Expressions.Find(outerTupleScalarMember(fn.BodyTuple))
 	if !found || thirdExpr.Declaration != thirdDecl.ID || thirdExpr.Name != "third" {
 		t.Fatalf("outer third = %#v", thirdExpr)
+	}
+}
+
+func TestNumericStructuredMixedNestedBodyLowers(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const consumer = "Int = Word\n(right, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { (1: third, 0: (1: right, 0: 1)) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertMixedNestedLiteralImportBody(t, p, fn)
+}
+
+func TestNumericStructuredMixedNestedMatchesPositional(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const importLine = "Int = Word\n(right, third) = import(\"lib\")\n"
+	positional, reportPos := buildSelectiveWithLiteralDefaults(t, "lib", library, importLine+
+		"pos = fn() ((Int, Int), Int) { ((1, right), third) }\n")
+	numeric, reportNum := buildSelectiveWithLiteralDefaults(t, "lib", library, importLine+
+		"num = fn() ((Int, Int), Int) { (1: third, 0: (1: right, 0: 1)) }\n")
+	pos, posOK := functionByName(positional, "pos")
+	num, numOK := functionByName(numeric, "num")
+	if len(reportPos.Diagnostics) != 0 || len(reportNum.Diagnostics) != 0 || !posOK || !numOK || !positional.Valid() || !numeric.Valid() {
+		t.Fatalf("build failed: pos=%+v num=%+v", reportPos.Diagnostics, reportNum.Diagnostics)
+	}
+	if pos.Result != num.Result {
+		t.Fatalf("result mismatch: %v vs %v", pos.Result, num.Result)
+	}
+	assertMixedNestedLiteralImportBody(t, positional, pos)
+	assertMixedNestedLiteralImportBody(t, numeric, num)
+	compareMixedNestedBodyMembers(t, positional, pos, num)
+}
+
+func TestNumericStructuredMixedNestedBodyAcceptsReturn(t *testing.T) {
+	const library = "right: 2\nthird: 3\n"
+	const importLine = "Int = Word\n(right, third) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ (1: third, 0: (1: right, 0: 1)) }",
+		"{ return (1: third, 0: (1: right, 0: 1)) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() ((Int, Int), Int) " + body + "\n"
+			p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertMixedNestedLiteralImportBody(t, p, fn)
+		})
+	}
+}
+
+func TestParsedNumericStructuredNestedTupleBodyReference(t *testing.T) {
+	const consumer = "Int = Word\n(right, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { (1: third, 0: (1: right, 0: 1)) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[2].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 2, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedPositionalTupleBodyReference(fn, owner, files)
+	if !ok || body.structured == nil || len(body.structured.members) != 2 {
+		t.Fatalf("parse = %v %#v", ok, body)
+	}
+	if body.structured.members[0].ref == nil || body.structured.members[0].ref.name != "third" ||
+		body.structured.members[1].nested == nil {
+		t.Fatalf("outer members = %#v", body.structured.members)
+	}
+	if !slices.Equal(body.structured.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("outer logical slots = %#v", body.structured.logicalSlots)
+	}
+	inner := body.structured.members[1].nested
+	if len(inner.members) != 2 || inner.members[0].ref == nil || inner.members[0].ref.name != "right" ||
+		inner.members[1].literal == nil || inner.members[1].literal.text != "1" ||
+		!slices.Equal(inner.logicalSlots, []uint32{1, 0}) {
+		t.Fatalf("inner = %#v", inner)
 	}
 }
 

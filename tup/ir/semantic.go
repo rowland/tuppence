@@ -840,15 +840,22 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 	var previousEnd uint32
 	first := true
 	for i, slot := range slotTypes {
-		if body.Nested != nil && i < len(body.Nested) && body.Nested[i] != nil {
+		source := i
+		if body.LogicalSlots != nil {
+			source = int(body.LogicalSlots[i])
+		}
+		if source < 0 || source >= len(body.Members) || body.Nested != nil && source >= len(body.Nested) {
+			return false
+		}
+		if body.Nested != nil && body.Nested[source] != nil {
 			slotType, ok := p.Types.Find(slot)
 			if !ok || slotType.Kind != TypeTuple {
 				return false
 			}
-			if !p.validateTupleBody(function, owner, body.Nested[i], slotType.Elements, bodyReferences, memberScope) {
+			if !p.validateTupleBody(function, owner, body.Nested[source], slotType.Elements, bodyReferences, memberScope) {
 				return false
 			}
-			for _, id := range body.Nested[i].Members {
+			for _, id := range body.Nested[source].Members {
 				if id.Valid() {
 					expr, found := p.Expressions.Find(id)
 					if found && expr.Origin.Primary.End > previousEnd {
@@ -859,7 +866,7 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 			first = false
 			continue
 		}
-		id := body.Members[i]
+		id := body.Members[source]
 		if !id.Valid() || bodyReferences[id] {
 			return false
 		}
@@ -868,7 +875,7 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 		span := expr.Origin.Primary
 		if !found || !scoped || scope.Function != function.ID || len(scope.Entries) != 0 ||
 			!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End ||
-			!first && (span.Start <= previousEnd || scope.ID != *memberScope) {
+			body.LogicalSlots == nil && !first && (span.Start <= previousEnd || scope.ID != *memberScope) {
 			return false
 		}
 		if expr.Literal.Valid() {
