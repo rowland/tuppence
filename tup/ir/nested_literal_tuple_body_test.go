@@ -127,6 +127,28 @@ func TestNestedImportReferenceTupleBodyLowers(t *testing.T) {
 	}
 }
 
+func TestWholeSlotNestedIntegerTupleExportLowers(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nthird: 3\n"
+	const consumer = "Int: type ()\n(pair, third) = import(\"lib\")\n" +
+		"use = fn() ((Int, Int), Int) { ((pair), third) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || fn.BodyTuple == nil || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("whole-slot nested integer tuple export was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	if fn.BodyTuple.Nested != nil {
+		t.Fatalf("expected flattened outer members, got nested = %#v", fn.BodyTuple.Nested)
+	}
+	pairDecl := declarationByName(p, "pair")
+	thirdDecl := declarationByName(p, "third")
+	pairExpr, _ := p.Expressions.Find(fn.BodyTuple.Members[0])
+	thirdExpr, _ := p.Expressions.Find(fn.BodyTuple.Members[1])
+	if pairExpr.Declaration != pairDecl.ID || pairExpr.Name != "pair" ||
+		thirdExpr.Declaration != thirdDecl.ID || thirdExpr.Name != "third" {
+		t.Fatalf("refs = %#v %#v", pairExpr, thirdExpr)
+	}
+}
+
 func TestIntegerTupleExportInDecomposedNestedInnerSlotPublishesNoBody(t *testing.T) {
 	const library = "pair: (1: 20, 0: 10)\nleft: 1\nthird: 3\n"
 	const consumer = "Int: type ()\n(pair, left, third) = import(\"lib\")\n" +

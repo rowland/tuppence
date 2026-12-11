@@ -514,6 +514,23 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, struct
 	fn.BodyTuple = &body
 }
 
+// lowerStructuredWholeSlotNestedRef accepts ((ref), ...) when ref fills an entire
+// tuple slot (for example an integer-tuple export in one inner grouping).
+func (p *IndexedProgram) lowerStructuredWholeSlotNestedRef(scope Scope, inner *parsedStructuredTupleBody, slot TypeID, nextExpr ExprID) (ExprID, int, bool) {
+	if inner == nil || len(inner.members) != 1 || inner.members[0].nested != nil || inner.members[0].literal != nil || inner.members[0].ref == nil {
+		return 0, 0, false
+	}
+	expr, diag, built := p.buildImportedBodyReference(scope, *inner.members[0].ref, nextExpr)
+	if diag != nil {
+		p.Diagnostics = append(p.Diagnostics, *diag)
+	}
+	if !built || !p.tupleMemberFitsSlot(scope.ID, expr.Declaration, slot) {
+		return 0, 0, false
+	}
+	p.Expressions = append(p.Expressions, expr)
+	return expr.ID, 1, true
+}
+
 func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parsedStructuredTupleBody, slotTypes []TypeID, nextExpr ExprID) (TupleBody, int, bool) {
 	if structured == nil || len(structured.members) != len(slotTypes) {
 		return TupleBody{}, 0, false
@@ -526,6 +543,12 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 		slot := slotTypes[i]
 		switch {
 		case member.nested != nil:
+			if whole, count, ok := p.lowerStructuredWholeSlotNestedRef(scope, member.nested, slot, current); ok {
+				members[i] = whole
+				exprCount += count
+				current += ExprID(count)
+				break
+			}
 			slotType, ok := p.Types.Find(slot)
 			if !ok || slotType.Kind != TypeTuple {
 				return TupleBody{}, 0, false
