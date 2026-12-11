@@ -82,6 +82,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	program.lowerParsedValueBodyReferences(bodies)
 	program.lowerParsedPositionalTupleBodies(tupleBodies)
 	program.installAnonymousResultConstructorsAndAttachBodies()
+	program.lowerTupleReturnsToConstructorCalls()
 }
 
 // Collect in inventory order to allocate stable identities, then install each

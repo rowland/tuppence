@@ -128,6 +128,12 @@ func (p IndexedProgram) Dump() string {
 		if function.BodyReference.Valid() {
 			fmt.Fprintf(&out, " body_reference=%d", function.BodyReference)
 		}
+		if function.BodyConstructor.Valid() {
+			fmt.Fprintf(&out, " body_constructor=%d", function.BodyConstructor)
+		}
+		if function.BodyCall.Valid() {
+			fmt.Fprintf(&out, " body_call=%d", function.BodyCall)
+		}
 		if function.BodyTuple != nil {
 			fmt.Fprintf(&out, " body_tuple=%v", function.BodyTuple.Members)
 			if function.BodyTuple.LogicalSlots != nil {

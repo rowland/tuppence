@@ -104,7 +104,9 @@ type Function struct {
 	// BodyConstructor is the generated or default constructor that semantically
 	// wraps BodyTuple members into the declared result type.
 	BodyConstructor FunctionID
-	Origin          Origin
+	// BodyCall is the unresolved constructor call that builds the result value.
+	BodyCall ExprID
+	Origin   Origin
 }
 
 // TupleBody retains the source order of a tuple body. LogicalSlots is nil

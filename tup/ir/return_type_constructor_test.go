@@ -33,10 +33,27 @@ baz = fn() (left: Int, right: Int) { (left: left, right: right) }
 	}
 	barCtorDecl, _ := p.Declarations.Find(barCtor.Declaration)
 	bazCtorDecl, _ := p.Declarations.Find(bazCtor.Declaration)
-	if barCtorDecl.Name != "new" || bazCtorDecl.Name != "left_right_new" {
+	if barCtorDecl.Name != "new" || bazCtorDecl.Name != "new" {
 		t.Fatalf("constructor names = %q %q", barCtorDecl.Name, bazCtorDecl.Name)
 	}
 	if barCtor.Declaration != barResult.DefaultConstructor || bazCtor.Declaration != bazResult.DefaultConstructor {
 		t.Fatalf("default constructor mismatch: bar=%#x baz=%#x", barResult.DefaultConstructor, bazResult.DefaultConstructor)
+	}
+	if !bar.BodyCall.Valid() || !baz.BodyCall.Valid() {
+		t.Fatalf("tuple returns missing BodyCall: bar=%#x baz=%#x", bar.BodyCall, baz.BodyCall)
+	}
+	barCall, barCallOK := p.Calls.Find(bar.BodyCall)
+	bazCall, bazCallOK := p.Calls.Find(baz.BodyCall)
+	if !barCallOK || !bazCallOK {
+		t.Fatalf("BodyCall not in call table")
+	}
+	if barCall.Qualifier != "Foo" || barCall.Name != "new" || bazCall.Name != "new" || bazCall.Qualifier == "" || bazCall.Qualifier[0] != '$' {
+		t.Fatalf("call sites = %#v %#v", barCall, bazCall)
+	}
+	if got := p.FindCallCandidates(barCall); len(got) != 1 || got[0] != bar.BodyConstructor {
+		t.Fatalf("bar call candidates = %v want %d", got, bar.BodyConstructor)
+	}
+	if got := p.FindCallCandidates(bazCall); len(got) != 1 || got[0] != baz.BodyConstructor {
+		t.Fatalf("baz call candidates = %v want %d", got, baz.BodyConstructor)
 	}
 }

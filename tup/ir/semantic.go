@@ -444,6 +444,23 @@ func (p IndexedProgram) Valid() bool {
 			if scopes != 1 {
 				return false
 			}
+			if function.BodyCall.Valid() {
+				if !function.BodyConstructor.Valid() || function.BodyReference.Valid() {
+					return false
+				}
+				bodyScope, bodyScopeOK := p.functionBodyScope(function.ID)
+				call, callOK := p.Calls.Find(function.BodyCall)
+				if !bodyScopeOK || !callOK || call.Scope != bodyScope || bodyReferences[function.BodyCall] {
+					return false
+				}
+				candidates := p.FindCallCandidates(call)
+				if len(candidates) != 1 || candidates[0] != function.BodyConstructor {
+					return false
+				}
+				bodyReferences[function.BodyCall] = true
+			}
+		} else if function.BodyCall.Valid() {
+			return false
 		}
 		bindings := genericNames[function.Declaration]
 		if len(bindings) != len(function.GenericParameters) {
@@ -644,6 +661,9 @@ func (p IndexedProgram) Valid() bool {
 		}
 		seenTypes := make(map[TypeID]bool)
 		for _, argument := range call.Arguments {
+			if !argument.Type.Valid() {
+				continue
+			}
 			if !p.validTypeForGenericOwner(argument.Type, 0, seenTypes, false) {
 				return false
 			}

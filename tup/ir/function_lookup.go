@@ -646,8 +646,37 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 			matches = append(matches, typ.ID)
 		}
 	}
+	if len(matches) == 0 {
+		if id, ok := p.syntheticTupleTypeFromScopeName(scope, name); ok {
+			return []TypeID{id}
+		}
+	}
 	return matches
 }
+
+// syntheticTupleTypeFromScopeName resolves compiler-internal tuple owner bindings.
+func (p IndexedProgram) syntheticTupleTypeFromScopeName(scope ScopeID, name string) (TypeID, bool) {
+	if name == "" || name[0] != '$' {
+		return 0, false
+	}
+	module := p.scopeModule(scope)
+	if !module.Valid() {
+		return 0, false
+	}
+	for _, decl := range p.Declarations {
+		if decl.Kind != DeclType || decl.Name != name {
+			continue
+		}
+		declScope, ok := p.Scopes.Find(decl.Scope)
+		if !ok || declScope.Module != module || !declScope.Initial {
+			continue
+		}
+		typ, ok := p.Types.Find(TypeID(decl.ID))
+		return typ.ID, ok && typ.Kind == TypeTuple
+	}
+	return 0, false
+}
+
 func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 	typ, ok := p.Types.Find(typeID)
 	if !ok {
