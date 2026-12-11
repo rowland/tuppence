@@ -277,7 +277,7 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !function.GeneratedConstructor || function.Result != typ.ID || function.Effect != EffectPure || function.Generic || function.ResultPending {
 			return false
 		}
-		if len(function.GenericParameters) != 0 || len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 || function.Any || function.Cast || function.Storage != 0 || function.BodyReference.Valid() {
+		if len(function.GenericParameters) != 0 || len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 || function.Any || function.Cast || function.Storage != 0 || function.BodyReference.Valid() || function.BodyTuple != nil {
 			return false
 		}
 		if typ.Kind != TypeTuple {
@@ -419,6 +419,45 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			bodyReferences[id] = true
+		}
+		if function.BodyTuple != nil {
+			if function.BodyReference.Valid() || function.Generic || !declarationScope.Initial {
+				return false
+			}
+			result, resultOK := p.Types.Find(function.Result)
+			if !resultOK || result.Kind != TypeTuple || len(result.Elements) != len(function.BodyTuple.Members) {
+				return false
+			}
+			var memberScope ScopeID
+			var previousEnd uint32
+			for i, id := range function.BodyTuple.Members {
+				if !id.Valid() || bodyReferences[id] {
+					return false
+				}
+				expr, found := p.Expressions.Find(id)
+				scope, scoped := p.Scopes.Find(expr.Scope)
+				owner, span := declaration.Origin.Primary, expr.Origin.Primary
+				if !found || expr.Name == "" || !scoped || scope.Function != function.ID || len(scope.Entries) != 0 ||
+					!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End ||
+					i > 0 && (span.Start <= previousEnd || scope.ID != memberScope) {
+					return false
+				}
+				memberScope = scope.ID
+				previousEnd = span.End
+				bodyReferences[id] = true
+			}
+			scopes := 0
+			for _, scope := range p.Scopes {
+				if scope.Function == function.ID && scope.Kind == ScopeFunction {
+					scopes++
+					if len(scope.Entries) != 0 || len(function.BodyTuple.Members) > 0 && scope.ID != memberScope {
+						return false
+					}
+				}
+			}
+			if scopes != 1 {
+				return false
+			}
 		}
 		bindings := genericNames[function.Declaration]
 		if len(bindings) != len(function.GenericParameters) {

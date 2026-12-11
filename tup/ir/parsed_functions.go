@@ -72,7 +72,7 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 // bodies, but not private declarations in exported bodies. It binds generic
 // type references and collects supported body requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
-	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, numericTuplePreflight(module, files))
+	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files))
 }
 
 // numericTuplePreflight walks each top-level item exactly once, independently of
@@ -146,7 +146,7 @@ func orderNumericTupleDiagnostics(diagnostics []Diagnostic) {
 	}
 }
 
-func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, numericPreflight [][]Diagnostic) (installed bool, reported []Diagnostic) {
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
@@ -613,6 +613,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				if body, ok := parsedDirectValueBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok {
 					body.function = len(staged.Functions)
 					*bodiesToLower = append(*bodiesToLower, body)
+				} else if tuple, ok := parsedPositionalTupleBodyReference(candidate.parsed, candidate.declaration.Origin, files); ok && tupleBodies != nil {
+					tuple.function = len(staged.Functions)
+					*tupleBodies = append(*tupleBodies, tuple)
 				}
 			}
 			if index, ok := bodyScopeIndices[candidate.parsed]; ok {

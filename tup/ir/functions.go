@@ -98,7 +98,15 @@ type Function struct {
 	Cast                 bool
 	Storage              StorageKind // Internal storage descriptor for an ordinary literal constructor.
 	BodyReference        ExprID      // Direct imported value use; not a lowered return or result type.
-	Origin               Origin
+	// BodyTuple is a positional tuple of direct references, in source order.
+	// A non-nil value with no members is the empty tuple. It is not a result type.
+	BodyTuple *TupleBody
+	Origin    Origin
+}
+
+// TupleBody retains the source order of a positional tuple body.
+type TupleBody struct {
+	Members []ExprID
 }
 
 // Valid reports whether the function and its requirements are locally valid.

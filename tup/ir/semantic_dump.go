@@ -128,6 +128,9 @@ func (p IndexedProgram) Dump() string {
 		if function.BodyReference.Valid() {
 			fmt.Fprintf(&out, " body_reference=%d", function.BodyReference)
 		}
+		if function.BodyTuple != nil {
+			fmt.Fprintf(&out, " body_tuple=%v", function.BodyTuple.Members)
+		}
 		out.WriteByte('\n')
 		for _, requirement := range function.Requirements {
 			span := requirement.Origin.Primary

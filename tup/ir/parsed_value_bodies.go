@@ -18,15 +18,62 @@ type parsedValueBodyReference struct {
 	origin            Origin
 }
 
+type parsedPositionalTupleBody struct {
+	function int
+	members  []parsedValueBodyReference
+}
+
 func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedValueBodyReference, bool) {
-	if fn.Body == nil || fn.Body.Source != fn.Source || fn.Body.Body == nil || len(fn.Body.Body.Statements) != 0 {
+	expr, returned, ok := statementFreeBodyExpression(fn)
+	if !ok {
 		return parsedValueBodyReference{}, false
+	}
+	ref, ok := directValueReference(expr, fn, owner, files)
+	if !ok || !matchesDirectValueBodyTokens(fn.Body, ref.origin.Primary, ref.qualifier, ref.importPath, ref.name, returned) {
+		return parsedValueBodyReference{}, false
+	}
+	return ref, true
+}
+
+func parsedPositionalTupleBodyReference(fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedPositionalTupleBody, bool) {
+	expr, returned, ok := statementFreeBodyExpression(fn)
+	if !ok {
+		return parsedPositionalTupleBody{}, false
+	}
+	tuple, ok := expr.(*ast.TupleLiteral)
+	if !ok || tuple == nil || tuple.Labeled {
+		return parsedPositionalTupleBody{}, false
+	}
+	members := make([]parsedValueBodyReference, 0, len(tuple.Members))
+	for _, member := range tuple.Members {
+		if member == nil || member.Label != nil || member.NumericLabel != "" {
+			return parsedPositionalTupleBody{}, false
+		}
+		ref, ok := directValueReference(member.Value, fn, owner, files)
+		if !ok {
+			return parsedPositionalTupleBody{}, false
+		}
+		members = append(members, ref)
+	}
+	if !matchesPositionalTupleBodyTokens(fn.Body, members, returned) {
+		return parsedPositionalTupleBody{}, false
+	}
+	return parsedPositionalTupleBody{members: members}, true
+}
+
+func statementFreeBodyExpression(fn *ast.FunctionDeclaration) (ast.Node, bool, bool) {
+	if fn == nil || fn.Body == nil || fn.Body.Source != fn.Source || fn.Body.Body == nil || len(fn.Body.Body.Statements) != 0 {
+		return nil, false, false
 	}
 	expr := fn.Body.Body.Expression
 	ret, returned := expr.(*ast.ReturnExpression)
 	if returned {
 		expr = ret.Expression
 	}
+	return expr, returned, true
+}
+
+func directValueReference(expr ast.Node, fn *ast.FunctionDeclaration, owner Origin, files SourceFileTable) (parsedValueBodyReference, bool) {
 	var qualifier, importPath, importPathLiteral, name string
 	importOrigin := Origin{}
 	memberExpr := expr
@@ -63,8 +110,7 @@ func parsedDirectValueBodyReference(fn *ast.FunctionDeclaration, owner Origin, f
 	span := origin.Primary
 	file, indexed := files.Find(span.File)
 	if name == "" || name == "_" || qualifier == "_" || !indexed || file.Path != memberExpr.Pos().Filename ||
-		file.Path != fn.Pos().Filename || !owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End ||
-		!matchesDirectValueBodyTokens(fn.Body, span, qualifier, importPath, name, returned) {
+		file.Path != fn.Pos().Filename || !owner.Primary.contains(span) || span.Start <= owner.Primary.Start || span.End >= owner.Primary.End {
 		return parsedValueBodyReference{}, false
 	}
 	return parsedValueBodyReference{qualifier: qualifier, qualifierOrigin: qualifierOrigin, importPath: importPath, importPathLiteral: importPathLiteral, importOrigin: importOrigin, name: name, origin: origin}, true
@@ -80,6 +126,88 @@ func directValueIdentifier(node ast.Node) (string, bool) {
 		return node.Name, true
 	default:
 		return "", false
+	}
+}
+
+func matchesPositionalTupleBodyTokens(block *ast.Block, members []parsedValueBodyReference, returned bool) bool {
+	if block == nil || block.Source == nil || block.StartOffset < 0 || block.Length <= 0 {
+		return false
+	}
+	start := int(block.StartOffset)
+	end := start + int(block.Length)
+	if end > len(block.Source.Contents) {
+		return false
+	}
+	next := blockTokens(block.Source.Contents[start:end], block.Source.Filename)
+	if next().Type != tok.TokOpenBrace || (returned && next().Type != tok.TokKwReturn) || next().Type != tok.TokOpenParen {
+		return false
+	}
+	for i, member := range members {
+		if i > 0 && next().Type != tok.TokComma {
+			return false
+		}
+		if !consumeDirectValueTokens(next, member, start) {
+			return false
+		}
+	}
+	tail := next()
+	if len(members) > 0 && tail.Type == tok.TokComma {
+		tail = next()
+	}
+	if tail.Type != tok.TokCloseParen {
+		return false
+	}
+	tail = next()
+	for tail.Type == tok.TokSemiColon {
+		tail = next()
+	}
+	return tail.Type == tok.TokCloseBrace && next().Type == tok.TokEOF
+}
+
+func consumeDirectValueTokens(next func() tok.Token, member parsedValueBodyReference, blockStart int) bool {
+	ident := next()
+	depth := 0
+	for ident.Type == tok.TokOpenParen {
+		depth++
+		ident = next()
+	}
+	if member.importPath != "" {
+		if ident.Type != tok.TokKwImport || next().Type != tok.TokOpenParen || next().Type != tok.TokStrLit || next().Type != tok.TokCloseParen || next().Type != tok.TokDot {
+			return false
+		}
+		ident = next()
+	} else if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) || (member.qualifier == "" && ident.Value() != member.name) {
+		return false
+	}
+	if member.qualifier != "" {
+		if ident.Value() != member.qualifier || next().Type != tok.TokDot {
+			return false
+		}
+		ident = next()
+		if ident.Invalid || (ident.Type != tok.TokID && ident.Type != tok.TokFuncID) {
+			return false
+		}
+	}
+	span := member.origin.Primary
+	if uint32(blockStart+int(ident.Offset)) != span.Start || uint32(blockStart+int(ident.Offset+ident.Length)) != span.End || ident.Value() != member.name {
+		return false
+	}
+	for ; depth > 0; depth-- {
+		if next().Type != tok.TokCloseParen {
+			return false
+		}
+	}
+	return true
+}
+
+func blockTokens(contents []byte, filename string) func() tok.Token {
+	lexer := tok.NewTokenizer(contents, filename)
+	return func() tok.Token {
+		for token := lexer.Next(); ; token = lexer.Next() {
+			if token.Type != tok.TokComment && token.Type != tok.TokEOL {
+				return token
+			}
+		}
 	}
 }
 
@@ -145,53 +273,121 @@ func matchesDirectValueBodyTokens(block *ast.Block, span Span, qualifier, import
 // Only successful uses acquire a body scope and expression. Bodies with locals
 // aren't candidates: their full value environment has not been indexed.
 func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBodyReference) {
-	var nextScope ScopeID = 1
-	var nextExpr ExprID = 1
-	for _, expr := range p.Expressions {
-		nextExpr = max(nextExpr, expr.ID+1)
-	}
+	nextScope, nextExpr := p.nextBodyIDs()
 	for _, body := range bodies {
 		fn := &p.Functions[body.function]
-		decl, _ := p.Declarations.Find(fn.Declaration)
-		parent, _ := p.Scopes.Find(decl.Scope)
-		for {
-			if _, used := p.Scopes.Find(nextScope); !used {
-				break
-			}
-			nextScope++
+		scope, ok := p.addFunctionBodyScope(fn, &nextScope)
+		if !ok {
+			continue
 		}
-		scope := Scope{ID: nextScope, Parent: parent.ID, Module: parent.Module, Kind: ScopeFunction,
-			Origin: fn.Origin, Function: fn.ID}
-		p.Scopes = append(p.Scopes, scope)
-		target, ok := p.resolveImportedBodyValue(scope, body.qualifier, body.importPath, body.name)
-		importModule := p.qualifiedImportTarget(scope.ID, body.qualifier)
-		var importBinding BindingID
-		var importOrigin Origin
-		if binding, found := p.qualifiedImportBinding(scope.ID, body.qualifier); found {
-			importBinding = binding.ID
-			importOrigin = binding.Origin
+		expr, diag, built := p.buildImportedBodyReference(scope, body, nextExpr)
+		if diag != nil {
+			p.Diagnostics = append(p.Diagnostics, *diag)
 		}
-		if body.importPath != "" {
-			importModule, ok = p.Modules.ResolveImport(parent.Module, body.importPath, p.ModuleResolution)
-			importOrigin = body.importOrigin
-			importBinding = 0
-			if ok && importModule == parent.Module {
-				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "IMPORT_SELF", Message: fmt.Sprintf("module cannot import itself: %q", body.importPath), Origin: body.importOrigin, ImportPath: body.importPath})
-				p.Scopes = p.Scopes[:len(p.Scopes)-1]
-				continue
-			}
-		}
-		expr := ReferenceExpr{ID: nextExpr, Scope: scope.ID, Declaration: target, Name: body.name, Qualifier: body.qualifier,
-			ImportPath: body.importPath, ImportPathLiteral: body.importPathLiteral, QualifierOrigin: body.qualifierOrigin, ImportBinding: importBinding, ImportModule: importModule, ImportOrigin: importOrigin, Origin: body.origin}
-		if !ok || !expr.Valid() {
+		if !built {
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
 			continue
 		}
 		p.Expressions = append(p.Expressions, expr)
 		fn.BodyReference = expr.ID
-		nextScope++
 		nextExpr++
 	}
+}
+
+func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositionalTupleBody) {
+	nextScope, nextExpr := p.nextBodyIDs()
+	for _, body := range bodies {
+		fn := &p.Functions[body.function]
+		result, found := p.Types.Find(fn.Result)
+		if !found || result.Kind != TypeTuple || len(result.Elements) != len(body.members) || fn.BodyReference.Valid() {
+			continue
+		}
+		scope, ok := p.addFunctionBodyScope(fn, &nextScope)
+		if !ok {
+			continue
+		}
+		exprs := make([]ReferenceExpr, 0, len(body.members))
+		failed := false
+		for _, member := range body.members {
+			expr, diag, built := p.buildImportedBodyReference(scope, member, nextExpr)
+			if diag != nil {
+				p.Diagnostics = append(p.Diagnostics, *diag)
+			}
+			if !built {
+				failed = true
+				break
+			}
+			exprs = append(exprs, expr)
+			nextExpr++
+		}
+		if failed {
+			p.Scopes = p.Scopes[:len(p.Scopes)-1]
+			nextExpr -= ExprID(len(exprs))
+			continue
+		}
+		p.Expressions = append(p.Expressions, exprs...)
+		ids := make([]ExprID, len(exprs))
+		for i := range exprs {
+			ids[i] = exprs[i].ID
+		}
+		fn.BodyTuple = &TupleBody{Members: ids}
+	}
+}
+
+func (p *IndexedProgram) nextBodyIDs() (ScopeID, ExprID) {
+	var nextScope ScopeID = 1
+	var nextExpr ExprID = 1
+	for _, expr := range p.Expressions {
+		nextExpr = max(nextExpr, expr.ID+1)
+	}
+	return nextScope, nextExpr
+}
+
+func (p *IndexedProgram) addFunctionBodyScope(fn *Function, nextScope *ScopeID) (Scope, bool) {
+	decl, ok := p.Declarations.Find(fn.Declaration)
+	if !ok {
+		return Scope{}, false
+	}
+	parent, ok := p.Scopes.Find(decl.Scope)
+	if !ok {
+		return Scope{}, false
+	}
+	for {
+		if _, used := p.Scopes.Find(*nextScope); !used {
+			break
+		}
+		*nextScope++
+	}
+	scope := Scope{ID: *nextScope, Parent: parent.ID, Module: parent.Module, Kind: ScopeFunction, Origin: fn.Origin, Function: fn.ID}
+	p.Scopes = append(p.Scopes, scope)
+	*nextScope++
+	return scope, true
+}
+
+func (p *IndexedProgram) buildImportedBodyReference(scope Scope, body parsedValueBodyReference, id ExprID) (ReferenceExpr, *Diagnostic, bool) {
+	target, ok := p.resolveImportedBodyValue(scope, body.qualifier, body.importPath, body.name)
+	importModule := p.qualifiedImportTarget(scope.ID, body.qualifier)
+	var importBinding BindingID
+	var importOrigin Origin
+	if binding, found := p.qualifiedImportBinding(scope.ID, body.qualifier); found {
+		importBinding = binding.ID
+		importOrigin = binding.Origin
+	}
+	if body.importPath != "" {
+		importModule, ok = p.Modules.ResolveImport(scope.Module, body.importPath, p.ModuleResolution)
+		importOrigin = body.importOrigin
+		importBinding = 0
+		if ok && importModule == scope.Module {
+			diag := Diagnostic{Severity: SeverityError, Code: "IMPORT_SELF", Message: fmt.Sprintf("module cannot import itself: %q", body.importPath), Origin: body.importOrigin, ImportPath: body.importPath}
+			return ReferenceExpr{}, &diag, false
+		}
+	}
+	expr := ReferenceExpr{ID: id, Scope: scope.ID, Declaration: target, Name: body.name, Qualifier: body.qualifier,
+		ImportPath: body.importPath, ImportPathLiteral: body.importPathLiteral, QualifierOrigin: body.qualifierOrigin, ImportBinding: importBinding, ImportModule: importModule, ImportOrigin: importOrigin, Origin: body.origin}
+	if !ok || !expr.Valid() {
+		return ReferenceExpr{}, nil, false
+	}
+	return expr, nil, true
 }
 
 func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importPath, name string) (DeclID, bool) {

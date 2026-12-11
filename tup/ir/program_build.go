@@ -44,6 +44,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID], false)
 	}
 	var bodies []parsedValueBodyReference
+	var tupleBodies []parsedPositionalTupleBody
 	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {
@@ -63,7 +64,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 				orderNumericTupleDiagnostics(numeric)
 				program.Diagnostics = append(program.Diagnostics, numeric...)
 			} else {
-				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies, preflight)
+				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies, &tupleBodies, preflight)
 			}
 		}
 	}
@@ -79,6 +80,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], CollectedTypeDeclarations{}, true)
 	}
 	program.lowerParsedValueBodyReferences(bodies)
+	program.lowerParsedPositionalTupleBodies(tupleBodies)
 }
 
 // Collect in inventory order to allocate stable identities, then install each
