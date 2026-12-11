@@ -270,7 +270,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 		declaration, ok := p.Declarations.Find(typ.DefaultConstructor)
 		typeDeclaration, typeOK := p.typeDeclaration(typ)
-		if !ok || !typeOK || declaration.Kind != DeclFunction || declaration.Name != "new" || declaration.OwnerType != typeDeclaration.ID {
+		if !ok || !typeOK || declaration.Kind != DeclFunction || declaration.OwnerType != typeDeclaration.ID || !expectedGeneratedConstructorName(p, typ, declaration) {
 			return false
 		}
 		function, ok := p.functionByDeclaration(declaration.ID)

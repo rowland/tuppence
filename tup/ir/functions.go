@@ -101,7 +101,10 @@ type Function struct {
 	// BodyTuple is a positional tuple of direct references, in source order.
 	// A non-nil value with no members is the empty tuple. It is not a result type.
 	BodyTuple *TupleBody
-	Origin    Origin
+	// BodyConstructor is the generated or default constructor that semantically
+	// wraps BodyTuple members into the declared result type.
+	BodyConstructor FunctionID
+	Origin          Origin
 }
 
 // TupleBody retains the source order of a tuple body. LogicalSlots is nil
