@@ -421,6 +421,23 @@ func TestParsedNumericFlatMixedLiteralImportTupleBodyReference(t *testing.T) {
 	}
 }
 
+func TestNumericFlatPositionalMixedLiteralImportIsNotLowered(t *testing.T) {
+	const library = "right: 2\n"
+	for _, body := range []string{
+		"{ (1: right, 0: 1) }",
+		"{ return (1: right, 0: 1) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int = Word\n(right) = import(\"lib\")\nuse = fn() (Int, Int) " + body + "\n"
+			p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 {
+				t.Fatalf("numeric flat mixed body was lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+		})
+	}
+}
+
 func buildNumericTupleBody(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
 	t.Helper()
 	names := []string{provider, "main"}
