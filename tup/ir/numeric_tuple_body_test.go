@@ -61,6 +61,52 @@ func TestUnpublishedNumericTupleBodyKeepsDiagnostic(t *testing.T) {
 	}
 }
 
+func TestTupleBodiesShareSlotOrderType(t *testing.T) {
+	const library = "left: 1\nright: \"x\"\n"
+	const consumer = "Int: type ()\nString: type ()\n(left, right) = import(\"lib\")\n" +
+		"pos = fn() (Int, String) { (left, right) }\n" +
+		"num = fn() (Int, String) { (1: right, 0: left) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	pos, posOK := functionByName(p, "pos")
+	num, numOK := functionByName(p, "num")
+	result, found := p.Types.Find(pos.Result)
+	intType, intOK := aliasTargetByName(p, "Int")
+	stringType, stringOK := aliasTargetByName(p, "String")
+	if len(report.Diagnostics) != 0 || !posOK || !numOK || !found || pos.Result != num.Result || !intOK || !stringOK ||
+		result.Kind != TypeTuple || result.ElementNames != nil || !slices.Equal(result.Elements, []TypeID{intType, stringType}) ||
+		pos.BodyTuple == nil || pos.BodyTuple.LogicalSlots != nil || num.BodyTuple == nil || !slices.Equal(num.BodyTuple.LogicalSlots, []uint32{1, 0}) ||
+		!slices.Equal(pos.BodyTuple.Members, []ExprID{p.Expressions[0].ID, p.Expressions[1].ID}) ||
+		!slices.Equal(num.BodyTuple.Members, []ExprID{p.Expressions[2].ID, p.Expressions[3].ID}) ||
+		p.Expressions[0].Name != "left" || p.Expressions[1].Name != "right" ||
+		p.Expressions[2].Name != "right" || p.Expressions[3].Name != "left" || !p.Valid() {
+		t.Fatalf("tuple spellings did not share slot order: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+}
+
+func aliasTargetByName(p IndexedProgram, name string) (TypeID, bool) {
+	for _, alias := range p.Aliases {
+		decl, ok := p.Declarations.Find(alias.Declaration)
+		if ok && decl.Name == name {
+			return alias.Target, true
+		}
+	}
+	return 0, false
+}
+
+func TestSwappedTupleSlotTypesPublishNoBody(t *testing.T) {
+	const library = "left: 1\nright: \"x\"\n"
+	for _, body := range []string{"{ (left, right) }", "{ (1: right, 0: left) }"} {
+		t.Run(body, func(t *testing.T) {
+			consumer := "Int: type ()\nString: type ()\n(left, right) = import(\"lib\")\nuse = fn() (String, Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || !p.Valid() {
+				t.Fatalf("swapped tuple body was published: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+		})
+	}
+}
+
 func buildNumericTupleBody(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
 	t.Helper()
 	names := []string{provider, "main"}

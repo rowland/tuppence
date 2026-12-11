@@ -344,6 +344,30 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 	}
 }
 
+// tupleMemberFitsSlot reports whether a direct literal template belongs in a
+// logical result slot. Integer, float, and string templates take the type
+// that an unconstrained literal of that kind resolves to at the use site.
+// (1: right, 0: left) therefore fits the same slots as (left, right).
+func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, slot TypeID) bool {
+	decl, ok := p.Declarations.Find(declaration)
+	if !ok {
+		return false
+	}
+	var kind LiteralKind
+	switch {
+	case decl.IntegerLiteral != nil:
+		kind = LiteralInteger
+	case decl.FloatLiteral != nil:
+		kind = LiteralFloat
+	case decl.StringLiteral != nil:
+		kind = LiteralString
+	default:
+		return decl.IntegerTuple != nil
+	}
+	resolved, ok := p.defaultLiteralType(scope, CallArgument{Literal: kind})
+	return ok && resolved == slot
+}
+
 func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositionalTupleBody) {
 	nextScope, nextExpr := p.nextBodyIDs()
 	for _, body := range bodies {
@@ -373,6 +397,18 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 			}
 			exprs = append(exprs, expr)
 			nextExpr++
+		}
+		if !failed {
+			for slot := range result.Elements {
+				source := slot
+				if body.logicalSlots != nil {
+					source = int(body.logicalSlots[slot])
+				}
+				if source < 0 || source >= len(exprs) || !p.tupleMemberFitsSlot(scope.ID, exprs[source].Declaration, result.Elements[slot]) {
+					failed = true
+					break
+				}
+			}
 		}
 		if failed {
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
