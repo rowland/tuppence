@@ -421,37 +421,37 @@ func TestParsedNumericFlatMixedLiteralImportTupleBodyReference(t *testing.T) {
 	}
 }
 
-func TestNumericFlatPositionalMixedLiteralImportIsNotLowered(t *testing.T) {
+func TestNumericFlatPositionalMixedLiteralImportBodyLowers(t *testing.T) {
 	const library = "right: 2\n"
-	for _, body := range []string{
-		"{ (1: right, 0: 1) }",
-		"{ return (1: right, 0: 1) }",
-	} {
-		t.Run(body, func(t *testing.T) {
-			consumer := "Int = Word\n(right) = import(\"lib\")\nuse = fn() (Int, Int) " + body + "\n"
-			p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
-			fn, ok := functionByName(p, "use")
-			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 {
-				t.Fatalf("numeric flat mixed body was lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
-			}
-		})
+	const importLine = "Int = Word\n(right) = import(\"lib\")\n"
+	const sig = "(Int, Int) "
+	consumer := importLine +
+		"pos = fn() " + sig + "{ (1, right) }\n" +
+		"num = fn() " + sig + "{ (1: right, 0: 1) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", library, consumer)
+	pos, posOK := functionByName(p, "pos")
+	num, numOK := functionByName(p, "num")
+	if len(report.Diagnostics) != 0 || !posOK || !numOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
 	}
+	assertFlatNamedMixedLiteralImportBody(t, p, num)
+	compareFlatNamedMixedLiteralImportBodies(t, p, pos, p, num)
 }
 
-func TestNumericFlatPositionalLiteralOnlyBodyIsNotLowered(t *testing.T) {
-	for _, body := range []string{
-		"{ (1: 2, 0: 1) }",
-		"{ return (1: 2, 0: 1) }",
-	} {
-		t.Run(body, func(t *testing.T) {
-			consumer := "Int = Word\nuse = fn() (Int, Int) " + body + "\n"
-			p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
-			fn, ok := functionByName(p, "use")
-			if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || len(p.Expressions) != 0 {
-				t.Fatalf("numeric flat literal-only body was lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
-			}
-		})
+func TestNumericFlatPositionalLiteralOnlyBodyLowers(t *testing.T) {
+	const importLine = "Int = Word\n"
+	const sig = "(Int, Int) "
+	consumer := importLine +
+		"pos = fn() " + sig + "{ (1, 2) }\n" +
+		"num = fn() " + sig + "{ (1: 2, 0: 1) }\n"
+	p, report := buildSelectiveWithLiteralDefaults(t, "lib", "", consumer)
+	pos, posOK := functionByName(p, "pos")
+	num, numOK := functionByName(p, "num")
+	if len(report.Diagnostics) != 0 || !posOK || !numOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
 	}
+	assertFlatNamedLiteralBodyLogicalOrder(t, p, num)
+	compareFlatNamedLiteralBodies(t, p, pos, p, num)
 }
 
 func buildNumericTupleBody(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {

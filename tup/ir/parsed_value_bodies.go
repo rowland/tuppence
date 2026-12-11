@@ -584,15 +584,9 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, struct
 	if !found || result.Kind != TypeTuple || len(result.Elements) != len(structured.members) {
 		return
 	}
+	// Identifier-labeled bodies require a named result tuple; numeric labels work on positional results.
 	if structured.identifierLabels && !structuredBodyHasNested(*structured) && result.ElementNames == nil {
 		return
-	}
-	if structured.numericLabels && !structuredBodyHasNested(*structured) && result.ElementNames == nil {
-		for _, member := range structured.members {
-			if member.literal != nil {
-				return
-			}
-		}
 	}
 	scope, ok := p.addFunctionBodyScope(fn, nextScope)
 	if !ok {

@@ -6,6 +6,47 @@ import (
 	"testing"
 )
 
+func TestPositionalImportBodyOnNamedResultSignature(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	const consumer = "Int: type ()\n(left, right) = import(\"lib\")\n" +
+		"use = fn() (left: Int, right: Int) { (left, right) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	result, found := p.Types.Find(fn.Result)
+	if len(report.Diagnostics) != 0 || !ok || !found || result.ElementNames == nil ||
+		!slices.Equal(result.ElementNames, []string{"left", "right"}) ||
+		fn.BodyTuple == nil || len(fn.BodyTuple.Members) != 2 || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("positional body on named result was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	leftDecl := declarationByName(p, "left")
+	rightDecl := declarationByName(p, "right")
+	leftExpr, leftOK := p.Expressions.Find(fn.BodyTuple.Members[0])
+	rightExpr, rightOK := p.Expressions.Find(fn.BodyTuple.Members[1])
+	if !leftOK || !rightOK || leftExpr.Name != "left" || leftExpr.Declaration != leftDecl.ID ||
+		rightExpr.Name != "right" || rightExpr.Declaration != rightDecl.ID {
+		t.Fatalf("members = %#v %#v", leftExpr, rightExpr)
+	}
+}
+
+func TestPositionalPermutedImportBodyOnNamedResultSignature(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	const consumer = "Int: type ()\n(left, right) = import(\"lib\")\n" +
+		"use = fn() (left: Int, right: Int) { (right, left) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || fn.BodyTuple == nil || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("permuted positional body on named result was not lowered: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	rightDecl := declarationByName(p, "right")
+	leftDecl := declarationByName(p, "left")
+	rightExpr, rightOK := p.Expressions.Find(fn.BodyTuple.Members[0])
+	leftExpr, leftOK := p.Expressions.Find(fn.BodyTuple.Members[1])
+	if !rightOK || !leftOK || rightExpr.Name != "right" || rightExpr.Declaration != rightDecl.ID ||
+		leftExpr.Name != "left" || leftExpr.Declaration != leftDecl.ID {
+		t.Fatalf("source order members = %#v %#v", rightExpr, leftExpr)
+	}
+}
+
 func TestPositionalTupleBodyKeepsSourceOrder(t *testing.T) {
 	const library = "left: 1\nright: 2\n"
 	for _, body := range []string{"{ (right, left) }", "{ return (right, left) }"} {
