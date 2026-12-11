@@ -193,6 +193,100 @@ func TestSwappedTupleSlotTypesPublishNoBody(t *testing.T) {
 	}
 }
 
+func assertNumericFlatNamedImportBodyLogicalOrder(t *testing.T, p IndexedProgram, fn Function) {
+	t.Helper()
+	if fn.BodyTuple == nil || len(fn.BodyTuple.Members) != 2 {
+		t.Fatalf("body tuple = %#v", fn.BodyTuple)
+	}
+	if !slices.Equal(fn.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("logical slots = %#v", fn.BodyTuple.LogicalSlots)
+	}
+	decls, names := bodyTupleMemberTargetsLogical(p, fn.BodyTuple)
+	leftDecl := declarationByName(p, "left")
+	rightDecl := declarationByName(p, "right")
+	if len(decls) != 2 || names[0] != "left" || names[1] != "right" ||
+		decls[0] != leftDecl.ID || decls[1] != rightDecl.ID {
+		t.Fatalf("logical targets decls=%#v names=%q", decls, names)
+	}
+}
+
+func TestNumericFlatNamedResultPermutedBodyLowers(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	const consumer = "Int: type ()\n(left, right) = import(\"lib\")\n" +
+		"use = fn() (left: Int, right: Int) { (1: right, 0: left) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if len(report.Diagnostics) != 0 || !ok || len(p.Expressions) != 2 || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	assertNumericFlatNamedImportBodyLogicalOrder(t, p, fn)
+}
+
+func TestNumericFlatNamedResultMatchesPositionalNamedSignature(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	const importLine = "Int: type ()\n(left, right) = import(\"lib\")\n"
+	const sig = "(left: Int, right: Int) "
+	consumer := importLine +
+		"pos = fn() " + sig + "{ (left, right) }\n" +
+		"num = fn() " + sig + "{ (1: right, 0: left) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	pos, posOK := functionByName(p, "pos")
+	num, numOK := functionByName(p, "num")
+	if len(report.Diagnostics) != 0 || !posOK || !numOK || !p.Valid() {
+		t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+	posDecls, posNames := bodyTupleMemberTargetsLogical(p, pos.BodyTuple)
+	numDecls, numNames := bodyTupleMemberTargetsLogical(p, num.BodyTuple)
+	for i := range posDecls {
+		if posDecls[i] != numDecls[i] || posNames[i] != numNames[i] {
+			t.Fatalf("slot %d: pos=%v %q num=%v %q", i, posDecls[i], posNames[i], numDecls[i], numNames[i])
+		}
+	}
+	if pos.BodyTuple.LogicalSlots != nil || !slices.Equal(num.BodyTuple.LogicalSlots, []uint32{1, 0}) {
+		t.Fatalf("positional logical=%v numeric logical=%v", pos.BodyTuple.LogicalSlots, num.BodyTuple.LogicalSlots)
+	}
+}
+
+func TestNumericFlatNamedResultBodyAcceptsReturn(t *testing.T) {
+	const library = "left: 1\nright: 2\n"
+	const importLine = "Int: type ()\n(left, right) = import(\"lib\")\n"
+	for _, body := range []string{
+		"{ (1: right, 0: left) }",
+		"{ return (1: right, 0: left) }",
+	} {
+		t.Run(body, func(t *testing.T) {
+			consumer := importLine + "use = fn() (left: Int, right: Int) " + body + "\n"
+			p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+			fn, ok := functionByName(p, "use")
+			if len(report.Diagnostics) != 0 || !ok || !p.Valid() {
+				t.Fatalf("build failed: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+			}
+			assertNumericFlatNamedImportBodyLogicalOrder(t, p, fn)
+		})
+	}
+}
+
+func TestParsedNumericFlatNamedTupleBodyReference(t *testing.T) {
+	const consumer = "Int: type ()\n(left, right) = import(\"lib\")\n" +
+		"use = fn() (left: Int, right: Int) { (1: right, 0: left) }\n"
+	src := source.NewSource([]byte(consumer), "main.tup")
+	module, err := parse.Module(src, ast.NewModule("main"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	fn := module.TopLevelItems[2].(*ast.FunctionDeclaration)
+	files := SourceFileTable{{ID: 2, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}}
+	owner := parsedFunctionOriginNode(fn, files)
+	body, ok := parsedNumericTupleBodyReference(fn, owner, files)
+	if !ok || body.structured != nil || len(body.members) != 2 ||
+		!slices.Equal(body.logicalSlots, []uint32{1, 0}) || body.members[0].name != "right" || body.members[1].name != "left" {
+		t.Fatalf("parse = %v %#v", ok, body)
+	}
+	if body.unsupported.Code != "NUMERIC_TUPLE_UNSUPPORTED" {
+		t.Fatalf("unsupported = %#v", body.unsupported)
+	}
+}
+
 func buildNumericTupleBody(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
 	t.Helper()
 	names := []string{provider, "main"}
