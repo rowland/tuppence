@@ -93,6 +93,56 @@ func aliasTargetByName(p IndexedProgram, name string) (TypeID, bool) {
 	return 0, false
 }
 
+func TestTupleMemberFitsIntegerTupleExport(t *testing.T) {
+	const intType = TypeID(2)
+	const innerTuple = TypeID(0x73000001)
+	pairTuple := &IntegerTupleTemplate{
+		Origin:       testOrigin(),
+		LogicalSlots: []uint32{0, 1},
+		SourceMembers: []IntegerTupleMemberTemplate{
+			{Slot: 0, Literal: IntegerLiteralTemplate{Text: "10", Sign: IntegerLiteralSignPositive, Base: 10, Magnitude: []byte{10}}},
+			{Slot: 1, Literal: IntegerLiteralTemplate{Text: "20", Sign: IntegerLiteralSignPositive, Base: 10, Magnitude: []byte{20}}},
+		},
+	}
+	p := IndexedProgram{
+		Modules:     ModuleTable{{ID: 1, Name: "main", Files: []FileID{1}, Origin: testOrigin()}},
+		SourceFiles: SourceFileTable{{ID: 1, Path: "main.tup", Module: ModuleFileName{ModuleName: "main"}}},
+		Scopes: ScopeTable{
+			{ID: 1, Module: 1, Kind: ScopeModule, Initial: true, Origin: testOrigin(), Entries: []ScopeEntry{{Name: "Int", Declaration: 2}}},
+			{ID: 2, Module: 1, Kind: ScopeFunction, Parent: 1, Origin: testOrigin()},
+		},
+		Declarations: DeclarationTable{
+			{ID: 2, Scope: 1, Name: "Int", Kind: DeclType, Exported: true, Origin: testOrigin()},
+			{ID: 4, Scope: 1, Name: "pair", Kind: DeclValue, Exported: true, Origin: testOrigin(), IntegerTuple: pairTuple},
+		},
+		Types: TypeTable{
+			{ID: intType, Declaration: 2, Name: "Int", Kind: TypeNominal, HomeModule: 1, Origin: testOrigin()},
+			{ID: innerTuple, Kind: TypeTuple, Elements: []TypeID{intType, intType}, Origin: testOrigin()},
+		},
+		Aliases: TypeAliasTable{{Declaration: 2, Target: intType, Origin: testOrigin()}},
+	}
+	exportType, ok := p.integerTupleExportTypeID(2, pairTuple)
+	if !ok || exportType != innerTuple {
+		t.Fatalf("export anonymous type = %v ok=%v want %v", exportType, ok, innerTuple)
+	}
+	if !p.tupleMemberFitsSlot(2, 4, innerTuple) {
+		t.Fatal("integer tuple export should fit a matching anonymous tuple slot")
+	}
+	if p.tupleMemberFitsSlot(2, 4, intType) {
+		t.Fatal("integer tuple export must not fit a scalar slot")
+	}
+}
+
+func TestIntegerTupleExportRejectsScalarSlots(t *testing.T) {
+	const library = "pair: (1: 20, 0: 10)\nleft: 1\n"
+	consumer := "Int: type ()\n(pair, left) = import(\"lib\")\nuse = fn() (Int, Int) { (pair, left) }\n"
+	p, report := buildSelectiveFunctions(t, "lib", library, consumer)
+	fn, ok := functionByName(p, "use")
+	if !ok || fn.BodyTuple != nil || fn.BodyReference.Valid() || !p.Valid() {
+		t.Fatalf("scalar slot accepted integer tuple export: diagnostics=%+v\n%s", report.Diagnostics, p.Dump())
+	}
+}
+
 func TestIntegerTupleExportMemberPublishesNoBody(t *testing.T) {
 	const library = "pair: (1: 20, 0: 10)\nleft: 1\n"
 	for _, body := range []string{"{ (pair, left) }", "{ (1: left, 0: pair) }"} {

@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/tok"
@@ -344,18 +345,48 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 	}
 }
 
+func anonymousPositionalTupleTypeID(types TypeTable, elements []TypeID) (TypeID, bool) {
+	for _, existing := range types {
+		if existing.Kind != TypeTuple || existing.ElementNames != nil || existing.Declaration.Valid() || existing.DefaultConstructor.Valid() {
+			continue
+		}
+		if slices.Equal(existing.Elements, elements) {
+			return existing.ID, true
+		}
+	}
+	return 0, false
+}
+
+// integerTupleExportTypeID is the anonymous positional tuple type for an
+// exported integer-labeled tuple: one Int per logical slot, in slot order.
+func (p *IndexedProgram) integerTupleExportTypeID(scope ScopeID, tuple *IntegerTupleTemplate) (TypeID, bool) {
+	if tuple == nil || len(tuple.SourceMembers) == 0 || len(tuple.LogicalSlots) != len(tuple.SourceMembers) {
+		return 0, false
+	}
+	intType, ok := p.defaultLiteralType(scope, CallArgument{Literal: LiteralInteger})
+	if !ok {
+		return 0, false
+	}
+	elements := make([]TypeID, len(tuple.LogicalSlots))
+	for i := range elements {
+		elements[i] = intType
+	}
+	return anonymousPositionalTupleTypeID(p.Types, elements)
+}
+
 // tupleMemberFitsSlot reports whether a direct literal template belongs in a
 // logical result slot. Integer, float, and string templates take the type
 // that an unconstrained literal of that kind resolves to at the use site.
 // (1: right, 0: left) therefore fits the same slots as (left, right).
-// Integer-tuple exports are not compared to slots yet and never fit.
+// Integer-tuple exports match when their anonymous tuple type equals the slot.
 func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, slot TypeID) bool {
 	decl, ok := p.Declarations.Find(declaration)
 	if !ok {
 		return false
 	}
-	if decl.IntegerTuple != nil {
-		return false
+	if tuple := decl.IntegerTuple; tuple != nil {
+		exportType, ok := p.integerTupleExportTypeID(scope, tuple)
+		return ok && exportType == slot
 	}
 	var kind LiteralKind
 	switch {
