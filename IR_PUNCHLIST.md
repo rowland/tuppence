@@ -118,6 +118,13 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Specify conditional evaluation order, skipped conditions and branches,
       evaluation count, observable effects, and nonlocal exits.
 - [ ] Decide diagnostics for statically unreachable code.
+- [x] Audit conditional result-type evidence, distinguishing branch results,
+      function returns, implicit casts, union representation, and parser coverage.
+- [ ] Specify result joining, including duplicate/nested union members, literal
+      context, open error placeholders, and paths with no normal completion.
+- [ ] Implement parser-backed conditional result typing and diagnostics with
+      tests for same and different types, missing `else`, nonlocal exits, union
+      members, and contextual types; do not invent casts to avoid a union.
 - [ ] Test conditional evaluation order and skipped effects end to end once
       execution exists, including known-truth conditions with effectful evaluation,
       `@bool` tests, nested exits, and short-circuit operators in conditions.

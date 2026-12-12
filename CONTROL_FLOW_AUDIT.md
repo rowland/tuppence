@@ -91,6 +91,29 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 These evaluation rules do not settle reachability diagnostics or the details of
 legal optimizations. Runtime tests remain outstanding.
 
+### Conditional result-type audit
+
+- § Blocks specifies that only normally completing paths contribute values to
+  an enclosing conditional; explicit function returns instead participate in
+  function return-type analysis. § Conditional Tests says an omitted `else`
+  contributes `Nil` to the conditional's result type.
+- `examples/if.tup` explicitly illustrates `String | Int` for distinct branch
+  values. § Functions permits a union for different function-return paths and
+  constrains a declared result to the named type or a subset. Neither section
+  fully specifies conditional-result union normalization or contextual typing.
+- The implicit cast rules in § Functions describe argument matching, not an
+  unconditional rule to cast one conditional branch to the type of another.
+  Literal construction has separate contextual rules. Do not infer conversion
+  merely from a union join or from the existence of an available cast.
+- The grammar parses branches as blocks with final expressions; it does not
+  specify the semantic join. `tup/ir` represents unions and open error
+  placeholders for signatures, but the parsed-call walker and body lowering do
+  not establish conditional-result inference. Singleton result identities,
+  duplicate and nested union members, open error placeholders, contextual
+  literals, and paths with no normal completion need focused semantic coverage.
+- Focused parser tests pass (`go test ./parse -run
+  '^(TestIfExpression|TestBlock)$' -count=1`); this verifies syntax only.
+
 ### Questions and discrepancies to resolve
 
 1. What is the precise union construction/adaptation rule for normally
