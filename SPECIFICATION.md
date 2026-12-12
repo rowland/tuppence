@@ -1525,6 +1525,14 @@ Example with tuple initializer breaking with a single value:
 
 If `break` is used without an expression, the loop returns `nil`.
 
+### Continue Expressions
+
+A `continue` without an expression is equivalent to `continue nil`; it does
+not implicitly reuse the current loop-carried value. Where a loop carries a
+value, the supplied continuation value must be compatible with that loop's
+carried value. Consequently, bare `continue` is an error when `nil` is not
+compatible with the carried value.
+
 ### for ... in loops
 
 The `for`...`in` loop is designed for iterating over iterable collections and ranges. The syntax mirrors conventional `for` loops but replaces the condition with an iterable expression.

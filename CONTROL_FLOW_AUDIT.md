@@ -65,6 +65,10 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    value, nested-loop targets, effect order and the behavior when an exit occurs
    before the step. A `for` block's optional expression is a syntax rule, not
    proof that every semantically meaningful loop may omit its step.
+   Bare `continue` is now specified as `continue nil`, not preservation of the
+   current carried value; it fails when `nil` is incompatible with that value.
+   Whether a continuation skips a header step and the no-initializer case remain
+   separate questions.
 4. For iterable loops specify evaluation and protocol, destructuring and scope,
    empty iteration and loop-carried values. Zipping in the example also needs explicit
    protocol semantics rather than an assumed general rule.

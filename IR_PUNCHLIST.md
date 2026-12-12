@@ -190,8 +190,12 @@ language decision; resolve it explicitly before relying on it for lowering.
       and multiple typed break results, including empty iteration.
 - [ ] Implement and test initialized iterable normal and break result joins,
       including empty iteration, tuple state, bare and multiple typed breaks.
-- [ ] Specify and test `break` and `continue` with and without values, including
-      nested-loop targets, zero-iteration behavior, and header versus body steps.
+- [x] Specify that bare `continue` means `continue nil`, including the carried
+      value compatibility requirement; do not infer preservation of state.
+- [ ] Specify and test `break` and `continue` targets and step behavior, including
+      `continue` without an initializer, nested loops, and header versus body steps.
+- [ ] Implement and test bare and explicit-`nil` continue equivalence, including
+      rejection when `nil` is incompatible with the loop-carried value.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
       and exhaustiveness, including open error-placeholder unions.
 - [ ] Specify and test `return`, `try`, `try_break`, and `try_continue` targets,
