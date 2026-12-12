@@ -29,6 +29,11 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
   error and `Nil` falsity, and branch-local `it` narrowing of a tested union.
   `lib/core-bool.tup` demonstrates an existing `@bool` type and `true?` overload;
   parser acceptance does not establish semantic support for those rules.
+- § Conditional Tests also identifies `it` in each `if`/`else if` branch with
+  that branch's tested condition value and in the final `else` with the last
+  condition value, and specifies lexical shadowing among implicit bindings.
+  Function parameter tuples, switch values, and block arguments also introduce
+  `it`; semantic identity and context-specific boundaries still need modeling.
 
 ### Grammar, parser, and AST
 
@@ -71,9 +76,10 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    completing branches with differing result types? What is the expression's typing or
    representation when no path completes normally? Function-return values do
    not contribute to the conditional's evaluated type.
-2. What are the precise evaluation order and reachability rules for `else if`
-   conditions, and how do their implicit `it` bindings interact with nesting?
-   The accepted truth-testing rule is documented in § Conditional Tests.
+2. What are the precise evaluation and reachability rules for `else if`
+   conditions, including the visibility of an outer `it` in the condition
+   expression itself? Branch-local identities and shadowing are specified in
+   § Conditional Tests; do not infer additional condition-scope rules.
 3. Is the required final expression intentional for ordinary blocks ending in
    an unconditional exit, and for blocks used only for effects? The parser and
    grammar reject empty ordinary blocks; loop blocks are explicitly different.

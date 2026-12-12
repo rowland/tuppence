@@ -109,8 +109,13 @@ language decision; resolve it explicitly before relying on it for lowering.
       values, and branch-local union narrowing in the language specification.
 - [x] Specify the `nil` result and `Nil` result-type member for an `if` without
       `else`, and document the three-group union-test lowering model.
+- [x] Specify branch-local `it` meaning for `if`/`else if`/`else`, lexical
+      shadowing, and its other function, switch, and block-argument contexts.
 - [ ] Define and validate truth-annotation conflicts and `true?` lookup/signature;
-      specify `it` scoping and nesting, including `else if` and tested-value lifetime.
+      specify condition-expression visibility and tested-value lifetime.
+- [ ] Model distinct scoped `it` binding identities across function parameters,
+      conditional branches, switch cases, and block arguments; test nested
+      shadowing and preserving an outer value through another binding.
 - [ ] Implement and test truth testing and branch-local `it` narrowing for regular,
       `@true`, `@false`, `@bool`, nilable, fallible, and mixed union values;
       preserve value-dependent members on both possible branches.

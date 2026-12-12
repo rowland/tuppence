@@ -408,6 +408,25 @@ For example, testing `?Int` separates `Int` from `Nil`; testing `!Int` separates
 the regular `Int` value from error values. The same applies with another regular
 type in place of `Int`.
 
+Each selected `if` or `else if` branch binds `it` to the value of its own
+condition, narrowed for the true branch. A final `else` binds `it` to the value
+of the last condition tested, narrowed for the false branch. For example:
+
+    if x > 10 {
+        it  # true: the result of x > 10
+    } else if x > 5 {
+        it  # true: the result of x > 5
+    } else {
+        it  # false: the result of x > 5
+    }
+
+The implicit `it` is lexically scoped and participates in shadowing. Other
+contexts also introduce `it`, including function parameter tuples, switch
+values, and block arguments. An inner binding can shadow an outer one; retain
+the outer value under another name before entering the inner scope when it is
+needed there. These bindings name values; they do not by themselves imply a
+copy or allocation.
+
 This is a rule about the tested value and branch-local `it`, not about the value
 or result type of the entire conditional expression.
 
