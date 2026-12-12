@@ -11,6 +11,55 @@ import (
 
 func roundTripShape(expr ast.Expression) string {
 	switch e := expr.(type) {
+	case *ast.MemberAccess:
+		return fmt.Sprintf("member(%s,%s)", roundTripNodeShape(e.Object), e.Member.String())
+	case *ast.IndexedAccess:
+		return fmt.Sprintf("index(%s,%s)", roundTripShape(e.Object), roundTripShape(e.Index))
+	case *ast.SafeIndexedAccess:
+		return fmt.Sprintf("safe(%s,%s)", roundTripShape(e.Object), roundTripShape(e.Index))
+	case *ast.Range:
+		return fmt.Sprintf("range(%s,%s)", roundTripShape(e.StartBound.Value), roundTripShape(e.EndBound.Value))
+	case *ast.TupleUpdateExpression:
+		members := make([]string, len(e.Members))
+		for i, member := range e.Members {
+			members[i] = member.Selector.String() + ":" + roundTripShape(member.Value)
+		}
+		return fmt.Sprintf("update(%s,%s)", roundTripShape(e.Object), strings.Join(members, ","))
+	case *ast.FunctionCall:
+		args := []string{}
+		if e.Arguments != nil && e.Arguments.Args != nil {
+			for _, arg := range e.Arguments.Args.Args {
+				args = append(args, fmt.Sprintf("%t:%s", arg.Spread, roundTripShape(arg.Expr)))
+			}
+		}
+		if e.Arguments != nil && e.Arguments.LabeledArgs != nil {
+			for _, arg := range e.Arguments.LabeledArgs.Args {
+				label := ""
+				if arg.Identifier != nil {
+					label = arg.Identifier.String()
+				}
+				if arg.Ordinal != nil {
+					label = arg.Ordinal.String()
+				}
+				args = append(args, fmt.Sprintf("%s:%t:%s", label, arg.Argument.Spread, roundTripShape(arg.Argument.Expr)))
+			}
+		}
+		partial := e.Arguments != nil && e.Arguments.PartialApplication
+		types := ""
+		if e.ParameterTypes != nil {
+			types = e.ParameterTypes.String()
+		}
+		block := ""
+		if e.FunctionBlock != nil {
+			block = e.FunctionBlock.String()
+		}
+		return fmt.Sprintf("call(%s,%s;partial=%t;types=%s;block=%s)", roundTripShape(e.Function), strings.Join(args, ","), partial, types, block)
+	case *ast.ChainedExpression:
+		parts := []string{roundTripNodeShape(e.Initial)}
+		for _, call := range e.FunctionCalls {
+			parts = append(parts, roundTripShape(call))
+		}
+		return fmt.Sprintf("pipe(%s)", strings.Join(parts, ","))
 	case *ast.LogicalOrExpression:
 		parts := make([]string, len(e.Operands))
 		for i, operand := range e.Operands {
@@ -62,6 +111,13 @@ func roundTripShape(expr ast.Expression) string {
 	}
 }
 
+func roundTripNodeShape(node ast.Node) string {
+	if expr, ok := node.(ast.Expression); ok {
+		return roundTripShape(expr)
+	}
+	return fmt.Sprintf("%T:%s", node, node.String())
+}
+
 func roundTripOptionalShape(expr ast.Expression) string {
 	if expr == nil {
 		return "<none>"
@@ -83,6 +139,61 @@ func parseRoundTripExpression(t *testing.T, input string) ast.Expression {
 		t.Fatalf("parse %q: remaining %v", input, remainder)
 	}
 	return expr
+}
+
+func TestGroupedPostfixReceiverRoundTrip(t *testing.T) {
+	input := "(a + b).field"
+	original := parseRoundTripExpression(t, input)
+	printed := original.String()
+	reparsed := parseRoundTripExpression(t, printed)
+	if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+		t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+	}
+}
+
+func TestPostfixAndPipelineRoundTrip(t *testing.T) {
+	for _, input := range []string{
+		"(a + b)[0]", "(a + b)[0]!", "(a + b).(x: 1)", "(a + b)(x)",
+		"(try f()).field", "(a || b).field", "(a + b).field[0](x)",
+		"(try f()) |> g()", "(a |> f()) |> g()", "factory()(x)",
+		"(1).field", "(1).0", "(1.5).field", "(1.5).0", "([1, 2])[0]", "(a..b)[0]",
+		"(if a { b } else { c }).field", "(return a).field", "(a |> f()).field",
+		"(try f())(x)", "(a + b).(x: c + d)",
+		"(a + b)(name: c + d)", "(try f()) |> g(x: a + b)",
+		"(a.0).1", "(a.0).1.field", "((1).0).1",
+	} {
+		t.Run(input, func(t *testing.T) {
+			original := parseRoundTripExpression(t, input)
+			printed := original.String()
+			reparsed := parseRoundTripExpression(t, printed)
+			if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+				t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+			}
+			if again := reparsed.String(); again != printed {
+				t.Fatalf("printing is not stable: %q then %q", printed, again)
+			}
+		})
+	}
+}
+
+func TestRangeBoundRoundTrip(t *testing.T) {
+	for _, input := range []string{
+		"a..(b + c)", "a..(b || c)", "a..(-b)",
+		"a..(try f())", "a..(b..c)", "a..b", "if a..(b + c) { x }",
+		"a.0 .1..c", "1 .0..c", "a..1 .0", "a..b.0 .1",
+	} {
+		t.Run(input, func(t *testing.T) {
+			original := parseRoundTripExpression(t, input)
+			printed := original.String()
+			reparsed := parseRoundTripExpression(t, printed)
+			if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+				t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+			}
+			if again := reparsed.String(); again != printed {
+				t.Fatalf("printing is not stable: %q then %q", printed, again)
+			}
+		})
+	}
 }
 
 func TestLogicalStringRoundTripGrouping(t *testing.T) {

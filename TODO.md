@@ -12,13 +12,15 @@
 - [x] CompoundAssignment
 - [ ] BuiltinFunctionCall
 - [ ] UFCSFunctionCall (or in CST?)
-- [ ] Preserve grouped receivers and callees when printing postfix expressions:
+- [x] Preserve grouped receivers and callees when printing postfix expressions:
       member access, indexed and safe-indexed access, tuple updates, and calls.
-      For example, `(a + b).field` currently prints as `a + b.field`.
-- [ ] Preserve grouped pipeline inputs when printing chained expressions.
-      `(try f()) |> g()` currently prints as `try f() |> g()`, and nested
-      pipelines flatten when printed. Test both with structural parse/print/reparse
-      checks and complete token consumption.
+      Structural parse/print/reparse tests cover grouped operands and numeric members.
+- [x] Preserve grouped pipeline inputs when printing chained expressions,
+      with structural parse/print/reparse checks and complete token consumption.
+- [x] Preserve grouped expressions when printing range end bounds; test nested
+      operators, `try`, ranges, and use inside a conditional.
+- [ ] Parse a grouped range start such as `(a + b)..c` as a range rather than
+      leaving `..c` unconsumed; the grammar permits postfix-expression bounds.
 
 ## AST / parse / test
 

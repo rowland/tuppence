@@ -300,7 +300,7 @@ func NewChainedExpression(initial Node, functionCalls []*FunctionCall) *ChainedE
 
 func (c *ChainedExpression) String() string {
 	var builder strings.Builder
-	builder.WriteString(c.Initial.String())
+	builder.WriteString(postfixReceiverString(c.Initial))
 
 	for _, functionCall := range c.FunctionCalls {
 		builder.WriteString(" |> ")
