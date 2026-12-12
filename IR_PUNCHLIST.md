@@ -202,8 +202,8 @@ language decision; resolve it explicitly before relying on it for lowering.
       including header and body steps, effects, and exhausted iterables.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
       and exhaustiveness, including open error-placeholder unions.
-- [ ] Specify and test `return`, `try`, `try_break`, and `try_continue` targets,
-      propagated values, nesting, and interaction with loop steps.
+- [ ] Specify and test `return` and `try` targets, propagated values, nesting,
+      and interaction with loop steps.
 - [ ] Audit short-circuit `&&` / `||` evaluation and control-flow interactions.
 - [ ] Record parser/grammar/spec discrepancies separately from unresolved language
       decisions; align grammar, parser, AST, tests, and examples in focused slices.

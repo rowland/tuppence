@@ -542,9 +542,7 @@ top_level_item = ( type_qualified_function_declaration
                  | export_declaration
                  ) .
 
-try_expression = "try" expression
-               | "try_continue" expression
-               | "try_break" expression .
+try_expression = "try" expression .
 
 tuple_literal = empty_tuple | labeled_tuple_members | numeric_tuple_members | tuple_members .
 

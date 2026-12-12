@@ -52,34 +52,25 @@ func (ctx *parserContext) expressionUncached(tokens []tok.Token) (expr ast.Expre
 	return nil, tokens, ErrNoMatch
 }
 
-// try_expression = "try" expression
-//                | "try_continue" expression
-//                | "try_break" expression .
+// try_expression = "try" expression .
 
 func (ctx *parserContext) TryExpression(tokens []tok.Token) (expr *ast.TryExpression, remainder []tok.Token, err error) {
 	// fmt.Println("TryExpression", tokens)
 	remainder = ctx.skipTrivia(tokens)
 
-	var variant ast.TryVariant
-	tokenType := ctx.peek(remainder).Type
-
-	switch tokenType {
-	case tok.TokKwTry:
-		variant = ast.TryStandard
-	case tok.TokKwTryContinue:
-		variant = ast.TryContinue
-	case tok.TokKwTryBreak:
-		variant = ast.TryBreak
-	default:
+	if ctx.peek(remainder).Type != tok.TokKwTry {
 		return nil, tokens, ErrNoMatch
 	}
+	remainder = remainder[1:]
 
 	var expression ast.Expression
-	if expression, remainder, err = ctx.Expression(remainder); err != nil {
+	if expression, remainder, err = ctx.Expression(remainder); err == ErrNoMatch {
+		return nil, remainder, ctx.errorExpecting("expression", remainder)
+	} else if err != nil {
 		return nil, remainder, err
 	}
 
-	return ast.NewTryExpression(variant, expression), remainder, nil
+	return ast.NewTryExpression(expression), remainder, nil
 }
 
 // binary_expression = chained_expression .

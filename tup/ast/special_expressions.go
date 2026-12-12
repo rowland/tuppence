@@ -101,38 +101,26 @@ func (c *ContinueExpression) String() string {
 	return "continue"
 }
 
-// TryVariant represents the different variants of try expressions
-type TryVariant string
-
-const (
-	TryStandard TryVariant = "try"
-	TryContinue TryVariant = "try_continue"
-	TryBreak    TryVariant = "try_break"
-)
-
-// try_expression = "try" expression
-//                | "try_continue" [ expression ]
-//                | "try_break" [ expression ] .
+// try_expression = "try" expression .
 
 type TryExpression struct {
 	BaseNode
-	Variant    TryVariant // The variant (try, try_continue, try_break)
-	Expression Node       // The expression being tried (may be nil for try_continue and try_break)
+	Expression Expression
 }
 
-func NewTryExpression(variant TryVariant, expression Node) *TryExpression {
+func NewTryExpression(expression Expression) *TryExpression {
 	return &TryExpression{
-		BaseNode:   BaseNode{Type: NodeTryExpression},
-		Variant:    variant,
+		BaseNode: BaseNode{Type: NodeTryExpression},
+
 		Expression: expression,
 	}
 }
 
 func (t *TryExpression) String() string {
 	if t.Expression != nil {
-		return string(t.Variant) + " " + t.Expression.String()
+		return "try " + t.Expression.String()
 	}
-	return string(t.Variant)
+	return "try"
 }
 
 // meta_expression = "$" labeled_tuple .
