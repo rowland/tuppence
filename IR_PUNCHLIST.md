@@ -107,11 +107,15 @@ language decision; resolve it explicitly before relying on it for lowering.
       enclosing conditional or block evaluated types; see `SPECIFICATION.md` § Blocks.
 - [x] Document default truth, truth annotations, `true?`, false error and `Nil`
       values, and branch-local union narrowing in the language specification.
+- [x] Specify the `nil` result and `Nil` result-type member for an `if` without
+      `else`, and document the three-group union-test lowering model.
 - [ ] Define and validate truth-annotation conflicts and `true?` lookup/signature;
       specify `it` scoping and nesting, including `else if` and tested-value lifetime.
 - [ ] Implement and test truth testing and branch-local `it` narrowing for regular,
       `@true`, `@false`, `@bool`, nilable, fallible, and mixed union values;
       preserve value-dependent members on both possible branches.
+- [ ] Model and test union-test dispatch and any branch monomorphization while
+      preserving tested-value evaluation, effects, and source-level branch semantics.
 - [ ] Resolve and reconcile the remaining block and conditional questions documented
       in the audit, then add specification and semantic coverage for accepted rules.
 - [ ] Inventory conditional, infinite, and `for`-`in` loops: initializers,

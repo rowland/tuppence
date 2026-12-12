@@ -411,6 +411,17 @@ type in place of `Int`.
 This is a rule about the tested value and branch-local `it`, not about the value
 or result type of the entire conditional expression.
 
+If an `if` expression has no final `else` and no condition selects a branch,
+it evaluates to `nil`; its result type therefore includes `Nil`. Its result may
+be ignored, as is common when the selected branch is evaluated for its effects.
+
+An implementation may view a union test as dispatch among up to three groups:
+statically true types, statically false types, and `@bool` types whose values
+require `true?` testing. The last group can flow to either source branch. This
+is an implementation model, not a requirement to write a `switch` or introduce
+three source-level branches. Branch code may be monomorphized when needed while
+preserving the source program's behavior.
+
 ## Comments
 
 Tuppence uses `#` to introduce comments, which continue until the end of the line.

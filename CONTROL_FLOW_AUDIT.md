@@ -20,9 +20,10 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
   conditional; only normally completing paths contribute to that evaluated type.
   This distinction is now explicit in § Blocks of `SPECIFICATION.md`.
 - `examples/if.tup` illustrates `if`, `else if`, nested and expression-position
-  conditionals. It states that a missing `else` contributes `Nil`, and that
-  differing branch types produce a union. These examples indicate intent, but
-  the specification does not give a complete conditional typing rule.
+  conditionals. A missing `else` yields `nil` when no condition selects a branch
+  and the conditional result type includes `Nil`, as specified in § Conditional
+  Tests. The example of differing branch types producing a union indicates intent,
+  but the specification does not yet give a complete conditional typing rule.
 
 - § Conditional Tests specifies default truth, the built-in truth annotations,
   error and `Nil` falsity, and branch-local `it` narrowing of a tested union.
@@ -66,9 +67,8 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 
 ### Questions and discrepancies to resolve
 
-1. Should the example rules for a missing `else` and mixed branch result types
-   be made normative, and what is the precise union construction/adaptation
-   rule for normally completing branches? What is the expression's typing or
+1. What is the precise union construction/adaptation rule for normally
+   completing branches with differing result types? What is the expression's typing or
    representation when no path completes normally? Function-return values do
    not contribute to the conditional's evaluated type.
 2. What are the precise evaluation order and reachability rules for `else if`
@@ -88,7 +88,7 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 
 ### Suggested next independently testable slice
 
-Resolve the missing-`else` and branch-result rules in the specification before
+Resolve the remaining branch-result rules in the specification before
 implementing a conditional result type. Alternatively, a strictly scoped
 parser-backed call-collection slice may traverse conditionals only after branch
 scope and unsupported-node handling are specified; it must not imply that
