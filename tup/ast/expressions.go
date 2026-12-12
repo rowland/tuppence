@@ -141,7 +141,7 @@ func NewAddSubExpression(left Expression, operator AddSubOp, right Expression) *
 }
 
 func (p *AddSubExpression) String() string {
-	return fmt.Sprintf("%s %s %s", p.Left, p.Operator, p.Right)
+	return fmt.Sprintf("%s %s %s", arithmeticOperandString(p.Left), p.Operator, arithmeticOperandString(p.Right))
 }
 
 // mul_div_expression = pow_expression { mul_div_op pow_expression } .
@@ -163,7 +163,19 @@ func NewMulDivExpression(left Expression, operator MulDivOp, right Expression) *
 }
 
 func (p *MulDivExpression) String() string {
-	return fmt.Sprintf("%s %s %s", p.Left, p.Operator, p.Right)
+	return fmt.Sprintf("%s %s %s", arithmeticOperandString(p.Left), p.Operator, arithmeticOperandString(p.Right))
+}
+
+func arithmeticOperandString(expression Expression) string {
+	s := expression.String()
+	switch expression.(type) {
+	case *AddSubExpression, *MulDivExpression, *PowExpression, *UnaryExpression,
+		*TryExpression, *LogicalOrExpression, *LogicalAndExpression,
+		*TypeComparison, *RelationalComparison, *ChainedExpression:
+		return "(" + s + ")"
+	default:
+		return s
+	}
 }
 
 // pow_expression = unary_expression { "^" unary_expression } .
@@ -186,7 +198,7 @@ func (p *PowExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" ^ ")
 		}
-		builder.WriteString(operand.String())
+		builder.WriteString(arithmeticOperandString(operand))
 	}
 	return builder.String()
 }
@@ -264,7 +276,7 @@ func NewUnaryExpression(operator UnaryOp, expression Expression) *UnaryExpressio
 }
 
 func (u *UnaryExpression) String() string {
-	return u.Operator.String() + u.Expression.String()
+	return u.Operator.String() + arithmeticOperandString(u.Expression)
 }
 
 // chained_expression = logical_or_expression { "|>" function_call } .
