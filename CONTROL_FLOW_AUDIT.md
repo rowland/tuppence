@@ -98,9 +98,10 @@ legal optimizations. Runtime tests remain outstanding.
   function return-type analysis. § Conditional Tests says an omitted `else`
   contributes `Nil` to the conditional's result type.
 - `examples/if.tup` explicitly illustrates `String | Int` for distinct branch
-  values. § Functions permits a union for different function-return paths and
-  constrains a declared result to the named type or a subset. Neither section
-  fully specifies conditional-result union normalization or contextual typing.
+  values. `examples/union.tup` illustrates flattening, and `IR_DESIGN.md` calls
+  for canonical union sets and separates subset inclusion from conversion.
+  § Union Declarations now specifies set membership and conditional result joins;
+  contextual typing still requires separate analysis.
 - The implicit cast rules in § Functions describe argument matching, not an
   unconditional rule to cast one conditional branch to the type of another.
   Literal construction has separate contextual rules. Do not infer conversion
@@ -116,10 +117,10 @@ legal optimizations. Runtime tests remain outstanding.
 
 ### Questions and discrepancies to resolve
 
-1. What is the precise union construction/adaptation rule for normally
-   completing branches with differing result types? What is the expression's typing or
-   representation when no path completes normally? Function-return values do
-   not contribute to the conditional's evaluated type.
+1. How does contextual typing affect branch values and literals before their
+   result sets are combined? What is the expression's typing or representation
+   when no path completes normally? Set union for normally completing branches
+   is specified; function returns do not contribute to that result.
 2. Decide whether unreachable code is diagnosed. Conditional evaluation order,
    condition-expression visibility, branch-local identities, and shadowing are
    specified in § Conditional Tests.

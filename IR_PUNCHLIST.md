@@ -120,8 +120,10 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [ ] Decide diagnostics for statically unreachable code.
 - [x] Audit conditional result-type evidence, distinguishing branch results,
       function returns, implicit casts, union representation, and parser coverage.
-- [ ] Specify result joining, including duplicate/nested union members, literal
-      context, open error placeholders, and paths with no normal completion.
+- [x] Specify set-union joining of normally completing branches, including
+      duplicate/nested members, singleton results, and open error placeholders.
+- [ ] Specify contextual literal typing and representation of paths with no
+      normal completion without conflating either with union membership.
 - [ ] Implement parser-backed conditional result typing and diagnostics with
       tests for same and different types, missing `else`, nonlocal exits, union
       members, and contextual types; do not invent casts to avoid a union.

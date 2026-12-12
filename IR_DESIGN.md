@@ -501,6 +501,15 @@ result union may accept a subset; SSA edges may need explicit union injection to
 make their block argument types equal. Named-versus-structural adaptation is also
 distinct from numeric conversion and should appear in resolved call plans.
 
+For a conditional result, set-union the semantic members of normally completing
+branches, flattening nested unions and removing duplicates; use the member type
+for a singleton. Include the implicit `Nil` member for a missing `else`, and keep
+function-return values in the function's return analysis instead. Canonical set
+membership must preserve distinct nominal identities and aliases' target
+identities; source-order metadata is separate. Keep error placeholders open during
+inference rather than treating `error` as a fabricated concrete member. These are
+design requirements, not a claim that conditional result inference is implemented.
+
 "Concrete" here does not require a singleton static type: a fully resolved finite
 union, `any`, or `error` is a valid known static type. Each runtime member has a
 concrete identity, while a generic type variable or pending inference variable

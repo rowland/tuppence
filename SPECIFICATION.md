@@ -1340,6 +1340,20 @@ The example above is equivalent to:
         Err
     )
 
+Union membership follows set arithmetic over semantic type identities: combining
+unions flattens their member sets, duplicate members occur only once, and member
+order does not change the set. Aliases denote their target identity; distinct
+nominal types do not become the same member merely because their shapes match.
+This describes semantic membership, not a requirement to discard source order
+from diagnostics or metadata. An `error` placeholder remains open to the error
+types inferred for it; it is not an ordinary concrete member type.
+
+For a conditional, combine the possible values of normally completing branches
+by taking the union of their member sets. A singleton result has that member's
+type rather than requiring a one-member union. A missing `else` contributes
+`Nil`, as described under *Conditional Tests*. Function-return values are
+analyzed separately and are not added to the conditional's result set.
+
 ## Contract Declarations
 
 A `contract` declares a required interface for types that satisfy it:
