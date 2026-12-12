@@ -161,6 +161,7 @@ func TestPostfixAndPipelineRoundTrip(t *testing.T) {
 		"(try f())(x)", "(a + b).(x: c + d)",
 		"(a + b)(name: c + d)", "(try f()) |> g(x: a + b)",
 		"(a.0).1", "(a.0).1.field", "((1).0).1",
+		"(1.5).0", "(1.0).0", "(1.5e2).0", "(1.5).0 .1",
 	} {
 		t.Run(input, func(t *testing.T) {
 			original := parseRoundTripExpression(t, input)
@@ -171,6 +172,24 @@ func TestPostfixAndPipelineRoundTrip(t *testing.T) {
 			}
 			if again := reparsed.String(); again != printed {
 				t.Fatalf("printing is not stable: %q then %q", printed, again)
+			}
+		})
+	}
+}
+
+func TestFloatNumericMemberPrintUsesSpace(t *testing.T) {
+	for _, tt := range []struct {
+		input, wantPrint string
+	}{
+		{"(1.5).0", "1.5 .0"},
+		{"(1.0).0", "1.0 .0"},
+		{"(1.5e2).0", "1.5e2 .0"},
+		{"(1.5).0 .1", "1.5 .0 .1"},
+	} {
+		t.Run(tt.input, func(t *testing.T) {
+			original := parseRoundTripExpression(t, tt.input)
+			if got := original.String(); got != tt.wantPrint {
+				t.Fatalf("print %q: got %q, want %q", tt.input, got, tt.wantPrint)
 			}
 		})
 	}

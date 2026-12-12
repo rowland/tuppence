@@ -13,6 +13,9 @@ _ = (a |> f()) |> g()
 # numeric member must not become a float
 _ = (1).0
 
+# float receiver numeric member must stay spaced
+_ = (1.5).0
+
 # compound range end bound
 _ = a..(b + c)
 

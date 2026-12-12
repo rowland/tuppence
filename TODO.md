@@ -21,6 +21,10 @@
       operators, `try`, ranges, and use inside a conditional.
 - [x] Parse a grouped range start such as `(a + b)..c` as a range rather than
       leaving `..c` unconsumed; the grammar permits postfix-expression bounds.
+- [x] Separate float receivers from numeric selectors with whitespace when
+      printing (`1.5 .0`), matching integer numeric-member disambiguation.
+- [ ] Make `MetaExpression.String()` deterministic; map iteration currently
+      reorders keys across prints.
 
 ## AST / parse / test
 

@@ -137,11 +137,12 @@ func NewMemberAccess(object Node, member MemberAccessMember) *MemberAccess {
 }
 
 func (m *MemberAccess) String() string {
-	// Separate numeric selectors from a preceding integer token so the lexer
-	// cannot merge them into a float. Whitespace also works in range starts,
-	// where a parenthesized receiver is not currently parsed as a range bound.
+	// Separate numeric selectors from a preceding integer or float token so the
+	// lexer cannot merge them into a float. Whitespace also works in range
+	// starts, where a parenthesized receiver may not be preferred as a bound.
 	if _, numeric := m.Member.(*IntegerLiteral); numeric {
-		if _, ok := m.Object.(*IntegerLiteral); ok {
+		switch m.Object.(type) {
+		case *IntegerLiteral, *FloatLiteral:
 			return fmt.Sprintf("%s .%s", m.Object, m.Member)
 		}
 		if previous, ok := m.Object.(*MemberAccess); ok {
