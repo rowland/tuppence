@@ -387,6 +387,30 @@ return-type analysis, not to the evaluated type of an enclosing block or
 conditional expression. Only paths that complete normally contribute values to
 the evaluated type of the block or conditional.
 
+## Conditional Tests
+
+Every expression can be tested in a conditional. Values are true by default;
+the built-in type annotations `@false`, `@true`, and `@bool` specify exceptions:
+
+- Values of a type annotated `@false` are false, and values of a type annotated
+  `@true` are true. Their truth is known at compile time from the type.
+- A type annotated `@bool` must have a `true?` function overload. Its values are
+  tested using that overload, so truth can depend on the value.
+- `Nil` is false. An error declaration, such as
+  `HttpError = error(Int, String)`, is predeclared with `@false`.
+
+Testing a union partitions its possible members according to their truth. In the
+true and false branches, respectively, the implicit identifier `it` denotes
+the tested value constrained to the members possible on that branch. If the
+subset has one member, `it` has that member's type rather than a union type.
+A value-dependent `@bool` member can be possible in both branches.
+For example, testing `?Int` separates `Int` from `Nil`; testing `!Int` separates
+the regular `Int` value from error values. The same applies with another regular
+type in place of `Int`.
+
+This is a rule about the tested value and branch-local `it`, not about the value
+or result type of the entire conditional expression.
+
 ## Comments
 
 Tuppence uses `#` to introduce comments, which continue until the end of the line.
@@ -1625,19 +1649,8 @@ Using the operator:
     !true   # false
     !false  # true
 
-For user-defined types, the `!` operator invokes the `not` function if the type is annotated with `@bool`:
-
-    UserDefined = type (x: Int)
-
-    not[Bool, UserDefined] = fn(u: UserDefined) Bool {
-        u.x == 0
-    }
-
-    a = UserDefined(0)
-    b = UserDefined(42)
-
-    !a   # true
-    !b   # false
+For a value `foo` whose type is annotated with `@bool`, `!foo` means
+`not(true?(foo))`.
 
 #### Bitwise Negation (~)
 

@@ -105,6 +105,13 @@ language decision; resolve it explicitly before relying on it for lowering.
       return paths, and source-backed examples; see `CONTROL_FLOW_AUDIT.md`.
 - [x] Record that function `return` values affect function return analysis, not
       enclosing conditional or block evaluated types; see `SPECIFICATION.md` § Blocks.
+- [x] Document default truth, truth annotations, `true?`, false error and `Nil`
+      values, and branch-local union narrowing in the language specification.
+- [ ] Define and validate truth-annotation conflicts and `true?` lookup/signature;
+      specify `it` scoping and nesting, including `else if` and tested-value lifetime.
+- [ ] Implement and test truth testing and branch-local `it` narrowing for regular,
+      `@true`, `@false`, `@bool`, nilable, fallible, and mixed union values;
+      preserve value-dependent members on both possible branches.
 - [ ] Resolve and reconcile the remaining block and conditional questions documented
       in the audit, then add specification and semantic coverage for accepted rules.
 - [ ] Inventory conditional, infinite, and `for`-`in` loops: initializers,

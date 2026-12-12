@@ -24,11 +24,10 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
   differing branch types produce a union. These examples indicate intent, but
   the specification does not give a complete conditional typing rule.
 
-- The grammar accepts an expression as a condition (`tup.ebnf`, `condition`);
-  that is syntax, not a semantic truthiness rule. `SPECIFICATION.md` describes
-  `@bool` in the context of unary `!` (§ Boolean Negation), and `lib/core-bool.tup`
-  annotates `Bool`, but neither observation alone specifies which types are
-  accepted in an `if` condition or how a user-defined value is tested.
+- § Conditional Tests specifies default truth, the built-in truth annotations,
+  error and `Nil` falsity, and branch-local `it` narrowing of a tested union.
+  `lib/core-bool.tup` demonstrates an existing `@bool` type and `true?` overload;
+  parser acceptance does not establish semantic support for those rules.
 
 ### Grammar, parser, and AST
 
@@ -72,8 +71,9 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    rule for normally completing branches? What is the expression's typing or
    representation when no path completes normally? Function-return values do
    not contribute to the conditional's evaluated type.
-2. What types and conversions are accepted as conditions? What are the precise
-   evaluation order and reachability rules for `else if` conditions?
+2. What are the precise evaluation order and reachability rules for `else if`
+   conditions, and how do their implicit `it` bindings interact with nesting?
+   The accepted truth-testing rule is documented in § Conditional Tests.
 3. Is the required final expression intentional for ordinary blocks ending in
    an unconditional exit, and for blocks used only for effects? The parser and
    grammar reject empty ordinary blocks; loop blocks are explicitly different.
