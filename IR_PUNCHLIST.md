@@ -133,8 +133,10 @@ language decision; resolve it explicitly before relying on it for lowering.
       conflating it with union membership.
 - [x] Specify exact untyped integer `+`, `-`, `*`, grouping and unary signs,
       and reusable immutable bindings; preserve typed operator lookup.
-- [ ] Define floating constant arithmetic, remaining operators, division and
-      errors, and alias reuse separately from runtime-valued conditionals.
+- [x] Specify that untyped integer division has an integer result and a floating
+      operand requests floating-point division.
+- [ ] Define integer quotient rounding and division-by-zero behavior; define
+      floating constant arithmetic, remaining operators, and alias reuse separately.
 - [ ] Implement and test exact untyped integer constant folding and reusable
       bindings through tokenizer/parser, semantic IR and multiple typed consumers;
       test huge values and typed-operator shadowing without host-width overflow.

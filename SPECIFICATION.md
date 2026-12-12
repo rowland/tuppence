@@ -612,6 +612,11 @@ constant: its admissible representations are determined from the result, and
 it may be constructed in the context of a consumer. An immutable binding to
 such a constant expression is reusable at each use like a direct literal binding.
 
+Dividing two untyped integer constants produces an integer result, not a
+floating-point result. To request floating-point division, specify at least one
+operand as a floating-point value. The rounding direction for integer division
+and division-by-zero behavior remain to be specified.
+
 This rule applies only while the operands are untyped numeric constants. Once an
 operand has a semantic type, overloadable arithmetic uses ordinary lexical
 function lookup and resolution. An optimizer may replace a resolved typed call
