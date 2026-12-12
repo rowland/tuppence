@@ -399,6 +399,14 @@ the built-in type annotations `@false`, `@true`, and `@bool` specify exceptions:
 - `Nil` is false. An error declaration, such as
   `HttpError = error(Int, String)`, is predeclared with `@false`.
 
+An `if` chain evaluates its conditions in source order, once each. It evaluates
+the next condition only when the preceding condition tests false. The first
+condition that tests true selects its block; later conditions and all other
+blocks are skipped. If no condition tests true, the final `else` block is
+evaluated if present. Each evaluated condition's value is used for its truth
+test and the corresponding branch-local `it`. Evaluation preserves observable
+effects and nonlocal exits, even when a condition's truth is known from its type.
+
 Testing a union partitions its possible members according to their truth. In the
 true and false branches, respectively, the implicit identifier `it` denotes
 the tested value constrained to the members possible on that branch. If the

@@ -115,9 +115,9 @@ language decision; resolve it explicitly before relying on it for lowering.
       rather than referring to the branch binding introduced by that condition.
 - [x] Audit conditional evaluation order and reachability against specification,
       parser, tests, and IR; record the candidate behavior and remaining decision.
-- [ ] Specify conditional evaluation order, skipped conditions and branches,
-      evaluation count and observable effects; separately decide diagnostics
-      for statically unreachable code.
+- [x] Specify conditional evaluation order, skipped conditions and branches,
+      evaluation count, observable effects, and nonlocal exits.
+- [ ] Decide diagnostics for statically unreachable code.
 - [ ] Test conditional evaluation order and skipped effects end to end once
       execution exists, including known-truth conditions with effectful evaluation,
       `@bool` tests, nested exits, and short-circuit operators in conditions.
