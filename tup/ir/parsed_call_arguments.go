@@ -75,8 +75,8 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 			return CallArgument{}, false
 		}
 		arg := CallArgument{
-			Literal:         LiteralInteger,
-			LiteralTemplate: true,
+			Literal:              LiteralInteger,
+			LiteralTemplate:      true,
 			LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude),
 		}
 		if sign == IntegerLiteralSignNegative {
@@ -134,9 +134,58 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 			}
 		}
 		return CallArgument{Type: annotated}, true
+	case *ast.FunctionCall:
+		return p.parsedCallArgumentFromFunctionCall(scope, origin, node, enclosing)
 	default:
 		return CallArgument{}, false
 	}
+}
+
+// parsedCallArgumentFromFunctionCall lowers a nested call expression to an argument
+// whose type is the callee's resolved result type.
+func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin Origin, node *ast.FunctionCall, enclosing FunctionID) (CallArgument, bool) {
+	if node == nil {
+		return CallArgument{}, false
+	}
+	qualifier, name, headOK := parsedCallExpressionHead(node.Function)
+	if !headOK {
+		return CallArgument{}, false
+	}
+	exprOrigin := origin
+	if o := parsedFunctionOriginNode(node, p.SourceFiles); o.Valid() {
+		exprOrigin = o
+	}
+	arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, exprOrigin, node.Arguments, enclosing)
+	if !argsOK || curry {
+		return CallArgument{}, false
+	}
+	call := CallExpr{
+		Scope: scope, Qualifier: qualifier, Name: name, Arguments: arguments, Origin: exprOrigin,
+	}
+	if node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0 {
+		selectors, diagnostic := p.overloadSelectorsForASTCall(scope, node, p.SourceFiles)
+		if diagnostic != nil {
+			return CallArgument{}, false
+		}
+		call.SelectorTypes = selectors
+	}
+	result := p.FindCallCandidatesWithResolution(call)
+	if result.OverloadAmbiguity != nil {
+		return CallArgument{}, false
+	}
+	if len(result.Functions) == 1 {
+		fn, found := p.Functions.Find(result.Functions[0])
+		if !found {
+			return CallArgument{}, false
+		}
+		return CallArgument{Type: fn.Result}, true
+	}
+	if call.Name == "new" && call.Qualifier != "" {
+		if owner := p.callConstructorType(call); owner.Valid() {
+			return CallArgument{Type: owner}, true
+		}
+	}
+	return CallArgument{}, false
 }
 
 func (p IndexedProgram) parsedCallArgumentFromIdentifier(scope ScopeID, origin Origin, name string, enclosing FunctionID) (CallArgument, bool) {

@@ -204,6 +204,36 @@ number_from_string[Count] = fn(s: String) Count { Count.new(0) }
 	}
 }
 
+func TestParsedPlainNestedCallArgumentsRecordOuterSite(t *testing.T) {
+	const src = `Int = Word
+String = Text
+Text = type(value: String)
+Point = type(x: Int, y: Int)
+Point.new[Point, String] = fn(a: String, b: String) Point { Point.new(Int.new(a), Int.new(b)) }
+`
+
+	p, report := compileNestedLiteralMain(t, src)
+	if len(report.Diagnostics) != 0 || !p.Valid() {
+		t.Fatalf("build failed: %+v\n%s", report.Diagnostics, p.Dump())
+	}
+	var plainPointNew int
+	var intNew int
+	for _, c := range p.Calls {
+		if c.Qualifier == "Point" && c.Name == "new" && len(c.SelectorTypes) == 0 {
+			plainPointNew++
+		}
+		if c.Qualifier == "Int" && c.Name == "new" && len(c.SelectorTypes) == 0 {
+			intNew++
+		}
+	}
+	if plainPointNew != 1 {
+		t.Fatalf("expected one plain Point.new in overload body, got %d calls=%+v", plainPointNew, p.Calls)
+	}
+	if intNew != 2 {
+		t.Fatalf("expected two Int.new nested calls, got %d calls=%+v", intNew, p.Calls)
+	}
+}
+
 func TestParsedPlainCallUnsupportedArgsDiagnostic(t *testing.T) {
 	const src = `Int = Word
 String = Text

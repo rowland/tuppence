@@ -114,7 +114,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
 		if !argsOK {
-			if !site.bracketOverload && (genericBody || parsedCallArgumentsContainNestedCall(node.Arguments)) {
+			if !site.bracketOverload && genericBody {
 				return
 			}
 			msg := fmt.Sprintf("call to %q has unsupported call arguments", parsedCallLabel(qualifier, name))
@@ -193,57 +193,6 @@ func parsedCallExpressionHead(expr ast.Expression) (qualifier, name string, ok b
 		return qualifier, name, qualifier != "" && name != ""
 	}
 	return "", "", false
-}
-
-func parsedCallArgumentsContainNestedCall(args *ast.FunctionArguments) bool {
-	if args == nil {
-		return false
-	}
-	var scan func(ast.Expression) bool
-	scan = func(expr ast.Expression) bool {
-		if expr == nil {
-			return false
-		}
-		if _, ok := expr.(*ast.FunctionCall); ok {
-			return true
-		}
-		switch node := expr.(type) {
-		case *ast.AddSubExpression:
-			return scan(node.Left) || scan(node.Right)
-		case *ast.MulDivExpression:
-			return scan(node.Left) || scan(node.Right)
-		case *ast.UnaryExpression:
-			return scan(node.Expression)
-		case *ast.MemberAccess:
-			if object, ok := node.Object.(ast.Expression); ok {
-				return scan(object)
-			}
-		case *ast.TupleLiteral:
-			for _, member := range node.Members {
-				if member != nil && scan(member.Value) {
-					return true
-				}
-			}
-		case *ast.TypeComparison:
-			return scan(node.Left)
-		}
-		return false
-	}
-	if args.Args != nil {
-		for _, arg := range args.Args.Args {
-			if arg != nil && scan(arg.Expr) {
-				return true
-			}
-		}
-	}
-	if args.LabeledArgs != nil {
-		for _, arg := range args.LabeledArgs.Args {
-			if arg != nil && arg.Argument != nil && scan(arg.Argument.Expr) {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 // parsedCallTypeOwnerQualifier is CallExpr.Qualifier for Type.member (or
@@ -327,8 +276,6 @@ func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 	}
 	switch node := expr.(type) {
 	case *ast.FunctionCall:
-		bracketed := node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0
-		visit(parsedCallSite{expr: node, bracketOverload: bracketed})
 		walkParsedCallExpression(node.Function, visit)
 		if node.Arguments != nil {
 			if node.Arguments.Args != nil {
@@ -346,6 +293,8 @@ func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 				}
 			}
 		}
+		bracketed := node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0
+		visit(parsedCallSite{expr: node, bracketOverload: bracketed})
 	case *ast.TypeConstructorCall:
 		if node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0 {
 			visit(parsedCallSite{expr: node, bracketOverload: true})

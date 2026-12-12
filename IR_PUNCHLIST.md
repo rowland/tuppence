@@ -60,6 +60,12 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 
 ## Phase 3 — name resolution and elaboration
 
+- [x] Record call sites from parsed function bodies (plain and overload-bracket), including
+      nested-local declarations; type-owner-qualified callees; post-order visit for nested
+      calls; `CallExpr` overload diagnostics (`OVERLOAD_CALL_*`, `PARSED_CALL_*`).
+- [x] Lower parsed call arguments to `CallArgument`, including nested `FunctionCall`
+      expressions typed by resolved callee result (type-qualified `new` fallback when needed).
+- [ ] Collect call sites from control-flow bodies (`if`, `for`, …); not only linear expression trees.
 - [ ] Add candidate discovery with lexical locations, receiver home modules, explicit qualification, and source origins.
 - [ ] Implement exact, generic, then `any` candidate priority within each location group.
 - [ ] Preserve rejection reasons and distinguish preferred-location ambiguity from outer-scope fallback.
