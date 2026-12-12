@@ -19,7 +19,7 @@
       with structural parse/print/reparse checks and complete token consumption.
 - [x] Preserve grouped expressions when printing range end bounds; test nested
       operators, `try`, ranges, and use inside a conditional.
-- [ ] Parse a grouped range start such as `(a + b)..c` as a range rather than
+- [x] Parse a grouped range start such as `(a + b)..c` as a range rather than
       leaving `..c` unconsumed; the grammar permits postfix-expression bounds.
 
 ## AST / parse / test

@@ -546,6 +546,16 @@ func (ctx *parserContext) postfixBaseExpressionWithoutRange(tokens []tok.Token) 
 }
 
 func (ctx *parserContext) postfixBaseExpressionWithRange(tokens []tok.Token, includeRange bool) (expr ast.Expression, remainder []tok.Token, err error) {
+	// Range must be attempted before parenthesized and other shared bases.
+	// Otherwise `(a + b)..c` commits to the grouped expression and leaves `..c`.
+	if includeRange {
+		if rangeExpression, remainder, err := ctx.Range(tokens); err == nil {
+			return rangeExpression, remainder, nil
+		} else if err != ErrNoMatch {
+			return nil, remainder, err
+		}
+	}
+
 	if expression, remainder, err := ctx.parenthesizedExpression(tokens); err == nil {
 		return expression, remainder, nil
 	} else if err != ErrNoMatch {
@@ -628,14 +638,6 @@ func (ctx *parserContext) postfixBaseExpressionWithRange(tokens []tok.Token, inc
 		return continueExpression, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
-	}
-
-	if includeRange {
-		if rangeExpression, remainder, err := ctx.Range(tokens); err == nil {
-			return rangeExpression, remainder, nil
-		} else if err != ErrNoMatch {
-			return nil, remainder, err
-		}
 	}
 
 	if literal, remainder, err := ctx.Literal(tokens); err == nil {

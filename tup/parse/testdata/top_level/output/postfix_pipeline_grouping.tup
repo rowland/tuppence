@@ -13,5 +13,11 @@ _ = (a |> f()) |> g()
 # numeric member must not become a float
 _ = 1 .0
 
-# compound range bound
+# compound range end bound
 _ = a..(b + c)
+
+# compound range start bound
+_ = (a + b)..c
+
+# postfix range start bound
+_ = (a + b)[0]..c

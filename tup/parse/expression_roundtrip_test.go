@@ -181,6 +181,8 @@ func TestRangeBoundRoundTrip(t *testing.T) {
 		"a..(b + c)", "a..(b || c)", "a..(-b)",
 		"a..(try f())", "a..(b..c)", "a..b", "if a..(b + c) { x }",
 		"a.0 .1..c", "1 .0..c", "a..1 .0", "a..b.0 .1",
+		"(a + b)..c", "(a)..c", "(a.0)..c", "(1).0..c", "(a + b)[0]..c",
+		"(a..b)..c", "(if a { b } else { c })..d",
 	} {
 		t.Run(input, func(t *testing.T) {
 			original := parseRoundTripExpression(t, input)
