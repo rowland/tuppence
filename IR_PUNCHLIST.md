@@ -91,6 +91,56 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [ ] Add closure plans with explicit captured value identities and home environments.
 - [ ] Add accepted, ambiguous, rejected, and source-order/effect-order fixtures for each resolution rule.
 
+## Control flow — incremental investigation and implementation
+
+This section decomposes the broad control-flow items above and below. The language
+specification, `tup.ebnf`, parser/AST and parser tests must be compared before
+settling semantics or claiming a source form is implemented. Check boxes only
+when the named work and its focused tests are complete. A question is not a
+language decision; resolve it explicitly before relying on it for lowering.
+
+### Language contract and parser audit
+
+- [ ] Inventory block and conditional syntax, branch values, missing `else`, scope,
+      return paths, and source-backed examples; reconcile discrepancies.
+- [ ] Inventory conditional, infinite, and `for`-`in` loops: initializers,
+      conditions, iterators, step placement, loop-carried values, and result types.
+- [ ] Specify and test `break` and `continue` with and without values, including
+      nested-loop targets, zero-iteration behavior, and header versus body steps.
+- [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
+      and exhaustiveness, including open error-placeholder unions.
+- [ ] Specify and test `return`, `try`, `try_break`, and `try_continue` targets,
+      propagated values, nesting, and interaction with loop steps.
+- [ ] Audit short-circuit `&&` / `||` evaluation and control-flow interactions.
+- [ ] Record parser/grammar/spec discrepancies separately from unresolved language
+      decisions; align grammar, parser, AST, tests, and examples in focused slices.
+
+### Semantic IR and elaboration
+
+- [ ] Traverse and record calls in conditional conditions and branches, preserving
+      lexical scopes and source order; cover nesting and unsupported operands.
+- [ ] Traverse and record calls in loop headers and bodies with correct loop and
+      block scopes, bindings, nesting, and source-backed diagnostics.
+- [ ] Traverse and record calls in switch subjects, patterns where applicable,
+      cases, and try/exit operands without silently losing unsupported syntax.
+- [ ] Represent structured blocks, conditionals, loops, switch cases, and nonlocal
+      exits with validated identities, source origins, and correct scope ownership.
+- [ ] Analyze branch results and loop-carried values, including zero iterations,
+      exits, type constraints, shadowing, and effect/evaluation order.
+- [ ] Analyze case matching and exhaustiveness, error propagation, and short
+      circuiting without treating open error placeholders as finite unions.
+- [ ] Add parser-backed positive and negative integration tests, invalid-snapshot
+      tests, deterministic dumps, and diagnostics for each supported slice.
+
+### SSA and execution
+
+- [ ] Lower conditional joins and loop headers, backedges, and exits to typed
+      blocks and edge arguments; verify types, dominance, and terminators.
+- [ ] Lower switch dispatch, short circuiting, and early exits with explicit
+      evaluation/effect order and cleanup obligations.
+- [ ] Execute representative zero-iteration, nested-loop, branch, match, and
+      propagation cases; verify results and observable effect/cleanup ordering.
+
 ## Phase 4 — typed monomorphic SSA
 
 - [ ] Add function-local value/block IDs and immutable SSA function/program snapshots.
