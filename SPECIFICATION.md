@@ -1642,20 +1642,23 @@ Arithmetic operators are function calls:
     div(8, 2)   # 4
     mod(10, 3)  # 1
 
-The checked arithmetic versions (`?+`, `?-`, etc.) return an error instead of overflowing.
-Checked division can return an error in its result union. Unchecked division at
-runtime returns zero when the divisor is zero. This runtime behavior does not
+The intended core numeric library provides checked arithmetic versions (`?+`,
+`?-`, etc.) that can return an error, and unchecked division that returns zero
+for a zero divisor. These are library behaviors, not compiler-enforced semantics
+for every overload: typed operators resolve to the functions in lexical scope,
+and replacement types or functions may define different rules. This does not
 override the compile-time error for division by zero in an untyped numeric
 constant expression.
 
     checked_add(Int32.max, 1)  # error
 
-Integer division rounds the quotient toward zero. For a nonzero divisor, the
-integer remainder satisfies `a = (a / b) * b + (a % b)` using the mathematical
-values of the quotient and remainder. For example, `-7 / 3` is `-2` and
-`-7 % 3` is `-1`. Runtime remainder-by-zero and overflow behavior remain to be
-specified; remainder by zero in an untyped numeric constant expression is a
-compile-time error.
+Untyped integer constant division rounds the quotient toward zero. For a nonzero
+divisor, its remainder satisfies `a = (a / b) * b + (a % b)` using mathematical
+values. For example, `-7 / 3` is `-2` and `-7 % 3` is `-1`. The intended core
+integer operations follow the same quotient and remainder convention, but typed
+operations use the selected overload's behavior. Runtime remainder-by-zero and
+overflow behavior for the core library remain to be specified; remainder by zero
+in an untyped numeric constant expression is a compile-time error.
 
 ### Exponentiation (^)
 

@@ -135,17 +135,18 @@ language decision; resolve it explicitly before relying on it for lowering.
       and reusable immutable bindings; preserve typed operator lookup.
 - [x] Specify that untyped integer division has an integer result and a floating
       operand requests floating-point division.
-- [x] Specify unchecked runtime division by zero, checked division's error-capable
-      result, constant-division-by-zero diagnostics, and checked-folding exclusion.
+- [x] Specify intended core-library division behavior separately from typed
+      overload semantics, constant-zero diagnostics, and checked-folding exclusion.
 - [x] Specify integer quotient rounding toward zero and the quotient–remainder
       identity for nonzero divisors.
 - [x] Specify a compile-time error for untyped constant remainder by zero.
-- [ ] Define runtime remainder-by-zero and overflow behavior, floating constant
-      arithmetic, remaining operators, and alias reuse separately.
+- [ ] Define core-library runtime remainder-by-zero and overflow behavior, floating
+      constant arithmetic, remaining operators, and alias reuse separately.
 - [ ] Test integer division and remainder for all operand-sign combinations,
       exact and inexact quotients, and large untyped constants.
-- [ ] Implement and test constant division- and remainder-by-zero diagnostics
-      and checked versus unchecked runtime division, preserving resolved overload semantics.
+- [ ] Implement and test constant division- and remainder-by-zero diagnostics;
+      implement core library division behavior and test replacement typed overloads
+      without imposing core-library semantics on them.
 - [ ] Implement and test exact untyped integer constant folding and reusable
       bindings through tokenizer/parser, semantic IR and multiple typed consumers;
       test huge values and typed-operator shadowing without host-width overflow.

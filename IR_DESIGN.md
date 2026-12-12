@@ -603,12 +603,15 @@ resolution. Folding a resolved typed call is only valid if its behavior is prese
 Other operators, floating constant arithmetic, and alias reuse need separate
 rules. Runtime-valued conditionals are not constant templates. Division of two
 untyped integer constants has an integer result; a floating-point operand
-requests floating-point division. Integer quotients round toward zero; for a
-nonzero divisor, the remainder obeys `a = (a / b) * b + (a % b)` over
-mathematical values. Do not infer these semantics from the compiler host language.
+requests floating-point division. Untyped constant integer quotients round toward
+zero; for a nonzero divisor, the remainder obeys `a = (a / b) * b + (a % b)`
+over mathematical values. Do not infer these semantics from the compiler host language.
 Untyped constant division or remainder by zero is a compile-time error; checked operations
-are excluded from untyped constant folding. At runtime unchecked division by zero
-returns zero, whereas checked division has an error-capable result union.
+are excluded from untyped constant folding. The intended core library's unchecked
+division returns zero for a zero divisor and its checked division can return an
+error, but typed operator behavior comes from the selected lexical overload;
+replacement functions may behave differently. Do not enforce core library behavior
+as an intrinsic compiler rule for typed calls.
 Defaulting occurs at a solver boundary; do not silently replace that boundary with
 unrestricted whole-function backward inference.
 
