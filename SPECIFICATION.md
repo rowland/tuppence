@@ -1527,17 +1527,20 @@ If `break` is used without an expression, the loop returns `nil`.
 
 ### Continue Expressions
 
-A `continue` without an expression is equivalent to `continue nil`; it does
-not implicitly reuse the current loop-carried value. Where a loop carries a
-value, the supplied continuation value must be compatible with that loop's
-carried value. Consequently, bare `continue` is an error when `nil` is not
-compatible with the carried value.
+In a loop with a loop-carried value, `continue` without an expression is
+equivalent to `continue nil`; it does not implicitly reuse the current value.
+The supplied continuation value must be compatible with the carried value, so
+bare `continue` is an error when `nil` is incompatible with it.
 
-`continue` ends the current body and supplies the next loop-carried value
-directly, bypassing the step expression whether it appears in the header or at
-the end of the body. In a `for`...`in` loop, it does not bypass iteration:
-the next iteration still obtains its next value from the iterable. Bare
-`continue` follows the same rule with `nil` as its continuation value.
+In a loop without a loop-carried value, a bare `continue` is allowed, but
+`continue` with an expression is an error, including `continue nil`. There is
+no next loop-carried value to supply in that case.
+
+`continue` ends the current body and, when the loop carries a value, supplies
+the next loop-carried value directly. It bypasses the step expression whether
+it appears in the header or at the end of the body. In a `for`...`in` loop,
+it does not bypass iteration: the next iteration still obtains its next value
+from the iterable.
 
 ### for ... in loops
 
