@@ -124,7 +124,3 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 		}
 	}
 }
-
-func overloadBracketCallDiagnostic(origin Origin, code, message string) Diagnostic {
-	return Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
-}
