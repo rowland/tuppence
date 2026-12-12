@@ -615,14 +615,16 @@ such a constant expression is reusable at each use like a direct literal binding
 Dividing two untyped integer constants produces an integer result, not a
 floating-point result. To request floating-point division, specify at least one
 operand as a floating-point value. The rounding direction for integer division
-and division-by-zero behavior remain to be specified.
+remains to be specified. A division by zero requested in an untyped numeric
+constant expression is a compile-time error. Checked operations, including
+`?/`, are not supported by untyped numeric constant folding.
 
 This rule applies only while the operands are untyped numeric constants. Once an
 operand has a semantic type, overloadable arithmetic uses ordinary lexical
 function lookup and resolution. An optimizer may replace a resolved typed call
 only when it preserves that call's semantics. Compile-time evaluation of other
-operators and floating expressions, and the handling of errors such as division
-by zero, require their own rules; they are not specified by this integer subset.
+operators and floating expressions requires its own rules; it is not specified
+by this integer subset.
 
 The rule does not make a runtime-valued conditional a reusable constant, even
 when its branches contain untyped constants; see *Conditional Tests*.
@@ -1641,6 +1643,10 @@ Arithmetic operators are function calls:
     mod(10, 3)  # 1
 
 The checked arithmetic versions (`?+`, `?-`, etc.) return an error instead of overflowing.
+Checked division can return an error in its result union. Unchecked division at
+runtime returns zero when the divisor is zero. This runtime behavior does not
+override the compile-time error for division by zero in an untyped numeric
+constant expression.
 
     checked_add(Int32.max, 1)  # error
 

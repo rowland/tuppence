@@ -135,8 +135,12 @@ language decision; resolve it explicitly before relying on it for lowering.
       and reusable immutable bindings; preserve typed operator lookup.
 - [x] Specify that untyped integer division has an integer result and a floating
       operand requests floating-point division.
-- [ ] Define integer quotient rounding and division-by-zero behavior; define
-      floating constant arithmetic, remaining operators, and alias reuse separately.
+- [x] Specify unchecked runtime division by zero, checked division's error-capable
+      result, constant-division-by-zero diagnostics, and checked-folding exclusion.
+- [ ] Define integer quotient rounding; define floating constant arithmetic,
+      remaining operators, and alias reuse separately.
+- [ ] Implement and test constant division-by-zero diagnostics and checked versus
+      unchecked runtime division, preserving explicitly resolved overload semantics.
 - [ ] Implement and test exact untyped integer constant folding and reusable
       bindings through tokenizer/parser, semantic IR and multiple typed consumers;
       test huge values and typed-operator shadowing without host-width overflow.

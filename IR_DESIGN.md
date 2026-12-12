@@ -600,11 +600,14 @@ signs are evaluated exactly before representation selection. An immutable bindin
 to one is reusable at each use like a direct literal; preserve exact result facts
 and use-site provenance. A typed operand instead requires ordinary lexical operator
 resolution. Folding a resolved typed call is only valid if its behavior is preserved.
-Other operators, floating constant arithmetic, division errors, and alias reuse
-need separate rules. Runtime-valued conditionals are not constant templates.
-Division of two untyped integer constants has an integer result; a floating-point
-operand requests floating-point division. Integer quotient rounding and division
-by zero remain open and must not be inferred from the compiler host language.
+Other operators, floating constant arithmetic, and alias reuse need separate
+rules. Runtime-valued conditionals are not constant templates. Division of two
+untyped integer constants has an integer result; a floating-point operand
+requests floating-point division. Integer quotient rounding remains open and
+must not be inferred from the compiler host language.
+Untyped constant division by zero is a compile-time error; checked operations
+are excluded from untyped constant folding. At runtime unchecked division by zero
+returns zero, whereas checked division has an error-capable result union.
 Defaulting occurs at a solver boundary; do not silently replace that boundary with
 unrestricted whole-function backward inference.
 
