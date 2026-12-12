@@ -1472,9 +1472,12 @@ Tuppence supports several forms of `for` loops:
 ### Traditional for Loops
 
 A conventional `for` loop consists of:
-  - An initializer (optional)
+  - An initializer (mandatory)
   - A condition (mandatory)
   - A step expression (optional, placed either in the loop header or at the end of the block)
+
+A condition-only traditional loop without an initializer is not a defined form.
+An infinite `for` may instead omit the header entirely.
 
 The loop returns a value with the same shape as the initializer. The loop exits when the condition becomes false, returning the final value of the block (or the initializer value if the condition is false on the first iteration).
 

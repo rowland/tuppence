@@ -175,8 +175,10 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Inventory conditional, infinite, and `for`-`in` loops: initializers,
       conditions, iterators, step placement, loop-carried values, and result types;
       see `CONTROL_FLOW_AUDIT.md` for parser evidence and unresolved semantics.
-- [ ] Reconcile condition-only loop syntax and result with the spec, grammar,
-      parser and examples before implementing that form.
+- [x] Reconcile traditional conditional-loop initializer requirement with the
+      spec and parser; condition-only traditional loops are not a defined form.
+- [ ] Clarify whether the initializer requirement applies to `for`-`in`; the
+      existing grammar, spec and examples currently allow it to be omitted.
 - [ ] Resolve conditional-loop normal result versus `break` result typing and
       iterable no-initializer results versus early exits.
 - [ ] Specify and test `break` and `continue` with and without values, including
