@@ -82,7 +82,7 @@ func (p *LogicalOrExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" || ")
 		}
-		builder.WriteString(operand.String())
+		builder.WriteString(operatorOperandString(operand))
 	}
 	return builder.String()
 }
@@ -107,7 +107,7 @@ func (p *LogicalAndExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" && ")
 		}
-		builder.WriteString(operand.String())
+		builder.WriteString(operatorOperandString(operand))
 	}
 	return builder.String()
 }
@@ -141,7 +141,7 @@ func NewAddSubExpression(left Expression, operator AddSubOp, right Expression) *
 }
 
 func (p *AddSubExpression) String() string {
-	return fmt.Sprintf("%s %s %s", arithmeticOperandString(p.Left), p.Operator, arithmeticOperandString(p.Right))
+	return fmt.Sprintf("%s %s %s", operatorOperandString(p.Left), p.Operator, operatorOperandString(p.Right))
 }
 
 // mul_div_expression = pow_expression { mul_div_op pow_expression } .
@@ -163,10 +163,10 @@ func NewMulDivExpression(left Expression, operator MulDivOp, right Expression) *
 }
 
 func (p *MulDivExpression) String() string {
-	return fmt.Sprintf("%s %s %s", arithmeticOperandString(p.Left), p.Operator, arithmeticOperandString(p.Right))
+	return fmt.Sprintf("%s %s %s", operatorOperandString(p.Left), p.Operator, operatorOperandString(p.Right))
 }
 
-func arithmeticOperandString(expression Expression) string {
+func operatorOperandString(expression Expression) string {
 	s := expression.String()
 	switch expression.(type) {
 	case *AddSubExpression, *MulDivExpression, *PowExpression, *UnaryExpression,
@@ -201,7 +201,7 @@ func (p *PowExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" ^ ")
 		}
-		builder.WriteString(arithmeticOperandString(operand))
+		builder.WriteString(operatorOperandString(operand))
 	}
 	return builder.String()
 }
@@ -233,7 +233,7 @@ func NewTypeComparison(left Expression, right TypePredicate) *TypeComparison {
 }
 
 func (t *TypeComparison) String() string {
-	return fmt.Sprintf("%s is %s", t.Left, t.Right)
+	return fmt.Sprintf("%s is %s", operatorOperandString(t.Left), t.Right)
 }
 
 // relational_comparison = add_sub_expression { rel_op add_sub_expression } .
@@ -254,7 +254,7 @@ func NewRelationalComparison(left Expression, operator RelOp, right Expression) 
 }
 
 func (r *RelationalComparison) String() string {
-	return fmt.Sprintf("%s %s %s", r.Left, r.Operator, r.Right)
+	return fmt.Sprintf("%s %s %s", operatorOperandString(r.Left), r.Operator, operatorOperandString(r.Right))
 }
 
 // binary_expression = chained_expression .
@@ -279,7 +279,7 @@ func NewUnaryExpression(operator UnaryOp, expression Expression) *UnaryExpressio
 }
 
 func (u *UnaryExpression) String() string {
-	return u.Operator.String() + arithmeticOperandString(u.Expression)
+	return u.Operator.String() + operatorOperandString(u.Expression)
 }
 
 // chained_expression = logical_or_expression { "|>" function_call } .

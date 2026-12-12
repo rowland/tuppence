@@ -11,6 +11,22 @@ import (
 
 func roundTripShape(expr ast.Expression) string {
 	switch e := expr.(type) {
+	case *ast.LogicalOrExpression:
+		parts := make([]string, len(e.Operands))
+		for i, operand := range e.Operands {
+			parts[i] = roundTripShape(operand)
+		}
+		return fmt.Sprintf("or(%s)", strings.Join(parts, ","))
+	case *ast.LogicalAndExpression:
+		parts := make([]string, len(e.Operands))
+		for i, operand := range e.Operands {
+			parts[i] = roundTripShape(operand)
+		}
+		return fmt.Sprintf("and(%s)", strings.Join(parts, ","))
+	case *ast.RelationalComparison:
+		return fmt.Sprintf("compare(%s,%s,%s)", e.Operator, roundTripShape(e.Left), roundTripShape(e.Right))
+	case *ast.TypeComparison:
+		return fmt.Sprintf("is(%s,%T:%s)", roundTripShape(e.Left), e.Right, e.Right.String())
 	case *ast.AddSubExpression:
 		return fmt.Sprintf("add(%s,%s,%s)", e.Operator, roundTripShape(e.Left), roundTripShape(e.Right))
 	case *ast.MulDivExpression:
@@ -67,6 +83,37 @@ func parseRoundTripExpression(t *testing.T, input string) ast.Expression {
 		t.Fatalf("parse %q: remaining %v", input, remainder)
 	}
 	return expr
+}
+
+func TestLogicalStringRoundTripGrouping(t *testing.T) {
+	input := "(a || b) && c"
+	original := parseRoundTripExpression(t, input)
+	printed := original.String()
+	reparsed := parseRoundTripExpression(t, printed)
+	if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+		t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+	}
+}
+
+func TestLogicalAndComparisonStringRoundTrip(t *testing.T) {
+	for _, input := range []string{
+		"a || (b || c)", "(a || b) || c", "a && (b && c)", "(a && b) && c",
+		"(a && b) || c", "a || b && c", "a && (try f()) && c",
+		"(try f()) || c", "(return a) && b", "(a < b) == c", "a == (b < c)",
+		"(a || b) == c", "(a + b) < (c * d)", "(try f()) == c", "(a == b) is Bool",
+	} {
+		t.Run(input, func(t *testing.T) {
+			original := parseRoundTripExpression(t, input)
+			printed := original.String()
+			reparsed := parseRoundTripExpression(t, printed)
+			if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+				t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+			}
+			if again := reparsed.String(); again != printed {
+				t.Fatalf("printing is not stable: %q then %q", printed, again)
+			}
+		})
+	}
 }
 
 func TestArithmeticStringRoundTripPrecedence(t *testing.T) {
