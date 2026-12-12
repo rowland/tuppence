@@ -101,8 +101,10 @@ language decision; resolve it explicitly before relying on it for lowering.
 
 ### Language contract and parser audit
 
-- [ ] Inventory block and conditional syntax, branch values, missing `else`, scope,
-      return paths, and source-backed examples; reconcile discrepancies.
+- [x] Inventory block and conditional syntax, branch values, missing `else`, scope,
+      return paths, and source-backed examples; see `CONTROL_FLOW_AUDIT.md`.
+- [ ] Resolve and reconcile the block and conditional questions documented in that
+      audit, then add specification and semantic coverage for accepted rules.
 - [ ] Inventory conditional, infinite, and `for`-`in` loops: initializers,
       conditions, iterators, step placement, loop-carried values, and result types.
 - [ ] Specify and test `break` and `continue` with and without values, including

@@ -1,0 +1,82 @@
+# Control-flow audit
+
+This is a source audit, not a new language specification. Distinguish specified
+rules, examples suggesting intent, parser behavior, and unimplemented semantics.
+Open questions require a decision before the corresponding lowering relies on
+an answer. Track implementation in `IR_PUNCHLIST.md`.
+
+## Blocks and conditionals
+
+### Specified or illustrated
+
+- `SPECIFICATION.md` § Blocks says sequential statements occur in brace-delimited
+  blocks, block-local identifiers shadow surrounding identifiers and cease to be
+  in scope at the end of the block, and the last expression supplies its value.
+- § Functions says return-type inference may produce a union when code paths
+  return different types; an explicit result constrains the body to that type or
+  a subset. That is not a complete rule for typing every conditional.
+- `examples/if.tup` illustrates `if`, `else if`, nested and expression-position
+  conditionals. It states that a missing `else` contributes `Nil`, and that
+  differing branch types produce a union. These examples indicate intent, but
+  the specification does not give a complete conditional typing rule.
+
+### Grammar, parser, and AST
+
+- `tup.ebnf`: `block = "{" block_body "}"`, with `block_body = { statement }
+  expression`; `if_expression` has a condition and block, zero or more
+  `else if` condition/block pairs, and an optional final `else` block. A
+  condition is an expression. A loop's `for_block` is a separate production
+  with an optional final expression; do not extrapolate its syntax to blocks.
+- `tup/parse/block.go` parses statements and requires the final one to be an
+  expression. `tup/parse/block_test.go` covers rejection of `{}` and blocks
+  ending in an assignment, plus accepted earlier expression statements, exits,
+  and `if` expressions. This establishes parser behavior, not reachability or
+  runtime behavior.
+- `tup/parse/if_expression.go` preserves conditions and blocks in order;
+  `tup/ast/conditionals.go` stores parallel condition/block lists and `HasElse`.
+  `tup/parse/if_expression_test.go` covers simple, `else`, and `else if` forms;
+  `tup/parse/block_test.go` also covers an `if` before a final expression.
+  Focused tests passed during this audit. They do not test conditional typing,
+  scope resolution, runtime execution, or all malformed/nested forms.
+- `tup/parse/block.go` attaches a source span to a parsed block. The
+  `IfExpression` constructor itself initializes no source span; before relying
+  on conditional-level provenance, check all construction paths and add a
+  parser-backed span regression.
+
+### Semantic and IR boundary
+
+- `tup/ir/scopes.go` defines block and loop scope kinds, but their presence does
+  not establish parsed conditional scope installation. The parsed-call walker in
+  `tup/ir/parsed_call_sites.go` handles a function's block and selected linear
+  expressions; it has no `ast.IfExpression` traversal. Calls in conditions and
+  branches are therefore not collected through this walker. No `IfExpression`
+  reference was found under `tup/ir` in this audit.
+- Existing direct-value body handling includes selected tail and `return` forms;
+  it is not evidence that early returns in branches are lowered. Conditional
+  branch joins, result typing, divergence, and execution require separate work.
+
+### Questions and discrepancies to resolve
+
+1. Should the example rules for a missing `else` and mixed branch result types
+   be made normative, and what is the precise union construction/adaptation
+   rule when a branch returns early or cannot complete normally?
+2. What types and conversions are accepted as conditions? What are the precise
+   evaluation order and reachability rules for `else if` conditions?
+3. Is the required final expression intentional for ordinary blocks ending in
+   an unconditional exit, and for blocks used only for effects? The parser and
+   grammar reject empty ordinary blocks; loop blocks are explicitly different.
+4. What are declaration visibility and shadowing rules within each branch,
+   including references before a declaration and same-name declarations in
+   sibling branches? Block scope is specified, but these details need review
+   against the wider language rules before implementation.
+5. How are omitted `else`, early `return`, and unreachable trailing expressions
+   represented for typing and diagnostics without inventing values on paths
+   that do not complete normally?
+
+### Suggested next independently testable slice
+
+Resolve the missing-`else` and branch-result rules in the specification before
+implementing a conditional result type. Alternatively, a strictly scoped
+parser-backed call-collection slice may traverse conditionals only after branch
+scope and unsupported-node handling are specified; it must not imply that
+conditional execution or result typing is implemented.
