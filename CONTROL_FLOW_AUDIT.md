@@ -72,15 +72,43 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
   it is not evidence that early returns in branches are lowered. Conditional
   branch joins, result typing, divergence, and execution require separate work.
 
+### Conditional evaluation order and reachability audit
+
+- The `if` grammar and `tup/parse/if_expression.go` preserve the source order
+  of conditions and their corresponding blocks. That describes the parsed
+  structure, not execution or an optimization contract.
+- § Conditional Tests says the final `else` sees the last condition tested and
+  that `if` without `else` yields `nil` when no condition selects a branch.
+  Together with the `else if` example, this suggests sequential first-match
+  evaluation, but the specification does not explicitly say when later
+  conditions and unselected blocks are skipped, or whether a reached condition
+  is evaluated exactly once. Do not treat parser order as proof of those rules.
+- § Logical Operators explicitly requires short-circuiting for `&&` and `||`;
+  that is a separate expression-level rule, not a complete `if` chain rule.
+  The specification discusses effects and evaluation order elsewhere, but does
+  not yet spell out their interaction with condition dispatch. Calls in a
+  condition can matter even if its result type has statically known truth.
+- No conditional execution or `ast.IfExpression` lowering was found under
+  `tup/ir`; existing parser tests do not exercise runtime order or reachability.
+  Compile-time diagnostics for unreachable branches are also unspecified.
+
+Candidate behavior to confirm before prescribing lowering: evaluate conditions
+in source order, evaluating the next only if the previous test was false; enter
+only the first true branch, or the final `else` if all tests are false; evaluate
+each reached condition once and use its result for truth testing and branch
+`it`. This candidate must preserve observable effects and nonlocal exits; it
+does not by itself settle reachability diagnostics or legal optimizations.
+
 ### Questions and discrepancies to resolve
 
 1. What is the precise union construction/adaptation rule for normally
    completing branches with differing result types? What is the expression's typing or
    representation when no path completes normally? Function-return values do
    not contribute to the conditional's evaluated type.
-2. What are the precise evaluation and reachability rules for `else if`
-   conditions? Condition-expression visibility, branch-local identities, and
-   shadowing are specified in § Conditional Tests.
+2. Confirm the candidate conditional evaluation behavior above, including
+   condition evaluation count and skipped effects; separately decide whether
+   unreachable code is diagnosed. Condition-expression visibility,
+   branch-local identities, and shadowing are specified in § Conditional Tests.
 3. Is the required final expression intentional for ordinary blocks ending in
    an unconditional exit, and for blocks used only for effects? The parser and
    grammar reject empty ordinary blocks; loop blocks are explicitly different.
