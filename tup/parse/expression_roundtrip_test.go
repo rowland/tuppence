@@ -195,6 +195,37 @@ func TestFloatNumericMemberPrintUsesSpace(t *testing.T) {
 	}
 }
 
+func TestLabeledRenameOriginalRoundTrip(t *testing.T) {
+	for _, input := range []string{
+		"f() { |(a: b)| a }",
+		"f() { |(a: b, c: d)| a }",
+		"for (a: b) in xs { a }",
+		"inline for (a: b) in xs { a }",
+	} {
+		t.Run(input, func(t *testing.T) {
+			original := parseRoundTripExpression(t, input)
+			printed := original.String()
+			if !strings.Contains(printed, ":") {
+				t.Fatalf("printed drop rename originals: %q became %q", input, printed)
+			}
+			reparsed := parseRoundTripExpression(t, printed)
+			if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+				t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+			}
+			if again := reparsed.String(); again != printed {
+				t.Fatalf("printing is not stable: %q then %q", printed, again)
+			}
+		})
+	}
+
+	lhs := ast.NewLabeledAssignmentLHS([]ast.Rename{
+		ast.NewRenameType(ast.NewTypeIdentifier("A", nil, 0, 1), ast.NewTypeIdentifier("B", nil, 0, 1)),
+	})
+	if got, want := lhs.String(), "(A: B)"; got != want {
+		t.Fatalf("LabeledAssignmentLHS type rename String = %q, want %q", got, want)
+	}
+}
+
 func TestMetaExpressionStringIsStable(t *testing.T) {
 	input := "$(zeta: 1, alpha: 2, mu: 3)"
 	original := parseRoundTripExpression(t, input)

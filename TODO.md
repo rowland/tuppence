@@ -24,6 +24,8 @@
 - [x] Separate float receivers from numeric selectors with whitespace when
       printing (`1.5 .0`), matching integer numeric-member disambiguation.
 - [x] Make `MetaExpression.String()` deterministic by printing keys sorted.
+- [x] Preserve rename originals when printing labeled assignment LHS
+      (`(a: b)`, function-block params, for/inline-for loop vars).
 
 ## AST / parse / test
 
