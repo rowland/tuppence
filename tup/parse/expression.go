@@ -316,11 +316,18 @@ func (ctx *parserContext) PowExpression(tokens []tok.Token) (expr ast.Expression
 	return ast.NewPowExpression(operands), remainder, nil
 }
 
-// unary_expression = prefixed_unary_expression
+// unary_expression = try_expression
+//                  | prefixed_unary_expression
 //                  | primary_expression .
 
 func (ctx *parserContext) UnaryExpression(tokens []tok.Token) (expr ast.Expression, remainder []tok.Token, err error) {
 	remainder = ctx.skipTrivia(tokens)
+
+	if tryExpression, remainder, err := ctx.TryExpression(remainder); err == nil {
+		return tryExpression, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
 
 	if unaryExpression, remainder, err := ctx.PrefixedUnaryExpression(remainder); err == nil {
 		return unaryExpression, remainder, nil

@@ -623,7 +623,8 @@ type_tuple = "type" tuple_type .
 
 typeof_expression = "typeof" "(" expression ")" .
 
-unary_expression = prefixed_unary_expression
+unary_expression = try_expression
+                 | prefixed_unary_expression
                  | primary_expression .
 
 unary_op = add_op | sub_op | logical_not_op | bit_not_op .

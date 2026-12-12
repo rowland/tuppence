@@ -1626,6 +1626,11 @@ Tuppence provides `try` for propagating error-like return values:
 `try expression` evaluates the expression and returns early from the current function when the result is
 an `error` member. Otherwise it yields the non-error value.
 
+`try` takes a full expression, including when it appears as an operand of a binary
+operator. For example, `sum + try read_value() + extra` groups as
+`sum + (try (read_value() + extra))`. To apply `try` to just the call, write
+`sum + (try read_value()) + extra`.
+
 `try` also distributes through chained expressions such as member access and `|>` pipelines.
 
 ## Operator Details
