@@ -1,6 +1,9 @@
 package ast
 
-import "strings"
+import (
+	"sort"
+	"strings"
+)
 
 // typeof_expression = "typeof" "(" expression ")" .
 
@@ -142,15 +145,18 @@ func (m *MetaExpression) String() string {
 	var builder strings.Builder
 	builder.WriteString("$(")
 
-	i := 0
-	for key, value := range m.KeyValues {
+	keys := make([]string, 0, len(m.KeyValues))
+	for key := range m.KeyValues {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+	for i, key := range keys {
 		if i > 0 {
 			builder.WriteString(", ")
 		}
 		builder.WriteString(key)
 		builder.WriteString(": ")
-		builder.WriteString(value.String())
-		i++
+		builder.WriteString(m.KeyValues[key].String())
 	}
 
 	builder.WriteString(")")

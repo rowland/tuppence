@@ -161,7 +161,7 @@ func TestPostfixAndPipelineRoundTrip(t *testing.T) {
 		"(try f())(x)", "(a + b).(x: c + d)",
 		"(a + b)(name: c + d)", "(try f()) |> g(x: a + b)",
 		"(a.0).1", "(a.0).1.field", "((1).0).1",
-		"(1.5).0", "(1.0).0", "(1.5e2).0", "(1.5).0 .1",
+		"(1.0).0", "(1.5e2).0", "(1.5).0 .1",
 	} {
 		t.Run(input, func(t *testing.T) {
 			original := parseRoundTripExpression(t, input)
@@ -195,11 +195,30 @@ func TestFloatNumericMemberPrintUsesSpace(t *testing.T) {
 	}
 }
 
+func TestMetaExpressionStringIsStable(t *testing.T) {
+	input := "$(zeta: 1, alpha: 2, mu: 3)"
+	original := parseRoundTripExpression(t, input)
+	first := original.String()
+	for i := 0; i < 50; i++ {
+		if got := original.String(); got != first {
+			t.Fatalf("MetaExpression.String unstable: first %q then %q", first, got)
+		}
+	}
+	if want := "$(alpha: 2, mu: 3, zeta: 1)"; first != want {
+		t.Fatalf("MetaExpression.String = %q, want sorted keys %q", first, want)
+	}
+	reparsed := parseRoundTripExpression(t, first)
+	if again := reparsed.String(); again != first {
+		t.Fatalf("printing is not stable after reparse: %q then %q", first, again)
+	}
+}
+
 func TestRangeBoundRoundTrip(t *testing.T) {
 	for _, input := range []string{
 		"a..(b + c)", "a..(b || c)", "a..(-b)",
 		"a..(try f())", "a..(b..c)", "a..b", "if a..(b + c) { x }",
 		"a.0 .1..c", "1 .0..c", "a..1 .0", "a..b.0 .1",
+		"1.5 .0..c", "(1.5).0..c",
 		"(a + b)..c", "(a)..c", "(a.0)..c", "(1).0..c", "(a + b)[0]..c",
 		"(a..b)..c", "(if a { b } else { c })..d",
 	} {
