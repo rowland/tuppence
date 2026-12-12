@@ -1533,6 +1533,12 @@ value, the supplied continuation value must be compatible with that loop's
 carried value. Consequently, bare `continue` is an error when `nil` is not
 compatible with the carried value.
 
+`continue` ends the current body and supplies the next loop-carried value
+directly, bypassing the step expression whether it appears in the header or at
+the end of the body. In a `for`...`in` loop, it does not bypass iteration:
+the next iteration still obtains its next value from the iterable. Bare
+`continue` follows the same rule with `nil` as its continuation value.
+
 ### for ... in loops
 
 The `for`...`in` loop is designed for iterating over iterable collections and ranges. The syntax mirrors conventional `for` loops but replaces the condition with an iterable expression.

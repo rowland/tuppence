@@ -67,8 +67,9 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    proof that every semantically meaningful loop may omit its step.
    Bare `continue` is now specified as `continue nil`, not preservation of the
    current carried value; it fails when `nil` is incompatible with that value.
-   Whether a continuation skips a header step and the no-initializer case remain
-   separate questions.
+   A continuation bypasses header and body steps while still obtaining the next
+   iterable value. The meaning of an explicit non-`nil` continuation value when
+   there is no initializer remains a separate question.
 4. For iterable loops specify evaluation and protocol, destructuring and scope,
    empty iteration and loop-carried values. Zipping in the example also needs explicit
    protocol semantics rather than an assumed general rule.

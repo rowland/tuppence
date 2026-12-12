@@ -192,10 +192,14 @@ language decision; resolve it explicitly before relying on it for lowering.
       including empty iteration, tuple state, bare and multiple typed breaks.
 - [x] Specify that bare `continue` means `continue nil`, including the carried
       value compatibility requirement; do not infer preservation of state.
-- [ ] Specify and test `break` and `continue` targets and step behavior, including
-      `continue` without an initializer, nested loops, and header versus body steps.
+- [x] Specify that `continue` supplies the next state and bypasses either step
+      placement without bypassing the next iterable value.
+- [ ] Specify and test `break` and `continue` targets, including explicit values
+      without an initializer and nested loops.
 - [ ] Implement and test bare and explicit-`nil` continue equivalence, including
       rejection when `nil` is incompatible with the loop-carried value.
+- [ ] Implement and test `continue` step bypass and next-iterable-value handling,
+      including header and body steps, effects, and exhausted iterables.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
       and exhaustiveness, including open error-placeholder unions.
 - [ ] Specify and test `return`, `try`, `try_break`, and `try_continue` targets,
