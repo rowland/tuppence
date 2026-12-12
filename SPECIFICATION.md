@@ -602,6 +602,26 @@ The precise integer-range boundary for the `Float` fallback remains to be
 specified, including its interaction with a shadowed `Int` and byte-array
 constructors.
 
+#### Untyped numeric constant expressions
+
+The compiler evaluates addition, subtraction, and multiplication of untyped
+integer constants at compile time using exact integer arithmetic, without first
+choosing a fixed-width representation. Grouping and unary `+` and `-` preserve
+this untyped constant status. The resulting value remains an untyped integer
+constant: its admissible representations are determined from the result, and
+it may be constructed in the context of a consumer. An immutable binding to
+such a constant expression is reusable at each use like a direct literal binding.
+
+This rule applies only while the operands are untyped numeric constants. Once an
+operand has a semantic type, overloadable arithmetic uses ordinary lexical
+function lookup and resolution. An optimizer may replace a resolved typed call
+only when it preserves that call's semantics. Compile-time evaluation of other
+operators and floating expressions, and the handling of errors such as division
+by zero, require their own rules; they are not specified by this integer subset.
+
+The rule does not make a runtime-valued conditional a reusable constant, even
+when its branches contain untyped constants; see *Conditional Tests*.
+
 #### Integers
 
 Take, for example, the literal `1`:
@@ -1570,7 +1590,8 @@ These forms also distribute through chained expressions such as member access an
 ## Operator Details
 
 Overloadable operators are syntactic sugar for unqualified function calls,
-with the same lexical lookup as the corresponding spelled-out call, not UFCS.
+with the same lexical lookup as the corresponding spelled-out call, not UFCS,
+except for the untyped constant operations specified under *Simple Literals*.
 Most operators delegate to functions that can be redefined, except for certain core operators that must
 be handled by the compiler (e.g., `=`, `.` for dereferencing, and logical short-circuiting operators `&&` and `||`).
 

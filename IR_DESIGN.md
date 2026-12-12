@@ -595,12 +595,15 @@ preserve it and explicit/user-defined overloads. Test shadowing (including an
 unusable nearer binding), missing names and suppressed prolog, aliases, explicit
 versus inserted calls, and user-defined storage constructors at each boundary.
 
-Open: the deterministic meaning of "first use" across control flow, how later
-constraints interact with a default already selected, whether aliases of literal
-templates remain reusable, and whether compound constant expressions qualify.
-Do not silently replace first-use inference with unrestricted whole-function
-backward inference. Proposed initial restriction: only direct immutable literals
-are reusable, and defaulting occurs at an explicit solver boundary with provenance.
+Untyped integer constant expressions using `+`, `-`, `*`, grouping, and unary
+signs are evaluated exactly before representation selection. An immutable binding
+to one is reusable at each use like a direct literal; preserve exact result facts
+and use-site provenance. A typed operand instead requires ordinary lexical operator
+resolution. Folding a resolved typed call is only valid if its behavior is preserved.
+Other operators, floating constant arithmetic, division errors, and alias reuse
+need separate rules. Runtime-valued conditionals are not constant templates.
+Defaulting occurs at a solver boundary; do not silently replace that boundary with
+unrestricted whole-function backward inference.
 
 ### Constraints and recursion
 

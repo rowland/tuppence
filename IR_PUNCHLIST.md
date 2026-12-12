@@ -73,8 +73,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
       structural adaptation, and explicit conversions.
 - [ ] Represent explicit contract members and operations inferred from generic bodies as
       compile-time requirements with definition-site origins.
-- [ ] Lower overloadable operators to their corresponding function calls before inferring
-      operation requirements; retain the original operator expression spans.
+- [ ] Lower typed overloadable operators to their corresponding function calls before inferring
+      operation requirements; retain original spans and handle specified untyped constant operations separately.
 - [ ] Collect tuple-field projection requirements from fields accessed through generic
       parameters; keep these separate from operation requirements.
 - [ ] Expose at most one effective contract per top-level generic binder: the explicit
@@ -131,8 +131,13 @@ language decision; resolve it explicitly before relying on it for lowering.
       boundary; reject the earlier proposal to push the consumer type into branches.
 - [ ] Specify representation of paths with no normal completion without
       conflating it with union membership.
-- [ ] Define untyped numeric constant-expression folding and reuse, including
-      arithmetic semantics and precision, separately from runtime-valued conditionals.
+- [x] Specify exact untyped integer `+`, `-`, `*`, grouping and unary signs,
+      and reusable immutable bindings; preserve typed operator lookup.
+- [ ] Define floating constant arithmetic, remaining operators, division and
+      errors, and alias reuse separately from runtime-valued conditionals.
+- [ ] Implement and test exact untyped integer constant folding and reusable
+      bindings through tokenizer/parser, semantic IR and multiple typed consumers;
+      test huge values and typed-operator shadowing without host-width overflow.
 - [ ] Test expected concrete results, unconstrained branches, union and overloaded
       contexts, lexical shadowing at each branch, fixed values, and reusable
       direct literals without treating the whole conditional as a literal template.
