@@ -410,7 +410,9 @@ type in place of `Int`.
 
 Each selected `if` or `else if` branch binds `it` to the value of its own
 condition, narrowed for the true branch. A final `else` binds `it` to the value
-of the last condition tested, narrowed for the false branch. For example:
+of the last condition tested, narrowed for the false branch. Within each
+condition expression, `it` retains its enclosing lexical binding, if one exists;
+the condition's branch-local `it` is not yet in scope. For example:
 
     if x > 10 {
         it  # true: the result of x > 10

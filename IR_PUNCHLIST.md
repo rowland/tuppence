@@ -111,11 +111,14 @@ language decision; resolve it explicitly before relying on it for lowering.
       `else`, and document the three-group union-test lowering model.
 - [x] Specify branch-local `it` meaning for `if`/`else if`/`else`, lexical
       shadowing, and its other function, switch, and block-argument contexts.
+- [x] Specify that `it` in each condition retains its enclosing lexical binding,
+      rather than referring to the branch binding introduced by that condition.
 - [ ] Define and validate truth-annotation conflicts and `true?` lookup/signature;
-      specify condition-expression visibility and tested-value lifetime.
+      specify tested-value lifetime.
 - [ ] Model distinct scoped `it` binding identities across function parameters,
       conditional branches, switch cases, and block arguments; test nested
-      shadowing and preserving an outer value through another binding.
+      shadowing, outer `it` in conditions, and preserving an outer value through
+      another binding.
 - [ ] Implement and test truth testing and branch-local `it` narrowing for regular,
       `@true`, `@false`, `@bool`, nilable, fallible, and mixed union values;
       preserve value-dependent members on both possible branches.
