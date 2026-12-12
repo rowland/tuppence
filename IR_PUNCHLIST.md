@@ -172,8 +172,13 @@ language decision; resolve it explicitly before relying on it for lowering.
       preserving tested-value evaluation, effects, and source-level branch semantics.
 - [ ] Resolve and reconcile the remaining block and conditional questions documented
       in the audit, then add specification and semantic coverage for accepted rules.
-- [ ] Inventory conditional, infinite, and `for`-`in` loops: initializers,
-      conditions, iterators, step placement, loop-carried values, and result types.
+- [x] Inventory conditional, infinite, and `for`-`in` loops: initializers,
+      conditions, iterators, step placement, loop-carried values, and result types;
+      see `CONTROL_FLOW_AUDIT.md` for parser evidence and unresolved semantics.
+- [ ] Reconcile condition-only loop syntax and result with the spec, grammar,
+      parser and examples before implementing that form.
+- [ ] Resolve conditional-loop normal result versus `break` result typing and
+      iterable no-initializer results versus early exits.
 - [ ] Specify and test `break` and `continue` with and without values, including
       nested-loop targets, zero-iteration behavior, and header versus body steps.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,

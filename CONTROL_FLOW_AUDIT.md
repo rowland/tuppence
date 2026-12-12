@@ -5,6 +5,76 @@ rules, examples suggesting intent, parser behavior, and unimplemented semantics.
 Open questions require a decision before the corresponding lowering relies on
 an answer. Track implementation in `IR_PUNCHLIST.md`.
 
+## For loops
+
+### Intended forms and values
+
+- `SPECIFICATION.md` § For Loops describes conditional loops carrying values
+  from an initializer through a header or trailing-body step, infinite loops
+  terminated by `break`, and iterable loops. Conditional loops return the
+  initializer when initially false; the step must match its shape. Infinite
+  loop results come from `break`, which can have a different shape; bare
+  `break` yields `nil`.
+- The iterable section illustrates destructuring, optional accumulation and a
+  header step, and says a loop without an initializer evaluates to `nil`.
+  `examples/for.tup` additionally describes loop-carried values, breaks
+  contributing to conditional-loop results, and zipped iteration. Those examples
+  are evidence of intent, not proof that all behaviors are specified or implemented.
+- § Inline `for` Loops specifies compile-time unrolling for fixed-size structures
+  including tuples and declaration-order iteration. Its transfer and result
+  interactions need separate analysis; do not treat it as ordinary runtime `for`.
+
+### Grammar and parser
+
+- `tup.ebnf` defines a bare `for`, an initializer-led header optionally followed
+  by condition and header step, and `for`-`in` with or without an initializer.
+  A header step on `for`-`in` is only in the initialized alternative. The loop
+  block admits zero statements and no final expression, unlike ordinary blocks.
+- `tup/parse/for_expression.go` constructs `ForHeader`, `ForInHeader`, and
+  `ForBlock`; `tup/ast/loops.go` retains their initializer, condition, iteration
+  binding, iterable, step and body separately. The parser's structural acceptance
+  does not prove semantic validity, step-shape checking, or loop execution.
+- Focused parser tests for blocks, headers, loop forms, inline loops and break/
+  continue passed. An additional real-tokenizer/`ForExpression` probe checked
+  complete input: bare `for {}`, initialized conditional and infinite forms,
+  labeled iterable destructuring, and initialized iterable/header-step form
+  parsed; `for ; ready { work() }` and `for ready { work() }` did not match.
+  This is parser-only evidence; it does not prove semantic or runtime behavior.
+- `break` and `continue` each accept an optional expression in `tup.ebnf` and
+  their dedicated parser functions. AST acceptance alone does not specify how
+  those values interact with loop state or exit results.
+
+### Boundaries and open decisions
+
+1. The spec calls the traditional initializer optional, but an initialized
+   header is required by grammar/parser; `for {}` is a separate headerless form.
+   The intended spelling and result/state of a condition-only loop need a decision.
+2. The spec describes normal conditional termination as returning the carried
+   initializer shape, while `examples/for.tup` says `break` can also contribute
+   to its result. Specify compatibility and union behavior across normal exit
+   and breaks rather than assuming the infinite-loop rule applies unchanged.
+3. Clarify body versus header step, including `continue` with and without a
+   value, nested-loop targets, effect order and the behavior when an exit occurs
+   before the step. A `for` block's optional expression is a syntax rule, not
+   proof that every semantically meaningful loop may omit its step.
+4. For iterable loops specify evaluation and protocol, destructuring and scope,
+   empty iteration, loop-carried values, and how early exits interact with the
+   no-initializer `nil` statement. Zipping in the example also needs explicit
+   protocol semantics rather than an assumed general rule.
+5. Loop AST constructors do not themselves attach source spans. Preserve
+   source-backed origins when bridging parsed loops to IR and verify actual
+   parser paths before requiring individual node spans.
+
+### IR boundary
+
+`tup/ir/scopes.go` has `ScopeLoop`, but this is not a parsed loop or loop
+lowering implementation. No `ast.ForExpression`, `BreakExpression`, or
+`ContinueExpression` references were found in `tup/ir`; the selected-expression
+call walker in `tup/ir/parsed_call_sites.go` does not descend into loop headers
+or bodies. Prevent silent omission before claiming source-to-IR support. Loop
+result typing, transfer targets, SSA backedges, and runtime execution remain
+separate unchecked punch-list work.
+
 ## Blocks and conditionals
 
 ### Specified or illustrated
