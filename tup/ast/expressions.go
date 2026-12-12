@@ -171,7 +171,10 @@ func arithmeticOperandString(expression Expression) string {
 	switch expression.(type) {
 	case *AddSubExpression, *MulDivExpression, *PowExpression, *UnaryExpression,
 		*TryExpression, *LogicalOrExpression, *LogicalAndExpression,
-		*TypeComparison, *RelationalComparison, *ChainedExpression:
+		*TypeComparison, *RelationalComparison, *ChainedExpression, *IfExpression,
+		*ReturnExpression, *BreakExpression, *ContinueExpression, *TypeofExpression,
+		*ImportExpression, *ArrayFunctionCall, *TypeConstructorCall, *MetaExpression,
+		*SwitchExpression, *ForExpression, *InlineForExpression, *Range:
 		return "(" + s + ")"
 	default:
 		return s

@@ -1,0 +1,9 @@
+# conditional as a unary operand
+_ = -(if ready {
+    1
+} else {
+    2
+})
+
+# a function return used as an arithmetic operand
+_ = (return a) + b
