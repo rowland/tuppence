@@ -122,8 +122,14 @@ language decision; resolve it explicitly before relying on it for lowering.
       function returns, implicit casts, union representation, and parser coverage.
 - [x] Specify set-union joining of normally completing branches, including
       duplicate/nested members, singleton results, and open error placeholders.
+- [x] Audit contextual literal evidence and implementation boundaries for
+      conditional branch results; distinguish existing call rules from open
+      conditional constraint propagation and defaulting decisions.
 - [ ] Specify contextual literal typing and representation of paths with no
       normal completion without conflating either with union membership.
+- [ ] Test expected concrete results, unconstrained branches, union and overloaded
+      contexts, lexical shadowing at each branch, fixed values, and reusable
+      direct literals without treating the whole conditional as a literal template.
 - [ ] Implement parser-backed conditional result typing and diagnostics with
       tests for same and different types, missing `else`, nonlocal exits, union
       members, and contextual types; do not invent casts to avoid a union.

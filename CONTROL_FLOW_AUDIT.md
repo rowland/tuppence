@@ -115,6 +115,37 @@ legal optimizations. Runtime tests remain outstanding.
 - Focused parser tests pass (`go test ./parse -run
   '^(TestIfExpression|TestBlock)$' -count=1`); this verifies syntax only.
 
+### Contextual typing of conditional branches
+
+- `SPECIFICATION.md` § Simple Literals keeps integer, float, and string literals
+  independent of a particular representation until contextual construction. A
+  direct immutable literal binding is reusable at each use, whereas a value
+  whose concrete type is already fixed is not. When a semantic type is needed
+  without a determining context, inserted `Int`, `Float`, and `String` names
+  resolve lexically at the expression or template-instantiation site. Ordinary
+  `Type.new` overloads and storage applicability still govern construction.
+- § Call Matching Priority specifies candidate-based literal matching, defaults
+  for multiple candidates or undetermined generic/`any` consumers, and existing
+  cast-function insertion for already-typed arguments. These call rules do not
+  establish how a contextual type propagates through an `if` to its branches.
+- § Union Declarations specifies set-union of the semantic members of normally
+  completing branch results. It does not answer when each literal receives a
+  semantic type relative to that join. `IR_DESIGN.md` § Literal handling treats
+  function results as non-reusable and a uniquely determined concrete consumer
+  as a constraint, but leaves solver boundaries and control-flow first use open.
+- `examples/if.tup` gives an unconstrained mixed literal example (`String | Int`),
+  not an example proving propagation of a declared result type into both branches.
+  `tup.ebnf` admits `if` in expression position, and parser tests cover syntax;
+  the current parsed-call walker does not traverse `ast.IfExpression` and no
+  conditional literal elaboration was found under `tup/ir`.
+- Distinguish questions: whether an explicit *single concrete* expected result
+  reaches each literal branch; when an otherwise unconstrained branch defaults;
+  how a union or overloaded consumer constrains branches; and whether a known
+  value can use an existing cast. Do not assume that a sibling branch's type,
+  an inferred union, or an implicit cast automatically determines another branch.
+  Preserve branch-local lexical lookup and do not turn an already-evaluated
+  conditional result into a reusable direct-literal template.
+
 ### Questions and discrepancies to resolve
 
 1. How does contextual typing affect branch values and literals before their
