@@ -18,7 +18,8 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
   loop results come from `break`, which can have a different shape; bare
   `break` yields `nil`.
 - The iterable section illustrates destructuring, optional accumulation and a
-  header step, and says a loop without an initializer evaluates to `nil`.
+  header step. A loop without an initializer normally returns `nil`; breaks
+  supply their own values and contribute their types to its result union.
   `examples/for.tup` additionally describes loop-carried values, breaks
   contributing to conditional-loop results, and zipped iteration. Those examples
   are evidence of intent, not proof that all behaviors are specified or implemented.
@@ -55,16 +56,16 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    initializer.
 2. For traditional conditional loops, the spec now separates loop-carried step
    compatibility from result typing: normal termination contributes the carried
-   type and breaks contribute their own types, possibly forming a union. The
-   corresponding iterable no-initializer and early-exit interaction remains to
-   be clarified independently.
+   type and breaks contribute their own types, possibly forming a union. For
+   `for`-`in` without an initializer, normal completion contributes `Nil` and
+   breaks contribute their types. Initialized iterable result details remain to
+   be analyzed separately.
 3. Clarify body versus header step, including `continue` with and without a
    value, nested-loop targets, effect order and the behavior when an exit occurs
    before the step. A `for` block's optional expression is a syntax rule, not
    proof that every semantically meaningful loop may omit its step.
 4. For iterable loops specify evaluation and protocol, destructuring and scope,
-   empty iteration, loop-carried values, and how early exits interact with the
-   no-initializer `nil` statement. Zipping in the example also needs explicit
+   empty iteration and loop-carried values. Zipping in the example also needs explicit
    protocol semantics rather than an assumed general rule.
 5. Loop AST constructors do not themselves attach source spans. Preserve
    source-backed origins when bridging parsed loops to IR and verify actual

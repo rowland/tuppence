@@ -1557,7 +1557,10 @@ Similarly, an index can be managed alongside iteration:
         print(i, a, b)
     }
 
-If no initializer is present, the loop evaluates to `nil`.
+If no initializer is present, normal completion evaluates to `nil`. A `break`
+instead exits immediately with its supplied value, or `nil` when no expression
+is supplied. The loop's result type includes `Nil` and the types supplied by
+its `break` expressions; distinct types form a union.
 
 ## Switch and Pattern Matching
 
