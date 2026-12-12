@@ -12,7 +12,9 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values
   from an initializer through a header or trailing-body step, infinite loops
   terminated by `break`, and iterable loops. Conditional loops return the
-  initializer when initially false; the step must match its shape. Infinite
+  initializer when initially false; the step must match its shape. A break
+  overrides normal exit and contributes its value's type to the loop result,
+  including `Nil` for a bare break. Multiple distinct result types form a union. Infinite
   loop results come from `break`, which can have a different shape; bare
   `break` yields `nil`.
 - The iterable section illustrates destructuring, optional accumulation and a
@@ -51,10 +53,11 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    headerless infinite form. The requirement applies to traditional loops, not
    `for`-`in`: the iterable grammar and examples correctly permit omitting the
    initializer.
-2. The spec describes normal conditional termination as returning the carried
-   initializer shape, while `examples/for.tup` says `break` can also contribute
-   to its result. Specify compatibility and union behavior across normal exit
-   and breaks rather than assuming the infinite-loop rule applies unchanged.
+2. For traditional conditional loops, the spec now separates loop-carried step
+   compatibility from result typing: normal termination contributes the carried
+   type and breaks contribute their own types, possibly forming a union. The
+   corresponding iterable no-initializer and early-exit interaction remains to
+   be clarified independently.
 3. Clarify body versus header step, including `continue` with and without a
    value, nested-loop targets, effect order and the behavior when an exit occurs
    before the step. A `for` block's optional expression is a syntax rule, not

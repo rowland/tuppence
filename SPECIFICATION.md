@@ -1479,7 +1479,17 @@ A conventional `for` loop consists of:
 A condition-only traditional loop without an initializer is not a defined form.
 An infinite `for` may instead omit the header entirely.
 
-The loop returns a value with the same shape as the initializer. The loop exits when the condition becomes false, returning the final value of the block (or the initializer value if the condition is false on the first iteration).
+On normal termination, when the condition becomes false, the loop returns the
+final loop-carried value, which has the initializer's shape. If the condition is
+false on the first iteration, it returns the initializer value.
+
+A `break` exits the loop immediately and supplies its result instead of waiting
+for the conditional exit. `break` without an expression supplies `nil`. The
+loop's result type includes both the type of its normal result and the types of
+values supplied by its `break` expressions. Distinct types form a union; multiple
+breaks can therefore add several alternatives, including `Nil` for a bare
+`break`. The loop-carried step must still be compatible with the initializer;
+a break value need not have its shape.
 
 Example:
 

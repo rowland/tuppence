@@ -179,8 +179,11 @@ language decision; resolve it explicitly before relying on it for lowering.
       spec and parser; condition-only traditional loops are not a defined form.
 - [x] Confirm `for`-`in` may omit its initializer, as the existing grammar,
       spec and examples indicate; the requirement applies to traditional loops.
-- [ ] Resolve conditional-loop normal result versus `break` result typing and
-      iterable no-initializer results versus early exits.
+- [x] Specify traditional conditional-loop normal and `break` result typing,
+      including bare break and unions of multiple break values.
+- [ ] Resolve iterable no-initializer normal results versus early exits.
+- [ ] Implement and test conditional-loop result joins for initial termination,
+      carried results, bare break, multiple break types, and step-shape checks.
 - [ ] Specify and test `break` and `continue` with and without values, including
       nested-loop targets, zero-iteration behavior, and header versus body steps.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
