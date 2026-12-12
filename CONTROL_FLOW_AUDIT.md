@@ -15,10 +15,20 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 - § Functions says return-type inference may produce a union when code paths
   return different types; an explicit result constrains the body to that type or
   a subset. That is not a complete rule for typing every conditional.
+- A `return` exits the current function. Its value participates in function
+  return-type analysis, not the evaluated type of an enclosing block or
+  conditional; only normally completing paths contribute to that evaluated type.
+  This distinction is now explicit in § Blocks of `SPECIFICATION.md`.
 - `examples/if.tup` illustrates `if`, `else if`, nested and expression-position
   conditionals. It states that a missing `else` contributes `Nil`, and that
   differing branch types produce a union. These examples indicate intent, but
   the specification does not give a complete conditional typing rule.
+
+- The grammar accepts an expression as a condition (`tup.ebnf`, `condition`);
+  that is syntax, not a semantic truthiness rule. `SPECIFICATION.md` describes
+  `@bool` in the context of unary `!` (§ Boolean Negation), and `lib/core-bool.tup`
+  annotates `Bool`, but neither observation alone specifies which types are
+  accepted in an `if` condition or how a user-defined value is tested.
 
 ### Grammar, parser, and AST
 
@@ -59,7 +69,9 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 
 1. Should the example rules for a missing `else` and mixed branch result types
    be made normative, and what is the precise union construction/adaptation
-   rule when a branch returns early or cannot complete normally?
+   rule for normally completing branches? What is the expression's typing or
+   representation when no path completes normally? Function-return values do
+   not contribute to the conditional's evaluated type.
 2. What types and conversions are accepted as conditions? What are the precise
    evaluation order and reachability rules for `else if` conditions?
 3. Is the required final expression intentional for ordinary blocks ending in
@@ -69,9 +81,10 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    including references before a declaration and same-name declarations in
    sibling branches? Block scope is specified, but these details need review
    against the wider language rules before implementation.
-5. How are omitted `else`, early `return`, and unreachable trailing expressions
+5. How are omitted `else`, exits, and unreachable trailing expressions
    represented for typing and diagnostics without inventing values on paths
-   that do not complete normally?
+   that do not complete normally? Other exits' targets and payloads need their
+   own rules; do not assume they behave like `return`.
 
 ### Suggested next independently testable slice
 

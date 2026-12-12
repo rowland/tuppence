@@ -382,6 +382,11 @@ but go out of scope at the end of the block:
 
 A block evaluates to the value of the final expression.
 
+A `return` exits the current function. Its value contributes to the function's
+return-type analysis, not to the evaluated type of an enclosing block or
+conditional expression. Only paths that complete normally contribute values to
+the evaluated type of the block or conditional.
+
 ## Comments
 
 Tuppence uses `#` to introduce comments, which continue until the end of the line.

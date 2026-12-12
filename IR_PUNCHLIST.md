@@ -103,8 +103,10 @@ language decision; resolve it explicitly before relying on it for lowering.
 
 - [x] Inventory block and conditional syntax, branch values, missing `else`, scope,
       return paths, and source-backed examples; see `CONTROL_FLOW_AUDIT.md`.
-- [ ] Resolve and reconcile the block and conditional questions documented in that
-      audit, then add specification and semantic coverage for accepted rules.
+- [x] Record that function `return` values affect function return analysis, not
+      enclosing conditional or block evaluated types; see `SPECIFICATION.md` § Blocks.
+- [ ] Resolve and reconcile the remaining block and conditional questions documented
+      in the audit, then add specification and semantic coverage for accepted rules.
 - [ ] Inventory conditional, infinite, and `for`-`in` loops: initializers,
       conditions, iterators, step placement, loop-carried values, and result types.
 - [ ] Specify and test `break` and `continue` with and without values, including
