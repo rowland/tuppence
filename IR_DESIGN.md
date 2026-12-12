@@ -510,6 +510,13 @@ identities; source-order metadata is separate. Keep error placeholders open duri
 inference rather than treating `error` as a fabricated concrete member. These are
 design requirements, not a claim that conditional result inference is implemented.
 
+For a runtime-valued conditional, default untyped numeric branch results using
+their ordinary lexical `Int` or `Float` construction before joining their types;
+do not propagate an enclosing call or function result type into those literals.
+The conditional is not a reusable literal template. Explicit constructions in
+the branches select another type. Typed-result conversion and the precise boundary
+for folding and reuse of untyped constant expressions are separate work.
+
 "Concrete" here does not require a singleton static type: a fully resolved finite
 union, `any`, or `error` is a valid known static type. Each runtime member has a
 concrete identity, while a generic type variable or pending inference variable

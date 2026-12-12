@@ -127,10 +127,12 @@ language decision; resolve it explicitly before relying on it for lowering.
       conditional constraint propagation and defaulting decisions.
 - [x] Document the narrow concrete function-result proposal and its boundaries;
       see `CONTROL_FLOW_AUDIT.md` before resolving broader contextual typing.
-- [ ] Confirm and specify how an explicit concrete function result constrains
-      literals in normally completing tail-conditional branches.
-- [ ] Specify contextual literal typing and representation of paths with no
-      normal completion without conflating either with union membership.
+- [x] Specify numeric literal defaulting at the runtime-valued conditional
+      boundary; reject the earlier proposal to push the consumer type into branches.
+- [ ] Specify representation of paths with no normal completion without
+      conflating it with union membership.
+- [ ] Define untyped numeric constant-expression folding and reuse, including
+      arithmetic semantics and precision, separately from runtime-valued conditionals.
 - [ ] Test expected concrete results, unconstrained branches, union and overloaded
       contexts, lexical shadowing at each branch, fixed values, and reusable
       direct literals without treating the whole conditional as a literal template.

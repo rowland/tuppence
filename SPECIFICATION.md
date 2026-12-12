@@ -444,6 +444,14 @@ If an `if` expression has no final `else` and no condition selects a branch,
 it evaluates to `nil`; its result type therefore includes `Nil`. Its result may
 be ignored, as is common when the selected branch is evaluated for its effects.
 
+A runtime-valued conditional is an expression, not a reusable literal template.
+Its untyped numeric branch results use the ordinary default constructions before
+their result types are joined; an enclosing function result or call parameter
+does not reinterpret those branch literals as a different numeric type. To choose
+another type explicitly, construct it in each relevant branch. Subsequent use of
+the resulting typed value is subject to ordinary conversion rules; narrowing
+conversion behavior is a separate matter.
+
 An implementation may view a union test as dispatch among up to three groups:
 statically true types, statically false types, and `@bool` types whose values
 require `true?` testing. The last group can flow to either source branch. This

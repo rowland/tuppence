@@ -124,29 +124,22 @@ legal optimizations. Runtime tests remain outstanding.
   without a determining context, inserted `Int`, `Float`, and `String` names
   resolve lexically at the expression or template-instantiation site. Ordinary
   `Type.new` overloads and storage applicability still govern construction.
-- § Call Matching Priority specifies candidate-based literal matching, defaults
-  for multiple candidates or undetermined generic/`any` consumers, and existing
-  cast-function insertion for already-typed arguments. These call rules do not
-  establish how a contextual type propagates through an `if` to its branches.
-- § Union Declarations specifies set-union of the semantic members of normally
-  completing branch results. It does not answer when each literal receives a
-  semantic type relative to that join. `IR_DESIGN.md` § Literal handling treats
-  function results as non-reusable and a uniquely determined concrete consumer
-  as a constraint, but leaves solver boundaries and control-flow first use open.
+- § Call Matching Priority specifies candidate-based literal matching and
+  existing cast-function insertion for already-typed arguments. § Conditional
+  Tests now explicitly defaults numeric branch results of a runtime-valued
+  conditional before joining them; an enclosing consumer does not reinterpret
+  those literals. Function-result and call constraints still apply to the typed
+  conditional result under the ordinary rules.
 - `examples/if.tup` gives an unconstrained mixed literal example (`String | Int`),
   not an example proving propagation of a declared result type into both branches.
   `tup.ebnf` admits `if` in expression position, and parser tests cover syntax;
   the current parsed-call walker does not traverse `ast.IfExpression` and no
   conditional literal elaboration was found under `tup/ir`.
-- Distinguish questions: whether an explicit *single concrete* expected result
-  reaches each literal branch; when an otherwise unconstrained branch defaults;
-  how a union or overloaded consumer constrains branches; and whether a known
-  value can use an existing cast. Do not assume that a sibling branch's type,
-  an inferred union, or an implicit cast automatically determines another branch.
-  Preserve branch-local lexical lookup and do not turn an already-evaluated
-  conditional result into a reusable direct-literal template.
+- Preserve branch-local lexical lookup; do not treat a runtime-valued conditional
+  as a reusable direct-literal template. Constant folding and reuse of untyped
+  numeric expressions require separate rules, as do typed numeric conversions.
 
-#### Proposed narrow rule: concrete declared function result
+#### Superseded proposal: concrete declared function result
 
 § Function declaration forms constrains a body to its explicit return type or a
 subset. § Simple Literals delays semantic construction until contextual typing,
@@ -155,7 +148,7 @@ constraint. These rules support, but do not explicitly specify, propagating a
 concrete declared function-result type into the normally completing result
 branches of a tail-position conditional.
 
-Proposal for confirmation: for `choose = fn(flag: Bool) Int32 { if flag { 1 }
+The superseded proposal was: for `choose = fn(flag: Bool) Int32 { if flag { 1 }
 else { 2 } }`, check each normally completing literal branch against `Int32`
 using ordinary `Int32.new` overload resolution and literal applicability; if
 both succeed, the conditional's result is `Int32`. A literal that cannot be
@@ -163,7 +156,9 @@ constructed as `Int32` fails the constraint; do not silently widen the function'
 declared result. Branches that return from the function are analyzed as function
 returns, not as values of the conditional. This proposal does not decide inferred
 function returns, union result annotations, sibling-directed inference, overloaded
-call contexts, or casts of values whose types are already fixed.
+call contexts, or casts of values whose types are already fixed. This proposal
+was rejected in favor of the explicit branch-construction rule above; do not
+implement it as stated.
 
 The complete example was accepted by `parse.FunctionDeclaration` through the
 real tokenizer with only EOF remaining. This is parser-only evidence, not
@@ -172,10 +167,9 @@ implementing the rule.
 
 ### Questions and discrepancies to resolve
 
-1. How does contextual typing affect branch values and literals before their
-   result sets are combined? What is the expression's typing or representation
-   when no path completes normally? Set union for normally completing branches
-   is specified; function returns do not contribute to that result.
+1. What is the expression's typing or representation when no path completes
+   normally? Set union and numeric branch defaulting for runtime-valued
+   conditionals are specified; function returns do not contribute to that result.
 2. Decide whether unreachable code is diagnosed. Conditional evaluation order,
    condition-expression visibility, branch-local identities, and shadowing are
    specified in § Conditional Tests.
