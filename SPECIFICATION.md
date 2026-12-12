@@ -1551,6 +1551,14 @@ This behaves as:
   - The loop accumulates acc + n at each step.
   - The final value of acc is returned.
 
+With an initializer, normal completion returns the final loop-carried value;
+if the iterable produces no elements, it returns the initializer value. A
+`break` instead exits immediately with its supplied value, or `nil` when no
+expression is supplied. The loop's result type combines the normal result type
+with the types of its break values, forming a union when those types differ.
+The step must remain compatible with the initializer; a break value need not
+have the initializer's shape.
+
 Similarly, an index can be managed alongside iteration:
 
     for i = 0; a, b in collection; i + 1 {

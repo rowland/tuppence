@@ -182,11 +182,14 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Specify traditional conditional-loop normal and `break` result typing,
       including bare break and unions of multiple break values.
 - [x] Specify iterable no-initializer normal result (`Nil`) and break-result union.
-- [ ] Analyze initialized iterable loop result and early-exit typing.
+- [x] Analyze and document initialized iterable normal and break-result typing,
+      including an empty iterable and step-shape compatibility.
 - [ ] Implement and test conditional-loop result joins for initial termination,
       carried results, bare break, multiple break types, and step-shape checks.
 - [ ] Implement and test iterable no-initializer normal completion, bare break,
       and multiple typed break results, including empty iteration.
+- [ ] Implement and test initialized iterable normal and break result joins,
+      including empty iteration, tuple state, bare and multiple typed breaks.
 - [ ] Specify and test `break` and `continue` with and without values, including
       nested-loop targets, zero-iteration behavior, and header versus body steps.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,

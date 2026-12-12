@@ -58,8 +58,9 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    compatibility from result typing: normal termination contributes the carried
    type and breaks contribute their own types, possibly forming a union. For
    `for`-`in` without an initializer, normal completion contributes `Nil` and
-   breaks contribute their types. Initialized iterable result details remain to
-   be analyzed separately.
+   breaks contribute their types. Initialized iterable loops normally return
+   the carried value (the initializer when empty); their break types join the
+   normal type independently of step-shape compatibility.
 3. Clarify body versus header step, including `continue` with and without a
    value, nested-loop targets, effect order and the behavior when an exit occurs
    before the step. A `for` block's optional expression is a syntax rule, not
@@ -80,6 +81,22 @@ call walker in `tup/ir/parsed_call_sites.go` does not descend into loop headers
 or bodies. Prevent silent omission before claiming source-to-IR support. Loop
 result typing, transfer targets, SSA backedges, and runtime execution remain
 separate unchecked punch-list work.
+
+### Initialized iterable result audit
+
+The initialized `for`-`in` example in `SPECIFICATION.md` § Step Expressions in
+for...in Loops starts with the initializer and returns the final accumulator.
+`examples/for.tup` illustrates both single-value and tuple accumulators. Together
+with the specified general `break` result and set-union rules, the intended result
+is the final carried value on exhaustion (the initializer for an empty iterable),
+or the supplied break value on early exit. The result type combines the carried
+type with the break types; step compatibility and break-result typing are
+separate. § for...in Loops now states these consequences explicitly.
+
+`tup/parse/for_expression_test.go` covers initialized iterable headers with and
+without a header step; parser tests establish syntax only. The current IR has no
+parsed iterable-loop lowering, so neither result inference nor runtime execution
+is established by those tests.
 
 ## Blocks and conditionals
 
