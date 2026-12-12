@@ -137,8 +137,12 @@ language decision; resolve it explicitly before relying on it for lowering.
       operand requests floating-point division.
 - [x] Specify unchecked runtime division by zero, checked division's error-capable
       result, constant-division-by-zero diagnostics, and checked-folding exclusion.
-- [ ] Define integer quotient rounding; define floating constant arithmetic,
-      remaining operators, and alias reuse separately.
+- [x] Specify integer quotient rounding toward zero and the quotient–remainder
+      identity for nonzero divisors.
+- [ ] Define remainder-by-zero and overflow behavior, floating constant
+      arithmetic, remaining operators, and alias reuse separately.
+- [ ] Test integer division and remainder for all operand-sign combinations,
+      exact and inexact quotients, and large untyped constants.
 - [ ] Implement and test constant division-by-zero diagnostics and checked versus
       unchecked runtime division, preserving explicitly resolved overload semantics.
 - [ ] Implement and test exact untyped integer constant folding and reusable
