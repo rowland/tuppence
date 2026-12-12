@@ -146,6 +146,30 @@ legal optimizations. Runtime tests remain outstanding.
   Preserve branch-local lexical lookup and do not turn an already-evaluated
   conditional result into a reusable direct-literal template.
 
+#### Proposed narrow rule: concrete declared function result
+
+§ Function declaration forms constrains a body to its explicit return type or a
+subset. § Simple Literals delays semantic construction until contextual typing,
+and `IR_DESIGN.md` says a uniquely determined concrete consumer provides a
+constraint. These rules support, but do not explicitly specify, propagating a
+concrete declared function-result type into the normally completing result
+branches of a tail-position conditional.
+
+Proposal for confirmation: for `choose = fn(flag: Bool) Int32 { if flag { 1 }
+else { 2 } }`, check each normally completing literal branch against `Int32`
+using ordinary `Int32.new` overload resolution and literal applicability; if
+both succeed, the conditional's result is `Int32`. A literal that cannot be
+constructed as `Int32` fails the constraint; do not silently widen the function's
+declared result. Branches that return from the function are analyzed as function
+returns, not as values of the conditional. This proposal does not decide inferred
+function returns, union result annotations, sibling-directed inference, overloaded
+call contexts, or casts of values whose types are already fixed.
+
+The complete example was accepted by `parse.FunctionDeclaration` through the
+real tokenizer with only EOF remaining. This is parser-only evidence, not
+semantic lowering or execution; add a parser-backed semantic regression when
+implementing the rule.
+
 ### Questions and discrepancies to resolve
 
 1. How does contextual typing affect branch values and literals before their

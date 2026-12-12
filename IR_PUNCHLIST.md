@@ -125,6 +125,10 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Audit contextual literal evidence and implementation boundaries for
       conditional branch results; distinguish existing call rules from open
       conditional constraint propagation and defaulting decisions.
+- [x] Document the narrow concrete function-result proposal and its boundaries;
+      see `CONTROL_FLOW_AUDIT.md` before resolving broader contextual typing.
+- [ ] Confirm and specify how an explicit concrete function result constrains
+      literals in normally completing tail-conditional branches.
 - [ ] Specify contextual literal typing and representation of paths with no
       normal completion without conflating either with union membership.
 - [ ] Test expected concrete results, unconstrained branches, union and overloaded
