@@ -48,9 +48,9 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 
 1. The traditional initializer is required; the former spec parenthetical saying
    otherwise was stale. Grammar and parser require it, and `for {}` is a separate
-   headerless infinite form. The iterable grammar and examples currently permit
-   no initializer; clarify whether the initializer requirement also changes those
-   forms before modifying their syntax or claiming they remain valid.
+   headerless infinite form. The requirement applies to traditional loops, not
+   `for`-`in`: the iterable grammar and examples correctly permit omitting the
+   initializer.
 2. The spec describes normal conditional termination as returning the carried
    initializer shape, while `examples/for.tup` says `break` can also contribute
    to its result. Specify compatibility and union behavior across normal exit
