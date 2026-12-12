@@ -606,7 +606,7 @@ untyped integer constants has an integer result; a floating-point operand
 requests floating-point division. Integer quotients round toward zero; for a
 nonzero divisor, the remainder obeys `a = (a / b) * b + (a % b)` over
 mathematical values. Do not infer these semantics from the compiler host language.
-Untyped constant division by zero is a compile-time error; checked operations
+Untyped constant division or remainder by zero is a compile-time error; checked operations
 are excluded from untyped constant folding. At runtime unchecked division by zero
 returns zero, whereas checked division has an error-capable result union.
 Defaulting occurs at a solver boundary; do not silently replace that boundary with

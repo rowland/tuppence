@@ -615,7 +615,7 @@ such a constant expression is reusable at each use like a direct literal binding
 Dividing two untyped integer constants produces an integer result, not a
 floating-point result. To request floating-point division, specify at least one
 operand as a floating-point value. The rounding direction for integer division
-is toward zero. A division by zero requested in an untyped numeric
+is toward zero. Division or remainder by zero requested in an untyped numeric
 constant expression is a compile-time error. Checked operations, including
 `?/`, are not supported by untyped numeric constant folding.
 
@@ -1653,8 +1653,9 @@ constant expression.
 Integer division rounds the quotient toward zero. For a nonzero divisor, the
 integer remainder satisfies `a = (a / b) * b + (a % b)` using the mathematical
 values of the quotient and remainder. For example, `-7 / 3` is `-2` and
-`-7 % 3` is `-1`. This specifies integer quotient and remainder behavior, not
-overflow or remainder-by-zero behavior.
+`-7 % 3` is `-1`. Runtime remainder-by-zero and overflow behavior remain to be
+specified; remainder by zero in an untyped numeric constant expression is a
+compile-time error.
 
 ### Exponentiation (^)
 
