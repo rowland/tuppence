@@ -1,0 +1,3 @@
+lib = import("lib")
+(Local: Unit) = import("lib")
+pick = fn(x: Local) Local { x }
