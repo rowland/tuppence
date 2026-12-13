@@ -6,20 +6,25 @@ source_files:
 primary_module:
   id=1
 types:
-  2 kind=3 name= declaration=0 home_module=0 default_constructor=3 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
+  2 kind=3 name= declaration=0 home_module=0 default_constructor=4 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=5 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
 type_references:
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Count:2,new:3]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Count:2,Other:3,new:4,new:5]
 declarations:
   2 scope=1 kind=3 name=Count owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.extra.tup" declaration_origin_start=0 declaration_origin_end=14 declaration_origin_derived_from=[]
-  3 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.extra.tup" declaration_origin_start=12 declaration_origin_end=14 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Other owner_type=0 exported=true declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=2 declaration_origin_end=16 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.extra.tup" declaration_origin_start=12 declaration_origin_end=14 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=14 declaration_origin_end=16 declaration_origin_derived_from=[]
 bindings:
 functions:
-  1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  1 declaration=4 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=2 target=2
+  declaration=3 target=3
 expressions:
 defaults:
 calls:
@@ -31,7 +36,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=TYPE_NOT_FOUND message=type "Missing" was not found origin_file=2 origin_path=main.tup origin_start=22 origin_end=29 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TYPE_NOT_FOUND message=type "Missing" was not found origin_file=2 origin_path=main.tup origin_start=38 origin_end=45 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:3:21: error[TYPE_NOT_FOUND]: type "Missing" was not found
+main.tup:5:21: error[TYPE_NOT_FOUND]: type "Missing" was not found
