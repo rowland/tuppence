@@ -1,0 +1,3 @@
+take: fn() _ { 1 }
+take: fn(x: any) _ { x }
+take = fn(x: any, y: any) _ { x }

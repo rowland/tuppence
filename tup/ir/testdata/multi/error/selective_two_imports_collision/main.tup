@@ -1,0 +1,2 @@
+(local: first) = import("lib")
+(local: second) = import("other")

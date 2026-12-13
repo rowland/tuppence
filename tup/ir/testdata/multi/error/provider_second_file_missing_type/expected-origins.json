@@ -1,0 +1,4 @@
+[
+  {"module":"lib","name":"Seed","path":"lib.extra.tup","text":"Seed: type ()"},
+  {"module":"lib","name":"Other","path":"lib.tup","text":"Other: type ()"}
+]

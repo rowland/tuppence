@@ -1,0 +1,2 @@
+hidden = fn() _ { 1 }
+visible: fn() _ { 1 }
