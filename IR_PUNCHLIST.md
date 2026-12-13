@@ -50,6 +50,33 @@ exits and function `return` before implementing them. Multi-error accumulation,
 complex control flow, general generics, ownership optimization and broad runtime
 coverage are not prerequisites unless this minimal path demonstrably needs them.
 
+## IR fixture coverage and follow-ups
+
+The data-driven fixture suites under `tup/ir/testdata/` cover indexed semantic
+snapshots and diagnostics, including multi-file and cross-module cases; they do
+not establish execution. The approved fixture batch covers selective-import
+collisions with local values and functions in both orders, competing imports,
+private selections, exported overload sets, a provider-file diagnostic, and
+nested-parameter shadowing. Harness tests cover diagnostic order and status
+checks during golden updates.
+
+The following probes were deliberately not recorded as successful fixtures:
+
+- [ ] Investigate the private local value `local = 1` in a selective-import
+      collision: the collision is diagnosed, but the local value was absent
+      from the indexed snapshot. The fixture uses an exported value instead.
+- [ ] Investigate cross-module alias chains through a parsed structural target:
+      a probe of `First: lib.Seed; Second: First` reported
+      `MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED` and
+      `MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED`. Determine the intended supported
+      boundary before adding a success fixture.
+- [ ] Investigate source `Foo = type(value: 0)` through the no-prolog parsed
+      module pipeline: the probe produced an empty snapshot without a diagnostic.
+      Lower-level tuple-default tests do not establish this end-to-end path.
+- [ ] Once supported, add a fixture that resolves a call through a selectively
+      imported overload alias; the existing fixture records the exported candidate
+      set, not call resolution or execution.
+
 ## Reconciliation at `a3c6e92`
 
 The phase checkboxes below describe **complete outcomes**, not whether work has
