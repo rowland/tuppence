@@ -141,7 +141,10 @@ func (ctx *parserContext) numericTupleLiteral(tokens []tok.Token) (*ast.TupleLit
 			return nil, memberStarts[0], ctx.errorExpecting("dense tuple slots", memberStarts[0])
 		}
 	}
-	return ast.NewTupleLiteral(true, members), rest, nil
+	tuple := ast.NewTupleLiteral(true, members)
+	first, last := ctx.skipTrivia(tokens)[0], tokens[len(tokens)-len(rest)-1]
+	tuple.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return tuple, rest, nil
 }
 
 func numericTupleLiteral(tokens []tok.Token) (*ast.TupleLiteral, []tok.Token, error) {
