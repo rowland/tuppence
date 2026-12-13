@@ -74,8 +74,14 @@ The following probes were deliberately not recorded as successful fixtures:
       Parser-to-index tests cover the source-located missing-`Int` diagnostic and
       atomic failure, plus installed defaults across declarations and files with
       a visible configured integer constructor.
-- [ ] Investigate the separate unsupported/silent tuple-literal default path;
-      preserving parsed-module pending defaults does not establish support for it.
+- [ ] Diagnose unsupported tuple-literal field defaults rather than silently
+      rejecting the type batch. `Foo = type(value: (1, 2))` is accepted by the
+      grammar and preserved as a pending `TupleLiteral`; current type inference
+      cannot lower it, and returns before the existing `TYPE_DEFAULT_PENDING`
+      diagnostic. This also discards otherwise valid sibling declarations in the
+      atomic batch. Test ordinary, nested and labeled tuples with reliable source
+      origins, plus a scalar control. This diagnostic does not implement tuple
+      defaults or settle their evaluation timing and effects.
 - [ ] Once supported, add a fixture that resolves a call through a selectively
       imported overload alias; the existing fixture records the exported candidate
       set, not call resolution or execution.
