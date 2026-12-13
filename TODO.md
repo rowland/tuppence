@@ -100,7 +100,7 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 - [x] is_op
 - [x] pipe_op
 - [x] annotation
-- [x] annotation_value
+- [x] annotation_value (including negative integers and floats)
 - [x] chained_expression
 - [x] binary_expression
 - [x] prec1_expression -> logical_or_expression

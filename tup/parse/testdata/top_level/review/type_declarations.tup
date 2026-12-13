@@ -129,3 +129,17 @@ Bool = type(internal.U8)
 @type:min false
 @type:max true
 Bool = type(internal.U8)
+
+# signed annotation values
+@type:min -65504.0
+Float16: type(internal.F16)
+
+@type:min -65504.0
+Float16: type(internal.F16)
+
+# signed integer minimum
+@type:min -9_223_372_036_854_775_808
+Int64 = type(internal.I64)
+
+@type:min -9_223_372_036_854_775_808
+Int64 = type(internal.I64)

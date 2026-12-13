@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"strconv"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -135,20 +136,52 @@ func (ctx *parserContext) AnnotationValue(tokens []tok.Token) (value ast.Annotat
 		return nil, remainder, err
 	}
 
+	// In metadata the sign is part of the value, not a unary expression.
+	numeric := ctx.skipTrivia(tokens)
+	sign := ctx.peek(numeric)
+	negative := sign.Type == tok.TokOpMinus
+	if negative {
+		numeric = numeric[1:]
+		if ctx.peek(numeric).Type == tok.TokEOL {
+			return nil, tokens, ErrNoMatch
+		}
+	}
 	var integerLiteral *ast.IntegerLiteral
-	if integerLiteral, remainder, err = ctx.IntegerLiteral(tokens); err == nil {
+	if integerLiteral, remainder, err = ctx.IntegerLiteral(numeric); err == nil {
+		if negative {
+			// Parse with the sign: the magnitude of MinInt64 alone overflows int64.
+			base := 0 // Honor explicit 0b, 0o and 0x prefixes.
+			if integerLiteral.Base == 10 {
+				base = 10
+			} // Leading zeros are decimal.
+			n, parseErr := strconv.ParseInt("-"+strings.ReplaceAll(integerLiteral.Value, "_", ""), base, 64)
+			integerLiteral.IntegerValue = n
+			integerLiteral.Overflow = parseErr != nil
+			integerLiteral.Value = "-" + integerLiteral.Value
+			integerLiteral.Length += integerLiteral.StartOffset - sign.Offset
+			integerLiteral.StartOffset = sign.Offset
+		}
 		return integerLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	var floatLiteral *ast.FloatLiteral
-	if floatLiteral, remainder, err = ctx.FloatLiteral(tokens); err == nil {
+	if floatLiteral, remainder, err = ctx.FloatLiteral(numeric); err == nil {
+		if negative {
+			floatLiteral.Value = "-" + floatLiteral.Value
+			floatLiteral.FloatValue = -floatLiteral.FloatValue
+			floatLiteral.Length += floatLiteral.StartOffset - sign.Offset
+			floatLiteral.StartOffset = sign.Offset
+		}
 		return floatLiteral, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
+	if negative {
+		return nil, tokens, ErrNoMatch
+	}
 	var booleanLiteral *ast.BooleanLiteral
 	if booleanLiteral, remainder, err = ctx.BooleanLiteral(tokens); err == nil {
 		return booleanLiteral, remainder, nil

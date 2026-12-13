@@ -25,6 +25,46 @@ Bool = type(internal.U8)
 	}
 }
 
+func TestNegativeAnnotationNumbers(t *testing.T) {
+	const prefix = "@type:min "
+	for text, want := range map[string]any{"-65504.0": -65504.0, "-9_223_372_036_854_775_808": int64(-1 << 63), "-0x80": int64(-128), "-012": int64(-12), "-9_223_372_036_854_775_809": nil} {
+		t.Run(text, func(t *testing.T) {
+			tokens, err := tok.Tokenize([]byte(prefix+text+"\n"), "core.tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			a, rest, err := NamespacedAnnotation(tokens)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if a.String() != prefix+text || rest[0].Type != tok.TokEOF || a.Value.Pos().Offset != len(prefix) || a.Value.End().Offset != len(prefix+text) {
+				t.Fatal(a, a.Value.Pos(), a.Value.End())
+			}
+			switch n := a.Value.(type) {
+			case *ast.IntegerLiteral:
+				if n.Overflow != (want == nil) || !n.Overflow && n.IntegerValue != want {
+					t.Fatal(n.IntegerValue, n.Overflow)
+				}
+			case *ast.FloatLiteral:
+				if n.FloatValue != want {
+					t.Fatal(n.FloatValue)
+				}
+			default:
+				t.Fatalf("unexpected %T", n)
+			}
+		})
+	}
+	for _, bad := range []string{"-", "-false", "-Foo", "--1", "+1", "-\n1"} {
+		tokens, err := tok.Tokenize([]byte(prefix+bad+"\n"), "core.tup")
+		if err != nil {
+			continue
+		}
+		if a, _, err := NamespacedAnnotation(tokens); err == nil {
+			t.Errorf("accepted %s as %v", bad, a)
+		}
+	}
+}
+
 func TestAnnotation(t *testing.T) {
 	tests := []struct {
 		name       string
@@ -58,12 +98,6 @@ func TestAnnotation(t *testing.T) {
 			tokenTypes: []tok.TokenType{tok.TokAt, tok.TokID, tok.TokColonNoSpace, tok.TokID, tok.TokDecLit, tok.TokEOL, tok.TokEOF},
 			want:       ast.NewNamespacedAnnotation("x", "y", ast.NewDecimalLiteral("1", 1, nil, 0, 1)),
 		},
-		// {
-		// 	name:       "namespaced with negative integer value",
-		// 	input:      "@x:y -1\n",
-		// 	tokenTypes: []tok.TokenType{tok.TokAt, tok.TokID, tok.TokColonNoSpace, tok.TokID, tok.TokDecLit, tok.TokEOL, tok.TokEOF},
-		// 	want:       ast.NewNamespacedAnnotation("x", "y", ast.NewDecimalLiteral("1", 1, nil, 0, 1)),
-		// },
 		{
 			name:       "namespaced with float value",
 			input:      "@x:y 1.0\n",
