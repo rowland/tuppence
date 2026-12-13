@@ -36,6 +36,22 @@ main = fn() _ { 1 }`, "aaa.tup": `main = fn() _ { 2 }`, "core.tup": `Thing: type
 		t.Fatal(p.Declarations)
 	}
 }
+func TestPrivateValueAcrossFiles(t *testing.T) {
+	g, err := Load(fixture(t, map[string]string{"app.a.tup": `read = fn() _ { five }`, "app.z.tup": `five = 5`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, report, err := g.Check()
+	if err != nil || len(report.Diagnostics) != 0 || !p.Valid() || len(p.Expressions) != 1 || len(p.Functions) != 1 {
+		t.Fatalf("%v %v expressions=%v", err, report.Formatted, p.Expressions)
+	}
+	expr := p.Expressions[0]
+	decl, ok := p.Declarations.Find(expr.Declaration)
+	if !ok || decl.Name != "five" || decl.Exported || decl.IntegerLiteral == nil || decl.IntegerLiteral.Text != "5" || p.Functions[0].BodyReference != expr.ID || decl.Origin.Primary.File == expr.Origin.Primary.File {
+		t.Fatal(decl, expr)
+	}
+}
+
 func TestCheckDiagnostic(t *testing.T) {
 	g, err := Load(fixture(t, map[string]string{"app.tup": `lib = import("aaa")`, "aaa.a.tup": "", "aaa.z.tup": `Broken = type(value: Missing)`}))
 	if err != nil {

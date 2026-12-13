@@ -533,7 +533,7 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 		if !ok {
 			continue
 		}
-		expr, diag, built := p.buildImportedBodyReference(scope, body, nextExpr)
+		expr, diag, built := p.buildBodyValueReference(scope, body, nextExpr)
 		if diag != nil {
 			p.Diagnostics = append(p.Diagnostics, *diag)
 		}
@@ -636,7 +636,7 @@ func (p *IndexedProgram) lowerStructuredWholeSlotNestedRef(scope Scope, inner *p
 	if inner == nil || len(inner.members) != 1 || inner.members[0].nested != nil || inner.members[0].literal != nil || inner.members[0].ref == nil {
 		return 0, 0, false
 	}
-	expr, diag, built := p.buildImportedBodyReference(scope, *inner.members[0].ref, nextExpr)
+	expr, diag, built := p.buildBodyValueReference(scope, *inner.members[0].ref, nextExpr)
 	if diag != nil {
 		p.Diagnostics = append(p.Diagnostics, *diag)
 	}
@@ -743,7 +743,7 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 			exprCount++
 			current++
 		case member.ref != nil:
-			expr, diag, built := p.buildImportedBodyReference(scope, *member.ref, current)
+			expr, diag, built := p.buildBodyValueReference(scope, *member.ref, current)
 			if diag != nil {
 				p.Diagnostics = append(p.Diagnostics, *diag)
 			}
@@ -905,7 +905,7 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 		exprs := make([]ReferenceExpr, 0, len(body.members))
 		failed := false
 		for _, member := range body.members {
-			expr, diag, built := p.buildImportedBodyReference(scope, member, nextExpr)
+			expr, diag, built := p.buildBodyValueReference(scope, member, nextExpr)
 			if diag != nil {
 				p.Diagnostics = append(p.Diagnostics, *diag)
 			}
@@ -979,8 +979,8 @@ func (p *IndexedProgram) addFunctionBodyScope(fn *Function, nextScope *ScopeID) 
 	return scope, true
 }
 
-func (p *IndexedProgram) buildImportedBodyReference(scope Scope, body parsedValueBodyReference, id ExprID) (ReferenceExpr, *Diagnostic, bool) {
-	target, ok := p.resolveImportedBodyValue(scope, body.qualifier, body.importPath, body.name)
+func (p *IndexedProgram) buildBodyValueReference(scope Scope, body parsedValueBodyReference, id ExprID) (ReferenceExpr, *Diagnostic, bool) {
+	target, ok := p.resolveBodyValue(scope, body.qualifier, body.importPath, body.name)
 	importModule := p.qualifiedImportTarget(scope.ID, body.qualifier)
 	var importBinding BindingID
 	var importOrigin Origin
@@ -1005,7 +1005,7 @@ func (p *IndexedProgram) buildImportedBodyReference(scope Scope, body parsedValu
 	return expr, nil, true
 }
 
-func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importPath, name string) (DeclID, bool) {
+func (p IndexedProgram) resolveBodyValue(scope Scope, qualifier, importPath, name string) (DeclID, bool) {
 	if importPath != "" {
 		target, ok := p.Modules.ResolveImport(scope.Module, importPath, p.ModuleResolution)
 		if !ok || target == scope.Module {
@@ -1036,6 +1036,5 @@ func (p IndexedProgram) resolveImportedBodyValue(scope Scope, qualifier, importP
 		return 0, false
 	}
 	decl, _ := p.Declarations.Find(id)
-	owner, ok := p.Scopes.Find(decl.Scope)
-	return id, ok && owner.Module != scope.Module && decl.hasSupportedValueTemplate()
+	return id, decl.hasSupportedValueTemplate()
 }

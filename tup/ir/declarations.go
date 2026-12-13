@@ -33,7 +33,7 @@ type Declaration struct {
 	OwnerType DeclID
 	Exported  bool
 	Origin    Origin
-	// IntegerLiteral is present only for a supported exported value template.
+	// IntegerLiteral is present only for a supported module value template.
 	IntegerLiteral *IntegerLiteralTemplate
 	// StringLiteral is present only for a supported exported value template.
 	StringLiteral *StringLiteralTemplate
@@ -220,7 +220,7 @@ func (d Declaration) Valid() bool {
 		}
 		span := literal.Origin.Primary
 		sign, base, magnitude, factsOK := integerLiteralFacts(literal.Text)
-		return d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && literal.Origin.Valid() &&
+		return d.Kind == DeclValue && !d.OwnerType.Valid() && literal.Origin.Valid() &&
 			span.End-span.Start == uint32(len(literal.Text)) && d.Origin.Primary.Start < span.Start &&
 			d.Origin.Primary.contains(span) && factsOK && literal.Sign == sign && literal.Base == base && bytes.Equal(literal.Magnitude, magnitude)
 	}

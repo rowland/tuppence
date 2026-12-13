@@ -128,6 +128,14 @@ func (p IndexedProgram) validSelectiveValueAlias(scope Scope, alias ImportAlias)
 }
 
 func (p IndexedProgram) findExportedModuleValue(module ModuleID, name string) (Declaration, bool) {
+	decl, ok := p.findModuleValue(module, name)
+	if !ok || !decl.Exported {
+		return Declaration{}, false
+	}
+	return decl, true
+}
+
+func (p IndexedProgram) findModuleValue(module ModuleID, name string) (Declaration, bool) {
 	var found Declaration
 	for _, owner := range p.Scopes {
 		if owner.Module != module || owner.Kind != ScopeModule || !owner.Initial {
@@ -138,7 +146,7 @@ func (p IndexedProgram) findExportedModuleValue(module ModuleID, name string) (D
 				continue
 			}
 			decl, ok := p.Declarations.Find(entry.Declaration)
-			if found.ID.Valid() || !ok || decl.Scope != owner.ID || decl.Name != name || decl.Kind != DeclValue || !decl.Exported ||
+			if found.ID.Valid() || !ok || decl.Scope != owner.ID || decl.Name != name || decl.Kind != DeclValue ||
 				decl.OwnerType.Valid() || !decl.Valid() || !moduleOwnsOrigin(p.Modules, module, decl.Origin) {
 				return Declaration{}, false
 			}

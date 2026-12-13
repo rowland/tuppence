@@ -78,7 +78,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	for i := range program.Scopes {
 		scope := &program.Scopes[i]
 		if scope.Initial {
-			program.collectParsedExportedValues(parsed[scope.Module], scope, declaredNames[scope.Module], tupleExports[scope.Module])
+			program.collectParsedModuleValues(parsed[scope.Module], scope, declaredNames[scope.Module], tupleExports[scope.Module])
 		}
 	}
 	// Lowercase selections can refer to either values or functions. Publish

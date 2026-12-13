@@ -62,18 +62,13 @@ checks during golden updates.
 
 The following probes were deliberately not recorded as successful fixtures:
 
-- [ ] Index private module values in the supported source subset. The collision
-      diagnostic for `local = 1` is produced by an AST name scan; the value is
-      independently omitted from the returned snapshot because the current value
-      collector handles only exports. This occurs with or without an import and
-      across files. The specification makes top-level values visible to module
-      functions. Start with a single-name immutable integer literal, preserving
-      its non-exported identity and template, and test both collision orders,
-      no collision and privacy. Existing literal-template and snapshot validators
-      assume exports and must be adjusted without exposing private declarations.
-      Local body references, arbitrary initializers, mutation, destructuring and
-      runtime initialization are separate work; a valid partial snapshot does not
-      mean the program has been fully compiled.
+- [x] Index private single-name immutable module integer literals. Preserve the
+      template and private declaration when a selective import collides in either
+      order. `TestPrivateModuleInteger` and `TestPrivateValueAcrossFiles` cover
+      visibility and a direct function-body reference in a sibling source file.
+- [ ] Extend private templates to floats, strings and integer tuples individually;
+      keep cross-module lookup export-only. Arbitrary initializers, mutation,
+      destructuring and runtime initialization remain separate work.
 - [ ] Investigate cross-module alias chains through a parsed structural target:
       a probe of `First: lib.Seed; Second: First` reported
       `MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED` and

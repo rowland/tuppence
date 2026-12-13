@@ -29,10 +29,14 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [x] D. Replace main.go with a testable driver. Exercise exclusive stop flags,
   default all stages, usage errors, syntax vs semantic failures, and real binary.
   Document CLI and limitations in README.
-- [ ] E. Track semantic omissions against IR_PUNCHLIST.md. Start with a private
-  binding read by a function; prove it resolves to that binding, not just that
-  diagnostics are empty. Restore default prolog only after lib/core parses and
-  the intended target aliases resolve. Never fabricate core declarations.
+- [x] E1. Track semantic omissions against IR_PUNCHLIST.md. A direct function
+  body can now reference a private module integer across files by declaration ID.
+- [ ] E2. Restore default prolog only after lib/core parses and intended target
+  aliases resolve. `tup -syntax-check-only lib/core` fails at @type metadata;
+  core-string also fails on []Byte. Decide whether to migrate the library or
+  extend the grammar for metadata before changing either. Do not strip metadata
+  or fabricate core declarations. Test a real Int signature with and without
+  prolog and keep a prolog-free route to bootstrap the library.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

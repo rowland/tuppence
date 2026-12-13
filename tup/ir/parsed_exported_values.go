@@ -76,35 +76,49 @@ func classifyParsedIntegerTupleExport(item ast.Node, scope ScopeID, names map[st
 	return &parsedIntegerTupleExport{tuple: tuple, template: template}
 }
 
-// Only single, immutable exported literal values have a value representation
-// here. Keep declaration identities for unsupported single-name initializers so
-// selection can distinguish an incomplete export from a missing one.
-func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *Scope, names map[string]int, tuples map[ast.Node]*parsedIntegerTupleExport) {
+// Keep unsupported export identities for selection diagnostics. Private values
+// are indexed only for single immutable integer literal bindings so far.
+func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Scope, names map[string]int, tuples map[ast.Node]*parsedIntegerTupleExport) {
 	if syntax == nil {
 		return
 	}
 	next := nextDeclarationID(p.Declarations)
 	for _, item := range syntax.TopLevelItems {
-		wrapped, ok := item.(*ast.ExportAssignment)
-		if !ok {
-			continue
+		wrapped, exported := item.(*ast.ExportAssignment)
+		var assignment *ast.Assignment
+		if exported {
+			assignment = &wrapped.Assignment
+		} else {
+			private, ok := item.(*ast.Assignment)
+			if !ok {
+				continue
+			}
+			if _, ok := private.Right.(*ast.IntegerLiteral); !ok {
+				continue
+			}
+			assignment = private
 		}
-		export := &wrapped.Assignment
-		lhs, ok := export.Left.(*ast.OrdinalAssignmentLHS)
-		if !ok || lhs.RestOperator != nil || len(lhs.Identifiers) != 1 || lhs.Identifiers[0] == nil || lhs.Identifiers[0].Name == "_" || export.Mut {
+		lhs, ok := assignment.Left.(*ast.OrdinalAssignmentLHS)
+		if !ok || lhs.RestOperator != nil || len(lhs.Identifiers) != 1 || lhs.Identifiers[0] == nil || lhs.Identifiers[0].Name == "_" || assignment.Mut {
+			if !exported {
+				continue
+			}
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "EXPORTED_VALUE_DECLARATION_UNSUPPORTED",
-				Message: "only single-name immutable value exports are supported", Origin: parsedImportOrigin(export.Left, p.SourceFiles)})
+				Message: "only single-name immutable value exports are supported", Origin: parsedImportOrigin(assignment.Left, p.SourceFiles)})
 			continue
 		}
 		name := lhs.Identifiers[0].Name
 		origin := parsedImportOrigin(lhs.Identifiers[0], p.SourceFiles)
 		if names[name] != 1 {
+			if !exported {
+				continue
+			}
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "EXPORTED_VALUE_NAME_DUPLICATE",
 				Message: fmt.Sprintf("exported value name %q already bound in this module", name), Origin: origin})
 			continue
 		}
-		decl := Declaration{ID: next, Scope: scope.ID, Name: name, Kind: DeclValue, Exported: true, Origin: origin}
-		rhs := parsedImportOrigin(export.Right, p.SourceFiles)
+		decl := Declaration{ID: next, Scope: scope.ID, Name: name, Kind: DeclValue, Exported: exported, Origin: origin}
+		rhs := parsedImportOrigin(assignment.Right, p.SourceFiles)
 		if classified := tuples[item]; classified != nil {
 			rhs = classified.template.Origin
 		}
@@ -113,22 +127,22 @@ func (p *IndexedProgram) collectParsedExportedValues(syntax *ast.Module, scope *
 		} else {
 			rhs = origin // Some unsupported expression nodes have no parser span.
 		}
-		if literal, ok := export.Right.(*ast.IntegerLiteral); ok {
+		if literal, ok := assignment.Right.(*ast.IntegerLiteral); ok {
 			sign, base, magnitude, factsOK := integerLiteralFacts(literal.Value)
 			if factsOK {
 				decl.IntegerLiteral = &IntegerLiteralTemplate{Text: literal.Value, Origin: rhs, Sign: sign, Base: base, Magnitude: magnitude}
 			}
 		}
-		if literal, ok := export.Right.(*ast.FloatLiteral); ok {
+		if literal, ok := assignment.Right.(*ast.FloatLiteral); ok {
 			decl.FloatLiteral = &FloatLiteralTemplate{Text: literal.Value, Origin: rhs}
 		}
-		if literal, ok := export.Right.(*ast.StringLiteral); ok {
+		if literal, ok := assignment.Right.(*ast.StringLiteral); ok {
 			decl.StringLiteral = &StringLiteralTemplate{Text: literal.Value, Value: literal.StringValue, Origin: rhs}
 		}
 		if classified := tuples[item]; classified != nil {
 			decl.IntegerTuple = classified.template
 		}
-		if !decl.Valid() {
+		if !decl.Valid() || !exported && decl.IntegerLiteral == nil {
 			continue
 		}
 		if !decl.hasSupportedValueTemplate() {

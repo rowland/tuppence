@@ -627,7 +627,7 @@ func (p IndexedProgram) Valid() bool {
 					return false
 				}
 			}
-			id, ok := p.resolveImportedBodyValue(scope, expression.Qualifier, expression.ImportPath, expression.Name)
+			id, ok := p.resolveBodyValue(scope, expression.Qualifier, expression.ImportPath, expression.Name)
 			if !bodyReferences[expression.ID] || !ok || id != expression.Declaration {
 				return false
 			}
@@ -685,8 +685,8 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		if declaration.hasSupportedValueTemplate() {
-			export, ok := p.findExportedModuleValue(scope.Module, declaration.Name)
-			if !ok || export.ID != declaration.ID {
+			value, ok := p.findModuleValue(scope.Module, declaration.Name)
+			if !ok || value.ID != declaration.ID {
 				return false
 			}
 		}
