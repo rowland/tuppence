@@ -1,0 +1,2 @@
+Good = type()
+Foo = type(value: (1, 2))

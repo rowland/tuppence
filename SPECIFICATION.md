@@ -8,7 +8,7 @@
 | type  | error | enum | union | contract |
 | if | else | switch |
 | for | in | break | continue |
-| try | try_break | try_continue |
+| try |
 | mut |
 | import | array | cap | len |
 | it |
@@ -382,6 +382,83 @@ but go out of scope at the end of the block:
 
 A block evaluates to the value of the final expression.
 
+A `return` exits the current function. Its value contributes to the function's
+return-type analysis, not to the evaluated type of an enclosing block or
+conditional expression. Only paths that complete normally contribute values to
+the evaluated type of the block or conditional.
+
+## Conditional Tests
+
+Every expression can be tested in a conditional. Values are true by default;
+the built-in type annotations `@false`, `@true`, and `@bool` specify exceptions:
+
+- Values of a type annotated `@false` are false, and values of a type annotated
+  `@true` are true. Their truth is known at compile time from the type.
+- A type annotated `@bool` must have a `true?` function overload. Its values are
+  tested using that overload, so truth can depend on the value.
+- `Nil` is false. An error declaration, such as
+  `HttpError = error(Int, String)`, is predeclared with `@false`.
+
+An `if` chain evaluates its conditions in source order, once each. It evaluates
+the next condition only when the preceding condition tests false. The first
+condition that tests true selects its block; later conditions and all other
+blocks are skipped. If no condition tests true, the final `else` block is
+evaluated if present. Each evaluated condition's value is used for its truth
+test and the corresponding branch-local `it`. Evaluation preserves observable
+effects and nonlocal exits, even when a condition's truth is known from its type.
+
+Testing a union partitions its possible members according to their truth. In the
+true and false branches, respectively, the implicit identifier `it` denotes
+the tested value constrained to the members possible on that branch. If the
+subset has one member, `it` has that member's type rather than a union type.
+A value-dependent `@bool` member can be possible in both branches.
+For example, testing `?Int` separates `Int` from `Nil`; testing `!Int` separates
+the regular `Int` value from error values. The same applies with another regular
+type in place of `Int`.
+
+Each selected `if` or `else if` branch binds `it` to the value of its own
+condition, narrowed for the true branch. A final `else` binds `it` to the value
+of the last condition tested, narrowed for the false branch. Within each
+condition expression, `it` retains its enclosing lexical binding, if one exists;
+the condition's branch-local `it` is not yet in scope. For example:
+
+    if x > 10 {
+        it  # true: the result of x > 10
+    } else if x > 5 {
+        it  # true: the result of x > 5
+    } else {
+        it  # false: the result of x > 5
+    }
+
+The implicit `it` is lexically scoped and participates in shadowing. Other
+contexts also introduce `it`, including function parameter tuples, switch
+values, and block arguments. An inner binding can shadow an outer one; retain
+the outer value under another name before entering the inner scope when it is
+needed there. These bindings name values; they do not by themselves imply a
+copy or allocation.
+
+This is a rule about the tested value and branch-local `it`, not about the value
+or result type of the entire conditional expression.
+
+If an `if` expression has no final `else` and no condition selects a branch,
+it evaluates to `nil`; its result type therefore includes `Nil`. Its result may
+be ignored, as is common when the selected branch is evaluated for its effects.
+
+A runtime-valued conditional is an expression, not a reusable literal template.
+Its untyped numeric branch results use the ordinary default constructions before
+their result types are joined; an enclosing function result or call parameter
+does not reinterpret those branch literals as a different numeric type. To choose
+another type explicitly, construct it in each relevant branch. Subsequent use of
+the resulting typed value is subject to ordinary conversion rules; narrowing
+conversion behavior is a separate matter.
+
+An implementation may view a union test as dispatch among up to three groups:
+statically true types, statically false types, and `@bool` types whose values
+require `true?` testing. The last group can flow to either source branch. This
+is an implementation model, not a requirement to write a `switch` or introduce
+three source-level branches. Branch code may be monomorphized when needed while
+preserving the source program's behavior.
+
 ## Comments
 
 Tuppence uses `#` to introduce comments, which continue until the end of the line.
@@ -524,6 +601,33 @@ machine-sized value.
 The precise integer-range boundary for the `Float` fallback remains to be
 specified, including its interaction with a shadowed `Int` and byte-array
 constructors.
+
+#### Untyped numeric constant expressions
+
+The compiler evaluates addition, subtraction, and multiplication of untyped
+integer constants at compile time using exact integer arithmetic, without first
+choosing a fixed-width representation. Grouping and unary `+` and `-` preserve
+this untyped constant status. The resulting value remains an untyped integer
+constant: its admissible representations are determined from the result, and
+it may be constructed in the context of a consumer. An immutable binding to
+such a constant expression is reusable at each use like a direct literal binding.
+
+Dividing two untyped integer constants produces an integer result, not a
+floating-point result. To request floating-point division, specify at least one
+operand as a floating-point value. The rounding direction for integer division
+is toward zero. Division or remainder by zero requested in an untyped numeric
+constant expression is a compile-time error. Checked operations, including
+`?/`, are not supported by untyped numeric constant folding.
+
+This rule applies only while the operands are untyped numeric constants. Once an
+operand has a semantic type, overloadable arithmetic uses ordinary lexical
+function lookup and resolution. An optimizer may replace a resolved typed call
+only when it preserves that call's semantics. Compile-time evaluation of other
+operators and floating expressions requires its own rules; it is not specified
+by this integer subset.
+
+The rule does not make a runtime-valued conditional a reusable constant, even
+when its branches contain untyped constants; see *Conditional Tests*.
 
 #### Integers
 
@@ -1271,6 +1375,20 @@ The example above is equivalent to:
         Err
     )
 
+Union membership follows set arithmetic over semantic type identities: combining
+unions flattens their member sets, duplicate members occur only once, and member
+order does not change the set. Aliases denote their target identity; distinct
+nominal types do not become the same member merely because their shapes match.
+This describes semantic membership, not a requirement to discard source order
+from diagnostics or metadata. An `error` placeholder remains open to the error
+types inferred for it; it is not an ordinary concrete member type.
+
+For a conditional, combine the possible values of normally completing branches
+by taking the union of their member sets. A singleton result has that member's
+type rather than requiring a one-member union. A missing `else` contributes
+`Nil`, as described under *Conditional Tests*. Function-return values are
+analyzed separately and are not added to the conditional's result set.
+
 ## Contract Declarations
 
 A `contract` declares a required interface for types that satisfy it:
@@ -1354,11 +1472,24 @@ Tuppence supports several forms of `for` loops:
 ### Traditional for Loops
 
 A conventional `for` loop consists of:
-  - An initializer (optional)
+  - An initializer (mandatory)
   - A condition (mandatory)
   - A step expression (optional, placed either in the loop header or at the end of the block)
 
-The loop returns a value with the same shape as the initializer. The loop exits when the condition becomes false, returning the final value of the block (or the initializer value if the condition is false on the first iteration).
+A condition-only traditional loop without an initializer is not a defined form.
+An infinite `for` may instead omit the header entirely.
+
+On normal termination, when the condition becomes false, the loop returns the
+final loop-carried value, which has the initializer's shape. If the condition is
+false on the first iteration, it returns the initializer value.
+
+A `break` exits the loop immediately and supplies its result instead of waiting
+for the conditional exit. `break` without an expression supplies `nil`. The
+loop's result type includes both the type of its normal result and the types of
+values supplied by its `break` expressions. Distinct types form a union; multiple
+breaks can therefore add several alternatives, including `Nil` for a bare
+`break`. The loop-carried step must still be compatible with the initializer;
+a break value need not have its shape.
 
 Example:
 
@@ -1394,6 +1525,23 @@ Example with tuple initializer breaking with a single value:
 
 If `break` is used without an expression, the loop returns `nil`.
 
+### Continue Expressions
+
+In a loop with a loop-carried value, `continue` without an expression is
+equivalent to `continue nil`; it does not implicitly reuse the current value.
+The supplied continuation value must be compatible with the carried value, so
+bare `continue` is an error when `nil` is incompatible with it.
+
+In a loop without a loop-carried value, a bare `continue` is allowed, but
+`continue` with an expression is an error, including `continue nil`. There is
+no next loop-carried value to supply in that case.
+
+`continue` ends the current body and, when the loop carries a value, supplies
+the next loop-carried value directly. It bypasses the step expression whether
+it appears in the header or at the end of the body. In a `for`...`in` loop,
+it does not bypass iteration: the next iteration still obtains its next value
+from the iterable.
+
 ### for ... in loops
 
 The `for`...`in` loop is designed for iterating over iterable collections and ranges. The syntax mirrors conventional `for` loops but replaces the condition with an iterable expression.
@@ -1420,13 +1568,24 @@ This behaves as:
   - The loop accumulates acc + n at each step.
   - The final value of acc is returned.
 
+With an initializer, normal completion returns the final loop-carried value;
+if the iterable produces no elements, it returns the initializer value. A
+`break` instead exits immediately with its supplied value, or `nil` when no
+expression is supplied. The loop's result type combines the normal result type
+with the types of its break values, forming a union when those types differ.
+The step must remain compatible with the initializer; a break value need not
+have the initializer's shape.
+
 Similarly, an index can be managed alongside iteration:
 
     for i = 0; a, b in collection; i + 1 {
         print(i, a, b)
     }
 
-If no initializer is present, the loop evaluates to `nil`.
+If no initializer is present, normal completion evaluates to `nil`. A `break`
+instead exits immediately with its supplied value, or `nil` when no expression
+is supplied. The loop's result type includes `Nil` and the types supplied by
+its `break` expressions; distinct types form a union.
 
 ## Switch and Pattern Matching
 
@@ -1460,26 +1619,25 @@ When the handled cases exhaust all members of a union, an `else` block is not re
 
 ## Try Expressions
 
-Tuppence provides three related forms for propagating error-like return values:
+Tuppence provides `try` for propagating error-like return values:
 
     value = try read_value()
-    sum = for acc = 0; item in items { acc + try_break validate(item) }
-    total = for acc = 0; item in items { acc + try_continue maybe_value(item) }
 
 `try expression` evaluates the expression and returns early from the current function when the result is
 an `error` member. Otherwise it yields the non-error value.
 
-`try_break expression` behaves similarly inside a loop, but breaks out of the loop instead of returning
-from the current function.
+`try` takes a full expression, including when it appears as an operand of a binary
+operator. For example, `sum + try read_value() + extra` groups as
+`sum + (try (read_value() + extra))`. To apply `try` to just the call, write
+`sum + (try read_value()) + extra`.
 
-`try_continue expression` skips the current loop iteration when the expression yields an `error` member.
-
-These forms also distribute through chained expressions such as member access and `|>` pipelines.
+`try` also distributes through chained expressions such as member access and `|>` pipelines.
 
 ## Operator Details
 
 Overloadable operators are syntactic sugar for unqualified function calls,
-with the same lexical lookup as the corresponding spelled-out call, not UFCS.
+with the same lexical lookup as the corresponding spelled-out call, not UFCS,
+except for the untyped constant operations specified under *Simple Literals*.
 Most operators delegate to functions that can be redefined, except for certain core operators that must
 be handled by the compiler (e.g., `=`, `.` for dereferencing, and logical short-circuiting operators `&&` and `||`).
 
@@ -1523,9 +1681,23 @@ Arithmetic operators are function calls:
     div(8, 2)   # 4
     mod(10, 3)  # 1
 
-The checked arithmetic versions (`?+`, `?-`, etc.) return an error instead of overflowing.
+The intended core numeric library provides checked arithmetic versions (`?+`,
+`?-`, etc.) that can return an error, and unchecked division that returns zero
+for a zero divisor. These are library behaviors, not compiler-enforced semantics
+for every overload: typed operators resolve to the functions in lexical scope,
+and replacement types or functions may define different rules. This does not
+override the compile-time error for division by zero in an untyped numeric
+constant expression.
 
     checked_add(Int32.max, 1)  # error
+
+Untyped integer constant division rounds the quotient toward zero. For a nonzero
+divisor, its remainder satisfies `a = (a / b) * b + (a % b)` using mathematical
+values. For example, `-7 / 3` is `-2` and `-7 % 3` is `-1`. The intended core
+integer operations follow the same quotient and remainder convention, but typed
+operations use the selected overload's behavior. Runtime remainder-by-zero and
+overflow behavior for the core library remain to be specified; remainder by zero
+in an untyped numeric constant expression is a compile-time error.
 
 ### Exponentiation (^)
 
@@ -1620,19 +1792,8 @@ Using the operator:
     !true   # false
     !false  # true
 
-For user-defined types, the `!` operator invokes the `not` function if the type is annotated with `@bool`:
-
-    UserDefined = type (x: Int)
-
-    not[Bool, UserDefined] = fn(u: UserDefined) Bool {
-        u.x == 0
-    }
-
-    a = UserDefined(0)
-    b = UserDefined(42)
-
-    !a   # true
-    !b   # false
+For a value `foo` whose type is annotated with `@bool`, `!foo` means
+`not(true?(foo))`.
 
 #### Bitwise Negation (~)
 

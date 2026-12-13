@@ -15,7 +15,7 @@ func NewRangeBound(value Expression) *RangeBound {
 }
 
 func (r *RangeBound) String() string {
-	return r.Value.String()
+	return postfixReceiverString(r.Value)
 }
 
 // range = range_bound ".." range_bound .

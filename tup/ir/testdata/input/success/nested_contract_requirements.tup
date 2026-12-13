@@ -1,0 +1,7 @@
+Addable[a] = contract(
+  add[a] = fn(a, a) a
+)
+HasID = contract(
+  id[a]: Addable[a]
+)
+get[HasID] = fn(v: HasID) _ { add(v.id, v.id) }

@@ -42,3 +42,55 @@ Each `.tup` input file contains curated top-level items labeled with `# case nam
 matching output file contains the current AST serialization for the same cases. These fixtures are
 intended to be curated, high-value examples of what the parser can currently parse; they are not
 meant to be exhaustive.
+
+## Indexed IR fixtures
+
+`tup/ir/testdata/input/success/` and `tup/ir/testdata/input/error/` contain one
+complete Tuppence module per `.tup` fixture, expected to produce no diagnostics or
+at least one diagnostic, respectively. Fixtures are discovered automatically; each
+category must be nonempty. `tup/ir/testdata/output/` mirrors these categories and
+contains the corresponding indexed semantic snapshot and formatted diagnostics,
+named after the input with a `.txt` extension. The fixtures use a fixed
+`main.tup` logical path and target, with the implicit prolog disabled. They exercise
+selected semantic indexing, not full compilation or execution. Each error input has
+an adjacent `<name>.expected-codes.txt` listing its nonempty expected diagnostic
+codes in order, one per line; repeated codes must be listed repeatedly. Diagnostic
+status, codes, order, and count are checked before any golden is updated. A
+successful snapshot is not proof that all source expressions were indexed; the
+structure of type-comparison call
+arguments, for example, is not visible in these dumps. These fixtures do not
+configure prologs. Exported float templates are retained by the IR but their literal details
+are not currently shown in `Dump()`.
+
+Check or refresh the snapshots from `tup/`:
+
+```sh
+go test ./ir -run '^TestIRFixtures$'
+UPDATE_IR_GOLDEN=1 go test ./ir -run '^TestIRFixtures$'
+```
+
+Multi-file fixtures live in `tup/ir/testdata/multi/{success,error}/<case>/`.
+Each case is a directory of `.tup` inputs (including optional subdirectories) and
+its own `golden.txt`; directories are discovered automatically. Logical file
+paths are relative to the case directory, and files with the same module prefix
+are parsed together, using the real target index to assign file and module IDs.
+Each case must provide a `main` module. The target is linux/amd64, with no
+configured prolog; target-filtered inputs are rejected. The category declares
+whether diagnostics are expected. Each error case must also have a nonempty
+`expected-codes.txt`, listing the expected diagnostic codes in order (one per
+line, repeated for repeated diagnostics). The harness compares the full sequence,
+including count, before writing a golden, even in update mode. Missing or empty
+expectations fail; update mode can create a missing `golden.txt` only after these
+checks pass. The golden captures the indexed snapshot and exact source-formatted diagnostics.
+A case may include `expected-origins.json` to check declaration origins against
+source bytes and their corresponding dump lines; see `split_provider` for the
+format. The check currently requires a unique declaration name within a module.
+This tests indexing and resolution, not execution.
+
+```sh
+go test ./ir -run '^TestIRMultiFixtures$'
+UPDATE_IR_GOLDEN=1 go test ./ir -run '^TestIRMultiFixtures$'
+```
+
+Review generated output against the source and intended behavior before committing;
+updating a golden does not establish that the behavior is correct.

@@ -82,7 +82,7 @@ func (p *LogicalOrExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" || ")
 		}
-		builder.WriteString(operand.String())
+		builder.WriteString(operatorOperandString(operand))
 	}
 	return builder.String()
 }
@@ -107,7 +107,7 @@ func (p *LogicalAndExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" && ")
 		}
-		builder.WriteString(operand.String())
+		builder.WriteString(operatorOperandString(operand))
 	}
 	return builder.String()
 }
@@ -141,7 +141,7 @@ func NewAddSubExpression(left Expression, operator AddSubOp, right Expression) *
 }
 
 func (p *AddSubExpression) String() string {
-	return fmt.Sprintf("%s %s %s", p.Left, p.Operator, p.Right)
+	return fmt.Sprintf("%s %s %s", operatorOperandString(p.Left), p.Operator, operatorOperandString(p.Right))
 }
 
 // mul_div_expression = pow_expression { mul_div_op pow_expression } .
@@ -163,7 +163,22 @@ func NewMulDivExpression(left Expression, operator MulDivOp, right Expression) *
 }
 
 func (p *MulDivExpression) String() string {
-	return fmt.Sprintf("%s %s %s", p.Left, p.Operator, p.Right)
+	return fmt.Sprintf("%s %s %s", operatorOperandString(p.Left), p.Operator, operatorOperandString(p.Right))
+}
+
+func operatorOperandString(expression Expression) string {
+	s := expression.String()
+	switch expression.(type) {
+	case *AddSubExpression, *MulDivExpression, *PowExpression, *UnaryExpression,
+		*TryExpression, *LogicalOrExpression, *LogicalAndExpression,
+		*TypeComparison, *RelationalComparison, *ChainedExpression, *IfExpression,
+		*ReturnExpression, *BreakExpression, *ContinueExpression, *TypeofExpression,
+		*ImportExpression, *ArrayFunctionCall, *TypeConstructorCall, *MetaExpression,
+		*SwitchExpression, *ForExpression, *InlineForExpression, *Range:
+		return "(" + s + ")"
+	default:
+		return s
+	}
 }
 
 // pow_expression = unary_expression { "^" unary_expression } .
@@ -186,7 +201,7 @@ func (p *PowExpression) String() string {
 		if i > 0 {
 			builder.WriteString(" ^ ")
 		}
-		builder.WriteString(operand.String())
+		builder.WriteString(operatorOperandString(operand))
 	}
 	return builder.String()
 }
@@ -218,7 +233,7 @@ func NewTypeComparison(left Expression, right TypePredicate) *TypeComparison {
 }
 
 func (t *TypeComparison) String() string {
-	return fmt.Sprintf("%s is %s", t.Left, t.Right)
+	return fmt.Sprintf("%s is %s", operatorOperandString(t.Left), t.Right)
 }
 
 // relational_comparison = add_sub_expression { rel_op add_sub_expression } .
@@ -239,7 +254,7 @@ func NewRelationalComparison(left Expression, operator RelOp, right Expression) 
 }
 
 func (r *RelationalComparison) String() string {
-	return fmt.Sprintf("%s %s %s", r.Left, r.Operator, r.Right)
+	return fmt.Sprintf("%s %s %s", operatorOperandString(r.Left), r.Operator, operatorOperandString(r.Right))
 }
 
 // binary_expression = chained_expression .
@@ -264,7 +279,7 @@ func NewUnaryExpression(operator UnaryOp, expression Expression) *UnaryExpressio
 }
 
 func (u *UnaryExpression) String() string {
-	return u.Operator.String() + u.Expression.String()
+	return u.Operator.String() + operatorOperandString(u.Expression)
 }
 
 // chained_expression = logical_or_expression { "|>" function_call } .
@@ -285,7 +300,7 @@ func NewChainedExpression(initial Node, functionCalls []*FunctionCall) *ChainedE
 
 func (c *ChainedExpression) String() string {
 	var builder strings.Builder
-	builder.WriteString(c.Initial.String())
+	builder.WriteString(postfixReceiverString(c.Initial))
 
 	for _, functionCall := range c.FunctionCalls {
 		builder.WriteString(" |> ")

@@ -151,7 +151,7 @@ func (l *LabeledAssignmentLHS) String() string {
 		if i > 0 {
 			builder.WriteString(", ")
 		}
-		builder.WriteString(rename.Name())
+		builder.WriteString(rename.String())
 	}
 	builder.WriteString(")")
 	return builder.String()

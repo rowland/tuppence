@@ -29,7 +29,7 @@ func NewFunctionCall(
 
 func (f *FunctionCall) String() string {
 	var builder strings.Builder
-	builder.WriteString(f.Function.String())
+	builder.WriteString(postfixReceiverString(f.Function))
 
 	if f.ParameterTypes != nil {
 		builder.WriteString(f.ParameterTypes.String())

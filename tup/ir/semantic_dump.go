@@ -78,7 +78,12 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("declarations:\n")
 	for _, declaration := range p.Declarations {
-		fmt.Fprintf(&out, "  %d scope=%d kind=%d name=%s owner_type=%d exported=%t", declaration.ID, declaration.Scope, declaration.Kind, declaration.Name, declaration.OwnerType, declaration.Exported)
+		span := declaration.Origin.Primary
+		originPath := ""
+		if file, ok := p.SourceFiles.Find(span.File); ok {
+			originPath = file.Path
+		}
+		fmt.Fprintf(&out, "  %d scope=%d kind=%d name=%s owner_type=%d exported=%t declaration_origin_file=%d declaration_origin_path=%q declaration_origin_start=%d declaration_origin_end=%d declaration_origin_derived_from=%v", declaration.ID, declaration.Scope, declaration.Kind, declaration.Name, declaration.OwnerType, declaration.Exported, span.File, originPath, span.Start, span.End, declaration.Origin.DerivedFrom)
 		if literal := declaration.IntegerLiteral; literal != nil {
 			span := literal.Origin.Primary
 			fmt.Fprintf(&out, " integer_literal=%q sign=%d base=%d magnitude=%x origin_file=%d origin_start=%d origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)

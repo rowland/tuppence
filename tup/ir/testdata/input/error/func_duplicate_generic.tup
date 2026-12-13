@@ -1,0 +1,2 @@
+pick[t] = fn(value: t) t { value }
+pick[u] = fn(x: u, y: u) u { x }

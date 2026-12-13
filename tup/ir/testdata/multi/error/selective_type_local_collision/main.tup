@@ -1,0 +1,2 @@
+(Local: Unit) = import("lib")
+Local = type ()

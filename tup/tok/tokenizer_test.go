@@ -289,10 +289,16 @@ func TestIdentifiers(t *testing.T) {
 	})
 }
 
+func TestRemovedTryLoopKeywordsAreIdentifiers(t *testing.T) {
+	testTokenizeSeq(t, "try_break try_continue try", []TokenType{
+		TokID, TokID, TokKwTry,
+	})
+}
+
 func TestKeywords(t *testing.T) {
 	testTokenizeSeq(t,
 		"array break continue contract else enum error fn for fx if in inline it "+
-			"import mut return switch try try_break try_continue type typeof union",
+			"import mut return switch try type typeof union",
 		[]TokenType{
 			TokKwArray,
 			TokKwBreak,
@@ -313,8 +319,7 @@ func TestKeywords(t *testing.T) {
 			TokKwReturn,
 			TokKwSwitch,
 			TokKwTry,
-			TokKwTryBreak,
-			TokKwTryContinue,
+
 			TokKwType,
 			TokKwTypeof,
 			TokKwUnion,

@@ -1,0 +1,3 @@
+Count = type()
+identity = fn(x: Count) Count { x }
+bad = fn(n: Count) Count { identity(n + n) }

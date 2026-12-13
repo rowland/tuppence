@@ -1,0 +1,6 @@
+Item = type()
+Dynamic = []Item
+Fixed = [2]Item
+Choice = Item | Fixed
+Pair = type(left: Item, right: Item)
+Nested = type(payload: ((Item, Item), Item))

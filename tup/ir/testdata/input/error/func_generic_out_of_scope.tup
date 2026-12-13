@@ -1,0 +1,2 @@
+identity[t] = fn(value: t) t { value }
+other = fn(value: t) t { value }

@@ -1,0 +1,2 @@
+Other: type ()
+provider_bad = fn(x: Seed) Missing { x }

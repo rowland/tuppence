@@ -84,8 +84,6 @@ in	Used in for ... in loops
 break	Exits a loop
 continue	Skips an iteration in a loop
 try	Try expression for error handling
-try_break	Special break for error handling in loops
-try_continue	Special continue for error handling in loops
 mut	Marks an identifier for reassignment (compiler-generated substitution)
 import	Imports a module
 array	Used for defining array types

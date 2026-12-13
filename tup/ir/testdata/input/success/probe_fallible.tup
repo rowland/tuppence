@@ -1,0 +1,4 @@
+Item = type()
+Other = type()
+shorthand = fn(x: Item) !Item { x }
+combined = fn(x: Item) Item | Other | error { x }

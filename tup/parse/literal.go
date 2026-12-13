@@ -98,13 +98,19 @@ func (ctx *parserContext) TupleLiteral(tokens []tok.Token) (tupleLiteral *ast.Tu
 	}
 
 	if members, remainder, err = ctx.emptyTuple(tokens); err == nil {
-		return ast.NewTupleLiteral(false, members), remainder, nil
+		tuple := ast.NewTupleLiteral(false, members)
+		first, last := ctx.skipTrivia(tokens)[0], tokens[len(tokens)-len(remainder)-1]
+		tuple.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		return tuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
 
 	if members, remainder, err = ctx.labeledTupleMembers(tokens); err == nil {
-		return ast.NewTupleLiteral(true, members), remainder, nil
+		tuple := ast.NewTupleLiteral(true, members)
+		first, last := ctx.skipTrivia(tokens)[0], tokens[len(tokens)-len(remainder)-1]
+		tuple.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		return tuple, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}

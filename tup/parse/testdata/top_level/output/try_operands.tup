@@ -1,0 +1,15 @@
+# try as the right operand in a loop-style sum
+_ = sum + (try process_item(item))
+
+# parentheses delimit the expression handled by try
+_ = (sum + (try process_item(item))) + extra
+
+# an unparenthesized try takes the remaining expression
+_ = sum + (try process_item(item) + extra)
+
+# original loop example
+process_items = fn(items: []Int) Int | error {
+    for sum = 0; item in items {
+        sum + (try process_item(item))
+    }
+}

@@ -1,0 +1,8 @@
+# grouped logical operand
+_ = (a || b) && c
+
+# grouped comparison as an operand of another comparison
+_ = (a < b) == c
+
+# a try operand followed by another logical operand
+_ = a && (try f()) && c

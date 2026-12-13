@@ -104,6 +104,7 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 			maps.Copy(collected.importRHS, part.importRHS)
 		}
 		collected.Structured = append(collected.Structured, part.Structured...)
+		collected.PendingDefaults = append(collected.PendingDefaults, part.PendingDefaults...)
 		collected.Diagnostics = append(collected.Diagnostics, part.Diagnostics...)
 		next++
 	}

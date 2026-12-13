@@ -1,0 +1,5 @@
+Count = type()
+Tag = type()
+pick[Count] = fn(x: Count) Count { x }
+pick[Tag] = fn(x: Tag) Tag { x }
+use = fn(n: Count) Count { pick[Count](n) }

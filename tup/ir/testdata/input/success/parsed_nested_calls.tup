@@ -1,0 +1,5 @@
+Count = type()
+inner = fn(x: Count) Count { x }
+middle = fn(x: Count) Count { x }
+outer = fn(x: Count) Count { x }
+use = fn(n: Count) Count { outer(middle(inner(n))) }

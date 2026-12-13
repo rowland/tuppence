@@ -12,6 +12,23 @@
 - [x] CompoundAssignment
 - [ ] BuiltinFunctionCall
 - [ ] UFCSFunctionCall (or in CST?)
+- [x] Preserve grouped receivers and callees when printing postfix expressions:
+      member access, indexed and safe-indexed access, tuple updates, and calls.
+      Structural parse/print/reparse tests cover grouped operands and numeric members.
+- [x] Preserve grouped pipeline inputs when printing chained expressions,
+      with structural parse/print/reparse checks and complete token consumption.
+- [x] Preserve grouped expressions when printing range end bounds; test nested
+      operators, `try`, ranges, and use inside a conditional.
+- [x] Parse a grouped range start such as `(a + b)..c` as a range rather than
+      leaving `..c` unconsumed; the grammar permits postfix-expression bounds.
+- [x] Separate float receivers from numeric selectors with whitespace when
+      printing (`1.5 .0`), matching integer numeric-member disambiguation.
+- [x] Make `MetaExpression.String()` deterministic by printing keys sorted.
+- [x] Preserve rename originals when printing labeled assignment LHS
+      (`(a: b)`, function-block params, for/inline-for loop vars).
+- [x] Reparse pretty-printed blocks whose first statement is a labeled
+      assignment after `{` newline (skip statement separators before each
+      Statement so OpenParen sees `(`).
 
 ## AST / parse / test
 

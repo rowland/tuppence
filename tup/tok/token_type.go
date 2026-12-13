@@ -84,31 +84,30 @@ const (
 	TokTypeID // ID
 
 	// Keywords
-	TokKwArray       // array
-	TokKwBreak       // break
-	TokKwContinue    // continue
-	TokKwContract    // contract
-	TokKwElse        // else
-	TokKwEnum        // enum
-	TokKwError       // error
-	TokKwFn          // fn
-	TokKwFx          // fx
-	TokKwFor         // for
-	TokKwIf          // if
-	TokKwIn          // in
-	TokKwInline      // inline
-	TokKwIs          // is
-	TokKwIt          // it
-	TokKwImport      // import
-	TokKwMut         // mut
-	TokKwReturn      // return
-	TokKwSwitch      // switch
-	TokKwTry         // try
-	TokKwTryBreak    // try_break
-	TokKwTryContinue // try_continue
-	TokKwType        // type
-	TokKwTypeof      // typeof
-	TokKwUnion       // union
+	TokKwArray    // array
+	TokKwBreak    // break
+	TokKwContinue // continue
+	TokKwContract // contract
+	TokKwElse     // else
+	TokKwEnum     // enum
+	TokKwError    // error
+	TokKwFn       // fn
+	TokKwFx       // fx
+	TokKwFor      // for
+	TokKwIf       // if
+	TokKwIn       // in
+	TokKwInline   // inline
+	TokKwIs       // is
+	TokKwIt       // it
+	TokKwImport   // import
+	TokKwMut      // mut
+	TokKwReturn   // return
+	TokKwSwitch   // switch
+	TokKwTry      // try
+
+	TokKwType   // type
+	TokKwTypeof // typeof
+	TokKwUnion  // union
 
 	// Literals
 	TokBinLit       // 10101010
@@ -217,31 +216,30 @@ var TokenTypes = map[TokenType]string{
 	TokTypeID: "type_identifier",
 
 	// Keywords
-	TokKwArray:       "array",
-	TokKwBreak:       "break",
-	TokKwContinue:    "continue",
-	TokKwContract:    "contract",
-	TokKwElse:        "else",
-	TokKwEnum:        "enum",
-	TokKwError:       "error",
-	TokKwFn:          "fn",
-	TokKwFx:          "fx",
-	TokKwFor:         "for",
-	TokKwIf:          "if",
-	TokKwIn:          "in",
-	TokKwInline:      "inline",
-	TokKwIs:          "is",
-	TokKwIt:          "it",
-	TokKwImport:      "import",
-	TokKwMut:         "mut",
-	TokKwReturn:      "return",
-	TokKwSwitch:      "switch",
-	TokKwTry:         "try",
-	TokKwTryBreak:    "try_break",
-	TokKwTryContinue: "try_continue",
-	TokKwType:        "type",
-	TokKwTypeof:      "typeof",
-	TokKwUnion:       "union",
+	TokKwArray:    "array",
+	TokKwBreak:    "break",
+	TokKwContinue: "continue",
+	TokKwContract: "contract",
+	TokKwElse:     "else",
+	TokKwEnum:     "enum",
+	TokKwError:    "error",
+	TokKwFn:       "fn",
+	TokKwFx:       "fx",
+	TokKwFor:      "for",
+	TokKwIf:       "if",
+	TokKwIn:       "in",
+	TokKwInline:   "inline",
+	TokKwIs:       "is",
+	TokKwIt:       "it",
+	TokKwImport:   "import",
+	TokKwMut:      "mut",
+	TokKwReturn:   "return",
+	TokKwSwitch:   "switch",
+	TokKwTry:      "try",
+
+	TokKwType:   "type",
+	TokKwTypeof: "typeof",
+	TokKwUnion:  "union",
 
 	// Literals
 	TokBinLit:       "binary_literal",

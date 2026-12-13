@@ -15,6 +15,160 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - Add invalid-fixture tests for every verifier invariant, not only valid examples.
 - Keep parser goldens separate from IR goldens; update `TODO.md` only for covered work.
 
+## First executable milestone — print an integer
+
+Aim for the smallest real source-to-execution path that prints a decimal integer,
+then expand it in small tested slices. This is a milestone, not a decision that
+all other existing IR work should be discarded or that the whole language subset
+is fixed in advance.
+
+A parser probe at `63b1a6d` accepted `main = fn() _ { print(42) }` via
+`go run . <file>` from `tup/`, exiting successfully with **no output**. This
+only demonstrates syntax acceptance: `tup/main.go` reads and parses files; it
+neither selects an entry point nor compiles or executes them. The spelling is a
+candidate probe, not a settled entry-point, `print` API, or integer-type contract.
+Examples use `print(...)`, but no print implementation was found in `lib/`.
+
+- [ ] Establish the smallest source/entry-point and integer-output contract,
+      including output bytes and integer bounds; do not infer semantics from a
+      parser success. Decide how `print` is declared and provided to the program.
+- [ ] Trace the accepted source through semantic indexing and call resolution;
+      identify and cover the exact existing and missing paths for the chosen form.
+- [ ] Reject unsupported constructs explicitly with a source-located diagnostic
+      rather than silently dropping them. Reporting one useful error is acceptable
+      initially; multi-error recovery is a later improvement.
+- [ ] Implement the smallest checked-to-executable path, including the required
+      output/runtime interface and build/run integration. Reuse existing semantic
+      work where applicable; do not treat a parser or IR unit test as execution.
+- [ ] Add an end-to-end test that compiles and runs the chosen source, asserts exact
+      output and exit status, and proves unsupported input fails diagnostically.
+      Keep parser, IR and runtime tests distinct.
+
+The current design direction has no labeled or multi-level `break` feature.
+Avoid inventing one; separately establish the existing rules for ordinary loop
+exits and function `return` before implementing them. Multi-error accumulation,
+complex control flow, general generics, ownership optimization and broad runtime
+coverage are not prerequisites unless this minimal path demonstrably needs them.
+
+## IR fixture coverage and follow-ups
+
+The data-driven fixture suites under `tup/ir/testdata/` cover indexed semantic
+snapshots and diagnostics, including multi-file and cross-module cases; they do
+not establish execution. The approved fixture batch covers selective-import
+collisions with local values and functions in both orders, competing imports,
+private selections, exported overload sets, a provider-file diagnostic, and
+nested-parameter shadowing. Harness tests cover diagnostic order and status
+checks during golden updates.
+
+The following probes were deliberately not recorded as successful fixtures:
+
+- [ ] Index private module values in the supported source subset. The collision
+      diagnostic for `local = 1` is produced by an AST name scan; the value is
+      independently omitted from the returned snapshot because the current value
+      collector handles only exports. This occurs with or without an import and
+      across files. The specification makes top-level values visible to module
+      functions. Start with a single-name immutable integer literal, preserving
+      its non-exported identity and template, and test both collision orders,
+      no collision and privacy. Existing literal-template and snapshot validators
+      assume exports and must be adjusted without exposing private declarations.
+      Local body references, arbitrary initializers, mutation, destructuring and
+      runtime initialization are separate work; a valid partial snapshot does not
+      mean the program has been fully compiled.
+- [ ] Investigate cross-module alias chains through a parsed structural target:
+      a probe of `First: lib.Seed; Second: First` reported
+      `MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED` and
+      `MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED`. Determine the intended supported
+      boundary before adding a success fixture.
+- [x] Preserve parsed-module tuple-field `PendingDefaults` during aggregation.
+      Parser-to-index tests cover the source-located missing-`Int` diagnostic and
+      atomic failure, plus installed defaults across declarations and files with
+      a visible configured integer constructor.
+- [x] Diagnose unsupported tuple-literal field defaults during type inference with
+      `TYPE_DEFAULT_PENDING`, preserving batch atomicity. Parser-to-index tests
+      cover ordinary, nested and labeled tuples, source origins and a scalar control.
+- [ ] Implement tuple-literal field default lowering; decide evaluation timing and
+      effects before assigning semantics.
+- [ ] Once supported, add a fixture that resolves a call through a selectively
+      imported overload alias; the existing fixture records the exported candidate
+      set, not call resolution or execution.
+
+## Reconciliation at `a3c6e92`
+
+The phase checkboxes below describe **complete outcomes**, not whether work has
+started. The following inventory records partial progress at the audited commit;
+paths name implementation and focused tests, not end-to-end execution evidence.
+A `[x]` on an explicitly narrow slice does not imply that its broader phase is done.
+
+- **Phase 0 — contract:** The design records proposed semantic/SSA separation,
+  and `IR_OWNERSHIP.md` records unresolved ownership questions. Proposal or
+  documentation is not approval of every policy. Conditional numeric defaulting
+  is specified for its stated boundary, not for every inference context.
+- **Phase 1 — semantic foundation (partial):** Zero-invalid IDs and span values
+  exist (`tup/ir/ids.go`, `ids_test.go`, `source.go`). Source-file metadata,
+  origins, and diagnostic records exist (`source_files.go`, `source_test.go`,
+  `diagnostics.go`, `diagnostics_test.go`); immutable source contents, a validated
+  origin table, and full related-location integration remain open. `IndexedProgram`
+  validates substantial cross-table invariants (`semantic.go`), but exposes mutable
+  tables and is not an immutable freeze boundary. Scopes, declarations, visibility,
+  binding-version records, selected expression forms, and deterministic indexed
+  dumps have focused coverage (`scopes.go`, `ast_declarations.go`,
+  `binding_table_test.go`, `semantic_dump_test.go`); source-backed rebinding,
+  snapshot isolation, later-stage wrappers, and complete coverage remain open.
+- **Phase 2 — types and checking (partial):** Nominal, tuple, array, union,
+  generic/projection and related types, tuple schemas, and exact literal facts are
+  represented (`types.go`, `tuple_schemas.go`, `declarations.go`; tests in
+  `semantic_tuple_test.go`, `semantic_union_test.go`, `integer_literal_facts_test.go`).
+  Selected type construction, applicability and call plans exist; this is not a
+  general canonical interner, constraint solver, recursive inference, or general
+  purity and cleanup analysis (`result_type_constructors.go`,
+  `operation_applicability.go`, `call_resolution.go`).
+- **Phase 3 — resolution (partial):** Lexical lookup, selected overload tiers,
+  diagnostics, argument/default mapping, generic field and operation requirements,
+  and narrow parsed-operator support exist (`function_lookup.go`,
+  `call_resolution.go`, `generic_contracts.go`, `parsed_operator.go`, with
+  corresponding tests). General resolution, specialization, unsupported forms and
+  complete source-backed traversal remain open. In particular, unsupported plain
+  call heads and some generic-body arguments can currently be silently skipped
+  (`parsed_call_sites.go`); no claim of fail-closed traversal is made.
+- **Control flow:** The checked specification/audit tasks below record language
+  rules and source investigation. Parser/AST coverage is not semantic analysis or
+  execution. The indexed call walker does not traverse control-flow bodies
+  (`parsed_call_sites.go`); IR modeling, result analysis, SSA and runtime remain open.
+- **Phases 4–7:** `ValueID`, `BlockID`, and runtime/layout/cleanup IDs are reserved
+  (`ids.go`), not implemented SSA, a C backend, ownership lowering, or an optimizer.
+  Exact integer literal facts are not general constant folding. Design discussion
+  in `IR_DESIGN.md` and `IR_OWNERSHIP.md` is not runtime implementation.
+- **Acceptance:** Indexed validation, source origins, semantic dumps and focused
+  tests exist, but universal provenance, diagnostics, stage verification and
+  future-stage goldens cannot yet be marked complete.
+
+### Questions collected for later decisions
+
+These are saved here rather than blocking the tracking update; existing decisions
+in the specification remain in force. Revisit in dependency order, and consult the
+linked design/audit before choosing an answer.
+
+1. For the integer-printing milestone above, what entry-point and `print` interface
+   should the executable use, and what output and integer bounds should be tested?
+   Broader source-subset and inference decisions can follow demonstrated needs.
+2. What are block declaration visibility and module initialization/cycle rules?
+   Is a final expression required after an unconditional exit? What diagnostic,
+   if any, applies to statically unreachable code? (`CONTROL_FLOW_AUDIT.md`.)
+3. How should paths with no normal completion be represented independently of
+   union membership? What are the existing single-loop `break`/`continue` rules,
+   iterable protocol and effect ordering, including the status of zipped iteration?
+   Labeled or multi-level breaks are not a designed feature.
+4. For unsupported parsed call heads, arguments and control-flow operands, what
+   diagnostic policy prevents silent omission while preserving incomplete-program
+   tooling? The current silent cases are implementation gaps, not language rules.
+5. Which callable compatibility, overload ranking, expected-result selection,
+   implicit conversion and finite-union dispatch rules remain to be decided?
+6. Reconcile the provisional runtime union/tag layout in `IR_DESIGN.md` with the
+   concrete encoding described in `IMPLEMENTATION.md`; what baseline and ABI
+   should the first executable subset use?
+7. What divergence, panic, cleanup-effect, unwind, cycle, weak/foreign-reference
+   and threading policies are required before optimization and ownership lowering?
+
 ## Phase 0 — settle the contract before coding
 
 - [ ] Approve the two-stage architecture: semantic snapshots followed by typed monomorphic SSA.
@@ -26,12 +180,15 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [ ] Decide expected-result selection, implicit conversion boundaries, and finite-union dispatch limits.
 - [ ] Decide initial effect/divergence/panic policy for optimization and cleanup eligibility.
 - [ ] Decide the first runtime representation: tag width, canonical payload layout, and supported union forms.
-- [ ] Record unresolved ownership policy for cleanup effects, cycles, weak/foreign references, and unwind behavior.
+- [ ] Decide the initial ownership policy for the already recorded open questions,
+      including cleanup effects, cycles, weak/foreign references, and unwind behavior.
 
 ## Phase 1 — semantic foundation
 
-- [ ] Add `tup/ir` identity types with zero reserved as invalid: modules, scopes, declarations,
-      bindings, expressions, types, type variables, functions, files, origins, and spans.
+- [x] Add zero-invalid identity types for modules, scopes, declarations, bindings,
+      expressions, types, type variables, functions, files and origins; represent spans
+      as values (`tup/ir/ids.go`, `ids_test.go`, `source.go`).
+- [ ] Complete ownership, source snapshot and provenance integration for those identities.
 - [ ] Add immutable source snapshots and origin/provenance tables based on existing AST offsets.
 - [ ] Add diagnostic types with severity, source origin, stable code, and related locations.
 - [ ] Add private table builders and validated freeze operations; prevent writable backing slices from escaping.
@@ -60,11 +217,15 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 
 ## Phase 3 — name resolution and elaboration
 
-- [x] Record call sites from parsed function bodies (plain and overload-bracket), including
-      nested-local declarations; type-owner-qualified callees; post-order visit for nested
-      calls; `CallExpr` overload diagnostics (`OVERLOAD_CALL_*`, `PARSED_CALL_*`).
-- [x] Lower parsed call arguments to `CallArgument`, including nested `FunctionCall`
-      expressions typed by resolved callee result (type-qualified `new` fallback when needed).
+- [x] Record selected call sites from parsed function bodies (plain and overload-bracket),
+      including direct nested-local declarations, type-owner-qualified callees and
+      post-order nested calls; provide the supported `OVERLOAD_CALL_*` and `PARSED_CALL_*`
+      diagnostics (`tup/ir/parsed_call_sites.go`, `parsed_call_diagnostics_test.go`).
+- [x] Lower supported parsed call arguments to `CallArgument`, including nested calls
+      where the selected lowering can determine a result type, with the documented
+      type-qualified `new` fallback (`parsed_call_arguments.go`).
+- [ ] Cover remaining call heads, argument forms and traversal paths without silently
+      dropping unsupported syntax; spreads and some generic-body forms remain unsupported.
 - [ ] Collect call sites from control-flow bodies (`if`, `for`, …); not only linear expression trees.
 - [ ] Add candidate discovery with lexical locations, receiver home modules, explicit qualification, and source origins.
 - [ ] Implement exact, generic, then `any` candidate priority within each location group.
@@ -73,8 +234,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
       structural adaptation, and explicit conversions.
 - [ ] Represent explicit contract members and operations inferred from generic bodies as
       compile-time requirements with definition-site origins.
-- [ ] Lower overloadable operators to their corresponding function calls before inferring
-      operation requirements; retain the original operator expression spans.
+- [ ] Lower typed overloadable operators to their corresponding function calls before inferring
+      operation requirements; retain original spans and handle specified untyped constant operations separately.
 - [ ] Collect tuple-field projection requirements from fields accessed through generic
       parameters; keep these separate from operation requirements.
 - [ ] Expose at most one effective contract per top-level generic binder: the explicit
@@ -90,6 +251,149 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [ ] Add partial-application plans that preserve remaining defaults and slot mappings.
 - [ ] Add closure plans with explicit captured value identities and home environments.
 - [ ] Add accepted, ambiguous, rejected, and source-order/effect-order fixtures for each resolution rule.
+
+## Control flow — incremental investigation and implementation
+
+This section decomposes the broad control-flow items above and below. The language
+specification, `tup.ebnf`, parser/AST and parser tests must be compared before
+settling semantics or claiming a source form is implemented. Check boxes only
+when the named work and its focused tests are complete. A question is not a
+language decision; resolve it explicitly before relying on it for lowering.
+
+### Language contract and parser audit
+
+- [x] Inventory block and conditional syntax, branch values, missing `else`, scope,
+      return paths, and source-backed examples; see `CONTROL_FLOW_AUDIT.md`.
+- [x] Record that function `return` values affect function return analysis, not
+      enclosing conditional or block evaluated types; see `SPECIFICATION.md` § Blocks.
+- [x] Document default truth, truth annotations, `true?`, false error and `Nil`
+      values, and branch-local union narrowing in the language specification.
+- [x] Specify the `nil` result and `Nil` result-type member for an `if` without
+      `else`, and document the three-group union-test lowering model.
+- [x] Specify branch-local `it` meaning for `if`/`else if`/`else`, lexical
+      shadowing, and its other function, switch, and block-argument contexts.
+- [x] Specify that `it` in each condition retains its enclosing lexical binding,
+      rather than referring to the branch binding introduced by that condition.
+- [x] Audit conditional evaluation order and reachability against specification,
+      parser, tests, and IR; record the candidate behavior and remaining decision.
+- [x] Specify conditional evaluation order, skipped conditions and branches,
+      evaluation count, observable effects, and nonlocal exits.
+- [ ] Decide diagnostics for statically unreachable code.
+- [x] Audit conditional result-type evidence, distinguishing branch results,
+      function returns, implicit casts, union representation, and parser coverage.
+- [x] Specify set-union joining of normally completing branches, including
+      duplicate/nested members, singleton results, and open error placeholders.
+- [x] Audit contextual literal evidence and implementation boundaries for
+      conditional branch results; distinguish existing call rules from open
+      conditional constraint propagation and defaulting decisions.
+- [x] Document the narrow concrete function-result proposal and its boundaries;
+      see `CONTROL_FLOW_AUDIT.md` before resolving broader contextual typing.
+- [x] Specify numeric literal defaulting at the runtime-valued conditional
+      boundary; reject the earlier proposal to push the consumer type into branches.
+- [ ] Specify representation of paths with no normal completion without
+      conflating it with union membership.
+- [x] Specify exact untyped integer `+`, `-`, `*`, grouping and unary signs,
+      and reusable immutable bindings; preserve typed operator lookup.
+- [x] Specify that untyped integer division has an integer result and a floating
+      operand requests floating-point division.
+- [x] Specify intended core-library division behavior separately from typed
+      overload semantics, constant-zero diagnostics, and checked-folding exclusion.
+- [x] Specify integer quotient rounding toward zero and the quotient–remainder
+      identity for nonzero divisors.
+- [x] Specify a compile-time error for untyped constant remainder by zero.
+- [ ] Define core-library runtime remainder-by-zero and overflow behavior, floating
+      constant arithmetic, remaining operators, and alias reuse separately.
+- [ ] Test integer division and remainder for all operand-sign combinations,
+      exact and inexact quotients, and large untyped constants.
+- [ ] Implement and test constant division- and remainder-by-zero diagnostics;
+      implement core library division behavior and test replacement typed overloads
+      without imposing core-library semantics on them.
+- [ ] Implement and test exact untyped integer constant folding and reusable
+      bindings through tokenizer/parser, semantic IR and multiple typed consumers;
+      test huge values and typed-operator shadowing without host-width overflow.
+- [ ] Test expected concrete results, unconstrained branches, union and overloaded
+      contexts, lexical shadowing at each branch, fixed values, and reusable
+      direct literals without treating the whole conditional as a literal template.
+- [ ] Implement parser-backed conditional result typing and diagnostics with
+      tests for same and different types, missing `else`, nonlocal exits, union
+      members, and contextual types; do not invent casts to avoid a union.
+- [ ] Test conditional evaluation order and skipped effects end to end once
+      execution exists, including known-truth conditions with effectful evaluation,
+      `@bool` tests, nested exits, and short-circuit operators in conditions.
+- [ ] Define and validate truth-annotation conflicts and `true?` lookup/signature;
+      specify tested-value lifetime.
+- [ ] Model distinct scoped `it` binding identities across function parameters,
+      conditional branches, switch cases, and block arguments; test nested
+      shadowing, outer `it` in conditions, and preserving an outer value through
+      another binding.
+- [ ] Implement and test truth testing and branch-local `it` narrowing for regular,
+      `@true`, `@false`, `@bool`, nilable, fallible, and mixed union values;
+      preserve value-dependent members on both possible branches.
+- [ ] Model and test union-test dispatch and any branch monomorphization while
+      preserving tested-value evaluation, effects, and source-level branch semantics.
+- [ ] Resolve and reconcile the remaining block and conditional questions documented
+      in the audit, then add specification and semantic coverage for accepted rules.
+- [x] Inventory conditional, infinite, and `for`-`in` loops: initializers,
+      conditions, iterators, step placement, loop-carried values, and result types;
+      see `CONTROL_FLOW_AUDIT.md` for parser evidence and unresolved semantics.
+- [x] Reconcile traditional conditional-loop initializer requirement with the
+      spec and parser; condition-only traditional loops are not a defined form.
+- [x] Confirm `for`-`in` may omit its initializer, as the existing grammar,
+      spec and examples indicate; the requirement applies to traditional loops.
+- [x] Specify traditional conditional-loop normal and `break` result typing,
+      including bare break and unions of multiple break values.
+- [x] Specify iterable no-initializer normal result (`Nil`) and break-result union.
+- [x] Analyze and document initialized iterable normal and break-result typing,
+      including an empty iterable and step-shape compatibility.
+- [ ] Implement and test conditional-loop result joins for initial termination,
+      carried results, bare break, multiple break types, and step-shape checks.
+- [ ] Implement and test iterable no-initializer normal completion, bare break,
+      and multiple typed break results, including empty iteration.
+- [ ] Implement and test initialized iterable normal and break result joins,
+      including empty iteration, tuple state, bare and multiple typed breaks.
+- [x] Specify bare `continue` as `continue nil` only when the loop carries a
+      value; without one allow bare `continue` and reject every explicit operand.
+- [x] Specify that `continue` supplies the next state and bypasses either step
+      placement without bypassing the next iterable value.
+- [ ] Specify and test `break` and `continue` targets in nested loops.
+- [ ] Implement and test bare and explicit-`nil` continue equivalence in loops
+      with carried values, rejection for incompatible `nil`, and bare-only
+      continuation in loops without carried values.
+- [ ] Implement and test `continue` step bypass and next-iterable-value handling,
+      including header and body steps, effects, and exhausted iterables.
+- [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
+      and exhaustiveness, including open error-placeholder unions.
+- [ ] Specify and test `return` and `try` targets, propagated values, nesting,
+      and interaction with loop steps.
+- [ ] Audit short-circuit `&&` / `||` evaluation and control-flow interactions.
+- [ ] Record parser/grammar/spec discrepancies separately from unresolved language
+      decisions; align grammar, parser, AST, tests, and examples in focused slices.
+
+### Semantic IR and elaboration
+
+- [ ] Traverse and record calls in conditional conditions and branches, preserving
+      lexical scopes and source order; cover nesting and unsupported operands.
+- [ ] Traverse and record calls in loop headers and bodies with correct loop and
+      block scopes, bindings, nesting, and source-backed diagnostics.
+- [ ] Traverse and record calls in switch subjects, patterns where applicable,
+      cases, and try/exit operands without silently losing unsupported syntax.
+- [ ] Represent structured blocks, conditionals, loops, switch cases, and nonlocal
+      exits with validated identities, source origins, and correct scope ownership.
+- [ ] Analyze branch results and loop-carried values, including zero iterations,
+      exits, type constraints, shadowing, and effect/evaluation order.
+- [ ] Analyze case matching and exhaustiveness, error propagation, and short
+      circuiting without treating open error placeholders as finite unions.
+- [ ] Add parser-backed positive and negative integration tests, invalid-snapshot
+      tests, deterministic dumps, and diagnostics for each supported slice.
+
+### SSA and execution
+
+- [ ] Lower conditional joins and loop headers, backedges, and exits to typed
+      blocks and edge arguments; verify types, dominance, and terminators.
+- [ ] Lower switch dispatch, short circuiting, and early exits with explicit
+      evaluation/effect order and cleanup obligations.
+- [ ] Execute representative zero-iteration, nested-loop, branch, match, and
+      propagation cases; verify results and observable effect/cleanup ordering.
 
 ## Phase 4 — typed monomorphic SSA
 

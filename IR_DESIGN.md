@@ -501,6 +501,22 @@ result union may accept a subset; SSA edges may need explicit union injection to
 make their block argument types equal. Named-versus-structural adaptation is also
 distinct from numeric conversion and should appear in resolved call plans.
 
+For a conditional result, set-union the semantic members of normally completing
+branches, flattening nested unions and removing duplicates; use the member type
+for a singleton. Include the implicit `Nil` member for a missing `else`, and keep
+function-return values in the function's return analysis instead. Canonical set
+membership must preserve distinct nominal identities and aliases' target
+identities; source-order metadata is separate. Keep error placeholders open during
+inference rather than treating `error` as a fabricated concrete member. These are
+design requirements, not a claim that conditional result inference is implemented.
+
+For a runtime-valued conditional, default untyped numeric branch results using
+their ordinary lexical `Int` or `Float` construction before joining their types;
+do not propagate an enclosing call or function result type into those literals.
+The conditional is not a reusable literal template. Explicit constructions in
+the branches select another type. Typed-result conversion and the precise boundary
+for folding and reuse of untyped constant expressions are separate work.
+
 "Concrete" here does not require a singleton static type: a fully resolved finite
 union, `any`, or `error` is a valid known static type. Each runtime member has a
 concrete identity, while a generic type variable or pending inference variable
@@ -579,12 +595,25 @@ preserve it and explicit/user-defined overloads. Test shadowing (including an
 unusable nearer binding), missing names and suppressed prolog, aliases, explicit
 versus inserted calls, and user-defined storage constructors at each boundary.
 
-Open: the deterministic meaning of "first use" across control flow, how later
-constraints interact with a default already selected, whether aliases of literal
-templates remain reusable, and whether compound constant expressions qualify.
-Do not silently replace first-use inference with unrestricted whole-function
-backward inference. Proposed initial restriction: only direct immutable literals
-are reusable, and defaulting occurs at an explicit solver boundary with provenance.
+Untyped integer constant expressions using `+`, `-`, `*`, grouping, and unary
+signs are evaluated exactly before representation selection. An immutable binding
+to one is reusable at each use like a direct literal; preserve exact result facts
+and use-site provenance. A typed operand instead requires ordinary lexical operator
+resolution. Folding a resolved typed call is only valid if its behavior is preserved.
+Other operators, floating constant arithmetic, and alias reuse need separate
+rules. Runtime-valued conditionals are not constant templates. Division of two
+untyped integer constants has an integer result; a floating-point operand
+requests floating-point division. Untyped constant integer quotients round toward
+zero; for a nonzero divisor, the remainder obeys `a = (a / b) * b + (a % b)`
+over mathematical values. Do not infer these semantics from the compiler host language.
+Untyped constant division or remainder by zero is a compile-time error; checked operations
+are excluded from untyped constant folding. The intended core library's unchecked
+division returns zero for a zero divisor and its checked division can return an
+error, but typed operator behavior comes from the selected lexical overload;
+replacement functions may behave differently. Do not enforce core library behavior
+as an intrinsic compiler rule for typed calls.
+Defaulting occurs at a solver boundary; do not silently replace that boundary with
+unrestricted whole-function backward inference.
 
 ### Constraints and recursion
 

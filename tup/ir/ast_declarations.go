@@ -255,20 +255,22 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 					for _, pending := range collected.PendingDefaults {
 						if pending.StructuredType == structured.ID && pending.Element == memberIndex {
 							argument, _, literalOK := fieldDefaultLiteral(pending.Expression)
-							if literalOK {
-								if element, typeOK := defaultView.defaultLiteralType(pending.Scope, argument); typeOK {
-									elements = append(elements, element)
-									break
-								} else {
-									message := "integer field default requires a visible Int type"
-									if argument.Literal == LiteralFloat {
-										message = "float field default requires a visible Float type"
-									} else if argument.Literal == LiteralString {
-										message = "string field default requires a visible String type"
-									}
-									p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
-									return false
+							if !literalOK {
+								p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
+								return false
+							}
+							if element, typeOK := defaultView.defaultLiteralType(pending.Scope, argument); typeOK {
+								elements = append(elements, element)
+								break
+							} else {
+								message := "integer field default requires a visible Int type"
+								if argument.Literal == LiteralFloat {
+									message = "float field default requires a visible Float type"
+								} else if argument.Literal == LiteralString {
+									message = "string field default requires a visible String type"
 								}
+								p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
+								return false
 							}
 						}
 					}
@@ -368,7 +370,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		}
 		argument, literalText, ok := fieldDefaultLiteral(pending.Expression)
 		if !ok {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "tuple field default expression lowering is not yet supported", Origin: pending.Origin})
+			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
 			return false
 		}
 		call := CallExpr{ID: ExprID(1), Scope: pending.Scope, Name: "new", Arguments: []CallArgument{argument}, Origin: pending.Origin}

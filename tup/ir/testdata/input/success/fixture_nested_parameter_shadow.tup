@@ -1,0 +1,7 @@
+Outer = type()
+Inner = type()
+consume = fn(value: Inner) Inner { value }
+run = fn(value: Outer) Outer {
+  local = fn(value: Inner) Inner { consume(value) }
+  value
+}

@@ -1,0 +1,3 @@
+first[t] = fn(value: t) t { value }
+second[t] = fn(value: t) t { value }
+pick[t, u] = fn(left: t, right: t, tag: u) t { left }

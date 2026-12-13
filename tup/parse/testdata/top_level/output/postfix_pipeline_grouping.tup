@@ -1,0 +1,26 @@
+# compound receiver for a member
+_ = (a + b).field
+
+# compound receiver for an index and a call
+_ = (a + b)[0](x)
+
+# grouped try as pipeline input
+_ = (try f()) |> g()
+
+# nested pipeline input
+_ = (a |> f()) |> g()
+
+# numeric member must not become a float
+_ = 1 .0
+
+# float receiver numeric member must stay spaced
+_ = 1.5 .0
+
+# compound range end bound
+_ = a..(b + c)
+
+# compound range start bound
+_ = (a + b)..c
+
+# postfix range start bound
+_ = (a + b)[0]..c

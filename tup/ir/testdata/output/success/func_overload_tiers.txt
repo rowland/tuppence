@@ -1,0 +1,39 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  1929379840 kind=7 name=t declaration=2 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379843 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=2
+  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=2
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[pick:1,pick:2]
+declarations:
+  1 scope=1 kind=2 name=pick owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=45 declaration_origin_derived_from=[]
+  2 scope=1 kind=2 name=pick owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=46 declaration_origin_end=92 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=1 parameters=[{"value" 1929379841 storage=0 default=0} {"other" 1929379842 storage=0 default=0}] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=true cast=false storage=0
+  2 declaration=2 parameters=[{"value" 1929379840 storage=0 default=0} {"other" 1929379843 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

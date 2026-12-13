@@ -81,6 +81,10 @@ func (ctx *parserContext) Statements(tokens []tok.Token) (stmts []ast.Statement,
 	remainder = tokens
 	var statements []ast.Statement
 	for {
+		// Pretty-printed blocks put the first statement after `{` on a new line.
+		// OpenParen (used by labeled assignment LHS) skips comments only, so
+		// leading EOLs must be consumed here before Statement runs.
+		remainder = ctx.skipStatmentSeparators(remainder)
 		var statement ast.Statement
 		if statement, remainder, err = ctx.Statement(remainder); err == ErrNoMatch {
 			break
@@ -88,7 +92,6 @@ func (ctx *parserContext) Statements(tokens []tok.Token) (stmts []ast.Statement,
 			return nil, remainder, err
 		}
 		statements = append(statements, statement)
-		remainder = ctx.skipStatmentSeparators(remainder)
 	}
 	return statements, remainder, nil
 }

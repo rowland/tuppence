@@ -137,7 +137,28 @@ func NewMemberAccess(object Node, member MemberAccessMember) *MemberAccess {
 }
 
 func (m *MemberAccess) String() string {
-	return fmt.Sprintf("%s.%s", m.Object, m.Member)
+	// Separate numeric selectors from a preceding integer or float token so the
+	// lexer cannot merge them into a float. Whitespace also works in range
+	// starts, where a parenthesized receiver may not be preferred as a bound.
+	if _, numeric := m.Member.(*IntegerLiteral); numeric {
+		switch m.Object.(type) {
+		case *IntegerLiteral, *FloatLiteral:
+			return fmt.Sprintf("%s .%s", m.Object, m.Member)
+		}
+		if previous, ok := m.Object.(*MemberAccess); ok {
+			if _, previousNumeric := previous.Member.(*IntegerLiteral); previousNumeric {
+				return fmt.Sprintf("%s .%s", m.Object, m.Member)
+			}
+		}
+	}
+	return fmt.Sprintf("%s.%s", postfixReceiverString(m.Object), m.Member)
+}
+
+func postfixReceiverString(node Node) string {
+	if expression, ok := node.(Expression); ok {
+		return operatorOperandString(expression)
+	}
+	return node.String()
 }
 
 // indexed_access_tail = "[" index "]" .
@@ -158,7 +179,7 @@ func NewIndexedAccess(object Expression, index Expression) *IndexedAccess {
 }
 
 func (i *IndexedAccess) String() string {
-	return i.Object.String() + "[" + i.Index.String() + "]"
+	return postfixReceiverString(i.Object) + "[" + i.Index.String() + "]"
 }
 
 // safe_indexed_access_tail = "[" index "]" "!" .
@@ -179,7 +200,7 @@ func NewSafeIndexedAccess(object Expression, index Expression) *SafeIndexedAcces
 }
 
 func (s *SafeIndexedAccess) String() string {
-	return s.Object.String() + "[" + s.Index.String() + "]!"
+	return postfixReceiverString(s.Object) + "[" + s.Index.String() + "]!"
 }
 
 type TupleUpdateMember struct {
@@ -202,5 +223,5 @@ func (t *TupleUpdateExpression) String() string {
 	for i, m := range t.Members {
 		members[i] = m.Selector.String() + ": " + m.Value.String()
 	}
-	return t.Object.String() + ".(" + strings.Join(members, ", ") + ")"
+	return postfixReceiverString(t.Object) + ".(" + strings.Join(members, ", ") + ")"
 }
