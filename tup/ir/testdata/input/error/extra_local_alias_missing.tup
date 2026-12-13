@@ -1,0 +1,6 @@
+Count = type()
+outer = fn() _ {
+    pick = fn(x: Local) Local { x }
+    Local = Missing
+    1
+}

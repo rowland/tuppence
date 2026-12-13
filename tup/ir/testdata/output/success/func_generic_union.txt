@@ -1,0 +1,39 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  1929379840 kind=7 name=t declaration=1 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=7 name=u declaration=1 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[1929379840 1929379841] error_placeholder=false fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
+  1610612737 scope=1 name=u type=1929379841 origin_file=1 generic_declaration=1
+  1610612738 scope=1 name=u type=1929379841 origin_file=1 generic_declaration=1
+  1610612739 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
+  1610612740 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[first:1]
+declarations:
+  1 scope=1 kind=2 name=first owner_type=0 exported=false
+bindings:
+functions:
+  1 declaration=1 parameters=[{"choice" 1929379842 storage=0 default=0} {"other" 1929379841 storage=0 default=0} {"fallback" 1929379840 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t u] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

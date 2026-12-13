@@ -1,0 +1,1 @@
+pick[t] = fn(value: t, optional: ?t) t { value }

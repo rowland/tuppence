@@ -1,0 +1,5 @@
+Forward = Later
+Base = type()
+Alias = Base
+AliasAgain = Alias
+Later = type(value: Base)

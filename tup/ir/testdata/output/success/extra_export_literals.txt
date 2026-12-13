@@ -1,0 +1,31 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+type_references:
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[answer:1,greeting:2]
+declarations:
+  1 scope=1 kind=1 name=answer owner_type=0 exported=true integer_literal="0xDE_AD" sign=1 base=16 magnitude=dead origin_file=1 origin_start=8 origin_end=15
+  2 scope=1 kind=1 name=greeting owner_type=0 exported=true string_literal="\"hello\"" string_value="hello" origin_file=1 origin_start=26 origin_end=33
+bindings:
+functions:
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

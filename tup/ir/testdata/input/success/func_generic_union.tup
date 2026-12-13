@@ -1,0 +1,1 @@
+first[t, u] = fn(choice: t | u, other: u, fallback: t) t { fallback }
