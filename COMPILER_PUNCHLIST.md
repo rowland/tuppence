@@ -26,7 +26,7 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [x] C. Bridge paths to final IR IDs once the closure is complete. Test a
   non-first-file diagnostic, primary vs imported main, and prolog ordering.
   Do not infer initialization order from sorted ModuleIDs.
-- [ ] D. Replace main.go with a testable driver. Exercise exclusive stop flags,
+- [x] D. Replace main.go with a testable driver. Exercise exclusive stop flags,
   default all stages, usage errors, syntax vs semantic failures, and real binary.
   Document CLI and limitations in README.
 - [ ] E. Track semantic omissions against IR_PUNCHLIST.md. Start with a private

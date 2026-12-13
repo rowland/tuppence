@@ -13,6 +13,34 @@ The Tuppence Programming Language
 - [examples](examples) contains valid and intentionally invalid examples; pay attention to the comments.
 - [tup](tup) contains the tokenizer, parser, AST, and related tests.
 
+## Compiler driver
+
+```sh
+cd tup
+go build -o tup .
+./tup -syntax-check-only ../examples/fib
+./tup -type-check-only path/to/app
+./tup -I path/to/library app
+```
+
+Pass one module path **without** `.tup`. Options precede the module. The
+compiler combines matching files for the host OS/architecture and follows
+imports, including selective, nested and inline type imports. Lookup tries the
+importer's directory, the primary module's directory, then `-I` directories in
+order. A leading `/` in an import searches only `-I` directories. Missing
+modules and cycles fail even in syntax-only mode.
+
+The stop flags are mutually exclusive. Without one, all implemented stages run.
+Currently that ends at semantic IR construction, just like `-type-check-only`.
+Checks are incomplete: success does not establish that every expression or
+function body is well typed. No executable is emitted, no initializer runs,
+and libraries need not define `main`. Use `-prolog path/to/core` to opt into a
+compatible core module; the bundled core is not yet parser-compatible, so
+standard names such as `Int` may be unresolved by default. Exit codes: 0 for
+success, 1 for compilation failure, 2 for usage errors.
+
+See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.
+
 ## Common Tasks
 
 Update the generated grammar HTML:
