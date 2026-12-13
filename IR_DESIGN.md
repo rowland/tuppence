@@ -271,12 +271,36 @@ Collect function/type declarations independently of checking bodies. Proposed
 block policy: functions/types are visible throughout their scope, ordinary values
 only after initialization. This policy is not yet a settled language rule.
 
+All files belonging to a module compile as one unit. Import and dependency cycles
+among modules are disallowed; this does not decide cycles among initializers within
+a module, or ownership/reference cycles.
+
+A module's compile-time namespace contains private and public bindings, including
+namespace-only types and contracts. Import and name selection operate on that
+namespace (for example binding an exported overload set); that is distinct from
+the public module value's per-concrete-callable fields. Initialization establishes
+bindings, not necessarily physical slots; for a computed public export,
+initialization establishes a public shadow binding whose physical representation
+remains open. The public module value is a tuple-like runtime projection of all
+exported runtime value-class members, including each exported concrete callable
+even when calls elsewhere are direct or inlined. Private bindings and generic
+declarations are not fields. Concrete specializations are compile-time products of
+the originating module; whether they also appear as distinct public-module-value
+fields remains open. An exported untyped numeric literal remains a reusable
+compile-time template while its runtime projection materializes an `Int` field;
+other exported untyped literals materialize as their corresponding runtime value
+types, not as `Int`. Whether type-qualified functions accessible via an exported
+type also become module-value fields remains open. Layout, field order, shadow
+representation, physical storage versus logical availability, and materialization
+timing remain open.
+
 Provisionally allow forward references to module values. Record both initializer
 dependencies and source order. A module name being resolvable does not imply its
 value is initialized. An initializer dependency graph must distinguish creating a
 closure from executing its body; a capture may still require an initialized value.
 
-Module cycles, cross-file order, and effectful initialization scheduling are open.
+Intra-module initializer dependency cycles, cross-file order, and effectful
+initialization scheduling are open, as are uninitialized reads.
 Do not silently topologically reorder effectful initializers. Do not replace this
 problem with uninitialized C globals. Publish the graph before choosing its policy.
 
@@ -756,7 +780,14 @@ A specialization key is `(generic declaration, canonical type arguments)`;
 compile-time value arguments can be added if the language adopts them. Insert an
 in-progress entry before processing a recursive specialization. Diagnose unbounded
 specialization growth rather than hanging the compiler. Concrete runtime code has
-no generic parameters or contract dispatch tables.
+no generic parameters or contract dispatch tables. Monomorphization occurs at
+compile time in the generic declaration's originating module; there are no runtime
+generic function values. Source-level resolution may still pick an unambiguous
+overload or specialization without written selectors; concrete runtime identity,
+when a specific overload or specialization must be named distinctly, uses swizzled
+names that incorporate selectors. Exact encoding, collision handling, specialization
+emission and deduplication, and whether specializations appear as public module-value
+fields remain open; the semantic key does not prescribe emitted symbol spelling.
 
 Explicit conformance annotation versus structural satisfaction, overlapping
 contract requirements, and contract composition remain open. Evidence objects
@@ -796,8 +827,11 @@ conflated. Neither tuple necessarily requires a heap allocation.
 
 Closures explicitly list captured value identities. Early SSA may retain
 `closure.make` and `call.indirect`; closure conversion later creates a generated
-environment tuple plus code reference. A captured `fx` callable is data until
-invoked. Partial applications are a structured instance of this closure model.
+environment tuple plus code reference. Every function reference carries a context
+field, including references to noncapturing functions; a hidden context parameter is
+passed only when the referenced function's invocation requires it. Empty context
+representation and ownership/lifetime remain open. A captured `fx` callable is data
+until invoked. Partial applications are a structured instance of this closure model.
 
 ### Compile-time elaboration
 
@@ -1120,9 +1154,11 @@ representation, and separately records implicit context inputs such as heap/runt
 state. These implementation inputs are not user-supplied tuple members and do not
 participate in overload resolution or partial application's remaining parameters.
 Compute context requirements transitively through calls, using a compatible
-convention for indirect targets. Whether a context is passed at invocation or
-captured in an environment needs an explicit lifetime rule. Compile-time effect
-tokens are separate from these actual runtime context values.
+convention for indirect targets. The universal context field on a function reference
+does not imply a hidden argument for every call; the referenced function determines
+whether its context is passed. Context lifetime, ownership, empty representation,
+and hidden-parameter ABI remain open. Compile-time effect tokens are separate from
+these actual runtime context values.
 
 C interop annotations, foreign ownership, callbacks, panic behavior, and platform
 resource APIs need a separate ABI design before implementation. They are not
@@ -1176,7 +1212,7 @@ Review these in small rounds rather than deciding the entire queue at once.
 | --- | --- | --- |
 | First | Two semantic/SSA representations; block parameters; immutable snapshots | Proposed architecture for approval. |
 | First | Literal defaulting and first-use boundaries | Agreed categories, detailed solver policy open. |
-| First | Block visibility and module initialization | Proposed visibility; module execution order/cycles open. |
+| First | Block visibility and module initialization | Proposed visibility; module dependency cycles disallowed; initializer cycles and execution order remain open. |
 | Next | Complete overload ranking and contract conformance | Preserve unresolved cases; no declaration-order tiebreak. |
 | Next | Expected-result overload selection and implicit conversions | Open; avoid automatic concrete conversions initially. |
 | Next | Tuple schemas and callable compatibility | Preserve names/defaults; define compatibility and default selection through function references. |

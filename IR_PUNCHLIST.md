@@ -151,7 +151,9 @@ linked design/audit before choosing an answer.
 1. For the integer-printing milestone above, what entry-point and `print` interface
    should the executable use, and what output and integer bounds should be tested?
    Broader source-subset and inference decisions can follow demonstrated needs.
-2. What are block declaration visibility and module initialization/cycle rules?
+2. What are block declaration visibility and intra-module initializer ordering and
+   dependency-cycle rules? Module import/dependency cycles are disallowed; this
+   does not settle initializer or ownership/reference cycles.
    Is a final expression required after an unconditional exit? What diagnostic,
    if any, applies to statically unreachable code? (`CONTROL_FLOW_AUDIT.md`.)
 3. How should paths with no normal completion be represented independently of
@@ -174,7 +176,24 @@ linked design/audit before choosing an answer.
 - [ ] Approve the two-stage architecture: semantic snapshots followed by typed monomorphic SSA.
 - [ ] Record the initial supported source subset and explicit non-goals for the first executable milestone.
 - [ ] Decide the initial rules for literal defaulting and the solver boundary for first-use inference.
-- [ ] Decide block declaration visibility and module-initialization ordering/cycle diagnostics.
+- [ ] Decide block declaration visibility and intra-module initialization ordering,
+      initializer-cycle and uninitialized-read policy and diagnostics. Module
+      import/dependency cycles are disallowed; implement and test their diagnostics
+      separately without assuming ownership/reference cycles are disallowed.
+- [ ] Model module files as one compilation unit, private/public bindings and the
+      public runtime projection; test exported runtime values and concrete function
+      references even after inlining, namespace-only exports, privacy, and untyped
+      numeric literal templates versus their runtime `Int` fields (other literal
+      kinds keep corresponding runtime types). Decide and test import overload-set
+      binding versus per-callable module fields, and whether concrete specializations
+      of exported generics appear as projection fields versus compile-time-only
+      artifacts. Resolve open layout, materialization, shadow-binding and
+      type-qualified-function field questions.
+- [ ] Model universal function-reference context fields and conditional hidden
+      context parameters; resolve lifetime, ownership, empty representation and ABI.
+- [ ] Implement definition-module compile-time generic specialization and selector-based
+      runtime identity; resolve swizzled-name encoding, collisions, emission and
+      deduplication without conflating symbol names with specialization keys.
 - [ ] Decide callable compatibility for parameter names, defaults, rest members, and function references.
 - [ ] Decide overload ranking for union parameters, generic candidates, structural adaptation, and mixed specificity.
 - [ ] Decide expected-result selection, implicit conversion boundaries, and finite-union dispatch limits.

@@ -255,7 +255,9 @@ Function identifiers also allow a "?" or a "!" as the final character.
 
 ## Modules
 
-A module is a namespaced unit of code that must be compiled together.
+A module is a namespaced unit of code. All source files that belong to the same
+module are compiled together as one unit, regardless of how many files they are
+spread across.
 
 A module name is derived from the file name up to the first character that is not a valid identifier.
 Multiple files with the same identifier prefix are combined for compilation purposes.
@@ -275,26 +277,88 @@ starting with `--` and continuing with OS and ARCH:
     filesystem--linux.tup
     inference--darwin-arm64.tup
 
-A module is essentially a tuple with initialization code. Top-level assignments are available to
-the functions within the module. This includes values, functions, and types.
+Import and dependency cycles among modules are disallowed. A module may depend on
+another only when that dependency does not form a cycle. That rule concerns module
+import/dependency graphs only; it does not decide cycles among initializers within
+a module, or ownership/reference cycles.
+
+### Namespace, initialization, and the public module value
+
+A module has tuple-like qualities at its public interface, but its internal
+namespace and initialization are not themselves a mutable runtime tuple. Model a
+module as three related aspects:
+
+1. **Module namespace.** Compile-time declarations and bindings, private and
+   public. Types, contracts, and other non-value entities live here; they need
+   not have runtime representations that can be fields of a tuple. Import and name
+   selection operate on this namespace: selecting a function name binds its exported
+   overload set for resolution, which is not the same as projecting each concrete
+   callable as a runtime field.
+2. **Module initialization.** Top-level assignments establish module-level
+   bindings. Private and public initialization may be entwined: when a public
+   member needs computation (not merely a binding to a literal), initialization
+   establishes a public shadow binding whose value is used when constructing the
+   public module value. That shadow is a binding, not necessarily a second physical
+   field; physical representation remains open. Top-level bindings, private and
+   public, are available to the functions declared in the module.
+3. **Public module value.** After initialization, a tuple-like runtime projection
+   contains every exported member that has a runtime value-class representation,
+   including exported values and each exported concrete callable (including each
+   concrete overload that is itself an exported value-class member). Generic
+   declarations are compile-time entities and never become runtime generic values
+   or module fields. Concrete specializations of a generic are compile-time
+   products of the originating module with selector-bearing identity; whether any
+   such specialization also appears as a distinct field of the public module value
+   remains open. Types, contracts, and other non-value exports remain accessible
+   through the module namespace and import selection, but do not become fields of
+   this runtime tuple.
+
+Treat module members as bindings rather than memory slots whenever that preserves
+behavior. For example, an exported `foo: 1` remains an untyped numeric constant for
+compile-time uses, while the public module value materializes a corresponding `Int`
+field. That `Int` materialization is specific to an exported untyped numeric
+literal; other exported untyped literals keep their own compile-time templates and
+materialize as their corresponding runtime value types, not as `Int`. Module
+functions may be invoked by direct call or inlined without going through the
+public module value; the public module value nevertheless exposes a callable field
+for each exported concrete function, including small helpers that were inlined
+elsewhere, so each remains individually available by reference from the module.
 
     five = 5
     fiver = fn() _ { five }
     Quintet = type(a: Int, b: Int, c: Int, d: Int, e: Int)
 
-Exported symbols, like fields of a type or function parameters, are introduced by an identifer
+Exported symbols, like fields of a type or function parameters, are introduced by an identifier
 followed by a ":", e.g.
 
-    greeting: "Hello, world!"
-    new_quintet: fn(v: Int) { Quintet(v, v, v, v, v) }
-    Trio: type(a: Int, b: Int, c: Int)
+    answer: 1                      # untyped numeric constant at compile time; Int field at runtime
+    greeting: "Hello, world!"      # untyped string template at compile time; String field at runtime
+    new_quintet: fn(v: Int) _ { Quintet(v, v, v, v, v) }
+    Trio: type(a: Int, b: Int, c: Int)   # namespace export; not a runtime tuple field
 
 Only explicitly exported module symbols are accessible outside the module.
 Exporting a type also makes all functions scoped to that type available through
 the imported type, including `new`, `from_string`, and any other type-qualified
 function; they need no separate function export. The type itself must be visible
-to the importer. This does not export ordinary free functions, which still require
-their own exports.
+to the importer. This accessibility-through-type rule is separate from membership
+in the public module value: ordinary free functions still require their own
+exports, and whether a type-qualified function available through an exported type
+also appears as a field of the public module value remains open.
+
+The following remain open rather than implied by this model:
+
+- Order of top-level initialization across and within a module's source files,
+  effectful initializers, forward references, reads of uninitialized bindings, and
+  intra-module initializer dependency cycles.
+- Physical layout, field order, and materialization strategy of the public module
+  value, and the representation of initialization-time shadow bindings. Logical
+  availability of every runtime-valued public member (including individually
+  referenced functions after inlining) must be preserved; whether physical storage
+  for a field can be optimized away when that availability is otherwise guaranteed
+  remains open.
+- Whether concrete specializations of exported generics appear as distinct fields
+  of the public module value, and how that relates to import selection of a base
+  name that binds an overload or generic set for source-level resolution.
 
 A module is imported using the `import` keyword. The import argument is a module
 path resolved relative to the current module. If that lookup fails, the compiler
@@ -1028,7 +1092,9 @@ identifiers are no longer ambiguous.
 A declaring scope may contain at most one generic function declaration for a given base name,
 regardless of its arity, signature, or contracts. A second generic declaration with that name is an
 error at the declaration. Non-generic overloads may share the name; concrete specializations of the
-single generic declaration do not count as additional declarations.
+single generic declaration do not count as additional declarations. Generic functions are
+monomorphized at compile time in the module where the generic declaration originates; they do not
+exist as runtime generic entities. See *Function References*.
 
 Consider a family of functions with different return types:
 
@@ -1069,6 +1135,10 @@ When argument types alone identify the overload, call-site selector brackets on
 the function may be omitted, as above. Brackets after a **type** identifier
 instead supply type arguments for parameterized types when inference cannot; see
 *Parameterized types* under Type Constructors.
+
+Source-level selectors identify overloads and specializations. How those
+identities appear as swizzled runtime names is described under *Function
+References*.
 
 ### Return Types
 
@@ -1130,6 +1200,47 @@ The multi-line `union(...)` form may also be used in function return types:
 
 This form is especially useful when the return type has many members or when the members carry
 annotations.
+
+## Function References
+
+A function reference is a first-class value that denotes a specific callable.
+Every function reference carries a context field. The referenced function decides
+whether that context is passed as a hidden parameter on invocation; the presence
+of the field on the reference does not by itself require every call to supply a
+non-empty context.
+
+Direct named calls and inlining remain allowed. Taking a function as a value,
+storing it in a module field, or otherwise forming a reference produces a value
+that includes the context field.
+
+    times_two = fn(x: Int) _ { x * 2 }
+    apply = fn(f: fn(Int) Int, x: Int) Int { f(x) }
+    result = apply(times_two, 21)   # 42; `times_two` as a reference carries context
+
+### Generics and overload identity at runtime
+
+Generic functions do not exist as runtime generic entities. They are specialized
+(monomorphized) at compile time in the module where the generic declaration
+originates. There are no runtime generic function values.
+
+Source-level call resolution may still select an unambiguous overload or
+specialization by inference without writing selectors at the call site. That is
+separate from concrete runtime identity: when a specific overload or specialization
+must be named as a distinct callable (for example in a swizzled symbol or a
+concrete function reference), a base name alone is not sufficient. Overloads and
+specializations are distinguished by selectors; runtime identity uses a swizzled
+name that incorporates those selectors. Exact encoding of swizzled names is open.
+Surface function types such as `fn(Int) Int` describe parameter and result schemas;
+the universal context field is packaging on a function reference and is orthogonal
+to that spelling.
+
+The following remain open:
+
+- Lifetime and ownership of the context carried by a function reference, empty
+  context representation, and calling-convention or ABI details for the hidden
+  parameter.
+- Exact swizzling or mangling of selectors into runtime names, collision
+  handling, and emission or deduplication of specializations.
 
 ## Function Invocation
 
