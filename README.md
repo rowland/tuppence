@@ -52,9 +52,12 @@ category must be nonempty. `tup/ir/testdata/output/` mirrors these categories an
 contains the corresponding indexed semantic snapshot and formatted diagnostics,
 named after the input with a `.txt` extension. The fixtures use a fixed
 `main.tup` logical path and target, with the implicit prolog disabled. They exercise
-selected semantic indexing, not full compilation or execution. Diagnostic status is
-checked before any golden is updated. A successful snapshot is not proof that
-all source expressions were indexed; the structure of type-comparison call
+selected semantic indexing, not full compilation or execution. Each error input has
+an adjacent `<name>.expected-codes.txt` listing its nonempty expected diagnostic
+codes in order, one per line; repeated codes must be listed repeatedly. Diagnostic
+status, codes, order, and count are checked before any golden is updated. A
+successful snapshot is not proof that all source expressions were indexed; the
+structure of type-comparison call
 arguments, for example, is not visible in these dumps. These fixtures do not
 configure prologs. Exported float templates are retained by the IR but their literal details
 are not currently shown in `Dump()`.

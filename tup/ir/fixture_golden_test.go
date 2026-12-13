@@ -57,6 +57,21 @@ func TestIRFixtures(t *testing.T) {
 				if (len(report.Diagnostics) > 0) != category.diagnostic {
 					t.Fatalf("unexpected diagnostic status: %v\n%s", report.Formatted, program.Dump())
 				}
+				if category.diagnostic {
+					path := filepath.Join(dir, name+".expected-codes.txt")
+					data, err := os.ReadFile(path)
+					if err != nil {
+						t.Fatalf("read expected diagnostic codes %s: %v", path, err)
+					}
+					expected := strings.Fields(string(data))
+					var actual []string
+					for _, diagnostic := range report.Diagnostics {
+						actual = append(actual, diagnostic.Code)
+					}
+					if len(expected) == 0 || strings.Join(expected, "\n") != strings.Join(actual, "\n") {
+						t.Fatalf("diagnostic codes mismatch: got %v, expected nonempty %v", actual, expected)
+					}
+				}
 				got := program.Dump() + "\nformatted_diagnostics:\n"
 				for _, diagnostic := range report.Formatted {
 					got += fmt.Sprintln(diagnostic)
