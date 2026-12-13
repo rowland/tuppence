@@ -15,6 +15,41 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - Add invalid-fixture tests for every verifier invariant, not only valid examples.
 - Keep parser goldens separate from IR goldens; update `TODO.md` only for covered work.
 
+## First executable milestone — print an integer
+
+Aim for the smallest real source-to-execution path that prints a decimal integer,
+then expand it in small tested slices. This is a milestone, not a decision that
+all other existing IR work should be discarded or that the whole language subset
+is fixed in advance.
+
+A parser probe at `63b1a6d` accepted `main = fn() _ { print(42) }` via
+`go run . <file>` from `tup/`, exiting successfully with **no output**. This
+only demonstrates syntax acceptance: `tup/main.go` reads and parses files; it
+neither selects an entry point nor compiles or executes them. The spelling is a
+candidate probe, not a settled entry-point, `print` API, or integer-type contract.
+Examples use `print(...)`, but no print implementation was found in `lib/`.
+
+- [ ] Establish the smallest source/entry-point and integer-output contract,
+      including output bytes and integer bounds; do not infer semantics from a
+      parser success. Decide how `print` is declared and provided to the program.
+- [ ] Trace the accepted source through semantic indexing and call resolution;
+      identify and cover the exact existing and missing paths for the chosen form.
+- [ ] Reject unsupported constructs explicitly with a source-located diagnostic
+      rather than silently dropping them. Reporting one useful error is acceptable
+      initially; multi-error recovery is a later improvement.
+- [ ] Implement the smallest checked-to-executable path, including the required
+      output/runtime interface and build/run integration. Reuse existing semantic
+      work where applicable; do not treat a parser or IR unit test as execution.
+- [ ] Add an end-to-end test that compiles and runs the chosen source, asserts exact
+      output and exit status, and proves unsupported input fails diagnostically.
+      Keep parser, IR and runtime tests distinct.
+
+The current design direction has no labeled or multi-level `break` feature.
+Avoid inventing one; separately establish the existing rules for ordinary loop
+exits and function `return` before implementing them. Multi-error accumulation,
+complex control flow, general generics, ownership optimization and broad runtime
+coverage are not prerequisites unless this minimal path demonstrably needs them.
+
 ## Reconciliation at `a3c6e92`
 
 The phase checkboxes below describe **complete outcomes**, not whether work has
@@ -71,14 +106,16 @@ These are saved here rather than blocking the tracking update; existing decision
 in the specification remain in force. Revisit in dependency order, and consult the
 linked design/audit before choosing an answer.
 
-1. What is the first executable source subset and its explicit non-goals? Which
-   remaining literal-defaulting and first-use inference boundaries are needed?
+1. For the integer-printing milestone above, what entry-point and `print` interface
+   should the executable use, and what output and integer bounds should be tested?
+   Broader source-subset and inference decisions can follow demonstrated needs.
 2. What are block declaration visibility and module initialization/cycle rules?
    Is a final expression required after an unconditional exit? What diagnostic,
    if any, applies to statically unreachable code? (`CONTROL_FLOW_AUDIT.md`.)
 3. How should paths with no normal completion be represented independently of
-   union membership? What are nested `break`/`continue` targets, iterable protocol
-   and effect ordering, including the status of zipped iteration?
+   union membership? What are the existing single-loop `break`/`continue` rules,
+   iterable protocol and effect ordering, including the status of zipped iteration?
+   Labeled or multi-level breaks are not a designed feature.
 4. For unsupported parsed call heads, arguments and control-flow operands, what
    diagnostic policy prevents silent omission while preserving incomplete-program
    tooling? The current silent cases are implementation gaps, not language rules.
