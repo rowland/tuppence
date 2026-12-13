@@ -70,9 +70,16 @@ The following probes were deliberately not recorded as successful fixtures:
       `MODULE_TYPE_ALIAS_TARGET_UNSUPPORTED` and
       `MODULE_TYPE_ALIAS_DEPENDENCY_UNSUPPORTED`. Determine the intended supported
       boundary before adding a success fixture.
-- [ ] Investigate source `Foo = type(value: 0)` through the no-prolog parsed
-      module pipeline: the probe produced an empty snapshot without a diagnostic.
-      Lower-level tuple-default tests do not establish this end-to-end path.
+- [ ] Fix parsed-module aggregation of tuple-field defaults. `Foo = type(value: 0)`
+      is specified and parses with an inferred field type and integer default.
+      `collectParsedModuleTypes` currently drops each declaration's `PendingDefaults`,
+      so installation can fail silently and omit the entire module type batch.
+      In a no-prolog module without visible `Int`, the direct collection/installation
+      path reports `TYPE_DEFAULT_TYPE_NOT_FOUND`; the aggregated path reports nothing.
+      Preserve pending defaults and test both the source-located error with atomic
+      failure and successful installation with a visible usable `Int` constructor.
+      A tuple-literal default has a separate unsupported/silent path and is not
+      proven fixed by restoring this merge.
 - [ ] Once supported, add a fixture that resolves a call through a selectively
       imported overload alias; the existing fixture records the exported candidate
       set, not call resolution or execution.
