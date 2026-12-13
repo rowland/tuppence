@@ -35,8 +35,9 @@ Currently that ends at semantic IR construction, just like `-type-check-only`.
 Checks are incomplete: success does not establish that every expression or
 function body is well typed. No executable is emitted, no initializer runs,
 and libraries need not define `main`. Use `-prolog path/to/core` to opt into a
-compatible core module; the bundled core is not yet parser-compatible, so
-standard names such as `Int` may be unresolved by default. Exit codes: 0 for
+core module for loading and IR indexing only. Automatic selection of its
+exports is not implemented, so names such as `Int` can still be unresolved.
+The bundled core also does not yet parse. Exit codes: 0 for
 success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.

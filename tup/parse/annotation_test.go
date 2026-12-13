@@ -9,6 +9,22 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+func TestCoreTypeAnnotations(t *testing.T) {
+	const text = `@bool
+@type:min false
+@type:max true
+Bool = type(internal.U8)
+`
+	mod, err := Module(source.NewSource([]byte(text), "core-bool.tup"), ast.NewModule("core"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	decl := mod.TopLevelItems[0].(*ast.TypeDeclaration)
+	if len(decl.LHS.Annotations) != 3 || decl.LHS.Annotations[1].String() != "@type:min false" {
+		t.Fatal(decl.LHS.Annotations)
+	}
+}
+
 func TestAnnotation(t *testing.T) {
 	tests := []struct {
 		name       string

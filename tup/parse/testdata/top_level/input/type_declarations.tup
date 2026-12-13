@@ -58,3 +58,9 @@ Fruit = enum(
     @deprecated
     cantaloupe
 )
+
+# core type namespace
+@bool
+@type:min false
+@type:max true
+Bool = type(internal.U8)

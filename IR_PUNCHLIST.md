@@ -24,8 +24,9 @@ is fixed in advance.
 
 A parser probe at `63b1a6d` accepted `main = fn() _ { print(42) }` via
 `go run . <file>` from `tup/`, exiting successfully with **no output**. This
-only demonstrates syntax acceptance: `tup/main.go` reads and parses files; it
-neither selects an entry point nor compiles or executes them. The spelling is a
+only demonstrated syntax acceptance. The [current driver](COMPILER_PUNCHLIST.md)
+selects a primary module and runs partial semantic checks by default; it still
+does not execute code. The spelling is a
 candidate probe, not a settled entry-point, `print` API, or integer-type contract.
 Examples use `print(...)`, but no print implementation was found in `lib/`.
 

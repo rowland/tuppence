@@ -108,6 +108,10 @@ func (ctx *parserContext) SimpleAnnotation(tokens []tok.Token) (annot *ast.Simpl
 // namespace = letter { letter | decimal_digit | "_" } .
 
 func (ctx *parserContext) Namespace(tokens []tok.Token) (namespace string, remainder []tok.Token, err error) {
+	// The core @type: namespace is a keyword outside annotations.
+	if ctx.peek(tokens).Type == tok.TokKwType {
+		return "type", tokens[1:], nil
+	}
 	// identifier = ( lowercase_letter | "_" ) { letter | decimal_digit | "_" } .
 	var identifier *ast.Identifier
 	if identifier, remainder, err = ctx.Identifier(tokens); err == ErrNoMatch {

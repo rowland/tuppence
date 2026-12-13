@@ -31,12 +31,21 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   Document CLI and limitations in README.
 - [x] E1. Track semantic omissions against IR_PUNCHLIST.md. A direct function
   body can now reference a private module integer across files by declaration ID.
-- [ ] E2. Restore default prolog only after lib/core parses and intended target
-  aliases resolve. `tup -syntax-check-only lib/core` fails at @type metadata;
-  core-string also fails on []Byte. Decide whether to migrate the library or
-  extend the grammar for metadata before changing either. Do not strip metadata
-  or fabricate core declarations. Test a real Int signature with and without
-  prolog and keep a prolog-free route to bootstrap the library.
+- [x] E2. Accept the specified `@type:` namespace in core annotations. See
+  TestCoreTypeAnnotations and the type_declarations parser golden.
+- [ ] E3. Decide how core defines boolean constants: `lib/core-bool.tup:7`
+  assigns to the reserved literal `true`. Do not silently make literals writable.
+  Run `tup -syntax-check-only lib/core` after each library fix. Audit the
+  other failures independently (including `String = type([]Byte)` and contracts).
+- [ ] E4. Separate from parsing: `Int64 = type(internal.I64)` currently yields
+  TYPE_NOT_FOUND. Hook storage lookup to the internal namespace without making
+  Int64 a primitive. Test the real core wrapper and its exported Int alias.
+- [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the
+  graph and configures IDs only. Even `Int: type()` in a test provider does not
+  resolve `ident = fn(x: Int) Int { x }`. Install selected AddPrologAliases
+  before consumer type resolution, not after Check. Test provider sorting both
+  ways, shadowing and disabled mode. No blanket imports. Enable core by default
+  only after those gates and a bootstrap escape hatch work.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

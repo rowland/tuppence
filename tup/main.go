@@ -40,7 +40,7 @@ func run(args []string, stderr io.Writer) int {
 		}
 		return nil
 	})
-	flags.Func("prolog", "load a core module by path (off by default)", func(arg string) error {
+	flags.Func("prolog", "index a core module by path (no automatic aliases yet)", func(arg string) error {
 		p, err := modulePath(arg)
 		if err != nil {
 			return err
