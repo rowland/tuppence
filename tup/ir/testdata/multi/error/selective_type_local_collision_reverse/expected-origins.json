@@ -1,0 +1,3 @@
+[
+  {"module": "main", "name": "Local", "path": "main.tup", "text": "Local = type ()"}
+]
