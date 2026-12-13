@@ -2,25 +2,29 @@ package ir
 
 import "math/big"
 
-// LiteralKind identifies the source-level numeric literal category.
+// LiteralKind identifies the source-level literal category.
 type LiteralKind uint8
 
 const (
 	LiteralInteger LiteralKind = iota + 1
 	LiteralFloat
 	LiteralString
+	LiteralBoolean
 )
 
 // Valid reports whether the literal category is recognized.
 func (k LiteralKind) Valid() bool {
-	return k >= LiteralInteger && k <= LiteralString
+	return k >= LiteralInteger && k <= LiteralBoolean
 }
 
 // LiteralStoragePriority returns storage kinds in the order used when resolving
-// an otherwise untyped numeric literal or immutable literal template.
+// an otherwise untyped literal or immutable literal template.
 func LiteralStoragePriority(kind LiteralKind) []StorageKind {
 	if !kind.Valid() {
 		return nil
+	}
+	if kind == LiteralBoolean {
+		return []StorageKind{StorageBOOL}
 	}
 	if kind == LiteralString {
 		return []StorageKind{StorageBytes}
@@ -154,6 +158,7 @@ const (
 	LiteralDefaultInt LiteralDefaultKind = iota + 1
 	LiteralDefaultFloat
 	LiteralDefaultString
+	LiteralDefaultBool
 )
 
 // DefaultLiteralKind returns the configured default for an ambiguous literal.
@@ -163,6 +168,9 @@ func DefaultLiteralKind(kind LiteralKind, outOfIntegerRange bool) (LiteralDefaul
 	}
 	if kind == LiteralString {
 		return LiteralDefaultString, true
+	}
+	if kind == LiteralBoolean {
+		return LiteralDefaultBool, true
 	}
 	if kind == LiteralFloat || outOfIntegerRange {
 		return LiteralDefaultFloat, true

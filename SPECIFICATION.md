@@ -65,7 +65,7 @@
 | I8 | I16 | I32 | I64 |
 | U8 | U16 | U32| U64 |
 | F16 | F32 | F64 |
-| V128 | PTR |
+| V128 | PTR | BOOL |
 
 ## Standard Types
 
@@ -88,9 +88,8 @@ a particular width should use `Int8`/`Int16`/`Int32`/`Int64` or
 `Float16`/`Float32`/`Float64` explicitly.
 
 The internal storage descriptors are not blanket compiler-global names. They are
-declared by the compiler's `runtime` module, so library code refers to one as
-`runtime.I8` or introduces a local alias such as `I8 = runtime.I8`; a runtime
-module export list may also be introduced with `(I8, I16, I32, I64) = runtime`.
+provided by the compiler's `internal` namespace. Library code refers to them
+as `internal.I8`, `internal.BOOL`, and so on.
 The compiler recognizes the storage descriptor behind an ordinary constructor's
 resolved signature, not a library type name such as `Int8`. `Int8`, `Int`, and
 other standard numeric types remain ordinary library declarations.
@@ -722,9 +721,8 @@ representation. If multiple function candidates remain, the literal defaults to
 type `Int`, unless it is out of integer range, in which case it defaults to type
 `Float`, by inserting and resolving the corresponding construction above.
 
-The literal `-1` cannot be represented by the unsigned internal types, so it canot be
-used in a context like `Bool`. The literal `1000` cannot be represented by an
-8-bit internal type, so it cannot be used in a context like `Bool` either.
+The literal `-1` cannot use unsigned storage. The literal `1000` cannot use
+8-bit integer storage. Neither `0` nor `1` is a boolean literal.
 
 The literal `18446744073709551616` (2^64) cannot be represented by even an unsigned
 64-bit integer, so possible representations are constrained to 32-bit and larger
@@ -795,8 +793,22 @@ Underscores may be included anywhere after the first digit to aid in readability
 
 #### Booleans
 
-The boolean literals `true` and `false` can be represented by signed or unsigned
-integers of any precision, but will default to `Bool` if there is any ambiguity.
+`true` and `false` are reserved literals, not bindings. Their only literal
+storage representation is `internal.BOOL`, with values 1 and 0 respectively.
+Those values do not make them integer literals. Annotations consume the literal
+itself, without looking up or constructing `Bool`. This permits the library to
+use boolean metadata on the declaration of `Bool` itself.
+
+An immutable direct binding preserves the literal until a use requires a
+concrete type. A contextual constructor can consume `internal.BOOL` directly.
+For example, `Int8(true)` can produce the same value as `Int8(1)` if the library
+provides the corresponding overload. An integer-storage overload alone does
+not accept `true`.
+
+At the same defaulting boundaries as numeric literals, resolve `Bool` by
+spelling in the use-site scope and select its `internal.BOOL` constructor.
+`Bool` is an ordinary library type. A missing or shadowed name or an unavailable
+constructor is an error at that boundary, not a request for an intrinsic type.
 
 #### Strings
 

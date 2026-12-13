@@ -66,6 +66,15 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		return CallArgument{}, false
 	}
 	switch node := expr.(type) {
+	case *ast.BooleanLiteral:
+		if node == nil || (node.Value != "true" && node.Value != "false") || node.BooleanValue != (node.Value == "true") {
+			return CallArgument{}, false
+		}
+		arg := CallArgument{Literal: LiteralBoolean, LiteralTemplate: true}
+		if node.BooleanValue {
+			arg.BooleanValue = 1
+		}
+		return arg, true
 	case *ast.IntegerLiteral:
 		if node == nil {
 			return CallArgument{}, false

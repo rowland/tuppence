@@ -45,11 +45,12 @@ const (
 	StorageV128
 	StoragePTR
 	StorageBytes
+	StorageBOOL // internal.BOOL, not the library type Bool
 )
 
 // Valid reports whether the storage kind is recognized.
 func (k StorageKind) Valid() bool {
-	return k >= StorageI8 && k <= StorageBytes
+	return k >= StorageI8 && k <= StorageBOOL
 }
 
 // StorageType describes representation only. Arithmetic, comparison, and

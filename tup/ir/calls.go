@@ -8,6 +8,7 @@ type CallArgument struct {
 	Ordinal                  *int
 	Type                     TypeID
 	Literal                  LiteralKind
+	BooleanValue             uint8 // internal.BOOL payload: false = 0, true = 1.
 	LiteralTemplate          bool
 	LiteralAmbiguous         bool
 	LiteralOutOfIntegerRange bool
@@ -18,9 +19,16 @@ type CallArgument struct {
 	LiteralNegated bool
 }
 
-// Valid reports whether the argument has either a known type or a numeric literal
+// Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if a.Literal == LiteralBoolean {
+		if a.BooleanValue > 1 || a.LiteralNegated || a.LiteralOutOfIntegerRange {
+			return false
+		}
+	} else if a.BooleanValue != 0 {
+		return false
+	}
 	if a.Ordinal != nil && (a.Name != "" || *a.Ordinal < 0) {
 		return false
 	}

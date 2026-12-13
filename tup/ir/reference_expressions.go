@@ -47,6 +47,9 @@ func (r ReferenceExpr) Valid() bool {
 		return false
 	}
 	if r.Literal.Valid() {
+		if r.Literal == LiteralBoolean && ((r.LiteralText != "true" && r.LiteralText != "false") || r.LiteralNegated || r.LiteralOutOfRange || r.LiteralApplicability != (IntegerLiteralApplicability{})) {
+			return false
+		}
 		if r.Literal == LiteralString {
 			decoded, ok := decodeStringLiteral(r.LiteralText)
 			if !ok || decoded != r.LiteralValue || r.LiteralNegated || r.LiteralOutOfRange ||

@@ -2,9 +2,6 @@
 @type:min false
 @type:max true
 
-Bool = type(internal.U8)
-
-true = Bool(1)
-false = Bool(0)
+Bool: type(internal.BOOL)
 
 true?[Bool, Bool] = fn(b: Bool) _ { b != false }

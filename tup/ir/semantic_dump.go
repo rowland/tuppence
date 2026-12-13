@@ -223,6 +223,9 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
+			if argument.Literal == LiteralBoolean {
+				fmt.Fprintf(&out, ":bool=%d", argument.BooleanValue)
+			}
 		}
 		out.WriteString("]\n")
 	}
