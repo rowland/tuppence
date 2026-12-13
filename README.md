@@ -42,3 +42,22 @@ Each `.tup` input file contains curated top-level items labeled with `# case nam
 matching output file contains the current AST serialization for the same cases. These fixtures are
 intended to be curated, high-value examples of what the parser can currently parse; they are not
 meant to be exhaustive.
+
+## Indexed IR fixtures
+
+`tup/ir/testdata/input/` contains one complete Tuppence module per fixture;
+`tup/ir/testdata/output/` contains the corresponding indexed semantic snapshot and
+formatted diagnostics. The fixtures use a fixed `main.tup` logical path and target,
+with the implicit prolog disabled. They exercise selected semantic indexing, not
+full compilation or execution. Add each new fixture to the case list in
+`tup/ir/fixture_golden_test.go`, including whether diagnostics are expected.
+
+Check or refresh the snapshots from `tup/`:
+
+```sh
+go test ./ir -run '^TestIRFixtures$'
+UPDATE_IR_GOLDEN=1 go test ./ir -run '^TestIRFixtures$'
+```
+
+Review generated output against the source and intended behavior before committing;
+updating a golden does not establish that the behavior is correct.
