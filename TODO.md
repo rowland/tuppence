@@ -1,5 +1,7 @@
 # TODO
 
+See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
+
 ## Tokenizer
 
 ## AST
