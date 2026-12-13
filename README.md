@@ -79,6 +79,9 @@ line, repeated for repeated diagnostics). The harness compares the full sequence
 including count, before writing a golden, even in update mode. Missing or empty
 expectations fail; update mode can create a missing `golden.txt` only after these
 checks pass. The golden captures the indexed snapshot and exact source-formatted diagnostics.
+A case may include `expected-origins.json` to check declaration origins against
+source bytes and their corresponding dump lines; see `split_provider` for the
+format. The check currently requires a unique declaration name within a module.
 This tests indexing and resolution, not execution.
 
 ```sh

@@ -17,13 +17,13 @@ scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
   1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Forward:2,Base:3,Alias:4,AliasAgain:5,Later:6,new:7,new:8]
 declarations:
-  2 scope=1 kind=3 name=Forward owner_type=0 exported=false
-  3 scope=1 kind=3 name=Base owner_type=0 exported=false
-  4 scope=1 kind=3 name=Alias owner_type=0 exported=false
-  5 scope=1 kind=3 name=AliasAgain owner_type=0 exported=false
-  6 scope=1 kind=3 name=Later owner_type=0 exported=false
-  7 scope=1 kind=2 name=new owner_type=3 exported=false
-  8 scope=1 kind=2 name=new owner_type=6 exported=false
+  2 scope=1 kind=3 name=Forward owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=15 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Base owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=16 declaration_origin_end=29 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Alias owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=30 declaration_origin_end=42 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=AliasAgain owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=43 declaration_origin_end=61 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=Later owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=62 declaration_origin_end=87 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=27 declaration_origin_end=29 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=new owner_type=6 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=74 declaration_origin_end=87 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=7 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0

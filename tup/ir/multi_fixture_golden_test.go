@@ -105,6 +105,9 @@ func TestIRMultiFixtures(t *testing.T) {
 						t.Fatalf("diagnostic codes mismatch: got %v, expected nonempty %v", actual, expected)
 					}
 				}
+				if err := checkFixtureOrigins(dir, program, program.Dump()); err != nil {
+					t.Fatal(err)
+				}
 				got := program.Dump() + "\nformatted_diagnostics:\n"
 				for _, diagnostic := range report.Formatted {
 					got += fmt.Sprintln(diagnostic)

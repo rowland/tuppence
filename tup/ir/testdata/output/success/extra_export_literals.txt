@@ -11,8 +11,8 @@ scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
   1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[answer:1,greeting:2]
 declarations:
-  1 scope=1 kind=1 name=answer owner_type=0 exported=true integer_literal="0xDE_AD" sign=1 base=16 magnitude=dead origin_file=1 origin_start=8 origin_end=15
-  2 scope=1 kind=1 name=greeting owner_type=0 exported=true string_literal="\"hello\"" string_value="hello" origin_file=1 origin_start=26 origin_end=33
+  1 scope=1 kind=1 name=answer owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=15 declaration_origin_derived_from=[] integer_literal="0xDE_AD" sign=1 base=16 magnitude=dead origin_file=1 origin_start=8 origin_end=15
+  2 scope=1 kind=1 name=greeting owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=16 declaration_origin_end=33 declaration_origin_derived_from=[] string_literal="\"hello\"" string_value="hello" origin_file=1 origin_start=26 origin_end=33
 bindings:
 functions:
 aliases:

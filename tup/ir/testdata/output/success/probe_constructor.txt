@@ -18,11 +18,11 @@ scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
   1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Item:2,Pair:3,new:4,new:5,make:6]
 declarations:
-  2 scope=1 kind=3 name=Item owner_type=0 exported=false
-  3 scope=1 kind=3 name=Pair owner_type=0 exported=false
-  4 scope=1 kind=2 name=new owner_type=2 exported=false
-  5 scope=1 kind=2 name=new owner_type=3 exported=false
-  6 scope=1 kind=2 name=make owner_type=0 exported=false
+  2 scope=1 kind=3 name=Item owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=13 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=14 declaration_origin_end=50 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=11 declaration_origin_end=13 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=50 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=make owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=51 declaration_origin_end=116 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=4 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0

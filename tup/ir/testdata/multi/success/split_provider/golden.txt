@@ -22,11 +22,11 @@ scopes:
   2147483650 module=2 parent=0 kind=5 initial=false origin_file=3 entries=[]
   2 module=2 parent=2147483650 kind=1 initial=true origin_file=3 entries=[use:6]
 declarations:
-  2 scope=1 kind=3 name=Row owner_type=0 exported=true
-  3 scope=1 kind=3 name=Seed owner_type=0 exported=true
-  4 scope=1 kind=2 name=new owner_type=2 exported=false
-  5 scope=1 kind=2 name=new owner_type=3 exported=false
-  6 scope=2 kind=2 name=use owner_type=0 exported=false
+  2 scope=1 kind=3 name=Row owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.extra.tup" declaration_origin_start=0 declaration_origin_end=22 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Seed owner_type=0 exported=true declaration_origin_file=2 declaration_origin_path="lib.tup" declaration_origin_start=0 declaration_origin_end=13 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="lib.extra.tup" declaration_origin_start=10 declaration_origin_end=22 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=2 declaration_origin_path="lib.tup" declaration_origin_start=11 declaration_origin_end=13 declaration_origin_derived_from=[]
+  6 scope=2 kind=2 name=use owner_type=0 exported=false declaration_origin_file=3 declaration_origin_path="main.tup" declaration_origin_start=69 declaration_origin_end=139 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=4 parameters=[{"item" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2 3] generic_parameters=[] any=false cast=false storage=0
