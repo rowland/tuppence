@@ -23,7 +23,7 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   files into one AST, retaining source names. DFS by resolved path; retain edges
   and postorder. Test platform filtering, relative/root/-I fallback, / imports,
   diamonds, self/indirect cycles, missing modules and broken sibling files.
-- [ ] C. Bridge paths to final IR IDs once the closure is complete. Test a
+- [x] C. Bridge paths to final IR IDs once the closure is complete. Test a
   non-first-file diagnostic, primary vs imported main, and prolog ordering.
   Do not infer initialization order from sorted ModuleIDs.
 - [ ] D. Replace main.go with a testable driver. Exercise exclusive stop flags,

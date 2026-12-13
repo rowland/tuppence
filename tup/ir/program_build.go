@@ -18,8 +18,15 @@ func BuildIndexedProgramReport(filenames []string, target CompilationTarget, pro
 // parsed imports and declarations, and returns one source-aware diagnostic report.
 func BuildIndexedProgramWithParsedModulesReport(filenames []string, target CompilationTarget, prolog PrologConfig, parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) (IndexedProgram, DiagnosticReport, []string) {
 	program, invalid := BuildIndexedProgram(filenames, target, prolog)
+	report := program.CompileParsedModulesReport(parsed, sources)
+	return program, report, invalid
+}
+
+// CompileParsedModulesReport runs semantic collection once on a freshly indexed
+// program. Callers can use the program's actual module and file IDs for inputs.
+func (program *IndexedProgram) CompileParsedModulesReport(parsed map[ModuleID]*ast.Module, sources map[FileID]*source.Source) DiagnosticReport {
 	program.compileParsedModules(parsed)
-	return program, program.DiagnosticReport(sources), invalid
+	return program.DiagnosticReport(sources)
 }
 
 func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module) {

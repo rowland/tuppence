@@ -36,8 +36,22 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 	}
 	g := &Graph{target: target, Modules: make(map[string]*ast.Module), Dependencies: make(map[string][]string)}
 	l := loader{Graph: g, dirs: make(map[string]map[string][]string)}
+	// Bootstrap the prolog and its dependencies without implicit self-edges.
+	for _, p := range target.PrologPaths {
+		if err := l.visit(p); err != nil {
+			return nil, err
+		}
+	}
+	bootstrap := len(g.Order)
 	if err := l.visit(target.PrimaryPath); err != nil {
 		return nil, err
+	}
+	for _, name := range g.Order[bootstrap:] {
+		for _, p := range target.PrologPaths {
+			if !slices.Contains(g.Dependencies[name], p) {
+				g.Dependencies[name] = append(g.Dependencies[name], p)
+			}
+		}
 	}
 	return g, nil
 }
