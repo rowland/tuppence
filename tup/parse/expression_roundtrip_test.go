@@ -226,6 +226,29 @@ func TestLabeledRenameOriginalRoundTrip(t *testing.T) {
 	}
 }
 
+func TestBlockLabeledAssignmentRoundTrip(t *testing.T) {
+	for _, input := range []string{
+		"{ (a) = t\na }",
+		"{ (a: b) = t\na }",
+		"{ (a: b, c: d) = t\na }",
+		"if true { (a: b) = t\na } else { 0 }",
+		"for i in xs { (a: b) = i\na }",
+		"inline for (a: b) in xs { (c: d) = a\nc }",
+	} {
+		t.Run(input, func(t *testing.T) {
+			original := parseRoundTripExpression(t, input)
+			printed := original.String()
+			reparsed := parseRoundTripExpression(t, printed)
+			if got, want := roundTripShape(reparsed), roundTripShape(original); got != want {
+				t.Fatalf("%q became %q: AST %s, want %s", input, printed, got, want)
+			}
+			if again := reparsed.String(); again != printed {
+				t.Fatalf("printing is not stable: %q then %q", printed, again)
+			}
+		})
+	}
+}
+
 func TestMetaExpressionStringIsStable(t *testing.T) {
 	input := "$(zeta: 1, alpha: 2, mu: 3)"
 	original := parseRoundTripExpression(t, input)

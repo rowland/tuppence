@@ -26,6 +26,9 @@
 - [x] Make `MetaExpression.String()` deterministic by printing keys sorted.
 - [x] Preserve rename originals when printing labeled assignment LHS
       (`(a: b)`, function-block params, for/inline-for loop vars).
+- [x] Reparse pretty-printed blocks whose first statement is a labeled
+      assignment after `{` newline (skip statement separators before each
+      Statement so OpenParen sees `(`).
 
 ## AST / parse / test
 
