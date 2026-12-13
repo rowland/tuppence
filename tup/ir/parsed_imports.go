@@ -8,6 +8,19 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
+// ImportPaths finds dependencies even in syntax not lowered into the IR.
+func ImportPaths(module *ast.Module) []*ast.StringLiteral {
+	var paths []*ast.StringLiteral
+	for _, item := range module.TopLevelItems {
+		walkParsedSyntax(item, func(n ast.Node) {
+			if imp, ok := n.(*ast.ImportExpression); ok && imp.Path != nil {
+				paths = append(paths, imp.Path)
+			}
+		})
+	}
+	return paths
+}
+
 // CollectModuleImports extracts import bindings from parsed top-level assignments
 // and resolves them against the indexed module table.
 func CollectModuleImports(module *ast.Module, moduleID ModuleID, modules ModuleTable, config ModuleResolutionConfig, files SourceFileTable) ([]ImportBinding, []Diagnostic) {

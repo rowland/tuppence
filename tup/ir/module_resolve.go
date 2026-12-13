@@ -8,11 +8,19 @@ import (
 // ResolveImportCandidates returns the ordered module identities considered for
 // a requested path, without touching the filesystem.
 func (t ModuleTable) ResolveImportCandidates(current ModuleID, requested string, config ModuleResolutionConfig) []string {
-	if !current.Valid() || requested == "" || !config.Valid() {
+	if !current.Valid() {
 		return nil
 	}
 	currentModule, ok := t.Find(current)
 	if !ok {
+		return nil
+	}
+	return config.Candidates(currentModule.ResolutionPath(), requested)
+}
+
+// Candidates shares import precedence with discovery before module IDs exist.
+func (config ModuleResolutionConfig) Candidates(currentPath, requested string) []string {
+	if requested == "" || !config.Valid() {
 		return nil
 	}
 	candidates := make([]string, 0, len(config.SearchPaths)+2)
@@ -21,7 +29,7 @@ func (t ModuleTable) ResolveImportCandidates(current ModuleID, requested string,
 			candidates = append(candidates, pathpkg.Join(root, strings.TrimPrefix(requested, "/")))
 		}
 	} else {
-		currentDir := pathpkg.Dir(currentModule.ResolutionPath())
+		currentDir := pathpkg.Dir(currentPath)
 		if currentDir != "." {
 			candidates = append(candidates, pathpkg.Join(currentDir, requested))
 		}

@@ -17,7 +17,7 @@ needs no main. No implicit call or entry signature decision at check time.
 Work top to bottom. For each item add a failing focused Go test, implement,
 gofmt and run it, then make test and test/vet both Go modules before commit.
 
-- [ ] A. Share IR candidate generation before IDs exist. Reuse walkParsedSyntax
+- [x] A. Share IR candidate generation before IDs exist. Reuse walkParsedSyntax
   for named, selective, nested and inline imports; ignore comments and strings.
 - [ ] B. In tup/compiler load only reachable module prefixes, sorted matching
   files into one AST, retaining source names. DFS by resolved path; retain edges
