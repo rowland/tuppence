@@ -15,6 +15,81 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - Add invalid-fixture tests for every verifier invariant, not only valid examples.
 - Keep parser goldens separate from IR goldens; update `TODO.md` only for covered work.
 
+## Reconciliation at `a3c6e92`
+
+The phase checkboxes below describe **complete outcomes**, not whether work has
+started. The following inventory records partial progress at the audited commit;
+paths name implementation and focused tests, not end-to-end execution evidence.
+A `[x]` on an explicitly narrow slice does not imply that its broader phase is done.
+
+- **Phase 0 — contract:** The design records proposed semantic/SSA separation,
+  and `IR_OWNERSHIP.md` records unresolved ownership questions. Proposal or
+  documentation is not approval of every policy. Conditional numeric defaulting
+  is specified for its stated boundary, not for every inference context.
+- **Phase 1 — semantic foundation (partial):** Zero-invalid IDs and span values
+  exist (`tup/ir/ids.go`, `ids_test.go`, `source.go`). Source-file metadata,
+  origins, and diagnostic records exist (`source_files.go`, `source_test.go`,
+  `diagnostics.go`, `diagnostics_test.go`); immutable source contents, a validated
+  origin table, and full related-location integration remain open. `IndexedProgram`
+  validates substantial cross-table invariants (`semantic.go`), but exposes mutable
+  tables and is not an immutable freeze boundary. Scopes, declarations, visibility,
+  binding-version records, selected expression forms, and deterministic indexed
+  dumps have focused coverage (`scopes.go`, `ast_declarations.go`,
+  `binding_table_test.go`, `semantic_dump_test.go`); source-backed rebinding,
+  snapshot isolation, later-stage wrappers, and complete coverage remain open.
+- **Phase 2 — types and checking (partial):** Nominal, tuple, array, union,
+  generic/projection and related types, tuple schemas, and exact literal facts are
+  represented (`types.go`, `tuple_schemas.go`, `declarations.go`; tests in
+  `semantic_tuple_test.go`, `semantic_union_test.go`, `integer_literal_facts_test.go`).
+  Selected type construction, applicability and call plans exist; this is not a
+  general canonical interner, constraint solver, recursive inference, or general
+  purity and cleanup analysis (`result_type_constructors.go`,
+  `operation_applicability.go`, `call_resolution.go`).
+- **Phase 3 — resolution (partial):** Lexical lookup, selected overload tiers,
+  diagnostics, argument/default mapping, generic field and operation requirements,
+  and narrow parsed-operator support exist (`function_lookup.go`,
+  `call_resolution.go`, `generic_contracts.go`, `parsed_operator.go`, with
+  corresponding tests). General resolution, specialization, unsupported forms and
+  complete source-backed traversal remain open. In particular, unsupported plain
+  call heads and some generic-body arguments can currently be silently skipped
+  (`parsed_call_sites.go`); no claim of fail-closed traversal is made.
+- **Control flow:** The checked specification/audit tasks below record language
+  rules and source investigation. Parser/AST coverage is not semantic analysis or
+  execution. The indexed call walker does not traverse control-flow bodies
+  (`parsed_call_sites.go`); IR modeling, result analysis, SSA and runtime remain open.
+- **Phases 4–7:** `ValueID`, `BlockID`, and runtime/layout/cleanup IDs are reserved
+  (`ids.go`), not implemented SSA, a C backend, ownership lowering, or an optimizer.
+  Exact integer literal facts are not general constant folding. Design discussion
+  in `IR_DESIGN.md` and `IR_OWNERSHIP.md` is not runtime implementation.
+- **Acceptance:** Indexed validation, source origins, semantic dumps and focused
+  tests exist, but universal provenance, diagnostics, stage verification and
+  future-stage goldens cannot yet be marked complete.
+
+### Questions collected for later decisions
+
+These are saved here rather than blocking the tracking update; existing decisions
+in the specification remain in force. Revisit in dependency order, and consult the
+linked design/audit before choosing an answer.
+
+1. What is the first executable source subset and its explicit non-goals? Which
+   remaining literal-defaulting and first-use inference boundaries are needed?
+2. What are block declaration visibility and module initialization/cycle rules?
+   Is a final expression required after an unconditional exit? What diagnostic,
+   if any, applies to statically unreachable code? (`CONTROL_FLOW_AUDIT.md`.)
+3. How should paths with no normal completion be represented independently of
+   union membership? What are nested `break`/`continue` targets, iterable protocol
+   and effect ordering, including the status of zipped iteration?
+4. For unsupported parsed call heads, arguments and control-flow operands, what
+   diagnostic policy prevents silent omission while preserving incomplete-program
+   tooling? The current silent cases are implementation gaps, not language rules.
+5. Which callable compatibility, overload ranking, expected-result selection,
+   implicit conversion and finite-union dispatch rules remain to be decided?
+6. Reconcile the provisional runtime union/tag layout in `IR_DESIGN.md` with the
+   concrete encoding described in `IMPLEMENTATION.md`; what baseline and ABI
+   should the first executable subset use?
+7. What divergence, panic, cleanup-effect, unwind, cycle, weak/foreign-reference
+   and threading policies are required before optimization and ownership lowering?
+
 ## Phase 0 — settle the contract before coding
 
 - [ ] Approve the two-stage architecture: semantic snapshots followed by typed monomorphic SSA.
@@ -26,12 +101,15 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [ ] Decide expected-result selection, implicit conversion boundaries, and finite-union dispatch limits.
 - [ ] Decide initial effect/divergence/panic policy for optimization and cleanup eligibility.
 - [ ] Decide the first runtime representation: tag width, canonical payload layout, and supported union forms.
-- [ ] Record unresolved ownership policy for cleanup effects, cycles, weak/foreign references, and unwind behavior.
+- [ ] Decide the initial ownership policy for the already recorded open questions,
+      including cleanup effects, cycles, weak/foreign references, and unwind behavior.
 
 ## Phase 1 — semantic foundation
 
-- [ ] Add `tup/ir` identity types with zero reserved as invalid: modules, scopes, declarations,
-      bindings, expressions, types, type variables, functions, files, origins, and spans.
+- [x] Add zero-invalid identity types for modules, scopes, declarations, bindings,
+      expressions, types, type variables, functions, files and origins; represent spans
+      as values (`tup/ir/ids.go`, `ids_test.go`, `source.go`).
+- [ ] Complete ownership, source snapshot and provenance integration for those identities.
 - [ ] Add immutable source snapshots and origin/provenance tables based on existing AST offsets.
 - [ ] Add diagnostic types with severity, source origin, stable code, and related locations.
 - [ ] Add private table builders and validated freeze operations; prevent writable backing slices from escaping.
@@ -60,11 +138,15 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 
 ## Phase 3 — name resolution and elaboration
 
-- [x] Record call sites from parsed function bodies (plain and overload-bracket), including
-      nested-local declarations; type-owner-qualified callees; post-order visit for nested
-      calls; `CallExpr` overload diagnostics (`OVERLOAD_CALL_*`, `PARSED_CALL_*`).
-- [x] Lower parsed call arguments to `CallArgument`, including nested `FunctionCall`
-      expressions typed by resolved callee result (type-qualified `new` fallback when needed).
+- [x] Record selected call sites from parsed function bodies (plain and overload-bracket),
+      including direct nested-local declarations, type-owner-qualified callees and
+      post-order nested calls; provide the supported `OVERLOAD_CALL_*` and `PARSED_CALL_*`
+      diagnostics (`tup/ir/parsed_call_sites.go`, `parsed_call_diagnostics_test.go`).
+- [x] Lower supported parsed call arguments to `CallArgument`, including nested calls
+      where the selected lowering can determine a result type, with the documented
+      type-qualified `new` fallback (`parsed_call_arguments.go`).
+- [ ] Cover remaining call heads, argument forms and traversal paths without silently
+      dropping unsupported syntax; spreads and some generic-body forms remain unsupported.
 - [ ] Collect call sites from control-flow bodies (`if`, `for`, …); not only linear expression trees.
 - [ ] Add candidate discovery with lexical locations, receiver home modules, explicit qualification, and source origins.
 - [ ] Implement exact, generic, then `any` candidate priority within each location group.

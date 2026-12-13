@@ -120,8 +120,8 @@ is established by those tests.
 - `examples/if.tup` illustrates `if`, `else if`, nested and expression-position
   conditionals. A missing `else` yields `nil` when no condition selects a branch
   and the conditional result type includes `Nil`, as specified in § Conditional
-  Tests. The example of differing branch types producing a union indicates intent,
-  but the specification does not yet give a complete conditional typing rule.
+  Tests. The specification now also defines the union join of normally completing
+  branch results; representation when no path completes normally remains open.
 
 - § Conditional Tests specifies default truth, the built-in truth annotations,
   error and `Nil` falsity, and branch-local `it` narrowing of a tested union.
