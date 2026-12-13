@@ -1,0 +1,2 @@
+lib = import("main")
+identity[t] = fn(x: t) t { x }

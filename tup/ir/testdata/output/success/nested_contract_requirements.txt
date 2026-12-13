@@ -1,0 +1,36 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  1929379840 kind=7 name=HasID declaration=1 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=8 name= declaration=1 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=HasID type=1929379840 origin_file=1 generic_declaration=1
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[get:1]
+declarations:
+  1 scope=1 kind=2 name=get owner_type=0 exported=false
+bindings:
+functions:
+  1 declaration=1 parameters=[{"v" 1929379840 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[HasID] any=false cast=false storage=0
+    requirement name=add parameters=[1929379841 1929379841] result=1929379841 effect=1 origin_file=1 origin_start=25 origin_end=28
+    field_requirement receiver=1929379840 name="id" result=1929379841 origin_file=1 origin_start=67 origin_end=69
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:
