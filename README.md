@@ -45,12 +45,15 @@ meant to be exhaustive.
 
 ## Indexed IR fixtures
 
-`tup/ir/testdata/input/` contains one complete Tuppence module per fixture;
-`tup/ir/testdata/output/` contains the corresponding indexed semantic snapshot and
-formatted diagnostics. The fixtures use a fixed `main.tup` logical path and target,
-with the implicit prolog disabled. They exercise selected semantic indexing, not
-full compilation or execution. Add each new fixture to the case list in
-`tup/ir/fixture_golden_test.go`, including whether diagnostics are expected.
+`tup/ir/testdata/input/success/` and `tup/ir/testdata/input/error/` contain one
+complete Tuppence module per `.tup` fixture, expected to produce no diagnostics or
+at least one diagnostic, respectively. Fixtures are discovered automatically; each
+category must be nonempty. `tup/ir/testdata/output/` mirrors these categories and
+contains the corresponding indexed semantic snapshot and formatted diagnostics,
+named after the input with a `.txt` extension. The fixtures use a fixed
+`main.tup` logical path and target, with the implicit prolog disabled. They exercise
+selected semantic indexing, not full compilation or execution. Diagnostic status is
+checked before any golden is updated.
 
 Check or refresh the snapshots from `tup/`:
 
