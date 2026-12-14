@@ -268,3 +268,31 @@ func TestStandaloneTupleConstructor(t *testing.T) {
 		}
 	}
 }
+func TestTupleOpenBound(t *testing.T) {
+	for _, binder := range []string{"x", "x: Add"} {
+		p, d := checkSource(t, `Add[t] = contract(
+ add[t] = fn(t,t) t
+)
+Box[a: Add] = type(value: a)
+get[`+binder+`] = fn(b: Box[x]) x { b.value }
+`)
+		if len(d.Diagnostics) > 0 || !p.Valid() || len(p.Functions) != 1 {
+			t.Error(binder, d.Formatted)
+			continue
+		}
+		f := p.Functions[0]
+		if len(f.Requirements) != 1 || f.Requirements[0].Name != "add" || f.Requirements[0].Parameters[0] != f.Result {
+			t.Error(binder, f.Requirements)
+		}
+	}
+}
+func TestTupleMissingComparison(t *testing.T) {
+	src, err := os.ReadFile("../../lib/core-range.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d := checkSource(t, "Bool = Flag\n"+string(src)+"\nuse = fn(r: Range[Word], x: Word) Bool { include?(r, x) }\ngte? = fn(x: Word, y: Word) Bool { true }")
+	if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_OPERATION_MISSING" {
+		t.Error(d.Formatted)
+	}
+}

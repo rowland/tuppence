@@ -105,3 +105,21 @@ source, including real core-range, and check `Valid()` and negative diagnostics.
 - [x] G7. Infer from context and arguments before defaulting literals. Reject conflicts.
 - [x] G8. Infer comparison requirements through `include?` and verify call bindings.
 - [x] G9. Exercise nested and recursive applications; reject unbounded expansion.
+### Generic tuple follow-ups
+
+G1–G9 cover parsed tuple templates, local pure operation bounds, nested
+applications/arrays, direct returned projections and concrete constructors.
+They are not a whole-body checker. Run `go test ./compiler -run 'Tuple|CoreRange'`
+and inspect binding evidence before expanding support.
+
+- [ ] Support open constructor expressions in generic bodies, nested inference
+  through constructor fields, field defaults, and imported contract providers.
+- [ ] Extend projection checks beyond direct returns and comparison operands;
+  handle general control flow, locals, and additional explicit-bound bodies.
+- [ ] Extend recursive substitution to generic unions. The current guard against
+  runaway expansion is a depth limit, not a layout or termination proof.
+- [ ] E4d.5 decision: `lib/core-numeric.tup` has two generic `string` definitions.
+  `SignedInt` includes every `UnsignedInt` requirement. Merely migrating both
+  to named binders yields `DUPLICATE_GENERIC_FUNCTION`. Preserve the one-generic
+  rule unless explicitly revised; choose a shared digit extraction capability
+  or different helper names. Test the signed minimum without negating it.

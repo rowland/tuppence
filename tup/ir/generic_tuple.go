@@ -31,7 +31,14 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 	if len(batch.templates) == 0 {
 		return nil
 	}
-	contracts, _ := resolveModuleContracts(batch.syntax, p.SourceFiles)
+	var contracts contractIndex
+	if batch.syntax != nil {
+		var diagnostics []Diagnostic
+		contracts, diagnostics = resolveModuleContracts(batch.syntax, p.SourceFiles)
+		if len(diagnostics) > 0 {
+			return &diagnostics[0]
+		}
+	}
 	next := TypeID(0x74000000)
 	for _, pending := range batch.templates {
 		typ, _ := p.Types.Find(pending.id)
@@ -220,6 +227,7 @@ func (p IndexedProgram) validTupleTemplate(typ Type) bool {
 // TupleApplication identifies a nominal tuple even when none of its fields
 // use a parameter. An argument may itself be a function-owned symbolic term.
 type TupleApplication struct {
+	FirstUse  Origin // Keep definition provenance on Type.Origin.
 	Base      TypeID
 	Arguments []TypeID
 }
@@ -251,7 +259,7 @@ func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int)
 		b.err = tupleError(origin, "TYPE_EXPANSION", "type application expands too deeply")
 		return 0
 	}
-	v := Type{Kind: TypeTuple, HomeModule: base.HomeModule, Declaration: base.Declaration, Origin: base.Origin, Truth: base.Truth, Application: &TupleApplication{id, slices.Clone(args)}, Elements: make([]TypeID, len(t.Fields))}
+	v := Type{Kind: TypeTuple, HomeModule: base.HomeModule, Declaration: base.Declaration, Origin: base.Origin, Truth: base.Truth, Application: &TupleApplication{Base: id, Arguments: slices.Clone(args), FirstUse: origin}, Elements: make([]TypeID, len(t.Fields))}
 	// Reserve identity before visiting members; recursive edges reuse it.
 	v.ID = b.add(v)
 	index := len(*b.extra) - 1
@@ -268,6 +276,13 @@ func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int)
 			children = append(children, field(a))
 		}
 		if f.Array {
+			for _, table := range []TypeTable{b.base, *b.extra} {
+				for _, existing := range table {
+					if existing.Kind == TypeArray && !existing.FixedLength && existing.Element == children[0] && existing.Origin.Primary == f.Origin.Primary {
+						return existing.ID
+					}
+				}
+			}
 			return b.add(Type{Kind: TypeArray, Element: children[0], Origin: f.Origin})
 		}
 		return b.apply(f.Type, children, f.Origin, depth+1)
@@ -286,6 +301,9 @@ func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int)
 }
 func (p IndexedProgram) validTupleApplication(v Type) bool {
 	a := v.Application
+	if !a.FirstUse.Valid() {
+		return false
+	}
 	base, ok := p.Types.Find(a.Base)
 	t := base.Template
 	if !ok || t == nil || v.Kind != TypeTuple || v.HomeModule != base.HomeModule || v.Declaration != base.Declaration || v.Truth != base.Truth || len(a.Arguments) != len(t.Parameters) || len(v.Elements) != len(t.Fields) {
@@ -461,8 +479,68 @@ func (p *IndexedProgram) checkTupleBounds() {
 					code = "TUPLE_BOUND_UNRESOLVED"
 					msg = "could not resolve " + req.Name
 				}
-				p.Diagnostics = append(p.Diagnostics, *tupleError(v.Origin, code, "%s: %s", base.Name, msg))
+				p.Diagnostics = append(p.Diagnostics, *tupleError(a.FirstUse, code, "%s: %s", base.Name, msg))
 			}
 		}
 	}
+}
+
+// A type application carries the constraints of its declaration even when
+// the function does nothing but project a field. Substitute by identity.
+func (p IndexedProgram) inheritTupleBounds(fn *Function, types TypeTable) {
+	seen := map[TypeID]bool{}
+	var walk func(TypeID)
+	walk = func(id TypeID) {
+		if seen[id] {
+			return
+		}
+		seen[id] = true
+		v, ok := types.Find(id)
+		if !ok {
+			return
+		}
+		if v.Element.Valid() {
+			walk(v.Element)
+		}
+		for _, child := range v.Elements {
+			walk(child)
+		}
+		a := v.Application
+		if a == nil {
+			return
+		}
+		base, _ := p.Types.Find(a.Base)
+		t := base.Template
+		for _, arg := range a.Arguments {
+			walk(arg)
+		}
+		for _, req := range t.Requirements {
+			open := false
+			substitute := func(term TypeID) TypeID {
+				if i := slices.Index(t.Parameters, term); i >= 0 {
+					x := a.Arguments[i]
+					if binding, ok := types.Find(x); ok && binding.Kind == TypeGenericParameter && binding.Declaration == fn.Declaration {
+						open = true
+					}
+					return x
+				}
+				return term
+			}
+			req.Parameters = slices.Clone(req.Parameters)
+			for i, param := range req.Parameters {
+				req.Parameters[i] = substitute(param)
+			}
+			req.Result = substitute(req.Result)
+			if open && !slices.ContainsFunc(fn.Requirements, func(r OperationRequirement) bool { return sameTupleOperation(r, req) }) {
+				fn.Requirements = append(fn.Requirements, req)
+			}
+		}
+	}
+	for _, param := range fn.Parameters {
+		walk(param.Type)
+	}
+	walk(fn.Result)
+}
+func sameTupleOperation(a, b OperationRequirement) bool {
+	return a.Name == b.Name && a.Result == b.Result && a.Effect == b.Effect && a.UFCS == b.UFCS && slices.Equal(a.Parameters, b.Parameters)
 }

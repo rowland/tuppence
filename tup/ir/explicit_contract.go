@@ -343,6 +343,29 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 		}
 		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected an input of the constrained type parameter", f.Origin)
 	}
+	if binder != nil && slices.ContainsFunc(f.Parameters, func(param FunctionParameter) bool { v, _ := types.Find(param.Type); return v.Application != nil }) {
+		expr, _, ok := statementFreeBodyExpression(candidate.parsed)
+		_, projection := expr.(*ast.MemberAccess)
+		if !ok || !projection {
+			return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "expected a checked tuple projection", f.Origin)
+		}
+		for _, term := range types {
+			if term.Kind != TypeGenericParameter || term.Declaration != f.Declaration || term.Name != binder.Name.Name {
+				continue
+			}
+			declared, diag := p.lowerExplicitOperations(contractScope, candidate.bound, term.ID, files)
+			if diag != nil {
+				return diag
+			}
+			for _, required := range f.Requirements {
+				if !slices.ContainsFunc(declared, func(r OperationRequirement) bool { return sameTupleOperation(r, required) }) {
+					return diagnose("GENERIC_CONTRACT_UNCOVERED", "bound does not cover "+required.Name, f.Origin)
+				}
+			}
+			f.Requirements = declared
+			return nil
+		}
+	}
 	binary := binder != nil && len(f.Parameters) == 2
 	if !f.Result.Valid() || (len(f.Parameters) != 1 && !binary) ||
 		slices.ContainsFunc(f.Parameters, func(parameter FunctionParameter) bool { return parameter.Type != f.Result }) {

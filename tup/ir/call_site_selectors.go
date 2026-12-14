@@ -129,6 +129,12 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 				}
 			}
 		}
+		if len(result.Functions) == 0 && len(result.RequirementFailures) > 0 && len(call.SelectorTypes) == 0 {
+			for _, failure := range result.RequirementFailures {
+				p.Diagnostics = append(p.Diagnostics, failure.Diagnostic)
+			}
+			continue
+		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{
 				Severity: SeverityError,

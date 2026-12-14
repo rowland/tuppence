@@ -780,6 +780,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		} else {
 			candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 		}
+		if candidate.function.Generic {
+			staged.inheritTupleBounds(&candidate.function, stagedTypes)
+		}
 		if diagnostic := staged.checkTupleProjections(candidate, stagedTypes, files); diagnostic != nil {
 			diagnostics = append(diagnostics, *diagnostic)
 			continue
