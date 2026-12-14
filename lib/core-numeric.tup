@@ -28,7 +28,7 @@ SignedInt[a] = Numeric[a] | contract(
 
 UnsignedInt[a] = Numeric[a]
 
-sqr[a]: fn(x: Numeric[a]) a { x * x }
+sqr[a: Numeric]: fn(x: a) a { x * x }
 abs[a]: fn(x: SignedInt[a]) a { if a < 0 { -x } else { x } }
 
 max_digits[a]: fn(x: Numeric[a], base: 10) Int {

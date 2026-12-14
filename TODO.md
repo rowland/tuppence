@@ -2,6 +2,8 @@
 
 See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 
+- [x] Resolve local single-binder operation contract aliases and unions of requirements (E4d.2).
+
 ## Tokenizer
 
 ## AST

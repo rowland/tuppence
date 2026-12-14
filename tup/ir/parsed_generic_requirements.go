@@ -6,7 +6,7 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
-// Infer requirements for a directly returned projection or self-addition in
+// Infer requirements for a directly returned projection, self-addition or self-multiplication in
 // a statement-free body. Locals and general expressions need body analysis.
 func inferParsedGenericRequirements(parsed *ast.FunctionDeclaration, function Function, types TypeTable, files SourceFileTable, addType func(Type) TypeID) ([]FieldProjectionRequirement, []OperationRequirement) {
 	if !function.Generic || len(function.Parameters) != 1 || parsed.Type == nil || len(parsed.Type.Parameters) != 1 ||
@@ -32,7 +32,16 @@ func inferParsedGenericRequirements(parsed *ast.FunctionDeclaration, function Fu
 	name := parameter.Identifier.Name
 	var fields []FieldProjectionRequirement
 	var operations []OperationRequirement
-	if call, ok := LowerParsedAddition(expression, files); ok {
+	call, ok := LowerParsedAddition(expression, files)
+	if product, isProduct := expression.(*ast.MulDivExpression); isProduct && product != nil && product.Operator == ast.OpMul && product.Source != nil && product.Length > 0 {
+		origin := parsedFunctionOriginNode(product, files)
+		file, found := files.Find(origin.Primary.File)
+		if found && file.Path == product.Source.Filename {
+			call = ParsedOperatorCall{Name: "mul", Arguments: [2]ast.Expression{product.Left, product.Right}, Origin: origin}
+			ok = true
+		}
+	}
+	if ok {
 		if function.Effect != EffectPure || !function.Origin.Primary.contains(call.Origin.Primary) {
 			return nil, nil
 		}

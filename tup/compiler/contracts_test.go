@@ -1,0 +1,219 @@
+package compiler
+
+import (
+	"os"
+	"slices"
+	"strings"
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+func TestContractComposition(t *testing.T) {
+	g, err := Load(fixture(t, map[string]string{
+		"app.tup": `twice[t: Signed] = fn(x: t) t { x + x }
+repeat[t: Unsigned] = fn(x: t) t { x + x }
+Signed[b] = Unsigned[b] | Numeric[b] | contract(
+ neg[b] = fn(b) b
+)
+Unsigned[c] = Numeric[c]`,
+		"app-types.tup": `Numeric[a] = contract(
+ add[a] = fn(a,a) a
+)
+Word = type(internal.I64)
+add = fn(x: Word,y: Word) Word { x }`,
+	}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := g.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(err, d.Formatted)
+	}
+	scope := ir.ScopeID(p.PrimaryModule)
+	word, ok := p.ResolveTypeName(scope, "Word")
+	if !ok {
+		t.Fatal(p.Dump())
+	}
+	for _, name := range []string{"Numeric", "Signed", "Unsigned"} {
+		if _, ok := p.ResolveTypeName(scope, name); ok {
+			t.Fatal("contract leaked into types", name)
+		}
+	}
+	for _, name := range []string{"twice", "repeat"} {
+		found := false
+		for _, fn := range p.Functions {
+			decl, _ := p.Declarations.Find(fn.Declaration)
+			if decl.Name != name {
+				continue
+			}
+			found = true
+			var actual []string
+			for _, r := range fn.Requirements {
+				actual = append(actual, r.Name)
+				if r.Result != fn.Result || r.Parameters[0] != fn.Result {
+					t.Fatal(r)
+				}
+			}
+			want := []string{"add"}
+			if name == "twice" {
+				want = append(want, "neg")
+				if len(fn.Requirements[1].Parameters) != 1 || fn.Requirements[0].Origin.Primary.File == fn.Requirements[1].Origin.Primary.File {
+					t.Fatal(fn.Requirements)
+				}
+			}
+			if !slices.Equal(actual, want) {
+				t.Fatal(name, actual)
+			}
+			got := p.FindCallCandidates(ir.CallExpr{Scope: scope, Name: name, Origin: fn.Origin, Arguments: []ir.CallArgument{{Type: word}}})
+			if (len(got) == 1) != (name == "repeat") {
+				t.Fatal(name, got)
+			}
+		}
+		if !found {
+			t.Fatal(name, p.Dump())
+		}
+	}
+}
+
+func TestContractCompositionErrors(t *testing.T) {
+	const base = `Base[a] = contract(
+ add[a] = fn(a,a) a
+)
+`
+	for _, tc := range []struct{ src, code string }{
+		{"A[t] = B[t] | Base[t]\nB[t] = A[t]", "CONTRACT_CYCLE"},
+		{"A[t] = Base[t] | Missing[t]", "CONTRACT_TARGET"},
+		{"A[t] = Base[u]", "CONTRACT_ARGUMENT"},
+		{"Alias[t] = Base[t]\nAlias[t] = Base[t]", "CONTRACT_DUPLICATE"},
+		{"A[t] = Base[t]\nuse[x: A] = fn(a: x) x { a * a }", "GENERIC_CONTRACT_UNCOVERED"},
+		{"A[t] = Base[t,t]", "CONTRACT_ARGUMENT"},
+		{"A[t] = Base[t] | Word", "CONTRACT_TARGET"},
+		{"A[t] = Base[t]\nuse[x: A] = fn(a: x) x { a.id }", "GENERIC_CONTRACT_UNCOVERED"},
+	} {
+		p, d := checkSource(t, base+tc.src)
+		if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code || !p.Valid() {
+			t.Errorf("%s: %v", tc.src, d.Formatted)
+		}
+	}
+}
+
+func TestCoreEffectiveContracts(t *testing.T) {
+	data, err := os.ReadFile("../../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contracts, _, ok := strings.Cut(string(data), "sqr[")
+	if !ok {
+		t.Fatal("missing sqr")
+	}
+	p, d := checkSource(t, "Bool = Flag\n"+contracts+`
+square[t: Numeric] = fn(x: t) t { x * x }
+unsigned[t: UnsignedInt] = fn(x: t) t { x * x }
+signed[t: SignedInt] = fn(x: t) t { x * x }`)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 3 {
+		t.Fatal(d.Formatted, p.Dump())
+	}
+	want := strings.Fields("eq? lt? gt? lte? gte? compare_to add sub mul div mod pow checked_add checked_sub checked_mul checked_div checked_mod checked_pow")
+	for _, fn := range p.Functions {
+		decl, _ := p.Declarations.Find(fn.Declaration)
+		expected := slices.Clone(want)
+		if decl.Name == "signed" {
+			expected = append(expected, "neg")
+		}
+		var names []string
+		for _, req := range fn.Requirements {
+			names = append(names, req.Name)
+			if req.Parameters[0] != fn.Result {
+				t.Fatal(req)
+			}
+			if req.Name == "pow" && req.Parameters[1] == fn.Result || req.Name == "eq?" && req.Result == fn.Result {
+				t.Fatal(req)
+			}
+		}
+		if !slices.Equal(names, expected) {
+			t.Fatal(decl.Name, names)
+		}
+	}
+}
+
+func TestContractDuplicateSignature(t *testing.T) {
+	p, d := checkSource(t, `A[a] = contract(
+ add[a] = fn(a,a) a
+)
+B[b] = contract(
+ add[b] = fn(b,b) b
+)
+Both[t] = A[t] | B[t]
+twice[t: Both] = fn(v: t) t { v + v }`)
+	if len(d.Diagnostics) != 0 || len(p.Functions) != 1 || len(p.Functions[0].Requirements) != 1 || !p.Valid() {
+		t.Fatal(d.Formatted, p.Dump())
+	}
+}
+
+func TestCoreSquareBound(t *testing.T) {
+	data, err := os.ReadFile("../../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, _, ok := strings.Cut(string(data), "\nabs[")
+	if !ok {
+		t.Fatal("missing boundary")
+	}
+	p, d := checkSource(t, "Bool = Flag\n"+src)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 1 || !p.Functions[0].Generic || len(p.Functions[0].Requirements) == 0 {
+		t.Fatal(d.Formatted, p.Dump())
+	}
+	for _, r := range p.Functions[0].Requirements {
+		if r.Name == "neg" {
+			t.Fatal("sqr must not require neg")
+		}
+	}
+}
+
+func TestContractCompositionProviders(t *testing.T) {
+	const src = `Add[a] = contract(
+ add[a] = fn(a,a) a
+)
+Signed[a] = Add[a] | contract(
+ neg[a] = fn(a) a
+)
+twice[t: Signed] = fn(x: t) t { x + x }
+add = fn(x: Word,y: Word) Word { x }
+neg = fn(x: Word) Word { x }`
+	p, d := checkSource(t, src)
+	if len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(d.Formatted)
+	}
+	scope := ir.ScopeID(p.PrimaryModule)
+	word, _ := p.ResolveTypeName(scope, "Word")
+	result := p.FindCallCandidatesWithResolution(ir.CallExpr{Scope: scope, Name: "twice", Arguments: []ir.CallArgument{{Type: word}}, Origin: p.Functions[0].Origin})
+	if len(result.Functions) != 1 || len(result.OperationEvidence) != 2 {
+		t.Fatal(result)
+	}
+}
+func TestNestedContractComposition(t *testing.T) {
+	for _, tc := range []struct{ member, code string }{
+		{"add[b] = fn(b,b) b", ""},
+		{"add[b] = fn(b) b", "GENERIC_CONTRACT_UNCOVERED"},
+		{"add[b] = fn(b,b) Word", "GENERIC_CONTRACT_UNCOVERED"},
+	} {
+		p, d := checkSource(t, `HasID = contract(
+ id[a]: Signed[a]
+)
+get[HasID] = fn(v: HasID) _ { v.id + v.id }
+Signed[x] = Base[x] | contract(
+ neg[x] = fn(x) x
+)
+Base[b] = contract(
+ `+tc.member+`
+)`)
+		if tc.code == "" {
+			if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Functions) != 1 || len(p.Functions[0].Requirements) != 2 {
+				t.Fatal(d.Formatted, p.Dump())
+			}
+		} else if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code {
+			t.Error(tc.member, d.Formatted)
+		}
+	}
+}

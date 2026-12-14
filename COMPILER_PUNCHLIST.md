@@ -63,9 +63,19 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [ ] E4d.1b. Extend indexed-call IR to overloaded `index` on custom collections,
   inferred locals and compound receivers. Generalize substitution to nested
   structural terms. Lower bounds/failure behavior and closure invocation in the backend.
-- [ ] E4d.2. Resolve generic aliases and contracts (currently `TYPE_BODY_UNSUPPORTED`)
-  and generic fields in core-range. Check the full module; the 18-file subset
-  (bool, byte, string, nil, int*, uint*, float*) passes `-type-check-only`.
+- [x] E4d.2. Resolve local single-binder contract aliases and `|` compositions
+  before checking bounds. `TestCoreEffectiveContracts` checks the shared and
+  signed signatures. `TestCoreSquareBound` checks the real exported `sqr`.
+- [ ] E4d.3. Support generic tuple fields in `Range[a]` (core-range:1).
+  Test `lo` and `hi` substitution, forward references and module identity.
+  Re-run `go run . -type-check-only ../lib/core` from `tup/`.
+- [ ] E4d.4. Check `@type:implements` against the same effective requirements.
+  Reconcile checked results and exponent signatures (INTRINSICS.md) first.
+  Do not weaken the bound to the operations used by a particular body.
+- [ ] E4d.5. Convert remaining numeric helpers to named bounds as their body
+  forms become supported. Check `max_digits` and `reverse` argument lowering
+  and the overlapping `string` declarations. Extend composition beyond local
+  single-binder operation contracts and the current single-field bound.
 - [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
   Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
 - [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the

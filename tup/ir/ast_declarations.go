@@ -654,6 +654,7 @@ func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 
 func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first DeclID, declarations []*ast.TypeDeclaration, exported map[*ast.TypeDeclaration]bool, internalVisible bool) CollectedTypeDeclarations {
 	result := CollectedTypeDeclarations{}
+	contracts := contractNames(declarations)
 	next := uint32(first)
 	nextType := TypeID(0x71000000)
 	nextReference := TypeReferenceID(0x72000000)
@@ -824,7 +825,7 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
 			continue
 		}
-		if _, contract := declaration.RHS.(*ast.ContractDeclaration); contract {
+		if contracts[declaration.LHS.Name.Name] {
 			continue // Contract selectors are handled separately from ordinary types.
 		}
 		next++

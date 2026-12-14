@@ -238,17 +238,22 @@ func (ctx *parserContext) AddSubExpression(tokens []tok.Token) (expr ast.Express
 			return nil, remainder, err
 		}
 
-		// Some operand parsers consume trailing trivia while looking ahead.
-		end := len(tokens) - len(remainder)
-		for tokens[end-1].Type == tok.TokComment || tokens[end-1].Type == tok.TokEOL {
-			end--
-		}
-		last := tokens[end-1]
-		first := ctx.skipTrivia(tokens)[0]
+		first, last := ctx.binarySpan(tokens, remainder)
 		combined := ast.NewAddSubExpression(left, op, right)
 		combined.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 		left = combined
 	}
+}
+
+func (ctx *parserContext) binarySpan(tokens, remainder []tok.Token) (tok.Token, tok.Token) {
+	// Some operand parsers consume trailing trivia while looking ahead.
+	end := len(tokens) - len(remainder)
+	for tokens[end-1].Type == tok.TokComment || tokens[end-1].Type == tok.TokEOL {
+		end--
+	}
+	last := tokens[end-1]
+	first := ctx.skipTrivia(tokens)[0]
+	return first, last
 }
 
 // mul_div_expression = pow_expression { mul_div_op pow_expression } .
@@ -276,7 +281,10 @@ func (ctx *parserContext) MulDivExpression(tokens []tok.Token) (expr ast.Express
 			return nil, remainder, err
 		}
 
-		left = ast.NewMulDivExpression(left, op, right)
+		first, last := ctx.binarySpan(tokens, remainder)
+		combined := ast.NewMulDivExpression(left, op, right)
+		combined.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		left = combined
 	}
 }
 

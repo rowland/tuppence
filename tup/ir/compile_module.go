@@ -24,6 +24,9 @@ func moduleTypeDeclarations(module *ast.Module) ([]*ast.TypeDeclaration, map[*as
 		case *ast.TypeDeclaration:
 			declarations = append(declarations, item)
 		case *ast.ExportTypeDeclaration:
+			if item == nil {
+				continue
+			}
 			declaration := item.Type
 			declarations = append(declarations, &declaration)
 			if exported == nil {
@@ -55,6 +58,8 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope ScopeID, files SourceFileTable, first DeclID) CollectedTypeDeclarations {
 	collected := CollectedTypeDeclarations{}
 	internalVisible := moduleHasInternalNamespace(module)
+	decls, _ := moduleTypeDeclarations(module)
+	contracts := contractNames(decls)
 	next := uint32(first)
 	fallback := FileID(0)
 	if len(files) != 0 {
@@ -78,11 +83,14 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 		case *ast.TypeDeclaration:
 			declaration = item
 		case *ast.ExportTypeDeclaration:
+			if item == nil {
+				continue
+			}
 			copy := item.Type
 			declaration = &copy
 			exported = true
 		}
-		if declaration == nil {
+		if declaration == nil || declaration.LHS != nil && declaration.LHS.Name != nil && contracts[declaration.LHS.Name.Name] {
 			continue
 		}
 		file := fallback

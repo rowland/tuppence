@@ -15,7 +15,7 @@ type pendingFunction struct {
 	entry       ScopeEntry
 	function    Function
 	parsed      *ast.FunctionDeclaration
-	bound       *ast.TypeDeclaration
+	bound       *localContract
 	generics    []*ast.Identifier
 	parameters  []pendingFunctionParameter
 	result      *pendingFunctionType
@@ -267,7 +267,6 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}()
 	var pending []pendingFunction
 	var diagnostics []Diagnostic
-	contracts := make(map[string][]*ast.TypeDeclaration)
 	// Module-scope type declarations are handled by the type collector.
 	knownInlineAliases := make(map[*ast.InlineImportTypeReference]bool)
 
@@ -289,21 +288,23 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		return false, reported
 	}
+	contracts, errs := resolveModuleContracts(module, files)
+	if len(errs) > 0 {
+		return false, errs
+	}
 	for _, item := range module.TopLevelItems {
 		var decl *ast.TypeDeclaration
 		switch item := item.(type) {
 		case *ast.TypeDeclaration:
 			decl = item
 		case *ast.ExportTypeDeclaration:
-			decl = &item.Type
+			if item != nil {
+				decl = &item.Type
+			}
 		}
 		if decl != nil && decl.LHS != nil && decl.LHS.Name != nil {
 			if rhs, ok := decl.RHS.(*ast.InlineImportTypeReference); ok {
 				knownInlineAliases[rhs] = true
-			}
-			if _, contract := decl.RHS.(*ast.ContractDeclaration); contract {
-				name := decl.LHS.Name.Name
-				contracts[name] = append(contracts[name], decl)
 			}
 		}
 	}
@@ -766,7 +767,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
 		}
 		if candidate.bound != nil {
-			if diagnostic := applyExplicitOperationBound(candidate, stagedTypes, files); diagnostic != nil {
+			if diagnostic := applyExplicitOperationBound(staged, rootScope, candidate, stagedTypes, files); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 			}
 		}
