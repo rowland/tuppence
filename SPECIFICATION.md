@@ -1860,10 +1860,9 @@ implied.
 - Addition, subtraction, multiplication, division, exponentiation, bitwise
   operations and shifts return the left operand's type. In particular, the
   result width of a commutative operation can depend on operand order.
-- Mixed `mod` returns `Int`. This is exact: an `Int` dividend bounds the
-  remainder by its own magnitude; an `Int` divisor bounds the remainder
-  strictly below its magnitude. The sign follows the dividend. Same-type
-  remainder retains the common type.
+- `mod` and the success value of `checked_mod` retain the dividend's type.
+  The remainder has the dividend's sign when nonzero. A wider divisor is
+  never truncated to the dividend's width before computing the remainder.
 - Comparisons use mathematical values, not unsigned reinterpretation of
   negative numbers. Predicates return `Bool`; `compare_to` returns `Int`.
 - Core unchecked integer arithmetic wraps at the result width. Operands are
@@ -1878,8 +1877,20 @@ implied.
   Left shifts discard high bits; right shifts of signed values extend the sign.
 
 For example, `Int8(-128) / Int(10)` yields `Int8(-12)`, and the corresponding
-remainder is `Int(-8)`. An integer formatter can therefore index its digit
-string without converting the entire input to `Int` or negating it.
+remainder is `Int8(-8)`. Likewise, `UInt64(255) % Int(16)` yields `UInt64(15)`.
+String byte indexes and integer bit indexes accept signed and unsigned
+integers of every core width. Reject negative or out-of-range string indexes
+before accessing memory. Out-of-range bit reads return false.
+
+### Core numeric formatting
+
+The generic integer `string` accepts a base from 2 through 16 (default 10).
+Its `IntegerFormat` bound requires `div(a, Int) a` and `mod(a, Int) a` in
+addition to `Numeric`. Each core floating type instead provides a concrete
+one-argument `string` overload. Float formatting is decimal, may use an
+exponent, and does not accept a radix. The initial implementation distinguishes
+negative zero and handles infinities and NaN. Precision controls and exact
+rendering conventions are not yet specified.
 
 ### Exponentiation (^)
 

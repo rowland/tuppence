@@ -45,6 +45,10 @@ func EmitIntrinsicBodies(p ir.IndexedProgram) (string, error) {
 				args = append(args, fmt.Sprintf("p%d", call.Operands[i]))
 			}
 		}
+		if call.Signature.Name == "format_float" {
+			params = append(params, "tu_float_buffer *buffer")
+			args = append(args, "buffer")
+		}
 		params = append(params, ctype(call.Signature.Result)+" *out")
 		args = append(args, "out")
 		fmt.Fprintf(&out, "static inline tu_status tu_body_%d(%s) {\n", fn.ID, strings.Join(params, ", "))

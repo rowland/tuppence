@@ -1,7 +1,7 @@
 # Core intrinsic punch list
 
 The source of truth is `ir.IntrinsicSignatures()` in `tup/ir/intrinsics.go`.
-The inventory covers 576 concrete signatures in 33 families. Each appears once
+The inventory covers 650 concrete signatures in 34 families. Each appears once
 as a direct body in the tested core subset. This includes the 242 previously
 empty bodies, nine bit casts, eight integer complements and byte length.
 
@@ -52,7 +52,7 @@ is a backend label, not a new Tuppence type name).
 | `bit_cast` | 9 | `F → signed/unsigned I; signed I → F (same width)` | helper |
 | `checked_add` | 25 | `N,N → !N`; `M → !left` | helper |
 | `checked_div` | 25 | `N,N → !N`; `M → !left` | helper |
-| `checked_mod` | 25 | `N,N → !N`; `M → !I64` | helper |
+| `checked_mod` | 25 | `N,N → !N`; `M → !left` | helper |
 | `checked_mul` | 25 | `N,N → !N`; `M → !left` | helper |
 | `checked_pow` | 22 | `I,I → !I`; `M → !left` | helper |
 | `checked_sub` | 25 | `N,N → !N`; `M → !left` | helper |
@@ -63,12 +63,13 @@ is a backend label, not a new Tuppence type name).
 | `eq?` | 26 | `N,N → BOOL or B,B → BOOL`; `M → BOOL` | helper |
 | `gt?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
 | `gte?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
-| `index` | 1 | `B,I64 → !U8` | helper |
+| `format_float` | 3 | `F → B` | caller buffer |
+| `index` | 72 | `B,I → !U8`; `I,J → BOOL or !BOOL` | helper |
 | `len` | 1 | `B → I64` | helper |
 | `lt?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
 | `lte?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
 | `matches?` | 1 | `B,B → BOOL` | stub only |
-| `mod` | 25 | `N,N → N`; `M → I64` | helper |
+| `mod` | 25 | `N,N → N`; `M → left` | helper |
 | `mul` | 25 | `N,N → N`; `M → left` | helper |
 | `neg` | 7 | `signed I or F → same` | helper |
 | `not` | 8 | `I → I` | helper |
@@ -82,7 +83,7 @@ is a backend label, not a new Tuppence type name).
 | `xor` | 22 | `I,I → I`; `M → left` | helper |
 
 `N`: signed/unsigned 8/16/32/64-bit integers or 16/32/64-bit floats;
-`I`: any of those integers; `F`: any float; `B`: byte span. Repeated letters
+`I`, `J`: independently selected integers; `F`: any float; `B`: byte span. Repeated letters
 require equal storage. `!` means fallible, not exceptions. Current Int is I64.
 
 `M` adds both operand orders between Int and every other integer identity.
@@ -92,6 +93,14 @@ It also supplies same-type checked integer power. For wrap, checked failure,
 division, remainder and shift rules see SPECIFICATION.md, “Core integer operations
 with Int”. The GNU C11 prototype uses arithmetic signed right shift and two’s
 complement integer conversions. No intermediate signed overflow is required.
+
+`format_float` uses caller-owned `tu_float_buffer` storage and returns a span
+valid until that buffer is reused or destroyed. It never borrows a pointer to a
+local temporary or static scratch space. The C prototype uses `%g` with 5, 9
+or 17 significant digits for Float16/32/64, adds `.0` for integral decimal
+text, and spells special values `NaN`, `Inf`, `-Inf`. It expects C numeric
+locale conventions and rejects incompatible output. This is not a shortest
+representation algorithm. `TestFloatStringBodies` exercises all three wrappers.
 
 ## Remaining decisions and tests
 
@@ -106,7 +115,7 @@ complement integer conversions. No intermediate signed overflow is required.
   `TU_ERROR` is a checked failure, not yet a concrete runtime error payload.
   `TU_OK` alone makes `*out` available. Unchecked division by zero returns zero.
 - [ ] Reconcile `Numeric` checked signatures, floating `checked_pow` and exponent
-  types with the actual overloads. Review bit index widths and `!Bool` variants.
+  types with the actual overloads. Review inconsistent bit-index `!Bool` versus `Bool` results.
 - [ ] Support non-tail intrinsic uses and non-formal inputs, storage constructors,
   arbitrary result wrapping and target-dependent Int selection. Test ordinary
   named calls and aliases separately; no implicit cross-representation casts.

@@ -267,9 +267,6 @@ func TestIntegerFormatRequirements(t *testing.T) {
 	for _, op := range []string{"mod", "div"} {
 		for _, rhs := range []ir.TypeID{f.Result, word} {
 			result := f.Result
-			if op == "mod" {
-				result = rhs
-			}
 			if !slices.ContainsFunc(f.Requirements, func(r ir.OperationRequirement) bool {
 				return r.Name == op && r.Result == result && slices.Equal(r.Parameters, []ir.TypeID{f.Result, rhs})
 			}) {

@@ -114,7 +114,7 @@ func TestCoreIntrinsics(t *testing.T) {
 				switch strings.TrimPrefix(op, "checked_") {
 				case "eq?", "lt?", "lte?", "gt?", "gte?":
 					want = lookup("Bool")
-				case "compare_to", "mod":
+				case "compare_to":
 					want = word
 				}
 				if strings.HasPrefix(op, "checked_") {
@@ -127,6 +127,39 @@ func TestCoreIntrinsics(t *testing.T) {
 					t.Fatal(op, pair, result.ID, want)
 				}
 			}
+		}
+	}
+	for _, key := range []string{"Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"} {
+		for _, head := range []string{"String", "Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"} {
+			call := ir.CallExpr{ID: 1, Name: "index", Scope: scope, Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: lookup(head)}, {Type: lookup(key)}}}
+			ids := p.FindCallCandidates(call)
+			if len(ids) != 1 {
+				t.Fatalf("%s indexed by %s: %v", head, key, ids)
+			}
+		}
+	}
+	for _, name := range []string{"Float16", "Float32", "Float64"} {
+		call := ir.CallExpr{ID: 1, Name: "string", Scope: scope, Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: lookup(name)}}}
+		ids := p.FindCallCandidates(call)
+		if len(ids) != 1 {
+			t.Fatalf("string(%s): %v", name, ids)
+		}
+		fn, _ := p.Functions.Find(ids[0])
+		if fn.Generic || fn.Result != lookup("String") {
+			t.Fatal(fn)
+		}
+		call.Arguments = append(call.Arguments, ir.CallArgument{Type: word})
+		// The generic formatter is in another file. Verify that the real
+		// providers also lack its two required mixed-type operations.
+		for _, op := range []string{"div", "mod"} {
+			probe := call
+			probe.Name = op
+			if len(p.FindCallCandidates(probe)) != 0 {
+				t.Fatalf("%s unexpectedly provides %s(%s, Int)", name, op, name)
+			}
+		}
+		if ids := p.FindCallCandidates(call); len(ids) > 0 {
+			t.Fatal("float accepted radix", name, ids)
 		}
 	}
 	missing := []string{}

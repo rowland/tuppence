@@ -103,7 +103,7 @@ bit_cast[UInt32]: fn(a: Float32) UInt32 {
 }
 
 index[!Bool, UInt32, Int]: fn(x: UInt32, n: Int) !Bool {
-    if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
+    internal.index(x.0, n.0)
 }
 
 with[UInt32]: fn(x: UInt32, n: Int, b: Bool) UInt32 {

@@ -24,6 +24,10 @@ func TestIntrinsicTemplates(t *testing.T) {
 		}
 		names[def.Symbol] = true
 		c.WriteString(def.Code)
+		if s.Name == "format_float" {
+			fmt.Fprintf(&smoke, "{ tu_float_buffer buf; tu_bytes out; assert(%s(1.25,&buf,&out)==TU_OK && out.len==4 && !memcmp(out.data,\"1.25\",4)); }\n", def.Symbol)
+			continue
+		}
 		if s.Inputs[0] == ir.StorageBytes {
 			continue
 		}
@@ -39,6 +43,15 @@ func TestIntrinsicTemplates(t *testing.T) {
 	c.WriteString("\n#include <assert.h>\nint main(void){\n")
 	c.WriteString(smoke.String())
 	c.WriteString(`
+ tu_float_buffer first, second;
+ tu_bytes text, other;
+ assert(tu_format_float_F16_BYTES(-0.0,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"-0.0",4));
+ assert(tu_format_float_F32_BYTES(INFINITY,&second,&other)==TU_OK && other.len==3 && !memcmp(other.data,"Inf",3));
+ assert(!memcmp(text.data,"-0.0",4));
+ assert(tu_format_float_F64_BYTES(-INFINITY,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"-Inf",4));
+ assert(tu_format_float_F16_BYTES(NAN,&first,&text)==TU_OK && text.len==3 && !memcmp(text.data,"NaN",3));
+ assert(tu_format_float_F64_BYTES(1e100,&first,&text)==TU_OK && text.len==6 && !memcmp(text.data,"1e+100",6));
+ assert(tu_format_float_F32_BYTES(42,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"42.0",4));
  uint8_t flag;
  int8_t i=11;
  int64_t x;
@@ -53,6 +66,11 @@ func TestIntrinsicTemplates(t *testing.T) {
  assert(tu_index_BYTES_I64_U8(a,2,&flag)==TU_OK && flag=='b');
  assert(tu_index_BYTES_I64_U8(a,-1,&flag)==TU_ERROR);
  assert(tu_index_BYTES_I64_U8(a,3,&flag)==TU_ERROR);
+ assert(tu_index_BYTES_U64_U8(a,0,&flag)==TU_OK && flag=='a');
+ assert(tu_index_BYTES_U64_U8(a,UINT64_MAX,&flag)==TU_ERROR && flag=='a');
+ assert(tu_index_BYTES_U8_U8(a,3,&flag)==TU_ERROR);
+ assert(tu_index_U64_U64_BOOL(UINT64_MAX,UINT64_MAX,&flag)==TU_OK && !flag);
+ assert(tu_index_I8_U32_BOOL(-128,7,&flag)==TU_OK && flag);
  assert(tu_len_BYTES_I64(a,&x)==TU_OK && x==3);
  assert(tu_concat_BYTES_BYTES_BYTES(a,b,&dest)==TU_POLICY);
  assert(tu_slice_BYTES_I64_I64_BYTES(a,0,1,&dest)==TU_POLICY);
@@ -75,15 +93,15 @@ func TestIntrinsicTemplates(t *testing.T) {
  assert(tu_eq_U64_I64_BOOL(UINT64_MAX,-1,&flag)==TU_OK && !flag);
  assert(tu_compare_to_U64_I64_I64(UINT64_MAX,INT64_MAX,&x)==TU_OK && x==1);
  assert(tu_div_I8_I64_I8(-128,10,&i)==TU_OK && i==-12);
- assert(tu_mod_I8_I64_I64(-128,10,&x)==TU_OK && x==-8);
- assert(tu_mod_U64_I64_I64(UINT64_MAX,INT64_MIN,&x)==TU_OK && x==INT64_MAX);
+ assert(tu_mod_I8_I64_I8(-128,10,&i)==TU_OK && i==-8);
+ assert(tu_mod_U64_I64_U64(UINT64_MAX,INT64_MIN,&u)==TU_OK && u==INT64_MAX);
  assert(tu_mod_I64_U64_I64(INT64_MIN,UINT64_MAX,&x)==TU_OK && x==INT64_MIN);
  assert(tu_div_I64_U64_I64(INT64_MIN,UINT64_MAX,&x)==TU_OK && x==0);
  assert(tu_div_U64_I64_U64(UINT64_MAX,-1,&u)==TU_OK && u==1);
  assert(tu_checked_div_U64_I64_U64(3,-2,&u)==TU_ERROR && u==1);
  assert(tu_checked_div_U64_I64_U64(1,-2,&u)==TU_OK && u==0);
  assert(tu_div_I8_I64_I8(100,256,&i)==TU_OK && i==0);
- assert(tu_mod_I8_I64_I64(100,256,&x)==TU_OK && x==100);
+ assert(tu_mod_I8_I64_I8(100,256,&i)==TU_OK && i==100);
  assert(tu_div_I8_I64_I8(-128,-1,&i)==TU_OK && i==-128);
  assert(tu_checked_div_I8_I64_I8(-128,-1,&i)==TU_ERROR && i==-128);
  assert(tu_div_I64_I8_I64(INT64_MIN,-1,&x)==TU_OK && x==INT64_MIN);
@@ -183,7 +201,7 @@ func TestIntegerFormatDigits(t *testing.T) {
 			code.WriteString(def.Code)
 			return def.Symbol
 		}
-		div, mod := helper("div", k), helper("mod", ir.StorageI64)
+		div, mod := helper("div", k), helper("mod", k)
 		width := k.ScalarName()[1:]
 		values := "0,1,UINT" + width + "_MAX"
 		negative := "0"
@@ -209,15 +227,59 @@ func TestIntegerFormatDigits(t *testing.T) {
     int neg=%s;
     uint64_t magnitude=neg ? 0-(uint64_t)n : (uint64_t)n;
     do {
-        int64_t rem;
+        %s rem;
         assert(%s(x,base,&rem)==TU_OK);
-        assert(rem==(neg ? -1 : 1)*(int64_t)(magnitude %% base));
+        assert((int64_t)rem==(neg ? -1 : 1)*(int64_t)(magnitude %% base));
         assert(%s(x,base,&x)==TU_OK);
         magnitude/=base;
         assert((uint64_t)x==(neg ? 0-magnitude : magnitude));
     } while(magnitude);
 }}}
-`, ctype(k), negative, mod, div)
+`, ctype(k), negative, ctype(k), mod, div)
 	}
 	runC(t, code.String()+"int main(void){\n"+main.String()+"return 0;}\n")
+}
+
+// Compile real float formatting declarations through the direct-body ABI.
+func TestFloatStringBodies(t *testing.T) {
+	dir := t.TempDir()
+	var src strings.Builder
+	src.WriteString("Byte = type(internal.U8)\nString = type([]Byte)\n")
+	for _, bits := range []int{16, 32, 64} {
+		data, err := os.ReadFile(fmt.Sprintf("../../lib/core-float%d.tup", bits))
+		if err != nil {
+			t.Fatal(err)
+		}
+		_, rest, ok := strings.Cut(string(data), "string[String, Float")
+		if !ok {
+			t.Fatal(bits)
+		}
+		body, _, ok := strings.Cut(rest, "\n}")
+		if !ok {
+			t.Fatal(bits)
+		}
+		fmt.Fprintf(&src, "Float%d = type(internal.F%d)\nstring[String, Float%s\n}\n", bits, bits, body)
+	}
+	if err := os.WriteFile(filepath.Join(dir, "app.tup"), []byte(src.String()), 0600); err != nil {
+		t.Fatal(err)
+	}
+	g, err := compiler.Load(ir.CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: filepath.Join(dir, "app")})
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := g.Check()
+	if err != nil || len(d.Diagnostics) != 0 || len(p.Intrinsics) != 3 || !p.Valid() {
+		t.Fatal(err, d.Formatted)
+	}
+	code, err := EmitIntrinsicBodies(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var main strings.Builder
+	main.WriteString("#include <assert.h>\nint main(void){tu_float_buffer buf;tu_bytes text;\n")
+	for _, call := range p.Intrinsics {
+		fmt.Fprintf(&main, `assert(tu_body_%d(-1.25,&buf,&text)==TU_OK && text.len==5 && !memcmp(text.data,"-1.25",5));
+`, call.Owner)
+	}
+	runC(t, code+main.String()+"return 0;}\n")
 }

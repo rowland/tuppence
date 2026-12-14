@@ -107,7 +107,7 @@ neg[Int64]: fn(x: Int64) Int64 {
 }
 
 index[Bool, Int64, Int]: fn(x: Int64, n: Int) Bool {
-    if n < 0 || n >= 64 { false } else { x.shr(n).and(1) == 1 }
+    internal.index(x.0, n.0)
 }
 
 with[Int64]: fn(x: Int64, n: Int, b: Bool) Int64 {

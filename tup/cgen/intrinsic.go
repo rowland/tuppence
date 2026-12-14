@@ -15,6 +15,8 @@ import (
 const Preamble = `#include <stdint.h>
 #include <string.h>
 #include <math.h>
+#include <stdio.h>
+typedef struct { char data[48]; } tu_float_buffer;
 typedef struct { const uint8_t *data; size_t len; } tu_bytes;
 typedef enum { TU_OK, TU_ERROR, TU_POLICY } tu_status;
 _Static_assert(sizeof(_Float16)==2 && sizeof(float)==4 && sizeof(double)==8, "unsupported scalar layout");
@@ -58,6 +60,9 @@ func TemplateFor(s ir.IntrinsicSignature) (Template, error) {
 		params = append(params, ctype(k)+" "+[]string{"a", "b", "c"}[i])
 	}
 	symbol += "_" + s.Result.StorageName()
+	if s.Name == "format_float" {
+		params = append(params, "tu_float_buffer *buffer")
+	}
 	params = append(params, ctype(s.Result)+" *out")
 	var body string
 	if s.Inputs[0] == ir.StorageBytes {
@@ -114,6 +119,9 @@ func integerBody(s ir.IntrinsicSignature, op string) string {
 	width := k.ScalarName()[1:]
 	t := ctype(k)
 	switch op {
+	case "index":
+		// The unsigned comparison rejects negative keys before any shift.
+		return "*out = (uint64_t)b < " + width + " && (((uint64_t)a >> b) & 1);"
 	case "neg", "add", "sub", "mul":
 		inputs := "a, b"
 		if op == "neg" {
@@ -212,6 +220,26 @@ func integerDivision(s ir.IntrinsicSignature, op string) string {
 }
 
 func floatingBody(s ir.IntrinsicSignature, op string) string {
+	if op == "format_float" {
+		// The caller owns the backing buffer. A future runtime must copy or
+		// retain these bytes before the buffer is reused. No shared scratch.
+		precision := map[ir.StorageKind]int{ir.StorageF16: 5, ir.StorageF32: 9, ir.StorageF64: 17}[s.Inputs[0]]
+		return fmt.Sprintf(`char *p = buffer->data;
+size_t cap = sizeof(buffer->data);
+if (isnan(a)) strcpy(p, "NaN");
+else if (isinf(a)) strcpy(p, signbit(a) ? "-Inf" : "Inf");
+else {
+    int n = snprintf(p, cap, "%%.%dg", (double)a);
+    if (n < 0 || (size_t)n >= cap) return TU_POLICY;
+    // Only accept decimal text from a C-compatible numeric locale.
+    if (strspn(p, "0123456789+-.e") != (size_t)n) return TU_POLICY;
+    if (!strpbrk(p, ".e")) {
+        if ((size_t)n + 3 > cap) return TU_POLICY;
+        strcpy(p+n, ".0");
+    }
+}
+*out = (tu_bytes){(const uint8_t *)p, strlen(p)};`, precision)
+	}
 	expr := map[string]string{"neg": "-a", "add": "a + b", "sub": "a - b", "mul": "a * b", "div": "a / b", "mod": "fmod(a,b)", "pow": "pow(a,b)"}[op]
 	if expr == "" {
 		return ""

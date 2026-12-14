@@ -107,7 +107,7 @@ neg[Int16]: fn(x: Int16) Int16 {
 }
 
 index[!Bool, Int16, Int]: fn(x: Int16, n: Int) !Bool {
-    if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
+    internal.index(x.0, n.0)
 }
 
 with[Int16]: fn(x: Int16, n: Int, b: Bool) Int16 {

@@ -36,7 +36,7 @@ mul[String, String, Int]: fn(s: String, n: Int) String {
 }
 
 # Indexing (Byte-based)
-index[!Byte, String]: fn(s: String, n: Int) !Byte {
+index[!Byte, String, Int]: fn(s: String, n: Int) !Byte {
     internal.index(s.0, n.0)
 }
 

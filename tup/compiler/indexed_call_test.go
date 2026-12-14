@@ -17,6 +17,8 @@ Op = fn(Word) Word`)
 func TestBracketContexts(t *testing.T) {
 	for _, tc := range []struct{ body, code string }{
 		{`apply = fn(f: []Op,t: Int,x: Word) Word { (f[t])(x) }`, ""},
+		{`Key = type(internal.U64)
+apply = fn(f: []Op,t: Key,x: Word) Word { f[t](x) }`, ""},
 		{`apply = fn(f: []Op,x: Word) Word { f[0](x) }`, ""},
 		{`apply = fn(f: []Op,t: Half,x: Word) Word { f[t](x) }`, "INDEXED_CALL_KEY"},
 		{`apply = fn(f: []Word,t: Int,x: Word) Word { f[t](x) }`, "INDEXED_CALL_NOT_CALLABLE"},

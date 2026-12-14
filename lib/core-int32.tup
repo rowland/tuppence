@@ -107,7 +107,7 @@ neg[Int32]: fn(x: Int32) Int32 {
 }
 
 index[Bool, Int32, Int]: fn(x: Int32, n: Int) Bool {
-    if n < 0 || n >= 32 { false } else { x.shr(n).and(1) == 1 }
+    internal.index(x.0, n.0)
 }
 
 with[Int32]: fn(x: Int32, n: Int, b: Bool) Int32 {

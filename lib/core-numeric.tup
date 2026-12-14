@@ -28,10 +28,10 @@ SignedInt[a] = Numeric[a] | contract(
 
 UnsignedInt[a] = Numeric[a]
 
-# The quotient stays in the input type; the remainder is a string index.
+# Both operations retain the dividend type, including unsigned digit indexes.
 IntegerFormat[a] = Numeric[a] | contract(
     div[a] = fn(a, Int) a
-    mod[a] = fn(a, Int) Int
+    mod[a] = fn(a, Int) a
 )
 
 sqr[a: Numeric]: fn(x: a) a { x * x }
@@ -52,15 +52,16 @@ string[String, a: IntegerFormat]: fn(x: a, base: 10) String {
     if base < 2 || base > 16 {
         return "invalid base"
     }
-    if x == 0 {
+    zero = x - x
+    if x == zero {
         return "0"
     }
     digits = "0123456789ABCDEF"
-    neg = x < 0
+    neg = x < zero
     max_chars = max_digits(x, base) + if neg { 1 } else { 0 }
-    reversed, _ = for acc, n = (array(Byte, max_chars), x); n != 0 {
+    reversed, _ = for acc, n = (array(Byte, max_chars), x); n != zero {
         rem = n.mod(base)
-        digit = if neg { 0 - rem } else { rem }
+        digit = if neg { zero - rem } else { rem }
         b = digits[digit] || { return "invalid digit access" }
         (acc << b, n / base)
     }

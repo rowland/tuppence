@@ -103,7 +103,7 @@ neg[Int8]: fn(x: Int8) Int8 {
 }
 
 index[Bool, Int8, Int]: fn(x: Int8, n: Int) Bool {
-    if n < 0 || n >= 8 { false } else { x.shr(n).and(1) == 1 }
+    internal.index(x.0, n.0)
 }
 
 with[Int8]: fn(x: Int8, n: Int, b: Bool) Int8 {

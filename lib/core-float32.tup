@@ -79,3 +79,7 @@ bit_cast[Float32]: fn(a: Int32) Float32 {
 neg[Float32]: fn(x: Float32) Float32 {
     internal.neg(x.0)
 }
+
+string[String, Float32]: fn(x: Float32) String {
+    internal.format_float(x.0)
+}

@@ -99,7 +99,7 @@ not[UInt8]: fn(x: UInt8) UInt8 {
 }
 
 index[Bool, UInt8, Int]: fn(x: UInt8, n: Int) Bool {
-    if n < 0 || n >= 8 { false } else { x.shr(n).and(1) == 1 }
+    internal.index(x.0, n.0)
 }
 
 with[UInt8]: fn(x: UInt8, n: Int, b: Bool) UInt8 {

@@ -2,6 +2,22 @@
 
 checked_pow[!Int8, Int8, Int8]: fn(base: Int8, exponent: Int8) !Int8 { internal.checked_pow(base.0, exponent.0) }
 
+index[Bool, Int8, Int8]: fn(x: Int8, n: Int8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int8, Int16]: fn(x: Int8, n: Int16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int8, Int32]: fn(x: Int8, n: Int32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int8, UInt8]: fn(x: Int8, n: UInt8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int8, UInt16]: fn(x: Int8, n: UInt16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int8, UInt32]: fn(x: Int8, n: UInt32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int8, UInt64]: fn(x: Int8, n: UInt64) Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, Int8]: fn(s: String, n: Int8) !Byte { internal.index(s.0, n.0) }
+
 eq?[Bool, Int8, Int]: fn(a: Int8, b: Int) Bool { internal.eq?(a.0, b.0) }
 
 lt?[Bool, Int8, Int]: fn(a: Int8, b: Int) Bool { internal.lt?(a.0, b.0) }
@@ -30,9 +46,9 @@ div[Int8, Int8, Int]: fn(a: Int8, b: Int) Int8 { internal.div(a.0, b.0) }
 
 checked_div[!Int8, Int8, Int]: fn(a: Int8, b: Int) !Int8 { internal.checked_div(a.0, b.0) }
 
-mod[Int, Int8, Int]: fn(a: Int8, b: Int) Int { internal.mod(a.0, b.0) }
+mod[Int8, Int8, Int]: fn(a: Int8, b: Int) Int8 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, Int8, Int]: fn(a: Int8, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!Int8, Int8, Int]: fn(a: Int8, b: Int) !Int8 { internal.checked_mod(a.0, b.0) }
 
 pow[Int8, Int8, Int]: fn(base: Int8, exponent: Int) Int8 { internal.pow(base.0, exponent.0) }
 
@@ -92,6 +108,22 @@ shr[Int, Int, Int8]: fn(x: Int, n: Int8) Int { internal.shr(x.0, n.0) }
 
 checked_pow[!Int16, Int16, Int16]: fn(base: Int16, exponent: Int16) !Int16 { internal.checked_pow(base.0, exponent.0) }
 
+index[!Bool, Int16, Int8]: fn(x: Int16, n: Int8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, Int16, Int16]: fn(x: Int16, n: Int16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, Int16, Int32]: fn(x: Int16, n: Int32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, Int16, UInt8]: fn(x: Int16, n: UInt8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, Int16, UInt16]: fn(x: Int16, n: UInt16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, Int16, UInt32]: fn(x: Int16, n: UInt32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, Int16, UInt64]: fn(x: Int16, n: UInt64) !Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, Int16]: fn(s: String, n: Int16) !Byte { internal.index(s.0, n.0) }
+
 eq?[Bool, Int16, Int]: fn(a: Int16, b: Int) Bool { internal.eq?(a.0, b.0) }
 
 lt?[Bool, Int16, Int]: fn(a: Int16, b: Int) Bool { internal.lt?(a.0, b.0) }
@@ -120,9 +152,9 @@ div[Int16, Int16, Int]: fn(a: Int16, b: Int) Int16 { internal.div(a.0, b.0) }
 
 checked_div[!Int16, Int16, Int]: fn(a: Int16, b: Int) !Int16 { internal.checked_div(a.0, b.0) }
 
-mod[Int, Int16, Int]: fn(a: Int16, b: Int) Int { internal.mod(a.0, b.0) }
+mod[Int16, Int16, Int]: fn(a: Int16, b: Int) Int16 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, Int16, Int]: fn(a: Int16, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!Int16, Int16, Int]: fn(a: Int16, b: Int) !Int16 { internal.checked_mod(a.0, b.0) }
 
 pow[Int16, Int16, Int]: fn(base: Int16, exponent: Int) Int16 { internal.pow(base.0, exponent.0) }
 
@@ -182,6 +214,22 @@ shr[Int, Int, Int16]: fn(x: Int, n: Int16) Int { internal.shr(x.0, n.0) }
 
 checked_pow[!Int32, Int32, Int32]: fn(base: Int32, exponent: Int32) !Int32 { internal.checked_pow(base.0, exponent.0) }
 
+index[Bool, Int32, Int8]: fn(x: Int32, n: Int8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int32, Int16]: fn(x: Int32, n: Int16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int32, Int32]: fn(x: Int32, n: Int32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int32, UInt8]: fn(x: Int32, n: UInt8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int32, UInt16]: fn(x: Int32, n: UInt16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int32, UInt32]: fn(x: Int32, n: UInt32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int32, UInt64]: fn(x: Int32, n: UInt64) Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, Int32]: fn(s: String, n: Int32) !Byte { internal.index(s.0, n.0) }
+
 eq?[Bool, Int32, Int]: fn(a: Int32, b: Int) Bool { internal.eq?(a.0, b.0) }
 
 lt?[Bool, Int32, Int]: fn(a: Int32, b: Int) Bool { internal.lt?(a.0, b.0) }
@@ -210,9 +258,9 @@ div[Int32, Int32, Int]: fn(a: Int32, b: Int) Int32 { internal.div(a.0, b.0) }
 
 checked_div[!Int32, Int32, Int]: fn(a: Int32, b: Int) !Int32 { internal.checked_div(a.0, b.0) }
 
-mod[Int, Int32, Int]: fn(a: Int32, b: Int) Int { internal.mod(a.0, b.0) }
+mod[Int32, Int32, Int]: fn(a: Int32, b: Int) Int32 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, Int32, Int]: fn(a: Int32, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!Int32, Int32, Int]: fn(a: Int32, b: Int) !Int32 { internal.checked_mod(a.0, b.0) }
 
 pow[Int32, Int32, Int]: fn(base: Int32, exponent: Int) Int32 { internal.pow(base.0, exponent.0) }
 
@@ -272,7 +320,37 @@ shr[Int, Int, Int32]: fn(x: Int, n: Int32) Int { internal.shr(x.0, n.0) }
 
 checked_pow[!Int, Int, Int]: fn(base: Int, exponent: Int) !Int { internal.checked_pow(base.0, exponent.0) }
 
+index[Bool, Int, Int8]: fn(x: Int, n: Int8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int, Int16]: fn(x: Int, n: Int16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int, Int32]: fn(x: Int, n: Int32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int, UInt8]: fn(x: Int, n: UInt8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int, UInt16]: fn(x: Int, n: UInt16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int, UInt32]: fn(x: Int, n: UInt32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, Int, UInt64]: fn(x: Int, n: UInt64) Bool { internal.index(x.0, n.0) }
+
 checked_pow[!UInt8, UInt8, UInt8]: fn(base: UInt8, exponent: UInt8) !UInt8 { internal.checked_pow(base.0, exponent.0) }
+
+index[Bool, UInt8, Int8]: fn(x: UInt8, n: Int8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, UInt8, Int16]: fn(x: UInt8, n: Int16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, UInt8, Int32]: fn(x: UInt8, n: Int32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, UInt8, UInt8]: fn(x: UInt8, n: UInt8) Bool { internal.index(x.0, n.0) }
+
+index[Bool, UInt8, UInt16]: fn(x: UInt8, n: UInt16) Bool { internal.index(x.0, n.0) }
+
+index[Bool, UInt8, UInt32]: fn(x: UInt8, n: UInt32) Bool { internal.index(x.0, n.0) }
+
+index[Bool, UInt8, UInt64]: fn(x: UInt8, n: UInt64) Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, UInt8]: fn(s: String, n: UInt8) !Byte { internal.index(s.0, n.0) }
 
 eq?[Bool, UInt8, Int]: fn(a: UInt8, b: Int) Bool { internal.eq?(a.0, b.0) }
 
@@ -302,9 +380,9 @@ div[UInt8, UInt8, Int]: fn(a: UInt8, b: Int) UInt8 { internal.div(a.0, b.0) }
 
 checked_div[!UInt8, UInt8, Int]: fn(a: UInt8, b: Int) !UInt8 { internal.checked_div(a.0, b.0) }
 
-mod[Int, UInt8, Int]: fn(a: UInt8, b: Int) Int { internal.mod(a.0, b.0) }
+mod[UInt8, UInt8, Int]: fn(a: UInt8, b: Int) UInt8 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, UInt8, Int]: fn(a: UInt8, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!UInt8, UInt8, Int]: fn(a: UInt8, b: Int) !UInt8 { internal.checked_mod(a.0, b.0) }
 
 pow[UInt8, UInt8, Int]: fn(base: UInt8, exponent: Int) UInt8 { internal.pow(base.0, exponent.0) }
 
@@ -364,6 +442,22 @@ shr[Int, Int, UInt8]: fn(x: Int, n: UInt8) Int { internal.shr(x.0, n.0) }
 
 checked_pow[!UInt16, UInt16, UInt16]: fn(base: UInt16, exponent: UInt16) !UInt16 { internal.checked_pow(base.0, exponent.0) }
 
+index[!Bool, UInt16, Int8]: fn(x: UInt16, n: Int8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt16, Int16]: fn(x: UInt16, n: Int16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt16, Int32]: fn(x: UInt16, n: Int32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt16, UInt8]: fn(x: UInt16, n: UInt8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt16, UInt16]: fn(x: UInt16, n: UInt16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt16, UInt32]: fn(x: UInt16, n: UInt32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt16, UInt64]: fn(x: UInt16, n: UInt64) !Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, UInt16]: fn(s: String, n: UInt16) !Byte { internal.index(s.0, n.0) }
+
 eq?[Bool, UInt16, Int]: fn(a: UInt16, b: Int) Bool { internal.eq?(a.0, b.0) }
 
 lt?[Bool, UInt16, Int]: fn(a: UInt16, b: Int) Bool { internal.lt?(a.0, b.0) }
@@ -392,9 +486,9 @@ div[UInt16, UInt16, Int]: fn(a: UInt16, b: Int) UInt16 { internal.div(a.0, b.0) 
 
 checked_div[!UInt16, UInt16, Int]: fn(a: UInt16, b: Int) !UInt16 { internal.checked_div(a.0, b.0) }
 
-mod[Int, UInt16, Int]: fn(a: UInt16, b: Int) Int { internal.mod(a.0, b.0) }
+mod[UInt16, UInt16, Int]: fn(a: UInt16, b: Int) UInt16 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, UInt16, Int]: fn(a: UInt16, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!UInt16, UInt16, Int]: fn(a: UInt16, b: Int) !UInt16 { internal.checked_mod(a.0, b.0) }
 
 pow[UInt16, UInt16, Int]: fn(base: UInt16, exponent: Int) UInt16 { internal.pow(base.0, exponent.0) }
 
@@ -454,6 +548,22 @@ shr[Int, Int, UInt16]: fn(x: Int, n: UInt16) Int { internal.shr(x.0, n.0) }
 
 checked_pow[!UInt32, UInt32, UInt32]: fn(base: UInt32, exponent: UInt32) !UInt32 { internal.checked_pow(base.0, exponent.0) }
 
+index[!Bool, UInt32, Int8]: fn(x: UInt32, n: Int8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt32, Int16]: fn(x: UInt32, n: Int16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt32, Int32]: fn(x: UInt32, n: Int32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt32, UInt8]: fn(x: UInt32, n: UInt8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt32, UInt16]: fn(x: UInt32, n: UInt16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt32, UInt32]: fn(x: UInt32, n: UInt32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt32, UInt64]: fn(x: UInt32, n: UInt64) !Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, UInt32]: fn(s: String, n: UInt32) !Byte { internal.index(s.0, n.0) }
+
 eq?[Bool, UInt32, Int]: fn(a: UInt32, b: Int) Bool { internal.eq?(a.0, b.0) }
 
 lt?[Bool, UInt32, Int]: fn(a: UInt32, b: Int) Bool { internal.lt?(a.0, b.0) }
@@ -482,9 +592,9 @@ div[UInt32, UInt32, Int]: fn(a: UInt32, b: Int) UInt32 { internal.div(a.0, b.0) 
 
 checked_div[!UInt32, UInt32, Int]: fn(a: UInt32, b: Int) !UInt32 { internal.checked_div(a.0, b.0) }
 
-mod[Int, UInt32, Int]: fn(a: UInt32, b: Int) Int { internal.mod(a.0, b.0) }
+mod[UInt32, UInt32, Int]: fn(a: UInt32, b: Int) UInt32 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, UInt32, Int]: fn(a: UInt32, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!UInt32, UInt32, Int]: fn(a: UInt32, b: Int) !UInt32 { internal.checked_mod(a.0, b.0) }
 
 pow[UInt32, UInt32, Int]: fn(base: UInt32, exponent: Int) UInt32 { internal.pow(base.0, exponent.0) }
 
@@ -544,6 +654,22 @@ shr[Int, Int, UInt32]: fn(x: Int, n: UInt32) Int { internal.shr(x.0, n.0) }
 
 checked_pow[!UInt64, UInt64, UInt64]: fn(base: UInt64, exponent: UInt64) !UInt64 { internal.checked_pow(base.0, exponent.0) }
 
+index[!Bool, UInt64, Int8]: fn(x: UInt64, n: Int8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt64, Int16]: fn(x: UInt64, n: Int16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt64, Int32]: fn(x: UInt64, n: Int32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt64, UInt8]: fn(x: UInt64, n: UInt8) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt64, UInt16]: fn(x: UInt64, n: UInt16) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt64, UInt32]: fn(x: UInt64, n: UInt32) !Bool { internal.index(x.0, n.0) }
+
+index[!Bool, UInt64, UInt64]: fn(x: UInt64, n: UInt64) !Bool { internal.index(x.0, n.0) }
+
+index[!Byte, String, UInt64]: fn(s: String, n: UInt64) !Byte { internal.index(s.0, n.0) }
+
 eq?[Bool, UInt64, Int]: fn(a: UInt64, b: Int) Bool { internal.eq?(a.0, b.0) }
 
 lt?[Bool, UInt64, Int]: fn(a: UInt64, b: Int) Bool { internal.lt?(a.0, b.0) }
@@ -572,9 +698,9 @@ div[UInt64, UInt64, Int]: fn(a: UInt64, b: Int) UInt64 { internal.div(a.0, b.0) 
 
 checked_div[!UInt64, UInt64, Int]: fn(a: UInt64, b: Int) !UInt64 { internal.checked_div(a.0, b.0) }
 
-mod[Int, UInt64, Int]: fn(a: UInt64, b: Int) Int { internal.mod(a.0, b.0) }
+mod[UInt64, UInt64, Int]: fn(a: UInt64, b: Int) UInt64 { internal.mod(a.0, b.0) }
 
-checked_mod[!Int, UInt64, Int]: fn(a: UInt64, b: Int) !Int { internal.checked_mod(a.0, b.0) }
+checked_mod[!UInt64, UInt64, Int]: fn(a: UInt64, b: Int) !UInt64 { internal.checked_mod(a.0, b.0) }
 
 pow[UInt64, UInt64, Int]: fn(base: UInt64, exponent: Int) UInt64 { internal.pow(base.0, exponent.0) }
 

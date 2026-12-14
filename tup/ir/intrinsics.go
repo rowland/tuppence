@@ -55,6 +55,12 @@ func coreIntrinsics() []IntrinsicSignature {
 				add(name, k, k, false)
 			}
 			add("checked_pow", k, k, true)
+			// Preserve the existing bit-index result of each wrapper.
+			fallible := k == StorageI16 || k == StorageU16 || k == StorageU32 || k == StorageU64
+			for key := StorageI8; key <= StorageU64; key++ {
+				add("index", key, StorageBOOL, fallible)
+			}
+			out = append(out, IntrinsicSignature{"index", [3]StorageKind{StorageBytes, k}, StorageU8, true})
 			if k != StorageI64 {
 				// Int aliases Int64. Its same-width signatures already exist.
 				for _, inputs := range [][3]StorageKind{{k, StorageI64}, {StorageI64, k}} {
@@ -67,9 +73,6 @@ func coreIntrinsics() []IntrinsicSignature {
 					mixed("compare_to", StorageI64, false)
 					for _, name := range []string{"add", "sub", "mul", "div", "mod", "pow"} {
 						result := inputs[0]
-						if name == "mod" {
-							result = StorageI64
-						}
 						mixed(name, result, false)
 						mixed("checked_"+name, result, true)
 					}
@@ -89,6 +92,7 @@ func coreIntrinsics() []IntrinsicSignature {
 		}
 	}
 	for i, f := range []StorageKind{StorageF16, StorageF32, StorageF64} {
+		out = append(out, IntrinsicSignature{"format_float", [3]StorageKind{f}, StorageBytes, false})
 		signed := StorageI16 + StorageKind(i)
 		out = append(out, IntrinsicSignature{"bit_cast", [3]StorageKind{f}, signed, false}, IntrinsicSignature{"bit_cast", [3]StorageKind{f}, StorageU16 + StorageKind(i), false}, IntrinsicSignature{"bit_cast", [3]StorageKind{signed}, f, false})
 	}
@@ -100,7 +104,6 @@ func coreIntrinsics() []IntrinsicSignature {
 		IntrinsicSignature{"concat", [3]StorageKind{StorageBytes, StorageBytes}, StorageBytes, false},
 		IntrinsicSignature{"repeat", [3]StorageKind{StorageBytes, StorageI64}, StorageBytes, false},
 		IntrinsicSignature{"slice", [3]StorageKind{StorageBytes, StorageI64, StorageI64}, StorageBytes, false},
-		IntrinsicSignature{"index", [3]StorageKind{StorageBytes, StorageI64}, StorageU8, true},
 		IntrinsicSignature{"len", [3]StorageKind{StorageBytes}, StorageI64, false},
 	)
 }

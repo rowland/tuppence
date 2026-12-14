@@ -19,7 +19,7 @@ if (a.len >= b.len) {
     }
 }`
 	case "index":
-		return `if (b < 0 || (uint64_t)b >= a.len) return TU_ERROR;
+		return `if ((uint64_t)b >= a.len) return TU_ERROR;
 *out = a.data[b];`
 	case "len":
 		return `if (a.len > INT64_MAX) return TU_POLICY;

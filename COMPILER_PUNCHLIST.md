@@ -127,5 +127,9 @@ and inspect binding evidence before expanding support.
 - [ ] Check exported constrained signatures with literal defaults (`base: 10`),
   then verify loop-carried types, locals, `max_digits` and `reverse` calls.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
-  Numeric also admits floating types; integer formatting does not define their
-  general conversion to strings.
+- [x] Retain the dividend type in mixed remainder, including checked success.
+  Test every integer key width on strings and bit reads, and unsigned callable-array keys.
+- [x] Supply separate decimal-only Float16/32/64 string overloads; exercise
+  the generated direct wrappers and special values in C.
+- [ ] Integrate caller-backed float text with the runtime ownership model and
+  decide on shortest formatting, precision controls and locale guarantees.
