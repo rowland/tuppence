@@ -1280,6 +1280,10 @@ func (ctx *parserContext) TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeM
 }
 
 func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+	// Try a complete array type before an empty array literal consumes [].
+	if array, rest, err := ctx.DynamicArray(tokens); err == nil {
+		return array, nil, rest, nil
+	}
 	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, nil, remainder, nil
 	} else if err != ErrNoMatch {

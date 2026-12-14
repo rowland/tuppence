@@ -7,11 +7,11 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
-// IntrinsicSignature is backend-independent. A zero second input means unary.
+// IntrinsicSignature is backend-independent. Unused input slots are zero.
 // Checked operations produce either the indicated payload or an error.
 type IntrinsicSignature struct {
 	Name    string
-	Inputs  [2]StorageKind
+	Inputs  [3]StorageKind
 	Result  StorageKind
 	Checked bool
 }
@@ -22,20 +22,20 @@ type IntrinsicSignature struct {
 type IntrinsicCall struct {
 	Owner     FunctionID
 	Signature IntrinsicSignature
-	Operands  [2]int
+	Operands  [3]int
 	Origin    Origin
 }
 
-var signatures = scalarIntrinsics()
+var signatures = coreIntrinsics()
 
 // IntrinsicSignatures returns a copy in stable inventory order.
 func IntrinsicSignatures() []IntrinsicSignature { return slices.Clone(signatures) }
 
-func scalarIntrinsics() []IntrinsicSignature {
+func coreIntrinsics() []IntrinsicSignature {
 	var out []IntrinsicSignature
 	for k := StorageI8; k <= StorageF64; k++ {
 		add := func(name string, right, result StorageKind, checked bool) {
-			out = append(out, IntrinsicSignature{name, [2]StorageKind{k, right}, result, checked})
+			out = append(out, IntrinsicSignature{name, [3]StorageKind{k, right}, result, checked})
 		}
 		for _, name := range []string{"eq?", "lt?", "gt?", "lte?", "gte?"} {
 			add(name, k, StorageBOOL, false)
@@ -61,18 +61,51 @@ func scalarIntrinsics() []IntrinsicSignature {
 	}
 	for i, f := range []StorageKind{StorageF16, StorageF32, StorageF64} {
 		signed := StorageI16 + StorageKind(i)
-		out = append(out, IntrinsicSignature{"bit_cast", [2]StorageKind{f}, signed, false}, IntrinsicSignature{"bit_cast", [2]StorageKind{f}, StorageU16 + StorageKind(i), false}, IntrinsicSignature{"bit_cast", [2]StorageKind{signed}, f, false})
+		out = append(out, IntrinsicSignature{"bit_cast", [3]StorageKind{f}, signed, false}, IntrinsicSignature{"bit_cast", [3]StorageKind{f}, StorageU16 + StorageKind(i), false}, IntrinsicSignature{"bit_cast", [3]StorageKind{signed}, f, false})
 	}
-	return out
+	return append(out,
+		IntrinsicSignature{"eq?", [3]StorageKind{StorageBytes, StorageBytes}, StorageBOOL, false},
+		IntrinsicSignature{"compare_to", [3]StorageKind{StorageBytes, StorageBytes}, StorageI64, false},
+		IntrinsicSignature{"contains", [3]StorageKind{StorageBytes, StorageBytes}, StorageBOOL, false},
+		IntrinsicSignature{"matches?", [3]StorageKind{StorageBytes, StorageBytes}, StorageBOOL, false},
+		IntrinsicSignature{"concat", [3]StorageKind{StorageBytes, StorageBytes}, StorageBytes, false},
+		IntrinsicSignature{"repeat", [3]StorageKind{StorageBytes, StorageI64}, StorageBytes, false},
+		IntrinsicSignature{"slice", [3]StorageKind{StorageBytes, StorageI64, StorageI64}, StorageBytes, false},
+		IntrinsicSignature{"index", [3]StorageKind{StorageBytes, StorageI64}, StorageU8, true},
+		IntrinsicSignature{"len", [3]StorageKind{StorageBytes}, StorageI64, false},
+	)
+}
+
+// IntrinsicStorage recognizes a one-field wrapper over a scalar or a dynamic
+// array of U8 wrappers. No library spelling grants access to byte operations.
+func (p IndexedProgram) IntrinsicStorage(id TypeID) StorageKind {
+	t, ok := p.Types.Find(id)
+	if !ok {
+		return 0
+	}
+	if t.Kind == TypeNominal {
+		return t.Representation
+	}
+	if t.Kind != TypeTuple || len(t.Elements) != 1 || len(t.ElementNames) != 0 {
+		return 0
+	}
+	array, ok := p.Types.Find(t.Elements[0])
+	if !ok || array.Kind != TypeArray || array.FixedLength {
+		return 0
+	}
+	elem, ok := p.Types.Find(array.Element)
+	if ok && elem.Representation == StorageU8 {
+		return StorageBytes
+	}
+	return 0
 }
 
 func (p IndexedProgram) intrinsicResult(fn Function) (StorageKind, bool) {
 	result, _ := p.Types.Find(fn.Result)
 	if result.Kind == TypeUnion && result.ErrorPlaceholder && len(result.Elements) == 1 {
-		payload, _ := p.Types.Find(result.Elements[0])
-		return payload.Representation, true
+		return p.IntrinsicStorage(result.Elements[0]), true
 	}
-	return result.Representation, false
+	return p.IntrinsicStorage(fn.Result), false
 }
 
 func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
@@ -87,13 +120,15 @@ func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 	for i, k := range call.Signature.Inputs {
 		index := call.Operands[i]
 		if k == 0 {
-			return index == 0
+			if index != 0 {
+				return false
+			}
+			continue
 		}
 		if index < 0 || index >= len(fn.Parameters) {
 			return false
 		}
-		typ, ok := p.Types.Find(fn.Parameters[index].Type)
-		if !ok || typ.Representation != k {
+		if p.IntrinsicStorage(fn.Parameters[index].Type) != k {
 			return false
 		}
 	}
@@ -105,8 +140,8 @@ func (p *IndexedProgram) lowerIntrinsic(fn Function, node *ast.FunctionCall, nam
 		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "INVALID_INTRINSIC", fmt.Sprintf("internal.%s: %s", name, why)))
 	}
 	args := node.Arguments
-	if args == nil || args.Args == nil || args.LabeledArgs != nil || args.PartialApplication || node.FunctionBlock != nil || len(args.Args.Args) < 1 || len(args.Args.Args) > 2 {
-		fail("expected one or two positional storage operands")
+	if args == nil || args.Args == nil || args.LabeledArgs != nil || args.PartialApplication || node.FunctionBlock != nil || len(args.Args.Args) < 1 || len(args.Args.Args) > 3 {
+		fail("expected one to three positional storage operands")
 		return
 	}
 	call := IntrinsicCall{Owner: fn.ID, Origin: origin}
@@ -132,17 +167,17 @@ func (p *IndexedProgram) lowerIntrinsic(fn Function, node *ast.FunctionCall, nam
 			fail("expected a function parameter")
 			return
 		}
-		typ, ok := p.Types.Find(fn.Parameters[index].Type)
-		if !ok || typ.Representation == 0 {
-			fail("operand is not a scalar wrapper")
+		storage := p.IntrinsicStorage(fn.Parameters[index].Type)
+		if storage == 0 {
+			fail("operand is not a storage wrapper")
 			return
 		}
 		call.Operands[i] = index
-		sig.Inputs[i] = typ.Representation
+		sig.Inputs[i] = storage
 	}
 	if node.ParameterTypes != nil {
 		selectors := node.ParameterTypes.Parameters
-		want := [3]StorageKind{sig.Result, sig.Inputs[0], sig.Inputs[1]}
+		want := [4]StorageKind{sig.Result, sig.Inputs[0], sig.Inputs[1], sig.Inputs[2]}
 		if len(selectors) != len(args.Args.Args)+1 {
 			fail("expected result then input selectors")
 			return

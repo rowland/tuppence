@@ -6,6 +6,12 @@ import "github.com/rowland/tuppence/tup/ast"
 // one-field wrapper remains a nominal declaration, not a builtin semantic type.
 var scalarNames = [...]string{StorageI8: "I8", StorageI16: "I16", StorageI32: "I32", StorageI64: "I64", StorageU8: "U8", StorageU16: "U16", StorageU32: "U32", StorageU64: "U64", StorageF16: "F16", StorageF32: "F32", StorageF64: "F64", StorageBOOL: "BOOL"}
 
+func (k StorageKind) StorageName() string {
+	if k == StorageBytes {
+		return "BYTES"
+	}
+	return k.ScalarName()
+}
 func (k StorageKind) ScalarName() string {
 	if int(k) >= len(scalarNames) {
 		return ""

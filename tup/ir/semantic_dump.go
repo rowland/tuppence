@@ -217,7 +217,7 @@ func (p IndexedProgram) Dump() string {
 
 	for _, call := range p.Intrinsics {
 		sig := call.Signature
-		fmt.Fprintf(&out, "intrinsic owner=%d internal.%s inputs=%s,%s operands=%v result=%s checked=%t file=%d start=%d\n", call.Owner, sig.Name, sig.Inputs[0].ScalarName(), sig.Inputs[1].ScalarName(), call.Operands, sig.Result.ScalarName(), sig.Checked, call.Origin.Primary.File, call.Origin.Primary.Start)
+		fmt.Fprintf(&out, "intrinsic owner=%d internal.%s inputs=%s,%s,%s operands=%v result=%s checked=%t file=%d start=%d\n", call.Owner, sig.Name, sig.Inputs[0].StorageName(), sig.Inputs[1].StorageName(), sig.Inputs[2].StorageName(), call.Operands, sig.Result.StorageName(), sig.Checked, call.Origin.Primary.File, call.Origin.Primary.Start)
 	}
 	out.WriteString("calls:\n")
 	for _, call := range p.Calls {

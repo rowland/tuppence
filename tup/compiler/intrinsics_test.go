@@ -2,11 +2,12 @@ package compiler
 
 import (
 	"fmt"
-	"github.com/rowland/tuppence/tup/ir"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
 )
 
 const scalarTypes = `Flag: type(internal.BOOL)
@@ -40,7 +41,7 @@ func TestIntrinsicCalls(t *testing.T) {
 			t.Fatal(d.Formatted, p.Dump())
 		}
 		v := p.Intrinsics[0]
-		if v.Signature.Name != "eq?" || v.Signature.Result != ir.StorageBOOL || v.Signature.Inputs[0] != ir.StorageF16 || v.Operands != [2]int{1, 0} {
+		if v.Signature.Name != "eq?" || v.Signature.Result != ir.StorageBOOL || v.Signature.Inputs[0] != ir.StorageF16 || v.Operands != [3]int{1, 0} {
 			t.Fatal(v)
 		}
 		p.Intrinsics[0].Operands[0] = 3
@@ -55,9 +56,9 @@ func TestIntrinsicCalls(t *testing.T) {
 		}
 	}
 }
-func TestCoreNumericIntrinsics(t *testing.T) {
+func TestCoreIntrinsics(t *testing.T) {
 	files := map[string]string{}
-	for _, prefix := range []string{"bool", "int", "uint", "float"} {
+	for _, prefix := range []string{"bool", "int", "uint", "float", "byte", "string"} {
 		paths, err := filepath.Glob("../../lib/core-" + prefix + "*.tup")
 		if err != nil {
 			t.Fatal(err)
@@ -81,7 +82,6 @@ func TestCoreNumericIntrinsics(t *testing.T) {
 	counts := map[string]int{}
 	for _, d := range report.Diagnostics {
 		counts[d.Code]++
-
 	}
 	t.Logf("%d functions %d intrinsics valid=%v diagnostics=%v", len(p.Functions), len(p.Intrinsics), p.Valid(), counts)
 	seen := map[ir.IntrinsicSignature]int{}

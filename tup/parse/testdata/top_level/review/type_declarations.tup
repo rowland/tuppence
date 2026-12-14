@@ -130,6 +130,11 @@ Bool = type(internal.U8)
 @type:max true
 Bool = type(internal.U8)
 
+# wrapper over a dynamic byte array
+String = type([]Byte)
+
+String = type([]Byte)
+
 # signed annotation values
 @type:min -65504.0
 Float16: type(internal.F16)

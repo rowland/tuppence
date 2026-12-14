@@ -15,6 +15,7 @@ import (
 const Preamble = `#include <stdint.h>
 #include <string.h>
 #include <math.h>
+typedef struct { const uint8_t *data; size_t len; } tu_bytes;
 typedef enum { TU_OK, TU_ERROR, TU_POLICY } tu_status;
 _Static_assert(sizeof(_Float16)==2 && sizeof(float)==4 && sizeof(double)==8, "unsupported scalar layout");
 `
@@ -23,6 +24,8 @@ type Template struct{ Symbol, Code string }
 
 func ctype(k ir.StorageKind) string {
 	switch k {
+	case ir.StorageBytes:
+		return "tu_bytes"
 	case ir.StorageBOOL:
 		return "uint8_t"
 	case ir.StorageF16:
@@ -51,12 +54,17 @@ func TemplateFor(s ir.IntrinsicSignature) (Template, error) {
 		if k == 0 {
 			break
 		}
-		symbol += "_" + k.ScalarName()
-		params = append(params, ctype(k)+" "+[]string{"a", "b"}[i])
+		symbol += "_" + k.StorageName()
+		params = append(params, ctype(k)+" "+[]string{"a", "b", "c"}[i])
 	}
-	symbol += "_" + s.Result.ScalarName()
+	symbol += "_" + s.Result.StorageName()
 	params = append(params, ctype(s.Result)+" *out")
-	body := scalarBody(s)
+	var body string
+	if s.Inputs[0] == ir.StorageBytes {
+		body = byteBody(s.Name)
+	} else {
+		body = scalarBody(s)
+	}
 	if body == "" {
 		return Template{}, fmt.Errorf("no C template for %v", s)
 	}

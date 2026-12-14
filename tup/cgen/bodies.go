@@ -2,12 +2,13 @@ package cgen
 
 import (
 	"fmt"
+	"slices"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/ir"
 )
 
-// EmitIntrinsicBodies produces only the direct scalar wrappers in a snapshot.
+// EmitIntrinsicBodies produces only the direct intrinsic wrappers in a snapshot.
 // Inputs/outputs use a provisional unboxed ABI, not a Tuppence runtime ABI.
 func EmitIntrinsicBodies(p ir.IndexedProgram) (string, error) {
 	if !p.Valid() {
@@ -33,11 +34,11 @@ func EmitIntrinsicBodies(p ir.IndexedProgram) (string, error) {
 		fn, _ := p.Functions.Find(call.Owner)
 		var params, args []string
 		for i, param := range fn.Parameters {
-			typ, ok := p.Types.Find(param.Type)
-			if !ok || typ.Representation == 0 {
-				return "", fmt.Errorf("non-scalar parameter %d in function %d", i, fn.ID)
+			storage := p.IntrinsicStorage(param.Type)
+			if storage == 0 {
+				return "", fmt.Errorf("unsupported parameter %d in function %d", i, fn.ID)
 			}
-			params = append(params, fmt.Sprintf("%s p%d", ctype(typ.Representation), i))
+			params = append(params, fmt.Sprintf("%s p%d", ctype(storage), i))
 		}
 		for i, k := range call.Signature.Inputs {
 			if k != 0 {
@@ -48,7 +49,7 @@ func EmitIntrinsicBodies(p ir.IndexedProgram) (string, error) {
 		args = append(args, "out")
 		fmt.Fprintf(&out, "static inline tu_status tu_body_%d(%s) {\n", fn.ID, strings.Join(params, ", "))
 		for i := range fn.Parameters {
-			if i != call.Operands[0] && (call.Signature.Inputs[1] == 0 || i != call.Operands[1]) {
+			if !slices.Contains(args, fmt.Sprintf("p%d", i)) {
 				fmt.Fprintf(&out, "    (void)p%d;\n", i)
 			}
 		}

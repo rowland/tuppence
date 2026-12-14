@@ -12,7 +12,7 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
-func TestScalarTemplates(t *testing.T) {
+func TestIntrinsicTemplates(t *testing.T) {
 	var c strings.Builder
 	c.WriteString(Preamble)
 	names := map[string]bool{}
@@ -24,6 +24,9 @@ func TestScalarTemplates(t *testing.T) {
 		}
 		names[def.Symbol] = true
 		c.WriteString(def.Code)
+		if s.Inputs[0] == ir.StorageBytes {
+			continue
+		}
 		args := "6, 2"
 		if s.Inputs[1] == 0 {
 			args = "6"
@@ -41,6 +44,20 @@ func TestScalarTemplates(t *testing.T) {
  int64_t x;
  uint64_t u;
  uint16_t bits;
+ tu_bytes a={(const uint8_t*)"a\0b",3},b={(const uint8_t*)"\0b",2},empty={0},dest={0};
+ assert(tu_eq_BYTES_BYTES_BOOL(a,b,&flag)==TU_OK && !flag);
+ assert(tu_eq_BYTES_BYTES_BOOL(empty,empty,&flag)==TU_OK && flag);
+ assert(tu_compare_to_BYTES_BYTES_I64(a,b,&x)==TU_OK && x==1);
+ assert(tu_contains_BYTES_BYTES_BOOL(a,b,&flag)==TU_OK && flag);
+ assert(tu_contains_BYTES_BYTES_BOOL(a,empty,&flag)==TU_OK && flag);
+ assert(tu_index_BYTES_I64_U8(a,2,&flag)==TU_OK && flag=='b');
+ assert(tu_index_BYTES_I64_U8(a,-1,&flag)==TU_ERROR);
+ assert(tu_index_BYTES_I64_U8(a,3,&flag)==TU_ERROR);
+ assert(tu_len_BYTES_I64(a,&x)==TU_OK && x==3);
+ assert(tu_concat_BYTES_BYTES_BYTES(a,b,&dest)==TU_POLICY);
+ assert(tu_slice_BYTES_I64_I64_BYTES(a,0,1,&dest)==TU_POLICY);
+ assert(tu_repeat_BYTES_I64_BYTES(a,2,&dest)==TU_POLICY);
+ assert(tu_matches_BYTES_BYTES_BOOL(a,b,&flag)==TU_POLICY);
  assert(tu_eq_F16_F16_BOOL(2,2,&flag)==TU_OK && flag==1);
  assert(tu_lt_F16_F16_BOOL(2,1,&flag)==TU_OK && flag==0);
  assert(tu_bit_cast_F16_U16(1,&bits)==TU_OK && bits==0x3c00);
@@ -60,7 +77,7 @@ func TestScalarTemplates(t *testing.T) {
  return 0; }
 `)
 	runC(t, c.String())
-	t.Logf("compiled and ran %d scalar templates", len(names))
+	t.Logf("compiled and ran %d intrinsic templates (including policy stubs)", len(names))
 }
 
 func TestEmitIntrinsicBodies(t *testing.T) {
