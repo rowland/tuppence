@@ -239,13 +239,42 @@ func TestCoreNumericString(t *testing.T) {
 		t.Fatalf("expected one generic string, got %d", len(formats))
 	}
 	f := formats[0]
-	if f.LHS.String() != "string[String, a: Numeric]" || f.Type.String() != "fn(x: a, base: 10) String" {
+	if f.LHS.String() != "string[String, a: IntegerFormat]" || f.Type.String() != "fn(x: a, base: 10) String" {
 		t.Fatal(f.LHS.String(), f.Type.String())
 	}
 	if loops := strings.Count(f.Body.String(), "for "); loops != 1 {
 		t.Fatalf("expected one digit extraction loop, got %d", loops)
 	}
+	if strings.Contains(f.Body.String(), "switch ") || !strings.Contains(f.Body.String(), "n.mod(base)") {
+		t.Fatal("formatting should use mixed integer arithmetic")
+	}
 	if strings.Contains(f.Body.String(), ".abs(") {
 		t.Fatal("taking the input magnitude overflows for the minimum signed integer")
+	}
+}
+func TestIntegerFormatRequirements(t *testing.T) {
+	data, err := os.ReadFile("../../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contracts, _, _ := strings.Cut(string(data), "sqr[")
+	p, d := checkSource(t, "Bool = Flag\n"+contracts+"probe[t: IntegerFormat] = fn(x: t) t { x * x }")
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 1 {
+		t.Fatal(d.Formatted)
+	}
+	f := p.Functions[0]
+	word, _ := p.ResolveTypeName(ir.ScopeID(p.PrimaryModule), "Int")
+	for _, op := range []string{"mod", "div"} {
+		for _, rhs := range []ir.TypeID{f.Result, word} {
+			result := f.Result
+			if op == "mod" {
+				result = rhs
+			}
+			if !slices.ContainsFunc(f.Requirements, func(r ir.OperationRequirement) bool {
+				return r.Name == op && r.Result == result && slices.Equal(r.Parameters, []ir.TypeID{f.Result, rhs})
+			}) {
+				t.Fatal(op, rhs, result, f.Requirements)
+			}
+		}
 	}
 }

@@ -118,9 +118,12 @@ and inspect binding evidence before expanding support.
   handle general control flow, locals, and additional explicit-bound bodies.
 - [ ] Extend recursive substitution to generic unions. The current guard against
   runaway expansion is a depth limit, not a layout or termination proof.
-- [x] E4d.5 decision: use one `string[String, a: Numeric]` for integer formatting.
+- [x] E4d.5 decision: use one `string[String, a: IntegerFormat]` for integer formatting.
   Keep the quotient signed and take the magnitude of the bounded remainder only.
   `TestCoreNumericString` guards the parsed declaration, not execution.
+- [x] Resolve mixed integer/Int operations with either operand order. Verify
+  overloads with TestCoreIntrinsics and generated C with TestIntegerFormatDigits.
+  `IntegerFormat` adds mixed div/mod without imposing them on floating types.
 - [ ] Check exported constrained signatures with literal defaults (`base: 10`),
   then verify loop-carried types, locals, `max_digits` and `reverse` calls.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
