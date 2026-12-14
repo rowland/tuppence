@@ -219,7 +219,7 @@ func (ctx *parserContext) TypeParameter(tokens []tok.Token) (*ast.TypeParameter,
 	return ast.NewTypeParameter(identifier), remainder, nil
 }
 
-// type_parameters = "[" type_parameter { "," type_parameter } "]" .
+// type_parameters = "[" (bounded_type_parameter | type_parameter) { "," (bounded_type_parameter | type_parameter) } "]" .
 
 func (ctx *parserContext) TypeParameters(tokens []tok.Token) (*ast.TypeParameters, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
@@ -229,7 +229,14 @@ func (ctx *parserContext) TypeParameters(tokens []tok.Token) (*ast.TypeParameter
 
 	var parameters []*ast.TypeParameter
 	for {
-		parameter, remainder2, err := ctx.TypeParameter(remainder)
+		bound, remainder2, err := ctx.boundedTypeParameter(remainder)
+		var parameter *ast.TypeParameter
+		if err == nil {
+			parameter = ast.NewTypeParameter(bound.Name)
+			parameter.Contract = bound.Contract
+		} else if err == ErrNoMatch {
+			parameter, remainder2, err = ctx.TypeParameter(remainder)
+		}
 		if err == ErrNoMatch {
 			if len(parameters) == 0 {
 				return nil, tokens, ErrNoMatch

@@ -610,7 +610,7 @@ type_identifier = uppercase_letter { letter | decimal_digit | "_" } .
 
 type_parameter = identifier .
 
-type_parameters = "[" type_parameter { "," type_parameter } "]" .
+type_parameters = "[" (bounded_type_parameter | type_parameter) { "," (bounded_type_parameter | type_parameter) } "]" .
 
 type_predicate = type_reference | inline_union .
 

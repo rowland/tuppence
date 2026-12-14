@@ -167,3 +167,11 @@ Int64 = type(internal.I64)
 UnsignedInt[a] = Numeric[a]
 
 UnsignedInt[a] = Numeric[a]
+
+# mixed constrained tuple parameters
+Pair[a: Numeric, b]: type(first: a, second: b)
+
+Pair[a: Numeric, b]: type(
+    first: a,
+    second: b,
+)

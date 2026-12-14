@@ -1411,6 +1411,12 @@ because it returns that type. For example:
 Generic type declarations may introduce type parameters in brackets, as in
 `List[a]` or `Cons[a] = type(head: a, tail: List[a])`.
 
+A type declaration may constrain individual parameters, for example
+`Pair[a: Numeric, b] = type(first: a, second: b)`. Each parameter is local to
+its declaration. A concrete argument for `a` must satisfy the full `Numeric`
+contract. Unconstrained parameters impose no such requirement. `Range[a]`
+remains unconstrained; operations on ranges may require additional capabilities.
+
 At a use site, brackets immediately after a **type** identifier supply **type
 arguments** when the specialized type cannot be inferred from constructor
 arguments or surrounding context. When inference fixes the parameters, explicit

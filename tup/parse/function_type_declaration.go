@@ -40,6 +40,10 @@ func (ctx *parserContext) FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.T
 	if err == ErrNoMatch {
 		return name, nil, remainder, nil
 	} else if err != nil {
+		// A constrained tuple binder is not a function type selector.
+		if _, _, boundErr := ctx.TypeDeclarationLHS(tokens); boundErr == nil {
+			return nil, nil, tokens, ErrNoMatch
+		}
 		return nil, nil, remainder, err
 	}
 

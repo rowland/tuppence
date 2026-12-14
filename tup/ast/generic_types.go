@@ -87,7 +87,8 @@ func (g *GenericType) String() string {
 
 type TypeParameter struct {
 	BaseNode
-	Identifier *Identifier // The type parameter name
+	Identifier *Identifier     // The type parameter name
+	Contract   *TypeIdentifier // Optional declaration-site bound
 }
 
 func NewTypeParameter(identifier *Identifier) *TypeParameter {
@@ -98,10 +99,13 @@ func NewTypeParameter(identifier *Identifier) *TypeParameter {
 }
 
 func (t *TypeParameter) String() string {
+	if t.Contract != nil {
+		return t.Identifier.String() + ": " + t.Contract.String()
+	}
 	return t.Identifier.String()
 }
 
-// type_parameters = "[" type_parameter { "," type_parameter } "]" .
+// type_parameters = "[" (bounded_type_parameter | type_parameter) { "," (bounded_type_parameter | type_parameter) } "]" .
 
 type TypeParameters struct {
 	BaseNode
