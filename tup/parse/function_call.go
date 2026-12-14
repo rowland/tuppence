@@ -36,6 +36,11 @@ func (ctx *parserContext) functionCallTail(function ast.Expression, tokens []tok
 	var functionParameterTypes *ast.FunctionParameterTypes
 	remainder = tokens
 	if functionParameterTypes, remainder, err = ctx.FunctionParameterTypes(remainder); err != nil && err != ErrNoMatch {
+		// A selector prefix is not a commitment: [i+1] and [n.mod(b)]
+		// start like [t]. Keep the selector diagnostic if neither parse works.
+		if _, _, indexErr := ctx.indexedAccessTail(function, tokens); indexErr == nil {
+			return nil, tokens, ErrNoMatch
+		}
 		return nil, remainder, err
 	}
 

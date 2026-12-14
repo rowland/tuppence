@@ -27,6 +27,17 @@ func NewFunctionCall(
 	}
 }
 
+// BracketIdentifier returns the shared syntax of f[t](x). A single bare
+// identifier is both a potential selector and an index expression. Keep the
+// original node (including its span) until the caller's scope is known.
+func (f *FunctionCall) BracketIdentifier() *Identifier {
+	if f == nil || f.ParameterTypes == nil || len(f.ParameterTypes.Parameters) != 1 {
+		return nil
+	}
+	id, _ := f.ParameterTypes.Parameters[0].(*Identifier)
+	return id
+}
+
 func (f *FunctionCall) String() string {
 	var builder strings.Builder
 	builder.WriteString(postfixReceiverString(f.Function))

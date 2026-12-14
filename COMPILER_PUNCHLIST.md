@@ -52,8 +52,9 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [x] E4c. Check `nil: Nil()` using a local zero-field default constructor.
   `TestEmptyExport` checks the real source with a sibling reference.
 - [x] E4d. Parse generic aliases (`UnsignedInt[a] = BaseNumeric[a]`).
-- [ ] E4d.1. Disambiguate indexing from selectors at `digits[n.mod(base)]`
-  (core-numeric:58). Retest `-syntax-check-only ../lib/core` from `tup/`.
+- [x] E4d.1. Speculative selector parsing accepts `digits[n.mod(base)]`.
+  Full `-syntax-check-only ../lib/core` passes. `TestBracketCallSyntax`
+  distinguishes ambiguous calls, forced indexing and explicit selectors.
 - [ ] E4d.2. Resolve generic aliases and contracts (currently `TYPE_BODY_UNSUPPORTED`)
   and generic fields in core-range. Check the full module; the 18-file subset
   (bool, byte, string, nil, int*, uint*, float*) passes `-type-check-only`.
