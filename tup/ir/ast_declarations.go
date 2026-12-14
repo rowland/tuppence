@@ -10,6 +10,8 @@ import (
 // CollectedTypeDeclarations contains IR declarations and scope entries derived
 // from parsed type declarations. Type bodies are resolved separately.
 type CollectedTypeDeclarations struct {
+	templates       []pendingTupleTemplate
+	syntax          *ast.Module
 	Declarations    DeclarationTable
 	Entries         []ScopeEntry
 	Types           TypeTable
@@ -479,6 +481,10 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	staged.Defaults = append(slices.Clone(p.Defaults), generatedDefaults...)
 	staged.Types = append(slices.Clone(p.Types), collected.Types...)
 	staged.Types = append(staged.Types, structuredTypes...)
+	if diag := staged.installTupleTemplates(collected, scope.ID); diag != nil {
+		p.Diagnostics = append(p.Diagnostics, *diag)
+		return false
+	}
 	staged.TypeReferences = append(slices.Clone(p.TypeReferences), resolved...)
 	staged.Aliases = append(slices.Clone(p.Aliases), aliases...)
 	staged.Diagnostics = append(slices.Clone(p.Diagnostics), diagnostics...)
@@ -896,6 +902,11 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			}
 		case *ast.TypeTuple:
 			if rhs != nil && rhs.TupleType != nil {
+				if declaration.LHS.TypeParameters != nil {
+					result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Truth: truth, Origin: origin})
+					result.templates = append(result.templates, pendingTupleTemplate{TypeID(irDeclaration.ID), declaration})
+					continue
+				}
 				if storage := scalarWrapper(rhs.TupleType); internalVisible && storage != 0 && declaration.LHS.TypeParameters == nil {
 					result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Representation: storage, Truth: truth, Origin: origin})
 					continue

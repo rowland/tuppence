@@ -199,7 +199,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 		if typ.Kind == TypeGenericParameter {
 			owner, ok := p.Declarations.Find(typ.Declaration)
-			if !ok || owner.Kind != DeclFunction {
+			if !ok || owner.Kind != DeclFunction && owner.Kind != DeclType {
 				return false
 			}
 			scope, ok := p.Scopes.Find(owner.Scope)
@@ -568,6 +568,14 @@ func (p IndexedProgram) Valid() bool {
 				}
 				return false
 			}
+		}
+	}
+	for _, typ := range p.Types {
+		if typ.Template != nil {
+			if !p.validTupleTemplate(typ) || len(genericNames[typ.Declaration]) != len(typ.Template.Parameters) {
+				return false
+			}
+			delete(genericNames, typ.Declaration)
 		}
 	}
 	if len(genericNames) != 0 || len(projectionTerms) != 0 {

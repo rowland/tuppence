@@ -56,7 +56,7 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 }
 
 func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope ScopeID, files SourceFileTable, first DeclID) CollectedTypeDeclarations {
-	collected := CollectedTypeDeclarations{}
+	collected := CollectedTypeDeclarations{syntax: module}
 	internalVisible := moduleHasInternalNamespace(module)
 	decls, _ := moduleTypeDeclarations(module)
 	contracts := contractNames(decls)
@@ -116,6 +116,7 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 		collected.Declarations = append(collected.Declarations, part.Declarations...)
 		collected.Entries = append(collected.Entries, part.Entries...)
 		collected.Types = append(collected.Types, part.Types...)
+		collected.templates = append(collected.templates, part.templates...)
 		collected.References = append(collected.References, part.References...)
 		if part.importRHS != nil {
 			if collected.importRHS == nil {

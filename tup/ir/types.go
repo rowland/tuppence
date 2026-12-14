@@ -17,7 +17,7 @@ const (
 	TypeUnion
 	TypeNilable
 	TypeAny
-	TypeGenericParameter // A compile-time term owned by a function declaration.
+	TypeGenericParameter // A compile-time term owned by a function or type declaration.
 	TypeProjectionTerm   // Anonymous intermediate result of a field requirement.
 )
 
@@ -65,8 +65,9 @@ func (s StorageType) Valid() bool {
 }
 
 // Type describes a semantic type or a compile-time type term. For generic
-// parameters and projection terms, Declaration is the owning function.
+// parameters, Declaration owns the binder; projection terms belong to functions.
 type Type struct {
+	Template       *TupleTemplate
 	Callable       *CallableSignature // named function reference, including its effect
 	Truth          TruthMode
 	IsError        bool // declared with error(...), distinct from a fallible union

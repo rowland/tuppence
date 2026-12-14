@@ -95,9 +95,9 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 Test from `tup/` with `go test ./compiler ./ir ./parse -count=1`. Use parsed
 source, including real core-range, and check `Valid()` and negative diagnostics.
 
-- [ ] G1. Parse mixed plain/constrained binders. Scope parameter identities to
+- [x] G1. Parse mixed plain/constrained binders. Scope parameter identities to
   their owning declaration; reject duplicates, foreign owners and unknown bounds.
-- [ ] G2. Collect named and ordinal generic tuple fields without assigning layout.
+- [x] G2. Collect named and ordinal generic tuple fields without assigning layout.
 - [ ] G3. Resolve open and concrete type applications in signatures, checking arity.
 - [ ] G4. Substitute fields against actual arguments, including open function terms.
 - [ ] G5. Reuse applications by definition identity and ordered canonical arguments.
