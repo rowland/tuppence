@@ -152,6 +152,72 @@ twice[t: Both] = fn(v: t) t { v + v }`)
 	}
 }
 
+func TestCoreAbsBound(t *testing.T) {
+	// abs must sit on Numeric so unsigned values are admitted without neg.
+	const contracts = `Numeric[a] = contract(
+ eq?[a] = fn(a, a) Bool
+ lt?[a] = fn(a, a) Bool
+ gt?[a] = fn(a, a) Bool
+ lte?[a] = fn(a, a) Bool
+ gte?[a] = fn(a, a) Bool
+ compare_to[a] = fn(a, a) Int
+ add[a] = fn(a, a) a
+ sub[a] = fn(a, a) a
+ mul[a] = fn(a, a) a
+ div[a] = fn(a, a) a
+ mod[a] = fn(a, a) a
+ pow[a] = fn(a, Int) a
+ checked_add[a] = fn(a, a) a
+ checked_sub[a] = fn(a, a) a
+ checked_mul[a] = fn(a, a) a
+ checked_div[a] = fn(a, a) a
+ checked_mod[a] = fn(a, a) a
+ checked_pow[a] = fn(a, Int) a
+)
+SignedInt[a] = Numeric[a] | contract(
+ neg[a] = fn(a) a
+)
+`
+	const abs = `abs[a: Numeric]: fn(x: a) a { if x < 0 { 0 - x } else { x } }
+`
+	p, d := checkSource(t, "Bool = Flag\n"+contracts+abs)
+	if len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(d.Formatted, p.Dump())
+	}
+	var f *ir.Function
+	for i := range p.Functions {
+		decl, _ := p.Declarations.Find(p.Functions[i].Declaration)
+		if decl.Name == "abs" {
+			f = &p.Functions[i]
+			break
+		}
+	}
+	if f == nil || !f.Generic || len(f.GenericParameters) != 1 || f.GenericParameters[0] != "a" || len(f.Requirements) == 0 {
+		t.Fatal(p.Dump())
+	}
+	for _, r := range f.Requirements {
+		if r.Name == "neg" {
+			t.Fatal("abs on Numeric must not require neg")
+		}
+	}
+	have := map[string]bool{}
+	for _, r := range f.Requirements {
+		have[r.Name] = true
+	}
+	for _, name := range []string{"lt?", "sub"} {
+		if !have[name] {
+			t.Fatalf("missing %s in %v", name, have)
+		}
+	}
+	data, err := os.ReadFile("../../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(string(data), "abs[a: Numeric]: fn(x: a) a { if x < 0 { 0 - x } else { x } }") {
+		t.Fatal("core abs must use Numeric with subtraction, not SignedInt/neg")
+	}
+}
+
 func TestCoreSquareBound(t *testing.T) {
 	data, err := os.ReadFile("../../lib/core-numeric.tup")
 	if err != nil {
@@ -248,8 +314,11 @@ func TestCoreNumericString(t *testing.T) {
 	if strings.Contains(f.Body.String(), "switch ") || !strings.Contains(f.Body.String(), "n.mod(base)") {
 		t.Fatal("formatting should use mixed integer arithmetic")
 	}
-	if strings.Contains(f.Body.String(), ".abs(") {
-		t.Fatal("taking the input magnitude overflows for the minimum signed integer")
+	if !strings.Contains(f.Body.String(), ".abs(") {
+		t.Fatal("digit loop must take the remainder magnitude via abs")
+	}
+	if strings.Contains(f.Body.String(), "-x") || strings.Count(f.Body.String(), ".abs(") != 1 {
+		t.Fatal("abs the remainder only")
 	}
 }
 func TestIntegerFormatRequirements(t *testing.T) {

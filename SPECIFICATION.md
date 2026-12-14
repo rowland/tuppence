@@ -1884,7 +1884,7 @@ before accessing memory. Out-of-range bit reads return false.
 
 ### Core numeric formatting
 
-The generic integer `string` accepts a base from 2 through 16 (default 10).
+The generic integer `string` accepts a base from 2 through 16 (default 10). Digits use the remainder magnitude via Numeric `abs` (`0 - x` when negative), not negation of the whole input.
 Its `IntegerFormat` bound requires `div(a, Int) a` and `mod(a, Int) a` in
 addition to `Numeric`. Each core floating type instead provides a concrete
 one-argument `string` overload. Float formatting is decimal, may use an

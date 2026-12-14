@@ -6,8 +6,8 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
-// Infer requirements for a directly returned projection, self-addition or self-multiplication in
-// a statement-free body. Locals and general expressions need body analysis.
+// Infer requirements for a directly returned projection, self-addition, self-multiplication, or
+// Numeric abs-style if in a statement-free body. Locals and general expressions need body analysis.
 func inferParsedGenericRequirements(parsed *ast.FunctionDeclaration, function Function, types TypeTable, files SourceFileTable, addType func(Type) TypeID) ([]FieldProjectionRequirement, []OperationRequirement) {
 	if !function.Generic || len(function.Parameters) != 1 || parsed.Type == nil || len(parsed.Type.Parameters) != 1 ||
 		parsed.Body == nil || parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
@@ -41,7 +41,11 @@ func inferParsedGenericRequirements(parsed *ast.FunctionDeclaration, function Fu
 			ok = true
 		}
 	}
-	if ok {
+	if absCall, absOK := lowerParsedAbsBody(expression, name, function, files); absOK {
+		// Preserve the dividend type: abs subtracts from a zero of type a.
+		term := function.Result
+		operations = []OperationRequirement{{Name: absCall.Name, Parameters: []TypeID{term, term}, Result: term, Effect: EffectPure, Origin: absCall.Origin}}
+	} else if ok {
 		if function.Effect != EffectPure || !function.Origin.Primary.contains(call.Origin.Primary) {
 			return nil, nil
 		}
@@ -115,4 +119,66 @@ func parsedBareName(node ast.Node) string {
 		}
 	}
 	return ""
+}
+
+// lowerParsedAbsBody recognizes `if x < 0 { 0 - x } else { x }` (and binder/literal
+// permutations). Integer literals are admitted so a Numeric abs can use a bare 0
+// without requiring neg; monomorphization resolves mixed Int overloads.
+func lowerParsedAbsBody(expression ast.Expression, name string, function Function, files SourceFileTable) (ParsedOperatorCall, bool) {
+	if function.Effect != EffectPure {
+		return ParsedOperatorCall{}, false
+	}
+	branch, ok := expression.(*ast.IfExpression)
+	if !ok || branch == nil || !branch.HasElse || len(branch.Conditions) != 1 || len(branch.Blocks) != 2 {
+		return ParsedOperatorCall{}, false
+	}
+	cond, ok := branch.Conditions[0].(ast.Expression)
+	if !ok {
+		return ParsedOperatorCall{}, false
+	}
+	rel, ok := cond.(*ast.RelationalComparison)
+	if !ok || rel == nil || rel.Operator != ast.OpLt || !absOperand(rel.Left, name) || !absOperand(rel.Right, name) {
+		return ParsedOperatorCall{}, false
+	}
+	if parsedBareName(rel.Left) != name && parsedBareName(rel.Right) != name {
+		return ParsedOperatorCall{}, false
+	}
+	thenExpr, ok := blockResultExpression(branch.Blocks[0])
+	if !ok {
+		return ParsedOperatorCall{}, false
+	}
+	elseExpr, ok := blockResultExpression(branch.Blocks[1])
+	if !ok || parsedBareName(elseExpr) != name {
+		return ParsedOperatorCall{}, false
+	}
+	sub, ok := lowerParsedAddSub(thenExpr, files)
+	if !ok || sub.Name != "sub" || !function.Origin.Primary.contains(sub.Origin.Primary) {
+		return ParsedOperatorCall{}, false
+	}
+	if !absOperand(sub.Arguments[0], name) || !absOperand(sub.Arguments[1], name) {
+		return ParsedOperatorCall{}, false
+	}
+	if parsedBareName(sub.Arguments[0]) != name && parsedBareName(sub.Arguments[1]) != name {
+		return ParsedOperatorCall{}, false
+	}
+	return sub, true
+}
+
+func blockResultExpression(block *ast.Block) (ast.Expression, bool) {
+	if block == nil || block.Body == nil || len(block.Body.Statements) != 0 || block.Body.Expression == nil {
+		return nil, false
+	}
+	expr := block.Body.Expression
+	if returned, ok := expr.(*ast.ReturnExpression); ok && returned != nil {
+		expr = returned.Expression
+	}
+	return expr, expr != nil
+}
+
+func absOperand(expr ast.Expression, name string) bool {
+	if parsedBareName(expr) == name {
+		return true
+	}
+	lit, ok := expr.(*ast.IntegerLiteral)
+	return ok && lit != nil && !lit.Overflow
 }

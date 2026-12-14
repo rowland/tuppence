@@ -35,7 +35,7 @@ IntegerFormat[a] = Numeric[a] | contract(
 )
 
 sqr[a: Numeric]: fn(x: a) a { x * x }
-abs[a]: fn(x: SignedInt[a]) a { if a < 0 { -x } else { x } }
+abs[a: Numeric]: fn(x: a) a { if x < 0 { 0 - x } else { x } }
 
 max_digits[a: Numeric]: fn(x: a, base: 10) Int {
     switch sizeof(x) * 8 {
@@ -47,7 +47,7 @@ max_digits[a: Numeric]: fn(x: a, base: 10) Int {
     }
 }
 
-# Integer formatting. Keep the quotient signed so the minimum value works.
+# Integer formatting. Take the remainder magnitude so the signed minimum works.
 string[String, a: IntegerFormat]: fn(x: a, base: 10) String {
     if base < 2 || base > 16 {
         return "invalid base"
@@ -60,8 +60,7 @@ string[String, a: IntegerFormat]: fn(x: a, base: 10) String {
     neg = x < zero
     max_chars = max_digits(x, base) + if neg { 1 } else { 0 }
     reversed, _ = for acc, n = (array(Byte, max_chars), x); n != zero {
-        rem = n.mod(base)
-        digit = if neg { zero - rem } else { rem }
+        digit = n.mod(base).abs()
         b = digits[digit] || { return "invalid digit access" }
         (acc << b, n / base)
     }

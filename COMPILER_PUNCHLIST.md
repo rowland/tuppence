@@ -127,6 +127,7 @@ and inspect binding evidence before expanding support.
 - [ ] Check exported constrained signatures with literal defaults (`base: 10`),
   then verify loop-carried types, locals, `max_digits` and `reverse` calls.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
+- [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
 - [x] Retain the dividend type in mixed remainder, including checked success.
   Test every integer key width on strings and bit reads, and unsigned callable-array keys.
 - [x] Supply separate decimal-only Float16/32/64 string overloads; exercise
