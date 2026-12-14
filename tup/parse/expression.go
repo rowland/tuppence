@@ -725,7 +725,7 @@ func (ctx *parserContext) typeMemberAccessExpression(tokens []tok.Token) (expr a
 	return ctx.memberAccessTail(typeIdentifier, remainder)
 }
 
-// member_access_tail = "." field_selector .
+// member_access_tail = "." (field_selector | function_identifier) .
 
 func (ctx *parserContext) memberAccessTail(object ast.Node, tokens []tok.Token) (expr *ast.MemberAccess, remainder []tok.Token, err error) {
 	remainder = ctx.skipTrivia(tokens)
@@ -736,6 +736,13 @@ func (ctx *parserContext) memberAccessTail(object ast.Node, tokens []tok.Token) 
 	}
 
 	var member ast.MemberAccessMember
+	if ctx.peek(remainder).Type == tok.TokFuncID {
+		name, rest, err := ctx.FunctionIdentifier(remainder)
+		if err != nil {
+			return nil, rest, err
+		}
+		return ast.NewMemberAccess(object, name), rest, nil
+	}
 	if member, remainder, err = ctx.fieldSelector(remainder); err != nil {
 		if err == ErrNoMatch {
 			if ctx.peek(remainder).Type == tok.TokOpenParen {

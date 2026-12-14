@@ -15,3 +15,9 @@ sum[t: Addable] = fn(x: t, y: t) t { x + y }
 
 # return and parameter selectors with a contract-bound type parameter between them
 count[Int, t: Addable, Bytes] = fn(data: Bytes, value: t) Int { 0 }
+
+# qualified predicate with inferred storage types
+same = fn(a: Float16, b: Float16) Bool { internal.eq?(a.0, b.0) }
+
+# qualified predicate with explicit storage types
+same = fn(a: Float16, b: Float16) Bool { internal.eq?[internal.BOOL, internal.F16, internal.F16](a.0, b.0) }

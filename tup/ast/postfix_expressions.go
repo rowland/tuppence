@@ -111,15 +111,16 @@ func (a *ArrayFunctionCall) String() string {
 	return builder.String()
 }
 
-// member_access_tail = "." field_selector .
+// member_access_tail = "." (field_selector | function_identifier) .
 
 type MemberAccessMember interface {
 	Node
 	memberAccessMemberNode()
 }
 
-func (n *Identifier) memberAccessMemberNode()     {}
-func (n *IntegerLiteral) memberAccessMemberNode() {}
+func (n *FunctionIdentifier) memberAccessMemberNode() {}
+func (n *Identifier) memberAccessMemberNode()         {}
+func (n *IntegerLiteral) memberAccessMemberNode()     {}
 
 // MemberAccess represents a member access expression (e.g., obj.field)
 type MemberAccess struct {

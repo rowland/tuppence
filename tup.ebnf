@@ -343,7 +343,7 @@ match_element = constant
 
 match_op = "=~" .
 
-member_access_tail = "." field_selector .
+member_access_tail = "." (field_selector | function_identifier) .
 
 meta_expression = "$" labeled_tuple .
 
