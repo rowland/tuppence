@@ -4,7 +4,7 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 
 - [x] Resolve local single-binder operation contract aliases and unions of requirements (E4d.2).
 - [x] Resolve generic tuple fields, applied signatures, concrete constructors and Range comparison requirements (E4d.3).
-- [ ] Reconcile the two numeric `string` helpers with the one-generic-per-name rule (E4d.5).
+- [x] Consolidate the numeric `string` helpers under one `Numeric` binder (E4d.5); semantic checking tracked separately.
 
 ## Tokenizer
 

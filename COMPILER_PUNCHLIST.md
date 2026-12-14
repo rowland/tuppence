@@ -118,8 +118,11 @@ and inspect binding evidence before expanding support.
   handle general control flow, locals, and additional explicit-bound bodies.
 - [ ] Extend recursive substitution to generic unions. The current guard against
   runaway expansion is a depth limit, not a layout or termination proof.
-- [ ] E4d.5 decision: `lib/core-numeric.tup` has two generic `string` definitions.
-  `SignedInt` includes every `UnsignedInt` requirement. Merely migrating both
-  to named binders yields `DUPLICATE_GENERIC_FUNCTION`. Preserve the one-generic
-  rule unless explicitly revised; choose a shared digit extraction capability
-  or different helper names. Test the signed minimum without negating it.
+- [x] E4d.5 decision: use one `string[String, a: Numeric]` for integer formatting.
+  Keep the quotient signed and take the magnitude of the bounded remainder only.
+  `TestCoreNumericString` guards the parsed declaration, not execution.
+- [ ] Check exported constrained signatures with literal defaults (`base: 10`),
+  then verify loop-carried types, locals, `max_digits` and `reverse` calls.
+  Exercise all bases 2–16 including signed minima on a Tuppence backend.
+  Numeric also admits floating types; integer formatting does not define their
+  general conversion to strings.

@@ -6,6 +6,7 @@ import (
 	"strings"
 	"testing"
 
+	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
 )
 
@@ -215,5 +216,33 @@ Base[b] = contract(
 		} else if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code {
 			t.Error(tc.member, d.Formatted)
 		}
+	}
+}
+func TestCoreNumericString(t *testing.T) {
+	data, err := os.ReadFile("../../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var formats []*ast.FunctionDeclaration
+	for _, module := range g.Modules {
+		for _, item := range module.TopLevelItems {
+			if decl, ok := item.(*ast.ExportFunctionDeclaration); ok && decl.Function.LHS.Name.Name == "string" {
+				formats = append(formats, decl.Function)
+			}
+		}
+	}
+	if len(formats) != 1 {
+		t.Fatalf("expected one generic string, got %d", len(formats))
+	}
+	f := formats[0]
+	if f.LHS.String() != "string[String, a: Numeric]" || f.Type.String() != "fn(x: a, base: 10) String" {
+		t.Fatal(f.LHS.String(), f.Type.String())
+	}
+	if strings.Contains(f.Body.String(), ".abs(") {
+		t.Fatal("taking the input magnitude overflows for the minimum signed integer")
 	}
 }
