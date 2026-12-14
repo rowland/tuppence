@@ -42,6 +42,10 @@ success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.
 
+The [core intrinsic checklist](INTRINSICS.md) covers storage overloads,
+validated call IR and the experimental C templates. These are not yet a
+whole-program backend.
+
 ## Common Tasks
 
 Update the generated grammar HTML:

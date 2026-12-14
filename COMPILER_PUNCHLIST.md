@@ -41,12 +41,12 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   constructor. Check actual source after E4, not only indexed test constructors.
 - [x] E3b. Parse negative numeric metadata, including the signed Int64 minimum.
   See TestNegativeAnnotationNumbers and the type_declarations golden.
-- [ ] E3c. `tup -syntax-check-only lib/core` stops at core-float16.tup:8.
-  The eq? stub has only a comment. Decide how to express unimplemented library
-  functions without inventing results. Audit []Byte and contracts separately.
-- [ ] E4. Separate from parsing: `Int64 = type(internal.I64)` currently yields
-  TYPE_NOT_FOUND. Hook storage lookup to the internal namespace without making
-  Int64 a primitive. Test the real core wrapper and its exported Int alias.
+- [x] E3c. Replace the empty core wrappers with direct storage calls. See
+  [intrinsic inventory and C limitations](INTRINSICS.md) for remaining stubs.
+- [x] E4. Resolve scalar wrappers through the internal namespace and check
+  the real exported Int alias. `TestCoreIntrinsics` validates the 17-file subset.
+- [ ] E4a. Unblock `@false` and `nil: Nil()` in core-nil, then generic aliases
+  and contracts in core-numeric. Re-run syntax and semantic checks on lib/core.
 - [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the
   graph and configures IDs only. Even `Int: type()` in a test provider does not
   resolve `ident = fn(x: Int) Int { x }`. Install selected AddPrologAliases
