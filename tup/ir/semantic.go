@@ -697,6 +697,12 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, declaration.Origin) {
 			return false
 		}
+		if c := declaration.EmptyConstructor; c != nil {
+			expected := p.emptyConstructor(declaration.Scope, c.Name, c.Origin)
+			if expected == nil || expected.Result != c.Result || expected.Constructor != c.Constructor {
+				return false
+			}
+		}
 		if declaration.hasSupportedValueTemplate() {
 			value, ok := p.findModuleValue(scope.Module, declaration.Name)
 			if !ok || value.ID != declaration.ID {

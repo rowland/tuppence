@@ -105,6 +105,9 @@ func (p IndexedProgram) Dump() string {
 			span := literal.Origin.Primary
 			fmt.Fprintf(&out, " string_literal=%q string_value=%q origin_file=%d origin_start=%d origin_end=%d", literal.Text, literal.Value, span.File, span.Start, span.End)
 		}
+		if c := declaration.EmptyConstructor; c != nil {
+			fmt.Fprintf(&out, " empty_constructor=%d result=%d type_name=%q origin_start=%d origin_end=%d", c.Constructor, c.Result, c.Name, c.Origin.Primary.Start, c.Origin.Primary.End)
+		}
 		if tuple := declaration.IntegerTuple; tuple != nil {
 			span := tuple.Origin.Primary
 			fmt.Fprintf(&out, " integer_tuple origin_file=%d origin_start=%d origin_end=%d source=[", span.File, span.Start, span.End)

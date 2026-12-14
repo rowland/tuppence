@@ -49,8 +49,12 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   resolve `@bool` predicates in `PlanTruthTest` (see `TestTruthPlans`).
 - [ ] E4b. Lower conditional and logical tests using the plan. Preserve effects,
   short circuiting and branch narrowing. Emit runtime metadata for dynamic tests.
-- [ ] E4c. Support `nil: Nil()` in core-nil, then generic aliases
-  and contracts in core-numeric. Re-run syntax and semantic checks on lib/core.
+- [x] E4c. Check `nil: Nil()` using a local zero-field default constructor.
+  `TestEmptyExport` checks the real source with a sibling reference.
+- [ ] E4d. Parse generic aliases and check contracts in core-numeric. Re-run
+  syntax and semantic checks on lib/core.
+- [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
+  Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
 - [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the
   graph and configures IDs only. Even `Int: type()` in a test provider does not
   resolve `ident = fn(x: Int) Int { x }`. Install selected AddPrologAliases

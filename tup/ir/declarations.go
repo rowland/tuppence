@@ -42,6 +42,17 @@ type Declaration struct {
 	// IntegerTuple is present only for a supported exported tuple whose direct
 	// members are untyped integer literal templates.
 	IntegerTuple *IntegerTupleTemplate
+	// EmptyConstructor is a typed initializer, not a context-dependent literal.
+	EmptyConstructor *EmptyConstructorTemplate
+}
+
+// EmptyConstructorTemplate names a generated zero-field constructor.
+// Origin identifies the type reference in the initializer.
+type EmptyConstructorTemplate struct {
+	Name        string
+	Result      TypeID
+	Constructor DeclID
+	Origin      Origin
 }
 
 // IntegerTupleTemplate retains source evaluation order separately from the
@@ -190,7 +201,7 @@ func decodeStringLiteral(text string) (string, bool) {
 }
 
 func (d Declaration) hasSupportedValueTemplate() bool {
-	return d.IntegerLiteral != nil || d.StringLiteral != nil || d.FloatLiteral != nil || d.IntegerTuple != nil
+	return d.IntegerLiteral != nil || d.StringLiteral != nil || d.FloatLiteral != nil || d.IntegerTuple != nil || d.EmptyConstructor != nil
 }
 
 // Valid reports whether the declaration has the required identity and source data.
@@ -210,6 +221,9 @@ func (d Declaration) Valid() bool {
 	}
 	if d.IntegerTuple != nil {
 		templateCount++
+	}
+	if c := d.EmptyConstructor; c != nil {
+		return templateCount == 0 && d.Kind == DeclValue && d.Exported && !d.OwnerType.Valid() && c.Result.Valid() && c.Constructor.Valid() && c.Name != "" && c.Origin.Valid() && d.Origin.Primary.Start < c.Origin.Primary.Start && d.Origin.Primary.contains(c.Origin.Primary)
 	}
 	if templateCount > 1 {
 		return false

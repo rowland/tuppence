@@ -586,6 +586,9 @@ func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, 
 	if !ok {
 		return false
 	}
+	if c := decl.EmptyConstructor; c != nil {
+		return c.Result == slot
+	}
 	if tuple := decl.IntegerTuple; tuple != nil {
 		exportType, ok := p.integerTupleExportTypeID(scope, tuple)
 		return ok && exportType == slot

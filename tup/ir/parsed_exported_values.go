@@ -76,6 +76,22 @@ func classifyParsedIntegerTupleExport(item ast.Node, scope ScopeID, names map[st
 	return &parsedIntegerTupleExport{tuple: tuple, template: template}
 }
 
+func (p IndexedProgram) emptyConstructor(scope ScopeID, name string, origin Origin) *EmptyConstructorTemplate {
+	id, ok := p.ResolveTypeName(scope, name)
+	if !ok {
+		return nil
+	}
+	typ, ok := p.Types.Find(id)
+	if !ok || typ.Kind != TypeTuple || len(typ.Elements) != 0 || !typ.DefaultConstructor.Valid() {
+		return nil
+	}
+	owner, ok := p.typeDeclaration(typ)
+	if !ok || owner.Scope != scope {
+		return nil
+	}
+	return &EmptyConstructorTemplate{Name: name, Result: id, Constructor: typ.DefaultConstructor, Origin: origin}
+}
+
 // Keep unsupported export identities for selection diagnostics. Private values
 // are indexed only for single immutable integer literal bindings so far.
 func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Scope, names map[string]int, tuples map[ast.Node]*parsedIntegerTupleExport) {
@@ -119,6 +135,14 @@ func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Sc
 		}
 		decl := Declaration{ID: next, Scope: scope.ID, Name: name, Kind: DeclValue, Exported: exported, Origin: origin}
 		rhs := parsedImportOrigin(assignment.Right, p.SourceFiles)
+		if call, ok := assignment.Right.(*ast.TypeConstructorCall); ok && call != nil && (call.Arguments == nil || call.Arguments.Args == nil && call.Arguments.LabeledArgs == nil && !call.Arguments.PartialApplication) && call.ParameterTypes == nil && call.FunctionBlock == nil {
+			if ref := call.TypeReference; ref != nil && len(ref.Identifiers) == 0 && ref.TypeIdentifier != nil {
+				rhs = parsedImportOrigin(ref, p.SourceFiles)
+				if rhs.Valid() {
+					decl.EmptyConstructor = p.emptyConstructor(scope.ID, ref.TypeIdentifier.Name, rhs)
+				}
+			}
+		}
 		if classified := tuples[item]; classified != nil {
 			rhs = classified.template.Origin
 		}
@@ -147,7 +171,7 @@ func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Sc
 		}
 		if !decl.hasSupportedValueTemplate() {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "EXPORTED_VALUE_INITIALIZER_UNSUPPORTED",
-				Message: "only direct integer, float, string, or integer tuple literal export initializers are supported", Origin: rhs})
+				Message: "expected an integer, float, string, integer tuple literal or local zero-field default constructor", Origin: rhs})
 		}
 		// Install declaration and scope entry together only after the complete
 		// artifact has validated; malformed caller ASTs cannot leave partial state.
