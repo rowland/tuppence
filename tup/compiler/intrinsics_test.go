@@ -98,3 +98,33 @@ func TestCoreIntrinsics(t *testing.T) {
 		t.Fatalf("%d mismatches %v; %v", len(missing), missing[:min(4, len(missing))], report.Formatted[:min(3, len(report.Formatted))])
 	}
 }
+
+func TestInternalAliasIsNotStorage(t *testing.T) {
+	g, err := Load(fixture(t, map[string]string{"app.tup": `internal = import("other")
+Half = type(internal.F16)`, "other.tup": `F16: type()`}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, _, err := g.Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, typ := range p.Types {
+		if typ.Representation != 0 {
+			t.Fatalf("library module mistaken for storage: %v", typ)
+		}
+	}
+}
+func TestIntrinsicShapeErrors(t *testing.T) {
+	for _, src := range []string{
+		`wrong = fn(a: Half,b: Half) Half { internal.checked_add(a.0,b.0) }`,
+		`wrong = fn(a: Half,b: Half) !Half { internal.add(a.0,b.0) }`,
+		`wrong = fn(a: Half,b: Half) Flag { internal.eq?[internal.I8,internal.F16,internal.F16](a.0,b.0) }`,
+		`wrong = fn(a: Half,b: Half) Flag { internal.eq?[internal.BOOL](a.0,b.0) }`,
+	} {
+		p, d := checkSource(t, src)
+		if len(p.Intrinsics) != 0 || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "INVALID_INTRINSIC" {
+			t.Fatal(src, d.Formatted)
+		}
+	}
+}

@@ -54,6 +54,7 @@ func CompileParsedModuleTypeDeclarations(program *IndexedProgram, module *ast.Mo
 
 func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope ScopeID, files SourceFileTable, first DeclID) CollectedTypeDeclarations {
 	collected := CollectedTypeDeclarations{}
+	internalVisible := moduleHasInternalNamespace(module)
 	next := uint32(first)
 	fallback := FileID(0)
 	if len(files) != 0 {
@@ -89,7 +90,7 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 				}
 			}
 		}
-		part := collectTypeDeclarations(moduleID, scope, file, DeclID(next), []*ast.TypeDeclaration{declaration}, map[*ast.TypeDeclaration]bool{declaration: exported})
+		part := collectTypeDeclarations(moduleID, scope, file, DeclID(next), []*ast.TypeDeclaration{declaration}, map[*ast.TypeDeclaration]bool{declaration: exported}, internalVisible)
 		for j := range part.Declarations {
 			part.Declarations[j].Exported = exported
 		}
@@ -124,7 +125,7 @@ func (p *IndexedProgram) installParsedModuleTypes(module ModuleID, collected Col
 // CompileModuleTypeDeclarations compiles type declarations directly from a parsed module.
 func CompileModuleTypeDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, scope ScopeID, file FileID, first DeclID, sources map[FileID]*source.Source) (bool, DiagnosticReport) {
 	declarations, exported := moduleTypeDeclarations(module)
-	collected := collectTypeDeclarations(moduleID, scope, file, first, declarations, exported)
+	collected := collectTypeDeclarations(moduleID, scope, file, first, declarations, exported, moduleHasInternalNamespace(module))
 	if program == nil {
 		return false, NewDiagnosticReport(collected.Diagnostics, sources)
 	}

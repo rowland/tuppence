@@ -12,15 +12,26 @@ func (k StorageKind) StorageName() string {
 	}
 	return k.ScalarName()
 }
+
 func (k StorageKind) ScalarName() string {
 	if int(k) >= len(scalarNames) {
 		return ""
 	}
 	return scalarNames[k]
 }
+
+// A module alias named internal is not the compiler namespace. Examine all
+// source files before lowering even the first type declaration.
+func moduleHasInternalNamespace(module *ast.Module) bool {
+	if module == nil {
+		return true
+	}
+	return parsedModuleDeclaredNames(module)["internal"] == 0
+}
+
 func scalarReference(node any) StorageKind {
 	ref, ok := node.(*ast.TypeReference)
-	if !ok || ref == nil || len(ref.Identifiers) != 1 || ref.Identifiers[0].Name != "internal" || ref.TypeIdentifier == nil {
+	if !ok || ref == nil || len(ref.Identifiers) != 1 || ref.Identifiers[0] == nil || ref.Identifiers[0].Name != "internal" || ref.TypeIdentifier == nil {
 		return 0
 	}
 	for k, name := range scalarNames {
@@ -30,6 +41,7 @@ func scalarReference(node any) StorageKind {
 	}
 	return 0
 }
+
 func scalarWrapper(tuple *ast.TupleType) StorageKind {
 	if len(tuple.Members) != 1 {
 		return 0

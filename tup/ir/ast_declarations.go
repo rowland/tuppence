@@ -647,10 +647,10 @@ func parsedTupleElementNames(tuple *ast.TupleType) []string {
 // CollectTypeDeclarations converts parsed type declaration names into semantic
 // declarations without interpreting their right-hand-side type bodies.
 func CollectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first DeclID, declarations []*ast.TypeDeclaration) CollectedTypeDeclarations {
-	return collectTypeDeclarations(module, scope, file, first, declarations, nil)
+	return collectTypeDeclarations(module, scope, file, first, declarations, nil, true)
 }
 
-func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first DeclID, declarations []*ast.TypeDeclaration, exported map[*ast.TypeDeclaration]bool) CollectedTypeDeclarations {
+func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first DeclID, declarations []*ast.TypeDeclaration, exported map[*ast.TypeDeclaration]bool, internalVisible bool) CollectedTypeDeclarations {
 	result := CollectedTypeDeclarations{}
 	next := uint32(first)
 	nextType := TypeID(0x71000000)
@@ -884,7 +884,7 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			root, kind = rhs, TypeUnion
 		case *ast.TypeTuple:
 			if rhs != nil && rhs.TupleType != nil {
-				if storage := scalarWrapper(rhs.TupleType); storage != 0 && declaration.LHS.TypeParameters == nil {
+				if storage := scalarWrapper(rhs.TupleType); internalVisible && storage != 0 && declaration.LHS.TypeParameters == nil {
 					result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Representation: storage, Origin: origin})
 					continue
 				}
