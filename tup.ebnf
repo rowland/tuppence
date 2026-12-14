@@ -500,7 +500,7 @@ shift_right_eq_op = ">>=" .
 
 shift_right_op = ">>" .
 
-simple_annotation = "@" identifier eol .
+simple_annotation = "@" (identifier | boolean_literal) eol .
 
 size = integer_literal | identifier .
 

@@ -84,7 +84,7 @@ func (ctx *parserContext) NamespacedAnnotation(tokens []tok.Token) (annot *ast.N
 	return ast.NewNamespacedAnnotation(namespace, identifier.Name, annotationValue), remainder, nil
 }
 
-// simple_annotation = "@" identifier eol .
+// simple_annotation = "@" (identifier | boolean_literal) eol .
 
 func (ctx *parserContext) SimpleAnnotation(tokens []tok.Token) (annot *ast.SimpleAnnotation, remainder []tok.Token, err error) {
 	var found bool
@@ -92,6 +92,17 @@ func (ctx *parserContext) SimpleAnnotation(tokens []tok.Token) (annot *ast.Simpl
 		return nil, tokens, ErrNoMatch
 	}
 
+	// @true and @false are keywords here, not assignable identifiers.
+	if ctx.peek(remainder).Type == tok.TokBoolLit {
+		literal, rest, err := ctx.BooleanLiteral(remainder)
+		if err != nil {
+			return nil, rest, err
+		}
+		if rest, found = EOL(rest); !found {
+			return nil, tokens, ErrNoMatch
+		}
+		return ast.NewSimpleAnnotation(literal.Value), rest, nil
+	}
 	var identifier *ast.Identifier
 	if identifier, remainder, err = ctx.Identifier(remainder); err == ErrNoMatch {
 		return nil, tokens, ErrNoMatch

@@ -119,6 +119,20 @@ Fruit = enum(
     cantaloupe
 )
 
+# always false
+@false
+Nil: type()
+
+@false
+Nil: type()
+
+# explicitly true
+@true
+Ready = type()
+
+@true
+Ready = type()
+
 # core type namespace
 @bool
 @type:min false

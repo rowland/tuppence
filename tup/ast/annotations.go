@@ -12,7 +12,7 @@ type Annotation interface {
 func (n *SimpleAnnotation) annotationNode()     {}
 func (n *NamespacedAnnotation) annotationNode() {}
 
-// simple_annotation = "@" identifier eol .
+// simple_annotation = "@" (identifier | boolean_literal) eol .
 
 type SimpleAnnotation struct {
 	BaseNode

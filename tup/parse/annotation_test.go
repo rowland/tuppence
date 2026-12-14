@@ -9,6 +9,19 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+func TestTruthAnnotationKeywords(t *testing.T) {
+	for _, name := range []string{"true", "false", "bool"} {
+		tokens, err := tok.Tokenize([]byte("@"+name+"\n"), "test.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, rest, err := SimpleAnnotation(tokens)
+		if err != nil || a.Identifier != name || rest[0].Type != tok.TokEOF {
+			t.Fatal(name, a, err)
+		}
+	}
+}
+
 func TestCoreTypeAnnotations(t *testing.T) {
 	const text = `@bool
 @type:min false
