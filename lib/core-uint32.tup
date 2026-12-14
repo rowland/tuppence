@@ -5,104 +5,104 @@
 UInt32: type(internal.U32)
 
 eq?[Bool, UInt32]: fn(a: UInt32, b: UInt32) Bool {
-    # TODO: implement comparison
+    internal.eq?(a.0, b.0)
 }
 
 compare_to[Int, UInt32]: fn(a: UInt32, b: UInt32) Int {
-    # TODO: implement comparison
+    internal.compare_to(a.0, b.0)
 }
 
 lt?[Bool, UInt32]: fn(a: UInt32, b: UInt32) Bool {
-    # TODO: implement comparison
+    internal.lt?(a.0, b.0)
 }
 
 gt?[Bool, UInt32]: fn(a: UInt32, b: UInt32) Bool {
-    # TODO: implement comparison
+    internal.gt?(a.0, b.0)
 }
 
 lte?[Bool, UInt32]: fn(a: UInt32, b: UInt32) Bool {
-    # TODO: implement comparison
+    internal.lte?(a.0, b.0)
 }
 
 gte?[Bool, UInt32]: fn(a: UInt32, b: UInt32) Bool {
-    # TODO: implement comparison
+    internal.gte?(a.0, b.0)
 }
 
 add[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement addition
+    internal.add(a.0, b.0)
 }
 
 sub[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement subtraction
+    internal.sub(a.0, b.0)
 }
 
 mul[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement multiplication
+    internal.mul(a.0, b.0)
 }
 
 div[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement division
+    internal.div(a.0, b.0)
 }
 
 mod[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement modulus
+    internal.mod(a.0, b.0)
 }
 
 pow[UInt32]: fn(base: UInt32, exponent: UInt32) UInt32 {
-    # TODO: implement exponent
+    internal.pow(base.0, exponent.0)
 }
 
-checked_add[UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
-    # TODO: implement checked addition
+checked_add[!UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
+    internal.checked_add(a.0, b.0)
 }
 
-checked_sub[UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
-    # TODO: implement checked subtraction
+checked_sub[!UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
+    internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
-    # TODO: implement checked multiplication
+checked_mul[!UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
+    internal.checked_mul(a.0, b.0)
 }
 
-checked_div[UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
-    # TODO: implement checked division
+checked_div[!UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
+    internal.checked_div(a.0, b.0)
 }
 
-checked_mod[UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
-    # TODO: implement checked modulus
+checked_mod[!UInt32]: fn(a: UInt32, b: UInt32) !UInt32 {
+    internal.checked_mod(a.0, b.0)
 }
 
 or[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement bitwise or
+    internal.or(a.0, b.0)
 }
 
 and[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement bitwise and
+    internal.and(a.0, b.0)
 }
 
 # shift left
 shl[UInt32]: fn(x: UInt32, n: Int) UInt32 {
-    # TODO: implement bitwise shift left operation
+    internal.shl(x.0, n.0)
 }
 
 # shift right
 shr[UInt32]: fn(x: UInt32, n: Int) UInt32 {
-    # TODO: implement bitwise shift right operation    
+    internal.shr(x.0, n.0)
 }
 
 xor[UInt32]: fn(a: UInt32, b: UInt32) UInt32 {
-    # TODO: implement bitwise xor operation
+    internal.xor(a.0, b.0)
 }
 
 not[UInt32]: fn(x: UInt32) UInt32 {
-    x.xor(-1)  # Equivalent to flipping all bits
+    internal.not(x.0)
 }
 
 bit_cast[UInt32]: fn(a: Float32) UInt32 {
-    a.0
+    internal.bit_cast(a.0)
 }
 
-index[Bool, UInt32]: fn(x: UInt32, n: Int) !Bool {
+index[!Bool, UInt32]: fn(x: UInt32, n: Int) !Bool {
     if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
 }
 

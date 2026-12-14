@@ -6,7 +6,7 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
-func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, selectors []ast.FunctionParameterType, files SourceFileTable) *Diagnostic {
+func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, selectors []ast.FunctionParameterType, files SourceFileTable, pending TypeTable) *Diagnostic {
 	f := candidate.function
 	// The parser stores the binder separately, so the selectors index the
 	// result followed by the formals, regardless of the binder's position.
@@ -28,6 +28,18 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 			expected, slot = f.Parameters[i-1].Type, fmt.Sprintf("formal parameter %d", i)
 		default:
 			return diagnose("BOUNDED_SELECTOR_EXCESS", "overload selector has no corresponding formal parameter")
+		}
+		if fallible, ok := selector.(*ast.FallibleType); ok && !f.Generic {
+			term, found := pending.Find(expected)
+			if !found {
+				term, found = program.Types.Find(expected)
+			}
+			inner, named := fallible.InnerType.(*ast.TypeReference)
+			if !found || term.Kind != TypeUnion || !term.ErrorPlaceholder || len(term.Elements) != 1 || !named {
+				return diagnose("BOUNDED_SELECTOR_MISMATCH", "expected a fallible named type for "+slot)
+			}
+			selector = inner
+			expected = term.Elements[0]
 		}
 		selected, diagnostic := program.resolveOverloadSelectorTypeReference(scope, selector, origin)
 		if diagnostic != nil {

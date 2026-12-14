@@ -33,6 +33,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("types:\n")
 	for _, typ := range p.Types {
 		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d default_constructor=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.DefaultConstructor, typ.Element, typ.Elements, typ.ErrorPlaceholder, typ.FixedLength, typ.Length)
+		if typ.Representation != 0 {
+			fmt.Fprintf(&out, " storage=%s", typ.Representation.ScalarName())
+		}
 		if typ.ElementNames != nil {
 			fmt.Fprintf(&out, " element_names=%q", typ.ElementNames)
 		}
@@ -212,6 +215,10 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "  %d expression=%d scope=%d origin_file=%d origin_start=%d origin_end=%d\n", defaultValue.ID, defaultValue.Expression, defaultValue.Scope, defaultValue.Origin.Primary.File, defaultValue.Origin.Primary.Start, defaultValue.Origin.Primary.End)
 	}
 
+	for _, call := range p.Intrinsics {
+		sig := call.Signature
+		fmt.Fprintf(&out, "intrinsic owner=%d internal.%s inputs=%s,%s operands=%v result=%s checked=%t file=%d start=%d\n", call.Owner, sig.Name, sig.Inputs[0].ScalarName(), sig.Inputs[1].ScalarName(), call.Operands, sig.Result.ScalarName(), sig.Checked, call.Origin.Primary.File, call.Origin.Primary.Start)
+	}
 	out.WriteString("calls:\n")
 	for _, call := range p.Calls {
 		fmt.Fprintf(&out, "  %d scope=%d callee=%d qualifier=%s name=%s curry=%t overload_selectors=%v arguments=[", call.ID, call.Scope, call.Callee, call.Qualifier, call.Name, call.Curry, call.SelectorTypes)

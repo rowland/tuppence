@@ -578,7 +578,9 @@ func (p IndexedProgram) resolveUnqualifiedModuleBatch(collected CollectedTypeDec
 		var result ResolvedTypeReference
 		var ok bool
 		if decl, exists := byName[ref.Name]; exists {
-			if dependency, found := refs[TypeReferenceID(decl)]; found {
+			if typ, found := collected.Types.Find(TypeID(decl)); found && typ.Declaration == decl {
+				result, ok = ResolvedTypeReference{Reference: ref, Type: typ.ID}, true
+			} else if dependency, found := refs[TypeReferenceID(decl)]; found {
 				if target, found := resolve(dependency); found {
 					result, ok = ResolvedTypeReference{Reference: ref, Type: target.Type}, true
 				}
@@ -882,6 +884,10 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			root, kind = rhs, TypeUnion
 		case *ast.TypeTuple:
 			if rhs != nil && rhs.TupleType != nil {
+				if storage := scalarWrapper(rhs.TupleType); storage != 0 && declaration.LHS.TypeParameters == nil {
+					result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Representation: storage, Origin: origin})
+					continue
+				}
 				root, kind = rhs.TupleType, TypeTuple
 			}
 		}

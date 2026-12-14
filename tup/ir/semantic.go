@@ -19,6 +19,7 @@ type IndexedProgram struct {
 	Expressions      ExpressionTable
 	Defaults         DefaultTable
 	Calls            CallTable
+	Intrinsics       []IntrinsicCall
 	ImportAliases    ImportAliasTable
 	LiteralDefaults  LiteralDefaults
 	Prolog           PrologConfig
@@ -30,6 +31,13 @@ type IndexedProgram struct {
 func (p IndexedProgram) Valid() bool {
 	if !p.Modules.Valid() || !p.SourceFiles.Valid() || !p.Prolog.Valid() || !p.ModuleResolution.Valid() || !p.Types.Valid() || !p.Constructors.Valid() || !p.Scopes.Valid() || !p.Declarations.Valid() || !p.Bindings.Valid() || !p.Functions.Valid() || !p.Aliases.Valid() || !p.Expressions.Valid() || !p.Defaults.Valid() || !p.Calls.Valid() || !p.ImportAliases.Valid() {
 		return false
+	}
+	owners := make(map[FunctionID]bool)
+	for _, call := range p.Intrinsics {
+		if owners[call.Owner] || !p.validIntrinsic(call) {
+			return false
+		}
+		owners[call.Owner] = true
 	}
 	fileOwners := make(map[FileID]ModuleID)
 	for _, module := range p.Modules {
@@ -540,6 +548,11 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name &&
 				((function.Generic && other.Generic) || sameParameterTypes(function.Parameters, other.Parameters)) {
+				// Distinct concrete result selectors can disambiguate identical
+				// inputs (e.g. signed and unsigned bit casts from one float).
+				if !function.Generic && !other.Generic && len(function.OverloadSelectors) > 0 && len(other.OverloadSelectors) > 0 && function.Result != other.Result && overloadSelectorsMatchCanonical(function) && overloadSelectorsMatchCanonical(other) {
+					continue
+				}
 				if declaration.OwnerType != otherDeclaration.OwnerType {
 					continue
 				}

@@ -41,6 +41,22 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 	if !ownerOrigin.Valid() {
 		ownerOrigin = irFn.Origin
 	}
+	// A direct intrinsic body is not an ordinary module call or a UFCS call.
+	if expr, _, ok := statementFreeBodyExpression(declaration); ok {
+		if call, ok := expr.(*ast.FunctionCall); ok {
+			qualifier, name, recognized := parsedCallExpressionHead(call.Function)
+			owner, _ := p.Scopes.Find(declScope)
+			bindings, _, _ := p.lexicalNameBindings(owner, "internal")
+			if recognized && qualifier == "internal" && bindings == 0 && namedParameterIndex(irFn.Parameters, "internal") < 0 {
+				origin := parsedFunctionOriginNode(call, p.SourceFiles)
+				if !origin.Valid() {
+					origin = ownerOrigin
+				}
+				p.lowerIntrinsic(irFn, call, name, origin)
+				return
+			}
+		}
+	}
 	enclosing := irFn.ID
 	genericBody := irFn.Generic
 	walkParsedCallSites(declaration.Body, func(site parsedCallSite) {

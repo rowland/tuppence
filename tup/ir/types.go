@@ -67,11 +67,12 @@ func (s StorageType) Valid() bool {
 // Type describes a semantic type or a compile-time type term. For generic
 // parameters and projection terms, Declaration is the owning function.
 type Type struct {
-	ID          TypeID
-	Name        string
-	Kind        TypeKind
-	Declaration DeclID
-	HomeModule  ModuleID
+	ID             TypeID
+	Name           string
+	Kind           TypeKind
+	Declaration    DeclID
+	HomeModule     ModuleID
+	Representation StorageKind // sole ordinal field of a declared scalar wrapper
 	// DefaultConstructor identifies the generated field-matching constructor.
 	// It is a declaration identity; callable shape is checked at the snapshot boundary.
 	DefaultConstructor DeclID
@@ -87,6 +88,9 @@ type Type struct {
 
 // Valid reports whether the type has the required identity and source data.
 func (t Type) Valid() bool {
+	if t.Representation != 0 && (t.Kind != TypeNominal || t.Representation.ScalarName() == "") {
+		return false
+	}
 	if !t.ID.Valid() || !t.Kind.Valid() || !t.Origin.Valid() {
 		return false
 	}

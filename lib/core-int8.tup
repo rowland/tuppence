@@ -5,101 +5,101 @@
 Int8: type(internal.I8)
 
 eq?[Bool, Int8]: fn(a: Int8, b: Int8) Bool {
-    # TODO: implement comparison
+    internal.eq?(a.0, b.0)
 }
 
 compare_to[Int, Int8]: fn(a: Int8, b: Int8) Int {
-    # TODO: implement comparison
+    internal.compare_to(a.0, b.0)
 }
 
 lt?[Bool, Int8]: fn(a: Int8, b: Int8) Bool {
-    # TODO: implement comparison
+    internal.lt?(a.0, b.0)
 }
 
 gt?[Bool, Int8]: fn(a: Int8, b: Int8) Bool {
-    # TODO: implement comparison
+    internal.gt?(a.0, b.0)
 }
 
 lte?[Bool, Int8]: fn(a: Int8, b: Int8) Bool {
-    # TODO: implement comparison
+    internal.lte?(a.0, b.0)
 }
 
 gte?[Bool, Int8]: fn(a: Int8, b: Int8) Bool {
-    # TODO: implement comparison
+    internal.gte?(a.0, b.0)
 }
 
 add[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement addition
+    internal.add(a.0, b.0)
 }
 
 sub[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement subtraction
+    internal.sub(a.0, b.0)
 }
 
 mul[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement multiplication
+    internal.mul(a.0, b.0)
 }
 
 div[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement division
+    internal.div(a.0, b.0)
 }
 
 mod[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement modulus
+    internal.mod(a.0, b.0)
 }
 
 pow[Int8]: fn(base: Int8, exponent: Int8) Int8 {
-    # TODO: implement exponent
+    internal.pow(base.0, exponent.0)
 }
 
-checked_add[Int8]: fn(a: Int8, b: Int8) !Int8 {
-    # TODO: implement checked addition
+checked_add[!Int8]: fn(a: Int8, b: Int8) !Int8 {
+    internal.checked_add(a.0, b.0)
 }
 
-checked_sub[Int8]: fn(a: Int8, b: Int8) !Int8 {
-    # TODO: implement checked subtraction
+checked_sub[!Int8]: fn(a: Int8, b: Int8) !Int8 {
+    internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[Int8]: fn(a: Int8, b: Int8) !Int8 {
-    # TODO: implement checked multiplication
+checked_mul[!Int8]: fn(a: Int8, b: Int8) !Int8 {
+    internal.checked_mul(a.0, b.0)
 }
 
-checked_div[Int8]: fn(a: Int8, b: Int8) !Int8 {
-    # TODO: implement checked division
+checked_div[!Int8]: fn(a: Int8, b: Int8) !Int8 {
+    internal.checked_div(a.0, b.0)
 }
 
-checked_mod[Int8]: fn(a: Int8, b: Int8) !Int8 {
-    # TODO: implement checked modulus
+checked_mod[!Int8]: fn(a: Int8, b: Int8) !Int8 {
+    internal.checked_mod(a.0, b.0)
 }
 
 or[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement bitwise or
+    internal.or(a.0, b.0)
 }
 
 and[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement bitwise and
+    internal.and(a.0, b.0)
 }
 
 # shift left
 shl[Int8]: fn(x: Int8, n: Int) Int8 {
-    # TODO: implement bitwise shift left operation
+    internal.shl(x.0, n.0)
 }
 
 # shift right
 shr[Int8]: fn(x: Int8, n: Int) Int8 {
-    # TODO: implement bitwise shift right operation    
+    internal.shr(x.0, n.0)
 }
 
 xor[Int8]: fn(a: Int8, b: Int8) Int8 {
-    # TODO: implement bitwise xor operation
+    internal.xor(a.0, b.0)
 }
 
 not[Int8]: fn(x: Int8) Int8 {
-    x.xor(-1)  # Equivalent to flipping all bits
+    internal.not(x.0)
 }
 
 neg[Int8]: fn(x: Int8) Int8 {
-     # TODO: negation
+    internal.neg(x.0)
 }
 
 index[Bool, Int8]: fn(x: Int8, n: Int) Bool {

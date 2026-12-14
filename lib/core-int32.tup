@@ -2,108 +2,108 @@
 @type:min -2_147_483_648
 @type:max 2_147_483_647
 
-Int32 = type(internal.I32)
+Int32: type(internal.I32)
 
 eq?[Bool, Int32]: fn(a: Int32, b: Int32) Bool {
-    # TODO: implement comparison
+    internal.eq?(a.0, b.0)
 }
 
 compare_to[Int, Int32]: fn(a: Int32, b: Int32) Int {
-    # TODO: implement comparison
+    internal.compare_to(a.0, b.0)
 }
 
 lt?[Bool, Int32]: fn(a: Int32, b: Int32) Bool {
-    # TODO: implement comparison
+    internal.lt?(a.0, b.0)
 }
 
 gt?[Bool, Int32]: fn(a: Int32, b: Int32) Bool {
-    # TODO: implement comparison
+    internal.gt?(a.0, b.0)
 }
 
 lte?[Bool, Int32]: fn(a: Int32, b: Int32) Bool {
-    # TODO: implement comparison
+    internal.lte?(a.0, b.0)
 }
 
 gte?[Bool, Int32]: fn(a: Int32, b: Int32) Bool {
-    # TODO: implement comparison
+    internal.gte?(a.0, b.0)
 }
 
 add[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement addition
+    internal.add(a.0, b.0)
 }
 
 sub[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement subtraction
+    internal.sub(a.0, b.0)
 }
 
 mul[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement multiplication
+    internal.mul(a.0, b.0)
 }
 
 div[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement division
+    internal.div(a.0, b.0)
 }
 
 mod[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement modulus
+    internal.mod(a.0, b.0)
 }
 
 pow[Int32]: fn(base: Int32, exponent: Int32) Int32 {
-    # TODO: implement exponent
+    internal.pow(base.0, exponent.0)
 }
 
-checked_add[Int32]: fn(a: Int32, b: Int32) !Int32 {
-    # TODO: implement checked addition
+checked_add[!Int32]: fn(a: Int32, b: Int32) !Int32 {
+    internal.checked_add(a.0, b.0)
 }
 
-checked_sub[Int32]: fn(a: Int32, b: Int32) !Int32 {
-    # TODO: implement checked subtraction
+checked_sub[!Int32]: fn(a: Int32, b: Int32) !Int32 {
+    internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[Int32]: fn(a: Int32, b: Int32) !Int32 {
-    # TODO: implement checked multiplication
+checked_mul[!Int32]: fn(a: Int32, b: Int32) !Int32 {
+    internal.checked_mul(a.0, b.0)
 }
 
-checked_div[Int32]: fn(a: Int32, b: Int32) !Int32 {
-    # TODO: implement checked division
+checked_div[!Int32]: fn(a: Int32, b: Int32) !Int32 {
+    internal.checked_div(a.0, b.0)
 }
 
-checked_mod[Int32]: fn(a: Int32, b: Int32) !Int32 {
-    # TODO: implement checked modulus
+checked_mod[!Int32]: fn(a: Int32, b: Int32) !Int32 {
+    internal.checked_mod(a.0, b.0)
 }
 
 or[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement bitwise or
+    internal.or(a.0, b.0)
 }
 
 and[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement bitwise and
+    internal.and(a.0, b.0)
 }
 
 # shift left
 shl[Int32]: fn(x: Int32, n: Int) Int32 {
-    # TODO: implement bitwise shift left operation
+    internal.shl(x.0, n.0)
 }
 
 # shift right
 shr[Int32]: fn(x: Int32, n: Int) Int32 {
-    # TODO: implement bitwise shift right operation    
+    internal.shr(x.0, n.0)
 }
 
 xor[Int32]: fn(a: Int32, b: Int32) Int32 {
-    # TODO: implement bitwise xor operation
+    internal.xor(a.0, b.0)
 }
 
 not[Int32]: fn(x: Int32) Int32 {
-    x.xor(-1)  # Equivalent to flipping all bits
+    internal.not(x.0)
 }
 
 bit_cast[Int32]: fn(a: Float32) Int32 {
-    a.0
+    internal.bit_cast(a.0)
 }
 
 neg[Int32]: fn(x: Int32) Int32 {
-     # TODO: negation
+    internal.neg(x.0)
 }
 
 index[Bool, Int32]: fn(x: Int32, n: Int) Bool {

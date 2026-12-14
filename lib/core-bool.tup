@@ -4,4 +4,4 @@
 
 Bool: type(internal.BOOL)
 
-true?[Bool, Bool] = fn(b: Bool) _ { b != false }
+true?[Bool, Bool] = fn(b: Bool) Bool { b }

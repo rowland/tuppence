@@ -5,77 +5,77 @@
 Float32: type(internal.F32)
 
 eq?[Bool, Float32]: fn(a: Float32, b: Float32) Bool {
-    # TODO: implement comparison
+    internal.eq?(a.0, b.0)
 }
 
 compare_to[Int, Float32]: fn(a: Float32, b: Float32) Int {
-    # TODO: implement comparison
+    internal.compare_to(a.0, b.0)
 }
 
 lt?[Bool, Float32]: fn(a: Float32, b: Float32) Bool {
-    # TODO: implement comparison
+    internal.lt?(a.0, b.0)
 }
 
 gt?[Bool, Float32]: fn(a: Float32, b: Float32) Bool {
-    # TODO: implement comparison
+    internal.gt?(a.0, b.0)
 }
 
 lte?[Bool, Float32]: fn(a: Float32, b: Float32) Bool {
-    # TODO: implement comparison
+    internal.lte?(a.0, b.0)
 }
 
 gte?[Bool, Float32]: fn(a: Float32, b: Float32) Bool {
-    # TODO: implement comparison
+    internal.gte?(a.0, b.0)
 }
 
 add[Float32]: fn(a: Float32, b: Float32) Float32 {
-    # TODO: implement addition
+    internal.add(a.0, b.0)
 }
 
 sub[Float32]: fn(a: Float32, b: Float32) Float32 {
-    # TODO: implement subtraction
+    internal.sub(a.0, b.0)
 }
 
 mul[Float32]: fn(a: Float32, b: Float32) Float32 {
-    # TODO: implement multiplication
+    internal.mul(a.0, b.0)
 }
 
 div[Float32]: fn(a: Float32, b: Float32) Float32 {
-    # TODO: implement division
+    internal.div(a.0, b.0)
 }
 
 mod[Float32]: fn(a: Float32, b: Float32) Float32 {
-    # TODO: implement modulus
+    internal.mod(a.0, b.0)
 }
 
 pow[Float32]: fn(base: Float32, exponent: Float32) Float32 {
-    # TODO: implement exponent
+    internal.pow(base.0, exponent.0)
 }
 
-checked_add[Float32]: fn(a: Float32, b: Float32) !Float32 {
-    # TODO: implement checked addition
+checked_add[!Float32]: fn(a: Float32, b: Float32) !Float32 {
+    internal.checked_add(a.0, b.0)
 }
 
-checked_sub[Float32]: fn(a: Float32, b: Float32) !Float32 {
-    # TODO: implement checked subtraction
+checked_sub[!Float32]: fn(a: Float32, b: Float32) !Float32 {
+    internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[Float32]: fn(a: Float32, b: Float32) !Float32 {
-    # TODO: implement checked multiplication
+checked_mul[!Float32]: fn(a: Float32, b: Float32) !Float32 {
+    internal.checked_mul(a.0, b.0)
 }
 
-checked_div[Float32]: fn(a: Float32, b: Float32) !Float32 {
-    # TODO: implement checked division
+checked_div[!Float32]: fn(a: Float32, b: Float32) !Float32 {
+    internal.checked_div(a.0, b.0)
 }
 
-checked_mod[Float32]: fn(a: Float32, b: Float32) !Float32 {
-    # TODO: implement checked modulus
+checked_mod[!Float32]: fn(a: Float32, b: Float32) !Float32 {
+    internal.checked_mod(a.0, b.0)
 }
 
 bit_cast[Float32]: fn(a: Int32) Float32 {
-    a.0
+    internal.bit_cast(a.0)
 }
 
 neg[Float32]: fn(x: Float32) Float32 {
-     # TODO: negation
+    internal.neg(x.0)
 }

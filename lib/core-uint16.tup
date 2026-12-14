@@ -5,104 +5,104 @@
 UInt16: type(internal.U16)
 
 eq?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
-    # TODO: implement comparison
+    internal.eq?(a.0, b.0)
 }
 
 compare_to[Int, UInt16]: fn(a: UInt16, b: UInt16) Int {
-    # TODO: implement comparison
+    internal.compare_to(a.0, b.0)
 }
 
 lt?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
-    # TODO: implement comparison
+    internal.lt?(a.0, b.0)
 }
 
 gt?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
-    # TODO: implement comparison
+    internal.gt?(a.0, b.0)
 }
 
 lte?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
-    # TODO: implement comparison
+    internal.lte?(a.0, b.0)
 }
 
 gte?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
-    # TODO: implement comparison
+    internal.gte?(a.0, b.0)
 }
 
 add[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement addition
+    internal.add(a.0, b.0)
 }
 
 sub[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement subtraction
+    internal.sub(a.0, b.0)
 }
 
 mul[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement multiplication
+    internal.mul(a.0, b.0)
 }
 
 div[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement division
+    internal.div(a.0, b.0)
 }
 
 mod[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement modulus
+    internal.mod(a.0, b.0)
 }
 
 pow[UInt16]: fn(base: UInt16, exponent: UInt16) UInt16 {
-    # TODO: implement exponent
+    internal.pow(base.0, exponent.0)
 }
 
-checked_add[UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
-    # TODO: implement checked addition
+checked_add[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+    internal.checked_add(a.0, b.0)
 }
 
-checked_sub[UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
-    # TODO: implement checked subtraction
+checked_sub[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+    internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
-    # TODO: implement checked multiplication
+checked_mul[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+    internal.checked_mul(a.0, b.0)
 }
 
-checked_div[UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
-    # TODO: implement checked division
+checked_div[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+    internal.checked_div(a.0, b.0)
 }
 
-checked_mod[UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
-    # TODO: implement checked modulus
+checked_mod[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+    internal.checked_mod(a.0, b.0)
 }
 
 or[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement bitwise or
+    internal.or(a.0, b.0)
 }
 
 and[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement bitwise and
+    internal.and(a.0, b.0)
 }
 
 # shift left
 shl[UInt16]: fn(x: UInt16, n: Int) UInt16 {
-    # TODO: implement bitwise shift left operation
+    internal.shl(x.0, n.0)
 }
 
 # shift right
 shr[UInt16]: fn(x: UInt16, n: Int) UInt16 {
-    # TODO: implement bitwise shift right operation    
+    internal.shr(x.0, n.0)
 }
 
 xor[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
-    # TODO: implement bitwise xor operation
+    internal.xor(a.0, b.0)
 }
 
 not[UInt16]: fn(x: UInt16) UInt16 {
-    x.xor(-1)  # Equivalent to flipping all bits
+    internal.not(x.0)
 }
 
 bit_cast[UInt16]: fn(a: Float16) UInt16 {
-    a.0
+    internal.bit_cast(a.0)
 }
 
-index[Bool, UInt16]: fn(x: UInt16, n: Int) !Bool {
+index[!Bool, UInt16]: fn(x: UInt16, n: Int) !Bool {
     if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
 }
 

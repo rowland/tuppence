@@ -1,0 +1,100 @@
+package compiler
+
+import (
+	"fmt"
+	"github.com/rowland/tuppence/tup/ir"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const scalarTypes = `Flag: type(internal.BOOL)
+Half: type(internal.F16)
+Word: type(internal.I64)
+Int: Word
+`
+
+func checkSource(t *testing.T, body string) (ir.IndexedProgram, ir.DiagnosticReport) {
+	t.Helper()
+	g, err := Load(fixture(t, map[string]string{"app.tup": scalarTypes + body}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := g.Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	return p, d
+}
+func TestScalarTypes(t *testing.T) {
+	p, d := checkSource(t, `same = fn(a: Half, b: Half) Flag { internal.eq?(a.0,b.0) }`)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 1 || !strings.Contains(p.Dump(), "storage=F16") {
+		t.Fatal(d.Formatted, p.Dump())
+	}
+}
+func TestIntrinsicCalls(t *testing.T) {
+	for _, head := range []string{"internal.eq?", "internal.eq?[internal.BOOL, internal.F16, internal.F16]"} {
+		p, d := checkSource(t, `same = fn(a: Half, b: Half) Flag { `+head+`(b.0,a.0) }`)
+		if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Intrinsics) != 1 || len(p.Calls) != 0 {
+			t.Fatal(d.Formatted, p.Dump())
+		}
+		v := p.Intrinsics[0]
+		if v.Signature.Name != "eq?" || v.Signature.Result != ir.StorageBOOL || v.Signature.Inputs[0] != ir.StorageF16 || v.Operands != [2]int{1, 0} {
+			t.Fatal(v)
+		}
+		p.Intrinsics[0].Operands[0] = 3
+		if p.Valid() {
+			t.Fatal("invalid input index")
+		}
+	}
+	for _, expr := range []string{"internal.eq?(a.1,b.0)", "internal.eq?(a.0)", "internal.unknown(a.0,b.0)", "internal.eq?[internal.BOOL, internal.I16, internal.I16](a.0,b.0)", "internal.add(a.0,b.0)", "internal.eq?(a.0,w.0)"} {
+		p, d := checkSource(t, `bad = fn(a: Half, b: Half, w: Word) Flag { `+expr+` }`)
+		if len(p.Intrinsics) != 0 || len(d.Diagnostics) == 0 {
+			t.Fatal(expr, d.Formatted)
+		}
+	}
+}
+func TestCoreNumericIntrinsics(t *testing.T) {
+	files := map[string]string{}
+	for _, prefix := range []string{"bool", "int", "uint", "float"} {
+		paths, err := filepath.Glob("../../lib/core-" + prefix + "*.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, path := range paths {
+			data, err := os.ReadFile(path)
+			if err != nil {
+				t.Fatal(err)
+			}
+			files["app-"+filepath.Base(path)] = string(data)
+		}
+	}
+	g, err := Load(fixture(t, files))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, report, err := g.Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	counts := map[string]int{}
+	for _, d := range report.Diagnostics {
+		counts[d.Code]++
+
+	}
+	t.Logf("%d functions %d intrinsics valid=%v diagnostics=%v", len(p.Functions), len(p.Intrinsics), p.Valid(), counts)
+	seen := map[ir.IntrinsicSignature]int{}
+	for _, c := range p.Intrinsics {
+		seen[c.Signature]++
+	}
+	missing := []string{}
+	for _, sig := range ir.IntrinsicSignatures() {
+		if seen[sig] != 1 {
+			missing = append(missing, fmt.Sprint(sig))
+		}
+	}
+	if len(report.Diagnostics) != 0 || len(missing) != 0 || !p.Valid() {
+		t.Fatalf("%d mismatches %v; %v", len(missing), missing[:min(4, len(missing))], report.Formatted[:min(3, len(report.Formatted))])
+	}
+}

@@ -701,8 +701,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return materialize(resolveTerm(spec))
 	}
 	type parsedSignature struct {
-		parameters []Type
-		exported   bool
+		selectedResult TypeID
+		parameters     []Type
+		exported       bool
 	}
 	signatures := make(map[scopedName][]parsedSignature)
 	for i := range pending {
@@ -723,11 +724,16 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if candidate.result != nil && !candidate.invalidBody {
 			candidate.function.Result = materialize(anonymousTupleTerm(resolveTerm(*candidate.result), *candidate.result))
 		}
+		var selectedResult TypeID
+		if decl.Scope == rootScope && !candidate.function.Generic && len(concreteOverloadSelectorAST(candidate.parsed.LHS)) > 0 {
+			selectedResult = candidate.function.Result
+		}
 		key := scopedName{decl.Scope, decl.Name}
 		// In addition to modeled local functions, check module overloads
 		// involving an export before they become selectable by other modules.
 		if slices.ContainsFunc(signatures[key], func(previous parsedSignature) bool {
 			return (decl.Scope != rootScope || decl.Exported || previous.exported) &&
+				!(previous.selectedResult.Valid() && selectedResult.Valid() && previous.selectedResult != selectedResult) &&
 				slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
 		}) {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
@@ -735,19 +741,19 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			candidate.function = Function{}
 			continue
 		}
-		signatures[key] = append(signatures[key], parsedSignature{signature, decl.Exported})
+		signatures[key] = append(signatures[key], parsedSignature{selectedResult, signature, decl.Exported})
 		if candidate.invalidBody {
 			candidate.function = Function{}
 			continue
 		}
 		selectors := mixedBoundedSelectors(candidate.parsed.LHS)
 		if len(selectors) != 0 {
-			if diagnostic := checkBoundedSelectors(staged, candidate, selectors, files); diagnostic != nil {
+			if diagnostic := checkBoundedSelectors(staged, candidate, selectors, files, stagedTypes); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 				continue
 			}
 		} else if concrete := concreteOverloadSelectorAST(candidate.parsed.LHS); len(concrete) != 0 && !candidate.function.Generic {
-			if diagnostic := checkBoundedSelectors(staged, candidate, concrete, files); diagnostic != nil {
+			if diagnostic := checkBoundedSelectors(staged, candidate, concrete, files, stagedTypes); diagnostic != nil {
 				diagnostics = append(diagnostics, *diagnostic)
 				continue
 			}
