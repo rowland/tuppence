@@ -42,9 +42,13 @@ func (ctx *parserContext) TypeQualifiedFunctionDeclaration(tokens []tok.Token) (
 		return nil, remainder, err
 	}
 
+	declaration := ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body)
+	first := ctx.skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	declaration.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 	return ast.NewTypeQualifiedFunctionDeclaration(
 		typeName,
-		ast.NewFunctionDeclaration(annotations.Annotations, lhs, functionType, body),
+		declaration,
 	), remainder, nil
 }
 

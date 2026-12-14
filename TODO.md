@@ -6,7 +6,7 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 - [x] Resolve generic tuple fields, applied signatures, concrete constructors and Range comparison requirements (E4d.3).
 - [x] Relax abs to Numeric and format digits via remainder magnitude.
 - [x] Support dividend-typed remainders, unsigned string/bit indexing and separate decimal float formatting helpers.
-- [x] Consolidate the numeric `string` helpers under one `IntegerFormat` binder extending `Numeric` (E4d.5); semantic checking tracked separately.
+- [x] Add lossless numeric constructors, concrete integer `string` overloads delegating to `format_int`, and a shared Float64 formatter.
 
 ## Tokenizer
 

@@ -33,6 +33,21 @@ func IntrinsicSignatures() []IntrinsicSignature { return slices.Clone(signatures
 
 func coreIntrinsics() []IntrinsicSignature {
 	var out []IntrinsicSignature
+	// Only whole-domain exact conversions. Float significands have 11, 24, 53 bits.
+	widen := func(dst StorageKind, sources ...StorageKind) {
+		for _, src := range sources {
+			out = append(out, IntrinsicSignature{"widen", [3]StorageKind{src}, dst, false})
+		}
+	}
+	widen(StorageI16, StorageI8, StorageU8)
+	widen(StorageI32, StorageI8, StorageI16, StorageU8, StorageU16)
+	widen(StorageI64, StorageI8, StorageI16, StorageI32, StorageU8, StorageU16, StorageU32)
+	widen(StorageU16, StorageU8)
+	widen(StorageU32, StorageU8, StorageU16)
+	widen(StorageU64, StorageU8, StorageU16, StorageU32)
+	widen(StorageF16, StorageI8, StorageU8)
+	widen(StorageF32, StorageI8, StorageI16, StorageU8, StorageU16, StorageF16)
+	widen(StorageF64, StorageI8, StorageI16, StorageI32, StorageU8, StorageU16, StorageU32, StorageF16, StorageF32)
 	for k := StorageI8; k <= StorageF64; k++ {
 		add := func(name string, right, result StorageKind, checked bool) {
 			out = append(out, IntrinsicSignature{name, [3]StorageKind{k, right}, result, checked})
@@ -92,7 +107,9 @@ func coreIntrinsics() []IntrinsicSignature {
 		}
 	}
 	for i, f := range []StorageKind{StorageF16, StorageF32, StorageF64} {
-		out = append(out, IntrinsicSignature{"format_float", [3]StorageKind{f}, StorageBytes, false})
+		if f == StorageF64 {
+			out = append(out, IntrinsicSignature{"format_float", [3]StorageKind{f}, StorageBytes, false})
+		}
 		signed := StorageI16 + StorageKind(i)
 		out = append(out, IntrinsicSignature{"bit_cast", [3]StorageKind{f}, signed, false}, IntrinsicSignature{"bit_cast", [3]StorageKind{f}, StorageU16 + StorageKind(i), false}, IntrinsicSignature{"bit_cast", [3]StorageKind{signed}, f, false})
 	}

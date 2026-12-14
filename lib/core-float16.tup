@@ -80,5 +80,5 @@ neg[Float16]: fn(x: Float16) Float16 {
 }
 
 string[String, Float16]: fn(x: Float16) String {
-    internal.format_float(x.0)
+    string(Float64(x))
 }

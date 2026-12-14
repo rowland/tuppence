@@ -1,0 +1,55 @@
+# Lossless numeric constructors. No reinterpretation or implicit casts.
+Int16.new[Int16, Int8]: fn(x: Int8) Int16 { internal.widen(x.0) }
+Int16.new[Int16, UInt8]: fn(x: UInt8) Int16 { internal.widen(x.0) }
+
+Int32.new[Int32, Int8]: fn(x: Int8) Int32 { internal.widen(x.0) }
+Int32.new[Int32, Int16]: fn(x: Int16) Int32 { internal.widen(x.0) }
+Int32.new[Int32, UInt8]: fn(x: UInt8) Int32 { internal.widen(x.0) }
+Int32.new[Int32, UInt16]: fn(x: UInt16) Int32 { internal.widen(x.0) }
+
+Int64.new[Int64, Int8]: fn(x: Int8) Int64 { internal.widen(x.0) }
+Int64.new[Int64, Int16]: fn(x: Int16) Int64 { internal.widen(x.0) }
+Int64.new[Int64, Int32]: fn(x: Int32) Int64 { internal.widen(x.0) }
+Int64.new[Int64, UInt8]: fn(x: UInt8) Int64 { internal.widen(x.0) }
+Int64.new[Int64, UInt16]: fn(x: UInt16) Int64 { internal.widen(x.0) }
+Int64.new[Int64, UInt32]: fn(x: UInt32) Int64 { internal.widen(x.0) }
+
+UInt16.new[UInt16, UInt8]: fn(x: UInt8) UInt16 { internal.widen(x.0) }
+
+UInt32.new[UInt32, UInt8]: fn(x: UInt8) UInt32 { internal.widen(x.0) }
+UInt32.new[UInt32, UInt16]: fn(x: UInt16) UInt32 { internal.widen(x.0) }
+
+UInt64.new[UInt64, UInt8]: fn(x: UInt8) UInt64 { internal.widen(x.0) }
+UInt64.new[UInt64, UInt16]: fn(x: UInt16) UInt64 { internal.widen(x.0) }
+UInt64.new[UInt64, UInt32]: fn(x: UInt32) UInt64 { internal.widen(x.0) }
+
+Float16.new[Float16, Int8]: fn(x: Int8) Float16 { internal.widen(x.0) }
+Float16.new[Float16, UInt8]: fn(x: UInt8) Float16 { internal.widen(x.0) }
+
+Float32.new[Float32, Int8]: fn(x: Int8) Float32 { internal.widen(x.0) }
+Float32.new[Float32, Int16]: fn(x: Int16) Float32 { internal.widen(x.0) }
+Float32.new[Float32, UInt8]: fn(x: UInt8) Float32 { internal.widen(x.0) }
+Float32.new[Float32, UInt16]: fn(x: UInt16) Float32 { internal.widen(x.0) }
+Float32.new[Float32, Float16]: fn(x: Float16) Float32 { internal.widen(x.0) }
+
+Float64.new[Float64, Int8]: fn(x: Int8) Float64 { internal.widen(x.0) }
+Float64.new[Float64, Int16]: fn(x: Int16) Float64 { internal.widen(x.0) }
+Float64.new[Float64, Int32]: fn(x: Int32) Float64 { internal.widen(x.0) }
+Float64.new[Float64, UInt8]: fn(x: UInt8) Float64 { internal.widen(x.0) }
+Float64.new[Float64, UInt16]: fn(x: UInt16) Float64 { internal.widen(x.0) }
+Float64.new[Float64, UInt32]: fn(x: UInt32) Float64 { internal.widen(x.0) }
+Float64.new[Float64, Float16]: fn(x: Float16) Float64 { internal.widen(x.0) }
+Float64.new[Float64, Float32]: fn(x: Float32) Float64 { internal.widen(x.0) }
+
+# Identity constructors preserve the original value.
+Int8.new[Int8, Int8]: fn(x: Int8) Int8 { x }
+Int16.new[Int16, Int16]: fn(x: Int16) Int16 { x }
+Int32.new[Int32, Int32]: fn(x: Int32) Int32 { x }
+Int64.new[Int64, Int64]: fn(x: Int64) Int64 { x }
+UInt8.new[UInt8, UInt8]: fn(x: UInt8) UInt8 { x }
+UInt16.new[UInt16, UInt16]: fn(x: UInt16) UInt16 { x }
+UInt32.new[UInt32, UInt32]: fn(x: UInt32) UInt32 { x }
+UInt64.new[UInt64, UInt64]: fn(x: UInt64) UInt64 { x }
+Float16.new[Float16, Float16]: fn(x: Float16) Float16 { x }
+Float32.new[Float32, Float32]: fn(x: Float32) Float32 { x }
+Float64.new[Float64, Float64]: fn(x: Float64) Float64 { x }

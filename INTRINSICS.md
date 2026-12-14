@@ -1,7 +1,7 @@
 # Core intrinsic punch list
 
 The source of truth is `ir.IntrinsicSignatures()` in `tup/ir/intrinsics.go`.
-The inventory covers 650 concrete signatures in 34 families. Each appears once
+The inventory covers 681 concrete signatures in 35 families. Each appears once
 as a direct body in the tested core subset. This includes the 242 previously
 empty bodies, nine bit casts, eight integer complements and byte length.
 
@@ -63,7 +63,7 @@ is a backend label, not a new Tuppence type name).
 | `eq?` | 26 | `N,N → BOOL or B,B → BOOL`; `M → BOOL` | helper |
 | `gt?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
 | `gte?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
-| `format_float` | 3 | `F → B` | caller buffer |
+| `format_float` | 1 | `F64 → B` | caller buffer |
 | `index` | 72 | `B,I → !U8`; `I,J → BOOL or !BOOL` | helper |
 | `len` | 1 | `B → I64` | helper |
 | `lt?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
@@ -80,6 +80,7 @@ is a backend label, not a new Tuppence type name).
 | `shr` | 15 | `I,I64 → I`; `M → left` | helper |
 | `slice` | 1 | `B,I64,I64 → B` | stub only |
 | `sub` | 25 | `N,N → N`; `M → left` | helper |
+| `widen` | 33 | exact numeric widening only | helper |
 | `xor` | 22 | `I,I → I`; `M → left` | helper |
 
 `N`: signed/unsigned 8/16/32/64-bit integers or 16/32/64-bit floats;
@@ -96,11 +97,12 @@ complement integer conversions. No intermediate signed overflow is required.
 
 `format_float` uses caller-owned `tu_float_buffer` storage and returns a span
 valid until that buffer is reused or destroyed. It never borrows a pointer to a
-local temporary or static scratch space. The C prototype uses `%g` with 5, 9
-or 17 significant digits for Float16/32/64, adds `.0` for integral decimal
+local temporary or static scratch space. The C prototype uses `%g` with 17 significant digits for Float64, adds `.0` for integral decimal
 text, and spells special values `NaN`, `Inf`, `-Inf`. It expects C numeric
 locale conventions and rejects incompatible output. This is not a shortest
-representation algorithm. `TestFloatStringBodies` exercises all three wrappers.
+representation algorithm. `TestFloatStringBodies` exercises the shared Float64 body.
+Float16 and Float32 delegate after widening, so the decimal representation
+may expose more digits than a shortest source-width conversion.
 
 ## Remaining decisions and tests
 

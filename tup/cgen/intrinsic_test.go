@@ -43,15 +43,21 @@ func TestIntrinsicTemplates(t *testing.T) {
 	c.WriteString("\n#include <assert.h>\nint main(void){\n")
 	c.WriteString(smoke.String())
 	c.WriteString(`
+ double wide; int64_t integer;
+ assert(tu_widen_F32_F64(-0.0f,&wide)==TU_OK && signbit(wide));
+ assert(tu_widen_F32_F64(0.1f,&wide)==TU_OK && wide==(double)0.1f);
+ assert(tu_widen_U32_F64(UINT32_MAX,&wide)==TU_OK && wide==4294967295.0);
+ assert(tu_widen_U32_I64(UINT32_MAX,&integer)==TU_OK && integer==4294967295LL);
+ assert(tu_widen_I32_I64(INT32_MIN,&integer)==TU_OK && integer==INT32_MIN);
  tu_float_buffer first, second;
  tu_bytes text, other;
- assert(tu_format_float_F16_BYTES(-0.0,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"-0.0",4));
- assert(tu_format_float_F32_BYTES(INFINITY,&second,&other)==TU_OK && other.len==3 && !memcmp(other.data,"Inf",3));
+ assert(tu_format_float_F64_BYTES(-0.0,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"-0.0",4));
+ assert(tu_format_float_F64_BYTES(INFINITY,&second,&other)==TU_OK && other.len==3 && !memcmp(other.data,"Inf",3));
  assert(!memcmp(text.data,"-0.0",4));
  assert(tu_format_float_F64_BYTES(-INFINITY,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"-Inf",4));
- assert(tu_format_float_F16_BYTES(NAN,&first,&text)==TU_OK && text.len==3 && !memcmp(text.data,"NaN",3));
+ assert(tu_format_float_F64_BYTES(NAN,&first,&text)==TU_OK && text.len==3 && !memcmp(text.data,"NaN",3));
  assert(tu_format_float_F64_BYTES(1e100,&first,&text)==TU_OK && text.len==6 && !memcmp(text.data,"1e+100",6));
- assert(tu_format_float_F32_BYTES(42,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"42.0",4));
+ assert(tu_format_float_F64_BYTES(42,&first,&text)==TU_OK && text.len==4 && !memcmp(text.data,"42.0",4));
  uint8_t flag;
  int8_t i=11;
  int64_t x;
@@ -240,27 +246,27 @@ func TestIntegerFormatDigits(t *testing.T) {
 	runC(t, code.String()+"int main(void){\n"+main.String()+"return 0;}\n")
 }
 
-// Compile real float formatting declarations through the direct-body ABI.
+// Compile the shared Float64 formatter through the direct-body ABI.
 func TestFloatStringBodies(t *testing.T) {
 	dir := t.TempDir()
-	var src strings.Builder
-	src.WriteString("Byte = type(internal.U8)\nString = type([]Byte)\n")
-	for _, bits := range []int{16, 32, 64} {
-		data, err := os.ReadFile(fmt.Sprintf("../../lib/core-float%d.tup", bits))
-		if err != nil {
-			t.Fatal(err)
-		}
-		_, rest, ok := strings.Cut(string(data), "string[String, Float")
-		if !ok {
-			t.Fatal(bits)
-		}
-		body, _, ok := strings.Cut(rest, "\n}")
-		if !ok {
-			t.Fatal(bits)
-		}
-		fmt.Fprintf(&src, "Float%d = type(internal.F%d)\nstring[String, Float%s\n}\n", bits, bits, body)
+	data, err := os.ReadFile("../../lib/core-float64.tup")
+	if err != nil {
+		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(dir, "app.tup"), []byte(src.String()), 0600); err != nil {
+	const head = "string[String, Float64]"
+	_, rest, ok := strings.Cut(string(data), head)
+	if !ok {
+		t.Fatal("missing Float64 string")
+	}
+	body, _, ok := strings.Cut(rest, "\n}")
+	if !ok {
+		t.Fatal("missing formatter body")
+	}
+	src := `Byte = type(internal.U8)
+String = type([]Byte)
+Float64 = type(internal.F64)
+` + head + body + "\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, "app.tup"), []byte(src), 0600); err != nil {
 		t.Fatal(err)
 	}
 	g, err := compiler.Load(ir.CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: filepath.Join(dir, "app")})
@@ -268,7 +274,7 @@ func TestFloatStringBodies(t *testing.T) {
 		t.Fatal(err)
 	}
 	p, d, err := g.Check()
-	if err != nil || len(d.Diagnostics) != 0 || len(p.Intrinsics) != 3 || !p.Valid() {
+	if err != nil || len(d.Diagnostics) != 0 || len(p.Intrinsics) != 1 || !p.Valid() {
 		t.Fatal(err, d.Formatted)
 	}
 	code, err := EmitIntrinsicBodies(p)

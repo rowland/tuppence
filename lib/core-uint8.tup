@@ -107,3 +107,7 @@ with[UInt8]: fn(x: UInt8, n: Int, b: Bool) UInt8 {
     else if b { x.or(1.shl(n)) } # Set nth bit to 1
     else { x.and(1.shl(n).not()) } # Set nth bit to 0
 }
+
+string[String, UInt8]: fn(x: UInt8, base: 10) String {
+    format_int(x, base)
+}

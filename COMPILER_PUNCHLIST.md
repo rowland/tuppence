@@ -118,19 +118,20 @@ and inspect binding evidence before expanding support.
   handle general control flow, locals, and additional explicit-bound bodies.
 - [ ] Extend recursive substitution to generic unions. The current guard against
   runaway expansion is a depth limit, not a layout or termination proof.
-- [x] E4d.5 decision: use one `string[String, a: IntegerFormat]` for integer formatting.
+- [x] E4d.5: expose concrete integer `string` overloads backed by private `format_int[a: IntegerFormat]`.
   Keep the quotient signed and take the magnitude of the bounded remainder only.
   `TestCoreNumericString` guards the parsed declaration, not execution.
 - [x] Resolve mixed integer/Int operations with either operand order. Verify
   overloads with TestCoreIntrinsics and generated C with TestIntegerFormatDigits.
   `IntegerFormat` adds mixed div/mod without imposing them on floating types.
-- [ ] Check exported constrained signatures with literal defaults (`base: 10`),
-  then verify loop-carried types, locals, `max_digits` and `reverse` calls.
+- [x] Check integer parameter defaults (`base: 10`) and both integer string arities.
+- [x] Resolve identity and exact widening constructors; reject lossy pairs.
+- [ ] Check `max_digits` and `format_int` with concrete results and mixed inputs.
+  Verify loop-carried types, locals, `max_digits` and `reverse` calls.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
 - [x] Retain the dividend type in mixed remainder, including checked success.
   Test every integer key width on strings and bit reads, and unsigned callable-array keys.
-- [x] Supply separate decimal-only Float16/32/64 string overloads; exercise
-  the generated direct wrappers and special values in C.
+- [x] Delegate Float16/32 string to Float64 and test its direct body and special values in C.
 - [ ] Integrate caller-backed float text with the runtime ownership model and
   decide on shortest formatting, precision controls and locale guarantees.

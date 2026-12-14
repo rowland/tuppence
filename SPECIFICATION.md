@@ -1882,12 +1882,27 @@ String byte indexes and integer bit indexes accept signed and unsigned
 integers of every core width. Reject negative or out-of-range string indexes
 before accessing memory. Out-of-range bit reads return false.
 
+### Lossless numeric constructors
+
+For a typed numeric argument, `Target(x)` accepts the same type or a source
+whose entire value range is exactly representable. These explicit constructors
+are not implicit casts. Type aliases use the same constructors as their targets.
+
+- Signed and unsigned integers widen within their own families. Signed integers
+  also accept strictly narrower unsigned integers.
+- `Float32` accepts `Float16`; `Float64` accepts both smaller floats.
+- `Float16`, `Float32` and `Float64` accept signed and unsigned integers up
+  to 8, 16 and 32 bits respectively. `Float64(UInt64(...))` is not lossless
+  for every input, regardless of whether a particular value fits.
+
 ### Core numeric formatting
 
-The generic integer `string` accepts a base from 2 through 16 (default 10). Digits use the remainder magnitude via Numeric `abs` (`0 - x` when negative), not negation of the whole input.
+Each core integer type exports a concrete `string` overload accepting a base
+from 2 through 16 (default 10). Only the private `format_int` helper is generic.
+It takes the magnitude of the remainder with `abs`, never of the entire input.
 Its `IntegerFormat` bound requires `div(a, Int) a` and `mod(a, Int) a` in
-addition to `Numeric`. Each core floating type instead provides a concrete
-one-argument `string` overload. Float formatting is decimal, may use an
+addition to `Numeric`. `Float16` and `Float32` widen to `Float64` and delegate
+to its one-argument `string` overload. Float formatting is decimal, may use an
 exponent, and does not accept a radix. The initial implementation distinguishes
 negative zero and handles infinities and NaN. Precision controls and exact
 rendering conventions are not yet specified.

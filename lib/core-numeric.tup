@@ -48,7 +48,7 @@ max_digits[a: Numeric]: fn(x: a, base: 10) Int {
 }
 
 # Integer formatting. Take the remainder magnitude so the signed minimum works.
-string[String, a: IntegerFormat]: fn(x: a, base: 10) String {
+format_int[a: IntegerFormat] = fn(x: a, base: Int) String {
     if base < 2 || base > 16 {
         return "invalid base"
     }

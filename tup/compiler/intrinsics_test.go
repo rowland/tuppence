@@ -98,7 +98,62 @@ func TestCoreIntrinsics(t *testing.T) {
 		}
 		return id
 	}
+	// A conversion must preserve the entire source range, not just a sample.
+	sources := map[string]string{
+		"Int8": "", "UInt8": "", "Int16": "Int8 UInt8", "UInt16": "UInt8",
+		"Int32": "Int8 Int16 UInt8 UInt16", "UInt32": "UInt8 UInt16",
+		"Int64": "Int8 Int16 Int32 UInt8 UInt16 UInt32", "UInt64": "UInt8 UInt16 UInt32",
+		"Float16": "Int8 UInt8", "Float32": "Int8 UInt8 Int16 UInt16 Float16",
+		"Float64": "Int8 UInt8 Int16 UInt16 Int32 UInt32 Float16 Float32",
+	}
+	for dst, list := range sources {
+		for src := range sources {
+
+			call := ir.CallExpr{ID: 1, Scope: scope, Name: dst, Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: lookup(src)}}}
+			ids := p.FindCallCandidates(call)
+			want := 0
+			if src == dst {
+				want = 1
+			}
+			for _, name := range strings.Fields(list) {
+				if name == src {
+					want = 1
+				}
+			}
+			if len(ids) != want {
+				t.Errorf("%s(%s): got %v want %d", dst, src, ids, want)
+			}
+		}
+	}
 	word := lookup("Int")
+	for name := range sources {
+		if strings.HasPrefix(name, "Float") {
+			continue
+		}
+		call := ir.CallExpr{ID: 1, Scope: scope, Name: "string", Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: lookup(name)}}}
+		for _, arity := range []int{1, 2} {
+			ids := p.FindCallCandidates(call)
+			if len(ids) != 1 {
+				t.Errorf("string(%s) arity %d: %v", name, arity, ids)
+			} else {
+				fn, _ := p.Functions.Find(ids[0])
+				if len(fn.Parameters) != 2 || fn.Parameters[1].Type != word || fn.Result != lookup("String") {
+					t.Fatal(name, fn)
+				}
+				d, ok := p.Defaults.Find(fn.Parameters[1].Default)
+				v, found := p.Expressions.Find(d.Expression)
+				if !ok || !found || v.LiteralText != "10" || v.ResolvedType != word || !v.Constructor.Valid() {
+					t.Fatal(name, d, v)
+				}
+			}
+			call.Arguments = append(call.Arguments, ir.CallArgument{Type: word})
+		}
+	}
+	for _, bits := range []string{"16", "32"} {
+		if !strings.Contains(files["app-core-float"+bits+".tup"], "string(Float64(x))") {
+			t.Errorf("Float%s must forward to Float64", bits)
+		}
+	}
 	for _, name := range []string{"Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"} {
 		typ := lookup(name)
 		for _, pair := range [][2]ir.TypeID{{typ, word}, {word, typ}} {
@@ -189,6 +244,26 @@ Half = type(internal.F16)`, "other.tup": `F16: type()`}))
 		}
 	}
 }
+func TestNestedNumericConstructor(t *testing.T) {
+	const declarations = `Wide = type(internal.F64)
+ Narrow = type(internal.F32)
+ Wide.new[Wide, Narrow] = fn(x: Narrow) Wide { internal.widen(x.0) }
+ consume = fn(x: Wide) Wide { x }
+ `
+	p, d := checkSource(t, declarations+`forward = fn(x: Narrow) Wide { consume(Wide(x)) }`)
+	if len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(d.Formatted)
+	}
+	wide, _ := p.ResolveTypeName(ir.ScopeID(p.PrimaryModule), "Wide")
+	if len(p.Calls) != 1 || p.Calls[0].Name != "consume" || len(p.Calls[0].Arguments) != 1 || p.Calls[0].Arguments[0].Type != wide {
+		t.Fatal(p.Calls)
+	}
+	_, d = checkSource(t, declarations+`reject = fn(x: Wide) Wide { consume(Narrow(x)) }`)
+	if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" {
+		t.Fatal(d.Formatted)
+	}
+}
+
 func TestIntrinsicShapeErrors(t *testing.T) {
 	for _, src := range []string{
 		`wrong = fn(a: Half,b: Half) Half { internal.checked_add(a.0,b.0) }`,

@@ -23,8 +23,9 @@ type pendingFunction struct {
 }
 
 type pendingFunctionParameter struct {
-	name string
-	spec pendingFunctionType
+	literal *ast.IntegerLiteral
+	name    string
+	spec    pendingFunctionType
 }
 
 type pendingFunctionType struct {
@@ -274,6 +275,8 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// Stage lexical scopes for signature and selector lookup. Existing entries
 	// remain read-only until the entire module function batch has passed.
 	staged := *program
+	staged.Defaults = slices.Clip(program.Defaults)
+	staged.Expressions = slices.Clip(program.Expressions)
 	staged.Scopes = slices.Clone(program.Scopes)
 	staged.Declarations = slices.Clip(program.Declarations)
 	staged.Aliases = slices.Clip(program.Aliases)
@@ -557,6 +560,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			for _, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter)
+				if lit, ok := node.(*ast.IntegerLiteral); ok && name != "" {
+					candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, literal: lit})
+					continue
+				}
 				if diagnostic, bad := invalidTupleFieldDiagnostic(node, files); bad {
 					diagnostics = append(diagnostics, diagnostic)
 					continue
@@ -651,7 +658,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 		}
 		for i := range candidate.parameters {
-			collect(&candidate.parameters[i].spec)
+			if candidate.parameters[i].literal == nil {
+				collect(&candidate.parameters[i].spec)
+			}
 		}
 		if candidate.result != nil {
 			collect(candidate.result)
@@ -726,6 +735,18 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		decl := candidate.declaration
 		var signature []Type
 		for _, parameter := range candidate.parameters {
+			if parameter.literal != nil {
+				arg, _, valid := fieldDefaultLiteral(parameter.literal)
+				typ, ok := staged.defaultLiteralType(candidate.declaration.Scope, arg)
+				if !valid || !ok {
+					return false, []Diagnostic{{Severity: SeverityError, Code: "FUNCTION_DEFAULT_UNAVAILABLE", Message: "integer parameter default requires a visible default type", Origin: parsedFunctionOriginNode(parameter.literal, files)}}
+				}
+				signature = append(signature, Type{ID: typ})
+				if !candidate.invalidBody {
+					candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typ})
+				}
+				continue
+			}
 			term := anonymousTupleTerm(resolveTerm(parameter.spec), parameter.spec)
 			if !candidate.invalidBody {
 				typeID := materialize(term)
@@ -851,6 +872,24 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	stagedTypes = slices.DeleteFunc(stagedTypes, func(typ Type) bool { return invalidBodyTypes[typ.ID] })
 	staged.Types = append(staged.Types, stagedTypes...)
 	staged.TypeReferences = append(staged.TypeReferences, publishedResolved...)
+	// Allocate storage constructors after all pending function IDs are installed.
+	for _, candidate := range pending {
+		if candidate.invalidBody {
+			continue
+		}
+		for i, param := range candidate.parameters {
+			if param.literal == nil {
+				continue
+			}
+			// The installed function shares the staged parameter slice.
+			formal := &candidate.function.Parameters[i]
+			id, ok := staged.integerFormalDefault(candidate.declaration.Scope, param.literal, formal.Type, files)
+			if !ok {
+				return false, []Diagnostic{{Severity: SeverityError, Code: "FUNCTION_DEFAULT_UNAVAILABLE", Message: "integer parameter default requires an applicable constructor", Origin: parsedFunctionOriginNode(param.literal, files)}}
+			}
+			formal.Default = id
+		}
+	}
 	*program = staged
 	for _, withheld := range ready {
 		if !withheld.queued {
@@ -859,6 +898,28 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	publishNumeric = true
 	return true, nil
+}
+
+// A default belongs to the declaration scope, not to the caller.
+func (p *IndexedProgram) integerFormalDefault(scope ScopeID, literal *ast.IntegerLiteral, typ TypeID, files SourceFileTable) (DefaultID, bool) {
+	arg, text, ok := fieldDefaultLiteral(literal)
+	if !ok {
+		return 0, false
+	}
+	p.ensureStorageConstructor(typ)
+	ctor, _, ok := p.literalConstructor(scope, typ, arg)
+	if !ok {
+		return 0, false
+	}
+	origin := parsedFunctionOriginNode(literal, files)
+	expr, id := nextExpressionID(p.Expressions), nextDefaultID(p.Defaults)
+	p.Expressions = append(p.Expressions, ReferenceExpr{
+		ID: expr, Scope: scope, Literal: arg.Literal, LiteralText: text, LiteralTemplate: true,
+		InsertedDefault: true, LiteralApplicability: arg.LiteralApplicability, ResolvedType: typ,
+		Constructor: ctor, Adaptation: AdaptLiteral, Origin: origin,
+	})
+	p.Defaults = append(p.Defaults, Default{ID: id, Expression: expr, InsertedDefault: true, Scope: scope, Origin: origin})
+	return id, true
 }
 
 func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope ScopeID, files SourceFileTable) bool {
@@ -870,7 +931,10 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 		case *ast.RestParameter, *ast.LabeledRestParameter:
 			return true
 		}
-		_, node := parsedFunctionParameter(parameter)
+		name, node := parsedFunctionParameter(parameter)
+		if _, ok := node.(*ast.IntegerLiteral); ok && name != "" {
+			continue
+		}
 		if _, ok := parsedFunctionTypeSpec(node, scope, files); !ok {
 			return true
 		}

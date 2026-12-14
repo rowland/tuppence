@@ -293,21 +293,18 @@ func TestCoreNumericString(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	var formats []*ast.FunctionDeclaration
+	var helper *ast.FunctionDeclaration
 	for _, module := range g.Modules {
 		for _, item := range module.TopLevelItems {
-			if decl, ok := item.(*ast.ExportFunctionDeclaration); ok && decl.Function.LHS.Name.Name == "string" {
-				formats = append(formats, decl.Function)
+			if fn, ok := item.(*ast.FunctionDeclaration); ok && fn.LHS.Name.Name == "format_int" {
+				helper = fn
 			}
 		}
 	}
-	if len(formats) != 1 {
-		t.Fatalf("expected one generic string, got %d", len(formats))
+	if helper == nil || helper.LHS.String() != "format_int[a: IntegerFormat]" || helper.Type.String() != "fn(x: a, base: Int) String" {
+		t.Fatal("expected private integer helper with explicit radix")
 	}
-	f := formats[0]
-	if f.LHS.String() != "string[String, a: IntegerFormat]" || f.Type.String() != "fn(x: a, base: 10) String" {
-		t.Fatal(f.LHS.String(), f.Type.String())
-	}
+	f := helper
 	if loops := strings.Count(f.Body.String(), "for "); loops != 1 {
 		t.Fatalf("expected one digit extraction loop, got %d", loops)
 	}

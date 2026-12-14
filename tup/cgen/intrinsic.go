@@ -104,6 +104,8 @@ func scalarBody(s ir.IntrinsicSignature) string {
 			guard = "if (isnan(a) || isnan(b)) return TU_POLICY;\n"
 		}
 		return guard + "*out = (a > b) - (a < b);"
+	case "widen":
+		return "*out = a;"
 	case "bit_cast":
 		return `_Static_assert(sizeof(a)==sizeof(*out), "bit width");
 memcpy(out, &a, sizeof(a));`
@@ -223,13 +225,12 @@ func floatingBody(s ir.IntrinsicSignature, op string) string {
 	if op == "format_float" {
 		// The caller owns the backing buffer. A future runtime must copy or
 		// retain these bytes before the buffer is reused. No shared scratch.
-		precision := map[ir.StorageKind]int{ir.StorageF16: 5, ir.StorageF32: 9, ir.StorageF64: 17}[s.Inputs[0]]
-		return fmt.Sprintf(`char *p = buffer->data;
+		return `char *p = buffer->data;
 size_t cap = sizeof(buffer->data);
 if (isnan(a)) strcpy(p, "NaN");
 else if (isinf(a)) strcpy(p, signbit(a) ? "-Inf" : "Inf");
 else {
-    int n = snprintf(p, cap, "%%.%dg", (double)a);
+    int n = snprintf(p, cap, "%.17g", (double)a);
     if (n < 0 || (size_t)n >= cap) return TU_POLICY;
     // Only accept decimal text from a C-compatible numeric locale.
     if (strspn(p, "0123456789+-.e") != (size_t)n) return TU_POLICY;
@@ -238,7 +239,7 @@ else {
         strcpy(p+n, ".0");
     }
 }
-*out = (tu_bytes){(const uint8_t *)p, strlen(p)};`, precision)
+*out = (tu_bytes){(const uint8_t *)p, strlen(p)};`
 	}
 	expr := map[string]string{"neg": "-a", "add": "a + b", "sub": "a - b", "mul": "a * b", "div": "a / b", "mod": "fmod(a,b)", "pow": "pow(a,b)"}[op]
 	if expr == "" {
