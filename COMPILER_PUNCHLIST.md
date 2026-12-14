@@ -45,7 +45,11 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   [intrinsic inventory and C limitations](INTRINSICS.md) for remaining stubs.
 - [x] E4. Resolve scalar wrappers through the internal namespace and check
   the real exported Int alias. `TestCoreIntrinsics` validates the 17-file subset.
-- [ ] E4a. Unblock `@false` and `nil: Nil()` in core-nil, then generic aliases
+- [x] E4a. Parse truth annotations and error tuples; record truth metadata and
+  resolve `@bool` predicates in `PlanTruthTest` (see `TestTruthPlans`).
+- [ ] E4b. Lower conditional and logical tests using the plan. Preserve effects,
+  short circuiting and branch narrowing. Emit runtime metadata for dynamic tests.
+- [ ] E4c. Support `nil: Nil()` in core-nil, then generic aliases
   and contracts in core-numeric. Re-run syntax and semantic checks on lib/core.
 - [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the
   graph and configures IDs only. Even `Int: type()` in a test provider does not

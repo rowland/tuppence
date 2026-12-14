@@ -67,6 +67,8 @@ func (s StorageType) Valid() bool {
 // Type describes a semantic type or a compile-time type term. For generic
 // parameters and projection terms, Declaration is the owning function.
 type Type struct {
+	Truth          TruthMode
+	IsError        bool // declared with error(...), distinct from a fallible union
 	ID             TypeID
 	Name           string
 	Kind           TypeKind
@@ -88,6 +90,9 @@ type Type struct {
 
 // Valid reports whether the type has the required identity and source data.
 func (t Type) Valid() bool {
+	if t.Truth > TruthPredicate || t.IsError && (t.Kind != TypeTuple || t.Truth != TruthFalse) {
+		return false
+	}
 	if t.Representation != 0 && (t.Kind != TypeNominal || t.Representation.ScalarName() == "") {
 		return false
 	}

@@ -452,11 +452,14 @@ the evaluated type of the block or conditional.
 
 ## Conditional Tests
 
-Every expression can be tested in a conditional. Values are true by default;
+Every expression can be tested in a conditional. Logical operations use the same
+truth test for each operand they evaluate. Values are true by default;
 the built-in type annotations `@false`, `@true`, and `@bool` specify exceptions:
 
 - Values of a type annotated `@false` are false, and values of a type annotated
-  `@true` are true. Their truth is known at compile time from the type.
+  `@true` are true, regardless of the payload. When the concrete type is known,
+  the answer is constant. Otherwise the runtime can consult the concrete type’s
+  metadata.
 - A type annotated `@bool` must have a `true?` function overload. Its values are
   tested using that overload, so truth can depend on the value.
 - `Nil` is false. An error declaration, such as
@@ -545,8 +548,8 @@ Tuppence supports two annotation forms:
     @simple
     @name:spaced 123
 
-Simple annotations consist only of an identifier. Namespaced annotations include a namespace, an
-identifier, and a value.
+Simple annotations use an identifier or the special spellings `@true` and `@false`.
+Namespaced annotations include a namespace, an identifier, and a value.
 
 Built-in simple annotations include:
 

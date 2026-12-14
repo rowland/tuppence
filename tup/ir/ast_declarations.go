@@ -56,6 +56,8 @@ func (i collectedTypeImport) resolve(p IndexedProgram, from ModuleID, ref TypeRe
 // CollectedStructuredType is a structured type whose element references are
 // resolved before its semantic Type record is installed.
 type CollectedStructuredType struct {
+	Truth             TruthMode
+	IsError           bool
 	ID                TypeID
 	Declaration       DeclID
 	Kind              TypeKind
@@ -328,7 +330,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		if len(elements) != expected || (expected == 0 && structured.Kind != TypeTuple) {
 			return false
 		}
-		typ := Type{ID: structured.ID, Kind: structured.Kind, FixedLength: structured.FixedLength, Length: structured.Length, Origin: structured.Origin}
+		typ := Type{Truth: structured.Truth, IsError: structured.IsError, ID: structured.ID, Kind: structured.Kind, FixedLength: structured.FixedLength, Length: structured.Length, Origin: structured.Origin}
 		if structured.ElementNames != nil {
 			if structured.Kind != TypeTuple || !validTupleElementNames(structured.ElementNames, len(elements)) {
 				return false
@@ -828,6 +830,11 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		next++
 		irDeclaration, entry := parsedTypeDeclarationIdentity(declaration, scope, file, DeclID(next))
 		origin := irDeclaration.Origin
+		truth, err := declaredTruth(declaration)
+		if err != nil {
+			result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "INVALID_TRUTH_ANNOTATION", Message: err.Error(), Origin: origin})
+			continue
+		}
 		result.Declarations = append(result.Declarations, irDeclaration)
 		result.Entries = append(result.Entries, entry)
 		if reference, ok := declaration.RHS.(*ast.TypeReference); ok && reference != nil {
@@ -882,10 +889,14 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 			root, kind = rhs, TypeArray
 		case *ast.UnionType:
 			root, kind = rhs, TypeUnion
+		case *ast.ErrorTuple:
+			if rhs != nil && rhs.TupleType != nil {
+				root, kind = rhs.TupleType, TypeTuple
+			}
 		case *ast.TypeTuple:
 			if rhs != nil && rhs.TupleType != nil {
 				if storage := scalarWrapper(rhs.TupleType); internalVisible && storage != 0 && declaration.LHS.TypeParameters == nil {
-					result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Representation: storage, Origin: origin})
+					result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Representation: storage, Truth: truth, Origin: origin})
 					continue
 				}
 				root, kind = rhs.TupleType, TypeTuple
@@ -901,6 +912,8 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		}
 		rootType := &result.Structured[len(result.Structured)-1]
 		if rootType.Declaration == irDeclaration.ID && rootType.Kind == kind {
+			rootType.Truth = truth
+			_, rootType.IsError = declaration.RHS.(*ast.ErrorTuple)
 			oldID := rootType.ID
 			rootType.ID = TypeID(irDeclaration.ID)
 			for i := range result.PendingDefaults {
@@ -920,7 +933,7 @@ func parsedTypeDeclarationIdentity(declaration *ast.TypeDeclaration, scope Scope
 	name := declaration.LHS.Name
 	origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
 	switch declaration.RHS.(type) {
-	case *ast.TypeTuple, *ast.TypeReference:
+	case *ast.TypeTuple, *ast.ErrorTuple, *ast.TypeReference:
 		if declaration.Source != nil {
 			origin.Primary.End = uint32(declaration.End().Offset)
 		}
