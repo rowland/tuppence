@@ -115,7 +115,7 @@ div_eq_op = "/=" .
 
 div_op = "/" .
 
-dynamic_array = "[" "]" (type_reference | array_type) .
+dynamic_array = "[" "]" (generic_type | type_reference | array_type | identifier) .
 
 else_block = "else" block .
 
@@ -164,7 +164,7 @@ fallible_type = "!" union_member .
 
 field_selector = identifier | decimal_literal .
 
-fixed_size_array = "[" size "]" (type_reference | array_type) .
+fixed_size_array = "[" size "]" (generic_type | type_reference | array_type | identifier) .
 
 float_literal = decimal_digit { decimal_digit | "_" } "." decimal_digit { decimal_digit | "_" } [ exponent ]
               | decimal_digit { decimal_digit | "_" } exponent .

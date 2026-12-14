@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"github.com/rowland/tuppence/tup/ast"
 	"slices"
+	"strconv"
 )
 
 // TupleTemplate is declaration-site metadata, not a runtime tuple layout.
@@ -214,4 +215,254 @@ func (p IndexedProgram) validTupleTemplate(typ Type) bool {
 		}
 	}
 	return invalidTupleElementName(names) < 0
+}
+
+// TupleApplication identifies a nominal tuple even when none of its fields
+// use a parameter. An argument may itself be a function-owned symbolic term.
+type TupleApplication struct {
+	Base      TypeID
+	Arguments []TypeID
+}
+type tupleBuilder struct {
+	base  TypeTable
+	extra *TypeTable
+	add   func(Type) TypeID
+	err   *Diagnostic
+}
+
+func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int) TypeID {
+	if b.err != nil {
+		return 0
+	}
+	base, _ := b.base.Find(id)
+	t := base.Template
+	if t == nil || len(args) != len(t.Parameters) {
+		b.err = tupleError(origin, "TYPE_ARGUMENTS", "wrong type arguments for %s", base.Name)
+		return 0
+	}
+	for _, table := range []TypeTable{b.base, *b.extra} {
+		for _, v := range table {
+			if a := v.Application; a != nil && a.Base == id && slices.Equal(a.Arguments, args) {
+				return v.ID
+			}
+		}
+	}
+	if depth >= 64 {
+		b.err = tupleError(origin, "TYPE_EXPANSION", "type application expands too deeply")
+		return 0
+	}
+	v := Type{Kind: TypeTuple, HomeModule: base.HomeModule, Declaration: base.Declaration, Origin: base.Origin, Truth: base.Truth, Application: &TupleApplication{id, slices.Clone(args)}, Elements: make([]TypeID, len(t.Fields))}
+	// Reserve identity before visiting members; recursive edges reuse it.
+	v.ID = b.add(v)
+	index := len(*b.extra) - 1
+	var field func(TupleFieldTerm) TypeID
+	field = func(f TupleFieldTerm) TypeID {
+		if i := slices.Index(t.Parameters, f.Type); i >= 0 {
+			return args[i]
+		}
+		if len(f.Arguments) == 0 {
+			return f.Type
+		}
+		var children []TypeID
+		for _, a := range f.Arguments {
+			children = append(children, field(a))
+		}
+		if f.Array {
+			return b.add(Type{Kind: TypeArray, Element: children[0], Origin: f.Origin})
+		}
+		return b.apply(f.Type, children, f.Origin, depth+1)
+	}
+	for i, f := range t.Fields {
+		v.Elements[i] = field(f)
+		if f.Name != "" {
+			if v.ElementNames == nil {
+				v.ElementNames = make([]string, len(t.Fields))
+			}
+			v.ElementNames[i] = f.Name
+		}
+	}
+	(*b.extra)[index] = v
+	return v.ID
+}
+func (p IndexedProgram) validTupleApplication(v Type) bool {
+	a := v.Application
+	base, ok := p.Types.Find(a.Base)
+	t := base.Template
+	if !ok || t == nil || v.Kind != TypeTuple || v.HomeModule != base.HomeModule || v.Declaration != base.Declaration || v.Truth != base.Truth || len(a.Arguments) != len(t.Parameters) || len(v.Elements) != len(t.Fields) {
+		return false
+	}
+	for _, arg := range a.Arguments {
+		if x, ok := p.Types.Find(arg); !ok || x.Template != nil || x.Kind == TypeProjectionTerm {
+			return false
+		}
+	}
+	for _, other := range p.Types {
+		if other.ID == v.ID {
+			break
+		}
+		if x := other.Application; x != nil && x.Base == a.Base && slices.Equal(x.Arguments, a.Arguments) {
+			return false
+		}
+	}
+	var matches func(TupleFieldTerm, TypeID) bool
+	matches = func(f TupleFieldTerm, id TypeID) bool {
+		if i := slices.Index(t.Parameters, f.Type); i >= 0 {
+			return a.Arguments[i] == id
+		}
+		if len(f.Arguments) == 0 {
+			return f.Type == id
+		}
+		x, ok := p.Types.Find(id)
+		if !ok {
+			return false
+		}
+		if f.Array {
+			return x.Kind == TypeArray && !x.FixedLength && matches(f.Arguments[0], x.Element)
+		}
+		if x.Application == nil || x.Application.Base != f.Type || len(f.Arguments) != len(x.Application.Arguments) {
+			return false
+		}
+		for i, c := range f.Arguments {
+			if !matches(c, x.Application.Arguments[i]) {
+				return false
+			}
+		}
+		return true
+	}
+	for i, f := range t.Fields {
+		name := ""
+		if len(v.ElementNames) > i {
+			name = v.ElementNames[i]
+		}
+		if name != f.Name || !matches(f, v.Elements[i]) {
+			return false
+		}
+	}
+	return true
+}
+
+// Resolve statically known fields before deriving structural requirements.
+// A projection on an applied tuple is not a requirement on its argument.
+func (p IndexedProgram) checkTupleProjections(c *pendingFunction, types TypeTable, files SourceFileTable) *Diagnostic {
+	fn := &c.function
+	if !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { v, _ := types.Find(param.Type); return v.Application != nil }) {
+		return nil
+	}
+	expr, _, _ := statementFreeBodyExpression(c.parsed)
+	if expr == nil {
+		return nil
+	}
+	var diag *Diagnostic
+	var term func(ast.Node) (TypeID, bool)
+	term = func(n ast.Node) (TypeID, bool) {
+		if access, ok := n.(*ast.MemberAccess); ok {
+			id, applied := term(access.Object)
+			v, _ := types.Find(id)
+			if !applied || v.Kind != TypeTuple {
+				return 0, false
+			}
+			name := access.Member.String()
+			index := slices.Index(v.ElementNames, name)
+			if _, ok := access.Member.(*ast.IntegerLiteral); ok {
+				if i, err := strconv.Atoi(name); err == nil {
+					index = i
+				}
+			}
+			if index < 0 || index >= len(v.Elements) || name == "_" {
+				diag = tupleError(parsedFunctionOriginNode(access.Member, files), "TUPLE_FIELD_UNKNOWN", "unknown tuple field %q", name)
+				return 0, false
+			}
+			return v.Elements[index], true
+		}
+		name := parsedBareName(n)
+		for _, param := range fn.Parameters {
+			if name != "" && name == param.Name {
+				v, _ := types.Find(param.Type)
+				return param.Type, v.Application != nil
+			}
+		}
+		return 0, false
+	}
+	if _, ok := expr.(*ast.MemberAccess); ok {
+		id, known := term(expr)
+		if diag != nil {
+			return diag
+		}
+		if known && fn.Result.Valid() && fn.Result != id {
+			result, _ := p.Types.Find(fn.Result)
+			if result.Kind != TypeAny && result.Kind != TypeUnion && result.Kind != TypeNilable {
+				return tupleError(parsedFunctionOriginNode(expr, files), "TUPLE_FIELD_RESULT", "field does not match function result")
+			}
+		}
+		return nil
+	}
+	var visit func(ast.Node)
+	visit = func(n ast.Node) {
+		if diag != nil {
+			return
+		}
+		switch v := n.(type) {
+		case *ast.LogicalAndExpression:
+			for _, operand := range v.Operands {
+				visit(operand)
+			}
+		case *ast.LogicalOrExpression:
+			for _, operand := range v.Operands {
+				visit(operand)
+			}
+		case *ast.RelationalComparison:
+			left, l := term(v.Left)
+			right, r := term(v.Right)
+			if diag != nil || !fn.Generic || (!l && !r) || left == 0 || right == 0 {
+				return
+			}
+			name := map[ast.RelOp]string{ast.OpGte: "gte?", ast.OpLte: "lte?", ast.OpGt: "gt?", ast.OpLt: "lt?", ast.OpEq: "eq?"}[v.Operator]
+			if name == "" {
+				return
+			}
+			origin := parsedFunctionOriginNode(v, files)
+			result, ok := p.ResolveTypeName(c.declaration.Scope, "Bool")
+			if !ok {
+				diag = tupleError(origin, "TYPE_NOT_FOUND", "comparison requires Bool")
+				return
+			}
+			fn.Requirements = append(fn.Requirements, OperationRequirement{Name: name, Parameters: []TypeID{left, right}, Result: result, Effect: EffectPure, Origin: origin})
+		}
+	}
+	visit(expr)
+	return diag
+}
+
+// Check after all providers have been installed, including forward references.
+func (p *IndexedProgram) checkTupleBounds() {
+	for _, v := range p.Types {
+		a := v.Application
+		if a == nil {
+			continue
+		}
+		base, _ := p.Types.Find(a.Base)
+		t := base.Template
+		if t == nil || len(t.Requirements) == 0 {
+			continue
+		}
+		if !p.validTypeForGenericOwner(v.ID, 0, map[TypeID]bool{}, false) {
+			continue
+		}
+		owner, _ := p.typeDeclaration(base)
+		fn := Function{Declaration: owner.ID}
+		for _, id := range t.Parameters {
+			param, _ := p.Types.Find(id)
+			fn.GenericParameters = append(fn.GenericParameters, param.Name)
+		}
+		for _, req := range t.Requirements {
+			id, code, msg := p.checkDirectOperation(fn, req, owner.Scope, genericArgumentMatch{TypeArguments: a.Arguments}, 0)
+			if !id.Valid() {
+				if code == "" {
+					code = "TUPLE_BOUND_UNRESOLVED"
+					msg = "could not resolve " + req.Name
+				}
+				p.Diagnostics = append(p.Diagnostics, *tupleError(v.Origin, code, "%s: %s", base.Name, msg))
+			}
+		}
+	}
 }

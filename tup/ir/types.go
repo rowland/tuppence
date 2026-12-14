@@ -67,6 +67,7 @@ func (s StorageType) Valid() bool {
 // Type describes a semantic type or a compile-time type term. For generic
 // parameters, Declaration owns the binder; projection terms belong to functions.
 type Type struct {
+	Application    *TupleApplication
 	Template       *TupleTemplate
 	Callable       *CallableSignature // named function reference, including its effect
 	Truth          TruthMode
@@ -110,8 +111,11 @@ func (t Type) Valid() bool {
 	if t.Kind == TypeArray {
 		return strings.TrimSpace(t.Name) == "" && t.Element.Valid() && t.Elements == nil && (!t.FixedLength && t.Length == 0 || t.FixedLength) && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
+	if t.Application != nil && t.Kind != TypeTuple || t.Template != nil && t.Kind != TypeNominal {
+		return false
+	}
 	if t.Kind == TypeTuple {
-		return strings.TrimSpace(t.Name) == "" && t.Elements != nil && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+		return strings.TrimSpace(t.Name) == "" && t.Elements != nil && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() == (t.Application != nil) && t.HomeModule.Valid() == (t.Application != nil)
 	}
 	if t.Kind == TypeUnion {
 		return strings.TrimSpace(t.Name) == "" && (len(t.Elements) > 0 || t.ErrorPlaceholder) && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()

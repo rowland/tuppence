@@ -28,6 +28,7 @@ type pendingFunctionParameter struct {
 }
 
 type pendingFunctionType struct {
+	arguments  []pendingFunctionType
 	ref        *TypeReference
 	structured *pendingFunctionStructured
 }
@@ -605,7 +606,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	addType := func(typ Type) TypeID {
 		// Anonymous tuple identity is the ordered member types and field names.
 		// A declared tuple with the same shape stays a different type.
-		if typ.Kind == TypeTuple {
+		if typ.Kind == TypeTuple && typ.Application == nil {
 			for _, existing := range stagedTypes {
 				if invalidBodyTypes[existing.ID] || existing.Kind != TypeTuple || existing.Declaration.Valid() || existing.DefaultConstructor.Valid() {
 					continue
@@ -691,10 +692,20 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		return addType(term)
 	}
+	builder := tupleBuilder{base: staged.Types, extra: &stagedTypes, add: addType}
 	var materializeTerm func(pendingFunctionType) TypeID
 	resolveTerm := func(spec pendingFunctionType) Type {
 		if spec.ref != nil {
-			return Type{ID: resolvedByID[spec.ref.ID]}
+			id := resolvedByID[spec.ref.ID]
+			base, _ := staged.Types.Find(id)
+			if base.Template != nil || len(spec.arguments) > 0 {
+				var args []TypeID
+				for _, arg := range spec.arguments {
+					args = append(args, materializeTerm(arg))
+				}
+				id = builder.apply(id, args, spec.ref.Origin, 0)
+			}
+			return Type{ID: id}
 		}
 		return materializeFunctionStructured(spec.structured, materializeTerm)
 	}
@@ -724,6 +735,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		if candidate.result != nil && !candidate.invalidBody {
 			candidate.function.Result = materialize(anonymousTupleTerm(resolveTerm(*candidate.result), *candidate.result))
+		}
+		if builder.err != nil {
+			return false, []Diagnostic{*builder.err}
 		}
 		var selectedResult TypeID
 		if decl.Scope == rootScope && !candidate.function.Generic && len(concreteOverloadSelectorAST(candidate.parsed.LHS)) > 0 {
@@ -765,6 +779,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			continue
 		} else {
 			candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
+		}
+		if diagnostic := staged.checkTupleProjections(candidate, stagedTypes, files); diagnostic != nil {
+			diagnostics = append(diagnostics, *diagnostic)
+			continue
 		}
 		if candidate.bound != nil {
 			if diagnostic := applyExplicitOperationBound(staged, rootScope, candidate, stagedTypes, files); diagnostic != nil {
@@ -911,7 +929,11 @@ func materializeFunctionStructured(structured *pendingFunctionStructured, member
 
 func (spec *pendingFunctionType) references() []*TypeReference {
 	if spec.ref != nil {
-		return []*TypeReference{spec.ref}
+		refs := []*TypeReference{spec.ref}
+		for i := range spec.arguments {
+			refs = append(refs, spec.arguments[i].references()...)
+		}
+		return refs
 	}
 	if spec.structured == nil {
 		return nil
@@ -934,6 +956,21 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 		return pendingFunctionType{structured: &pendingFunctionStructured{kind: TypeUnion, errorPlaceholder: true, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 
+	if app, ok := node.(*ast.GenericType); ok && app.TypeArgs != nil {
+		base, ok := parsedFunctionTypeReference(app.BaseType, scope, files)
+		if !ok {
+			return pendingFunctionType{}, false
+		}
+		spec := pendingFunctionType{ref: &base}
+		for _, a := range app.TypeArgs.Arguments {
+			arg, ok := parsedFunctionTypeSpec(a.Type, scope, files)
+			if !ok {
+				return pendingFunctionType{}, false
+			}
+			spec.arguments = append(spec.arguments, arg)
+		}
+		return spec, true
+	}
 	if ref, ok := parsedFunctionTypeReference(node, scope, files); ok {
 		return pendingFunctionType{ref: &ref}, true
 	}

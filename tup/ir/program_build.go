@@ -96,6 +96,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	program.collectParsedOverloadBracketCallSites(parsed)
 	program.appendRecordedCallOverloadDiagnostics()
 	program.checkTruthPredicates()
+ program.checkTupleBounds()
 }
 
 // Collect in inventory order to allocate stable identities, then install each

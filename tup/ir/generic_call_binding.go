@@ -64,6 +64,9 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		// known any record cannot supply a concrete type.
 		actual, _ := p.Types.Find(argument.Type)
 		hasConcreteActual := argument.Type.Valid() && actual.Kind != TypeAny
+		if formal.Application != nil && hasConcreteActual {
+			return p.bindTuplePattern(formal, actual, function, &bindings)
+		}
 		if formal.Kind == TypeGenericParameter {
 			slot := slices.Index(function.GenericParameters, formal.Name)
 			if formal.Declaration != function.Declaration || slot < 0 {
@@ -89,4 +92,35 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		return genericArgumentMatch{}, false
 	}
 	return bindings, true
+}
+
+// Match applications by their nominal heads and ordered arguments, never by
+// their expanded fields. This also terminates for recursive tuple definitions.
+func (p IndexedProgram) bindTuplePattern(formal, actual Type, fn Function, m *genericArgumentMatch) bool {
+	if formal.Kind == TypeGenericParameter {
+		i := slices.Index(fn.GenericParameters, formal.Name)
+		if i < 0 || formal.Declaration != fn.Declaration {
+			return false
+		}
+		if previous := m.TypeArguments[i]; previous.Valid() && previous != actual.ID {
+			return false
+		}
+		m.TypeArguments[i] = actual.ID
+		return true
+	}
+	a, b := formal.Application, actual.Application
+	if a == nil {
+		return formal.ID == actual.ID
+	}
+	if b == nil || a.Base != b.Base || len(a.Arguments) != len(b.Arguments) {
+		return false
+	}
+	for i, id := range a.Arguments {
+		v, ok := p.Types.Find(id)
+		w, found := p.Types.Find(b.Arguments[i])
+		if !ok || !found || !p.bindTuplePattern(v, w, fn, m) {
+			return false
+		}
+	}
+	return true
 }

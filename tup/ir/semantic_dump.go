@@ -33,6 +33,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("types:\n")
 	for _, typ := range p.Types {
 		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d default_constructor=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.DefaultConstructor, typ.Element, typ.Elements, typ.ErrorPlaceholder, typ.FixedLength, typ.Length)
+		if typ.Application != nil {
+			fmt.Fprintf(&out, " application=%d%v", typ.Application.Base, typ.Application.Arguments)
+		}
 		if typ.Template != nil {
 			fmt.Fprintf(&out, " template=%+v", *typ.Template)
 		}

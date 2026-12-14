@@ -66,7 +66,7 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [x] E4d.2. Resolve local single-binder contract aliases and `|` compositions
   before checking bounds. `TestCoreEffectiveContracts` checks the shared and
   signed signatures. `TestCoreSquareBound` checks the real exported `sqr`.
-- [ ] E4d.3. Follow G1–G9 below. Support generic tuple fields in `Range[a]` (core-range:1).
+- [x] E4d.3. Follow G1–G9 below. Support generic tuple fields in `Range[a]` (core-range:1).
   Test `lo` and `hi` substitution, forward references and module identity.
   Re-run `go run . -type-check-only ../lib/core` from `tup/`.
 - [ ] E4d.4. Check `@type:implements` against the same effective requirements.
@@ -98,10 +98,10 @@ source, including real core-range, and check `Valid()` and negative diagnostics.
 - [x] G1. Parse mixed plain/constrained binders. Scope parameter identities to
   their owning declaration; reject duplicates, foreign owners and unknown bounds.
 - [x] G2. Collect named and ordinal generic tuple fields without assigning layout.
-- [ ] G3. Resolve open and concrete type applications in signatures, checking arity.
-- [ ] G4. Substitute fields against actual arguments, including open function terms.
-- [ ] G5. Reuse applications by definition identity and ordered canonical arguments.
+- [x] G3. Resolve open and concrete type applications in signatures, checking arity.
+- [x] G4. Substitute fields against actual arguments, including open function terms.
+- [x] G5. Reuse applications by definition identity and ordered canonical arguments.
 - [ ] G6. Build field-matching concrete constructors; validate explicit calls.
 - [ ] G7. Infer from context and arguments before defaulting literals. Reject conflicts.
-- [ ] G8. Infer comparison requirements through `include?` and verify call bindings.
-- [ ] G9. Exercise nested and recursive applications; reject unbounded expansion.
+- [x] G8. Infer comparison requirements through `include?` and verify call bindings.
+- [x] G9. Exercise nested and recursive applications; reject unbounded expansion.

@@ -301,7 +301,7 @@ func (ctx *parserContext) ErrorTuple(tokens []tok.Token) (*ast.ErrorTuple, []tok
 	return ast.NewErrorTuple(tupleType), remainder, nil
 }
 
-// dynamic_array = "[" "]" (type_reference | array_type) .
+// dynamic_array = "[" "]" (generic_type | type_reference | array_type | identifier) .
 
 func (ctx *parserContext) DynamicArray(tokens []tok.Token) (*ast.DynamicArrayType, []tok.Token, error) {
 	remainder, found := OpenBracket(tokens)
@@ -1116,6 +1116,9 @@ func (ctx *parserContext) ArrayType(tokens []tok.Token) (ast.ArrayElementType, [
 }
 
 func (ctx *parserContext) ArrayElementType(tokens []tok.Token) (ast.ArrayElementType, []tok.Token, error) {
+	if g, rest, err := ctx.GenericType(tokens); err == nil {
+		return g, rest, nil
+	}
 	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
 		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
@@ -1127,7 +1130,9 @@ func (ctx *parserContext) ArrayElementType(tokens []tok.Token) (ast.ArrayElement
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}
-
+	if id, rest, err := ctx.Identifier(tokens); err == nil {
+		return id, rest, nil
+	}
 	return nil, tokens, ErrNoMatch
 }
 
@@ -1292,6 +1297,12 @@ func (ctx *parserContext) TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeM
 }
 
 func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+	// A bare applied type here is a field type, not a literal initializer.
+	if app, rest, err := ctx.GenericType(tokens); err == nil {
+		if _, call := OpenParen(rest); !call {
+			return app, nil, rest, nil
+		}
+	}
 	// Try a complete array type before an empty array literal consumes [].
 	if array, rest, err := ctx.DynamicArray(tokens); err == nil {
 		return array, nil, rest, nil

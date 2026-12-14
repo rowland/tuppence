@@ -15,6 +15,8 @@ type ArrayElementType interface {
 	arrayElementTypeNode()
 }
 
+func (n *GenericType) arrayElementTypeNode()        {}
+func (n *Identifier) arrayElementTypeNode()         {}
 func (n *TypeReference) arrayElementTypeNode()      {}
 func (n *DynamicArrayType) arrayElementTypeNode()   {}
 func (n *FixedSizeArrayType) arrayElementTypeNode() {}
@@ -30,7 +32,7 @@ func (a *ArrayType) String() string {
 	return "[" + "]" + a.ElementType.String()
 }
 
-// dynamic_array = "[" "]" (type_reference | array_type) .
+// dynamic_array = "[" "]" (generic_type | type_reference | array_type | identifier) .
 
 type DynamicArrayType struct {
 	ArrayType
@@ -49,7 +51,7 @@ func (d *DynamicArrayType) String() string {
 	return "[]" + d.ElementType.String()
 }
 
-// fixed_size_array = "[" size "]" (type_reference | array_type) .
+// fixed_size_array = "[" size "]" (generic_type | type_reference | array_type | identifier) .
 
 type FixedSizeArrayType struct {
 	ArrayType

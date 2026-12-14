@@ -215,6 +215,9 @@ func (p IndexedProgram) Valid() bool {
 			genericNames[owner.ID][typ.Name] = true
 			continue
 		}
+		if typ.Application != nil && !p.validTupleApplication(typ) {
+			return false
+		}
 		if sig := typ.Callable; sig != nil {
 			if typ.Kind != TypeNominal || typ.Representation != 0 || !sig.Effect.Valid() || !p.validTypeForGenericOwner(sig.Result, 0, map[TypeID]bool{}, false) {
 				return false
@@ -806,6 +809,16 @@ func (p IndexedProgram) validTypeForGenericOwner(id TypeID, owner DeclID, seen m
 	typ, ok := p.Types.Find(id)
 	if !ok {
 		return allowOpaque
+	}
+	if typ.Template != nil {
+		return false
+	}
+	if typ.Application != nil {
+		for _, arg := range typ.Application.Arguments {
+			if !p.validTypeForGenericOwner(arg, owner, seen, allowOpaque) {
+				return false
+			}
+		}
 	}
 	if typ.Kind == TypeProjectionTerm || typ.Kind == TypeGenericParameter && (!owner.Valid() || typ.Declaration != owner) {
 		return false
