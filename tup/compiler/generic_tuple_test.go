@@ -214,3 +214,57 @@ lte? = fn(x: Word, y: Word) Bool { false }`)
 		}
 	}
 }
+func TestTupleConstructor(t *testing.T) {
+	for _, tc := range []struct{ body, code string }{
+		{"fn(x: Word) Range[Word] { Range[Word](x,x) }", ""},
+		{"fn(x: Word) Range[Word] { Range(hi: x, lo: x) }", ""},
+		{"fn(x: Word) Range[Word] { Range[Half](x,x) }", "TUPLE_CONSTRUCTOR_ARGUMENTS"},
+		{"fn(x: Word) Range[Word] { Range[Word](x) }", "TUPLE_CONSTRUCTOR_ARGUMENTS"},
+		{"fn(x: Word, y: Half) Range[Word] { Range(x,y) }", "TUPLE_CONSTRUCTOR_ARGUMENTS"},
+		{"fn() Range[Small] { Range(10,20) }", ""},
+		{"fn() Range[Small] { Range(10,999) }", "TUPLE_CONSTRUCTOR_ARGUMENTS"},
+	} {
+		p, d := checkSource(t, "Small = type(internal.I8)\nRange[a] = type(lo: a, hi: a)\nmake = "+tc.body)
+		if !p.Valid() {
+			t.Fatal(tc, p.Dump())
+		}
+		if tc.code != "" {
+			if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code {
+				t.Error(tc, d.Formatted)
+			}
+			continue
+		}
+		if len(d.Diagnostics) != 0 || len(p.Calls) != 1 {
+			t.Error(tc, d.Formatted, len(p.Calls))
+			continue
+		}
+		site := p.Calls[0]
+		ids := p.FindCallCandidates(site)
+		if len(ids) != 1 || len(site.SelectorTypes) != 0 {
+			t.Error(tc, ids)
+			continue
+		}
+		f, _ := p.Functions.Find(ids[0])
+		typ, _ := p.Types.Find(f.Result)
+		if !f.GeneratedConstructor || !typ.DefaultConstructor.Valid() || typ.Application == nil || len(f.Parameters) != 2 {
+			t.Fatal(p.Dump())
+		}
+		if _, ok := p.ResolveCallPlan(site, f.ID); !ok {
+			t.Error("no plan", tc)
+		}
+	}
+}
+func TestStandaloneTupleConstructor(t *testing.T) {
+	for _, expr := range []string{"Range(10,20)", "Range(10,x)", "Range(x,x)", "Range[Word](10,20)"} {
+		p, d := checkSource(t, "Range[a] = type(lo: a, hi: a)\nuse = fn(x: Word) Word {\n r = "+expr+"\n x\n}")
+		if len(d.Diagnostics) > 0 || !p.Valid() || len(p.Calls) != 1 {
+			t.Error(expr, d.Formatted, len(p.Calls))
+			continue
+		}
+		typ, _ := p.Types.Find(p.Calls[0].Constructed)
+		id, _ := p.ResolveTypeName(ir.ScopeID(p.PrimaryModule), "Word")
+		if typ.Application == nil || typ.Application.Arguments[0] != id {
+			t.Error(expr, typ)
+		}
+	}
+}

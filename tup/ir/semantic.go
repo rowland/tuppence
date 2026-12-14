@@ -699,6 +699,16 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		var genericOwner DeclID
+		if call.Constructed.Valid() {
+			v, ok := p.Types.Find(call.Constructed)
+			if !ok || v.Application == nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.SelectorTypes) > 0 || call.Callee.Valid() || call.Curry || call.Qualifier != "" || v.Application.Base != p.callConstructorType(call) || !v.DefaultConstructor.Valid() {
+				return false
+			}
+			fn, ok := p.functionByDeclaration(v.DefaultConstructor)
+			if !ok || !p.tupleArgumentsMatch(call, fn) {
+				return false
+			}
+		}
 		if c := call.Indexed; c != nil {
 			if call.Callee.Valid() || call.DeferredOwner.Valid() && c.Owner != call.DeferredOwner || !call.DeferredOwner.Valid() && len(call.SelectorTypes) != 0 || call.Qualifier != "" || p.checkIndexedCall(call) != nil {
 				return false

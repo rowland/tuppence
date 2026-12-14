@@ -167,6 +167,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		p.recordCallExpr(call, node, nil)
 	case *ast.TypeConstructorCall:
+		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {
+			return
+		}
 		if !site.bracketOverload {
 			return
 		}
@@ -332,9 +335,7 @@ func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 		bracketed := node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0
 		visit(parsedCallSite{expr: node, bracketOverload: bracketed})
 	case *ast.TypeConstructorCall:
-		if node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0 {
-			visit(parsedCallSite{expr: node, bracketOverload: true})
-		}
+		visit(parsedCallSite{expr: node, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0})
 	case *ast.IndexedAccess:
 		walkParsedCallExpression(node.Object, visit)
 		walkParsedCallExpression(node.Index, visit)

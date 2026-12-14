@@ -31,6 +31,79 @@ func anonymousTypeOwnerName(typ Type) string {
 	return "$tuple_" + strconv.FormatUint(uint64(typ.ID), 16)
 }
 
+func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleScope ScopeID, scopeIndex int, ctorDecl DeclID, ctorFn FunctionID) {
+	const ctorName = "new"
+	parameters := make([]FunctionParameter, len(typ.Elements))
+	for i, element := range typ.Elements {
+		label := ""
+		if typ.ElementNames != nil {
+			label = typ.ElementNames[i]
+		}
+		defaultID := DefaultID(0)
+		if typ.ElementDefaults != nil {
+			defaultID = typ.ElementDefaults[i]
+		}
+		parameters[i] = FunctionParameter{Name: label, Type: element, Default: defaultID}
+	}
+	p.Declarations = append(p.Declarations, Declaration{
+		ID: ctorDecl, Scope: moduleScope, Name: ctorName, Kind: DeclFunction, OwnerType: ownerID, Origin: typ.Origin,
+	})
+	p.Functions = append(p.Functions, Function{
+		ID: ctorFn, Declaration: ctorDecl, Parameters: parameters, Result: typ.ID,
+		Effect: EffectPure, GeneratedConstructor: true, Origin: typ.Origin,
+	})
+	p.Types[typTableIndex(p.Types, typ.ID)].DefaultConstructor = ctorDecl
+	p.Scopes[scopeIndex].Entries = append(p.Scopes[scopeIndex].Entries, ScopeEntry{Name: ctorName, Declaration: ctorDecl})
+}
+
+// A storage wrapper has an ordinary type-owned new(storage) overload.
+// Let the standard literal resolver choose it, including magnitude checks.
+// Materialize on demand for a concrete target, not for every declared scalar.
+func (p *IndexedProgram) ensureStorageConstructor(target TypeID) {
+	for _, fn := range p.Functions {
+		if fn.Result == target && fn.Storage.Valid() {
+			return
+		}
+	}
+	nextDecl := nextDeclarationID(p.Declarations)
+	nextFn := nextFunctionID(p.Functions)
+	for _, v := range p.Types {
+		if v.ID != target || !v.Representation.Valid() {
+			continue
+		}
+		d, ok := p.typeDeclaration(v)
+		if !ok {
+			continue
+		}
+		index, ok := p.scopeIndex(d.Scope)
+		if !ok {
+			continue
+		}
+		p.Declarations = append(p.Declarations, Declaration{ID: nextDecl, Scope: d.Scope, Name: "new", Kind: DeclFunction, OwnerType: d.ID, Origin: v.Origin})
+		p.Functions = append(p.Functions, Function{ID: nextFn, Declaration: nextDecl, Result: v.ID, Effect: EffectPure, Parameters: []FunctionParameter{{Storage: v.Representation}}, Storage: v.Representation, Origin: v.Origin})
+		p.Scopes[index].Entries = append(p.Scopes[index].Entries, ScopeEntry{Name: "new", Declaration: nextDecl})
+		nextDecl++
+		nextFn++
+	}
+}
+func (p *IndexedProgram) installAppliedConstructors() {
+	nextDecl := nextDeclarationID(p.Declarations)
+	nextFn := nextFunctionID(p.Functions)
+	for _, v := range p.Types {
+		if v.Application == nil || v.DefaultConstructor.Valid() || !p.validTypeForGenericOwner(v.ID, 0, map[TypeID]bool{}, false) {
+			continue
+		}
+		d, _ := p.typeDeclaration(v)
+		index, ok := p.scopeIndex(d.Scope)
+		if !ok {
+			continue
+		}
+		p.addTupleConstructor(v, d.ID, d.Scope, index, nextDecl, nextFn)
+		nextDecl++
+		nextFn++
+	}
+}
+
 func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID) bool {
 	resultTypes := make(map[TypeID]bool)
 	for _, function := range p.Functions {
@@ -67,32 +140,9 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 				ID: ownerID, Scope: moduleScope, Name: anonymousTypeOwnerName(typ), Kind: DeclType, Origin: typ.Origin,
 			})
 		}
-		const ctorName = "new"
-		ctorDecl := nextDecl
+		p.addTupleConstructor(typ, ownerID, moduleScope, scopeIndex, nextDecl, nextFn)
 		nextDecl++
-		ctorFn := nextFn
 		nextFn++
-		parameters := make([]FunctionParameter, len(typ.Elements))
-		for i, element := range typ.Elements {
-			label := ""
-			if typ.ElementNames != nil {
-				label = typ.ElementNames[i]
-			}
-			defaultID := DefaultID(0)
-			if typ.ElementDefaults != nil {
-				defaultID = typ.ElementDefaults[i]
-			}
-			parameters[i] = FunctionParameter{Name: label, Type: element, Default: defaultID}
-		}
-		p.Declarations = append(p.Declarations, Declaration{
-			ID: ctorDecl, Scope: moduleScope, Name: ctorName, Kind: DeclFunction, OwnerType: ownerID, Origin: typ.Origin,
-		})
-		p.Functions = append(p.Functions, Function{
-			ID: ctorFn, Declaration: ctorDecl, Parameters: parameters, Result: typ.ID,
-			Effect: EffectPure, GeneratedConstructor: true, Origin: typ.Origin,
-		})
-		p.Types[typTableIndex(p.Types, typ.ID)].DefaultConstructor = ctorDecl
-		p.Scopes[scopeIndex].Entries = append(p.Scopes[scopeIndex].Entries, ScopeEntry{Name: ctorName, Declaration: ctorDecl})
 	}
 	return p.Valid()
 }

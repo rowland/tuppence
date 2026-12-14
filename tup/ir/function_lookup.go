@@ -306,6 +306,10 @@ func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
 }
 
 func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declaration) (int, bool) {
+	if call.Constructed.Valid() {
+		v, ok := p.Types.Find(call.Constructed)
+		return 0, ok && v.Application != nil && v.Application.Base == p.callConstructorType(call) && v.DefaultConstructor == declaration.ID
+	}
 	if owner := p.callConstructorType(call); owner.Valid() {
 		typ, ok := p.Types.Find(owner)
 		name := call.Name

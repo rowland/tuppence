@@ -240,6 +240,9 @@ func (p IndexedProgram) Dump() string {
 	}
 	out.WriteString("calls:\n")
 	for _, call := range p.Calls {
+		if call.Constructed.Valid() {
+			fmt.Fprintf(&out, " constructed=%d", call.Constructed)
+		}
 		if c := call.Indexed; c != nil {
 			fmt.Fprintf(&out, "  indexed_call owner=%d array=%d key=%s element=%d result=%d\n", c.Owner, c.Array, c.Key, c.Element, c.Result)
 		}

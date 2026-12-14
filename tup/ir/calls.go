@@ -52,6 +52,7 @@ func (a CallArgument) Valid() bool {
 
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
+	Constructed   TypeID         // Applied type head, distinct from function overload selectors.
 	Indexed       *IndexedCallee // invoke the function value at Name[Key], not Name
 	DeferredOwner FunctionID     // selector is a type parameter awaiting specialization
 	ID            ExprID

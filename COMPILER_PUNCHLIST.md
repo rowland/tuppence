@@ -101,7 +101,7 @@ source, including real core-range, and check `Valid()` and negative diagnostics.
 - [x] G3. Resolve open and concrete type applications in signatures, checking arity.
 - [x] G4. Substitute fields against actual arguments, including open function terms.
 - [x] G5. Reuse applications by definition identity and ordered canonical arguments.
-- [ ] G6. Build field-matching concrete constructors; validate explicit calls.
-- [ ] G7. Infer from context and arguments before defaulting literals. Reject conflicts.
+- [x] G6. Build field-matching concrete constructors; validate explicit calls.
+- [x] G7. Infer from context and arguments before defaulting literals. Reject conflicts.
 - [x] G8. Infer comparison requirements through `include?` and verify call bindings.
 - [x] G9. Exercise nested and recursive applications; reject unbounded expansion.
