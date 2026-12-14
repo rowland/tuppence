@@ -4,93 +4,93 @@
 
 UInt16: type(internal.U16)
 
-eq?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
+eq?[Bool, UInt16, UInt16]: fn(a: UInt16, b: UInt16) Bool {
     internal.eq?(a.0, b.0)
 }
 
-compare_to[Int, UInt16]: fn(a: UInt16, b: UInt16) Int {
+compare_to[Int, UInt16, UInt16]: fn(a: UInt16, b: UInt16) Int {
     internal.compare_to(a.0, b.0)
 }
 
-lt?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
+lt?[Bool, UInt16, UInt16]: fn(a: UInt16, b: UInt16) Bool {
     internal.lt?(a.0, b.0)
 }
 
-gt?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
+gt?[Bool, UInt16, UInt16]: fn(a: UInt16, b: UInt16) Bool {
     internal.gt?(a.0, b.0)
 }
 
-lte?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
+lte?[Bool, UInt16, UInt16]: fn(a: UInt16, b: UInt16) Bool {
     internal.lte?(a.0, b.0)
 }
 
-gte?[Bool, UInt16]: fn(a: UInt16, b: UInt16) Bool {
+gte?[Bool, UInt16, UInt16]: fn(a: UInt16, b: UInt16) Bool {
     internal.gte?(a.0, b.0)
 }
 
-add[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+add[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.add(a.0, b.0)
 }
 
-sub[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+sub[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.sub(a.0, b.0)
 }
 
-mul[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+mul[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.mul(a.0, b.0)
 }
 
-div[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+div[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.div(a.0, b.0)
 }
 
-mod[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+mod[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.mod(a.0, b.0)
 }
 
-pow[UInt16]: fn(base: UInt16, exponent: UInt16) UInt16 {
+pow[UInt16, UInt16, UInt16]: fn(base: UInt16, exponent: UInt16) UInt16 {
     internal.pow(base.0, exponent.0)
 }
 
-checked_add[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+checked_add[!UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
     internal.checked_add(a.0, b.0)
 }
 
-checked_sub[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+checked_sub[!UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
     internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+checked_mul[!UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
     internal.checked_mul(a.0, b.0)
 }
 
-checked_div[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+checked_div[!UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
     internal.checked_div(a.0, b.0)
 }
 
-checked_mod[!UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
+checked_mod[!UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) !UInt16 {
     internal.checked_mod(a.0, b.0)
 }
 
-or[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+or[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.or(a.0, b.0)
 }
 
-and[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+and[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.and(a.0, b.0)
 }
 
 # shift left
-shl[UInt16]: fn(x: UInt16, n: Int) UInt16 {
+shl[UInt16, UInt16, Int]: fn(x: UInt16, n: Int) UInt16 {
     internal.shl(x.0, n.0)
 }
 
 # shift right
-shr[UInt16]: fn(x: UInt16, n: Int) UInt16 {
+shr[UInt16, UInt16, Int]: fn(x: UInt16, n: Int) UInt16 {
     internal.shr(x.0, n.0)
 }
 
-xor[UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
+xor[UInt16, UInt16, UInt16]: fn(a: UInt16, b: UInt16) UInt16 {
     internal.xor(a.0, b.0)
 }
 
@@ -102,7 +102,7 @@ bit_cast[UInt16]: fn(a: Float16) UInt16 {
     internal.bit_cast(a.0)
 }
 
-index[!Bool, UInt16]: fn(x: UInt16, n: Int) !Bool {
+index[!Bool, UInt16, Int]: fn(x: UInt16, n: Int) !Bool {
     if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
 }
 

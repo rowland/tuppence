@@ -4,93 +4,93 @@
 
 UInt64: type(internal.U64)
 
-eq?[Bool, UInt64]: fn(a: UInt64, b: UInt64) Bool {
+eq?[Bool, UInt64, UInt64]: fn(a: UInt64, b: UInt64) Bool {
     internal.eq?(a.0, b.0)
 }
 
-compare_to[Int, UInt64]: fn(a: UInt64, b: UInt64) Int {
+compare_to[Int, UInt64, UInt64]: fn(a: UInt64, b: UInt64) Int {
     internal.compare_to(a.0, b.0)
 }
 
-lt?[Bool, UInt64]: fn(a: UInt64, b: UInt64) Bool {
+lt?[Bool, UInt64, UInt64]: fn(a: UInt64, b: UInt64) Bool {
     internal.lt?(a.0, b.0)
 }
 
-gt?[Bool, UInt64]: fn(a: UInt64, b: UInt64) Bool {
+gt?[Bool, UInt64, UInt64]: fn(a: UInt64, b: UInt64) Bool {
     internal.gt?(a.0, b.0)
 }
 
-lte?[Bool, UInt64]: fn(a: UInt64, b: UInt64) Bool {
+lte?[Bool, UInt64, UInt64]: fn(a: UInt64, b: UInt64) Bool {
     internal.lte?(a.0, b.0)
 }
 
-gte?[Bool, UInt64]: fn(a: UInt64, b: UInt64) Bool {
+gte?[Bool, UInt64, UInt64]: fn(a: UInt64, b: UInt64) Bool {
     internal.gte?(a.0, b.0)
 }
 
-add[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+add[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.add(a.0, b.0)
 }
 
-sub[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+sub[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.sub(a.0, b.0)
 }
 
-mul[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+mul[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.mul(a.0, b.0)
 }
 
-div[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+div[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.div(a.0, b.0)
 }
 
-mod[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+mod[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.mod(a.0, b.0)
 }
 
-pow[UInt64]: fn(base: UInt64, exponent: UInt64) UInt64 {
+pow[UInt64, UInt64, UInt64]: fn(base: UInt64, exponent: UInt64) UInt64 {
     internal.pow(base.0, exponent.0)
 }
 
-checked_add[!UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
+checked_add[!UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
     internal.checked_add(a.0, b.0)
 }
 
-checked_sub[!UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
+checked_sub[!UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
     internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[!UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
+checked_mul[!UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
     internal.checked_mul(a.0, b.0)
 }
 
-checked_div[!UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
+checked_div[!UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
     internal.checked_div(a.0, b.0)
 }
 
-checked_mod[!UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
+checked_mod[!UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) !UInt64 {
     internal.checked_mod(a.0, b.0)
 }
 
-or[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+or[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.or(a.0, b.0)
 }
 
-and[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+and[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.and(a.0, b.0)
 }
 
 # shift left
-shl[UInt64]: fn(x: UInt64, n: Int) UInt64 {
+shl[UInt64, UInt64, Int]: fn(x: UInt64, n: Int) UInt64 {
     internal.shl(x.0, n.0)
 }
 
 # shift right
-shr[UInt64]: fn(x: UInt64, n: Int) UInt64 {
+shr[UInt64, UInt64, Int]: fn(x: UInt64, n: Int) UInt64 {
     internal.shr(x.0, n.0)
 }
 
-xor[UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
+xor[UInt64, UInt64, UInt64]: fn(a: UInt64, b: UInt64) UInt64 {
     internal.xor(a.0, b.0)
 }
 
@@ -102,7 +102,7 @@ bit_cast[UInt64]: fn(a: Float64) UInt64 {
     internal.bit_cast(a.0)
 }
 
-index[!Bool, UInt64]: fn(x: UInt64, n: Int) !Bool {
+index[!Bool, UInt64, Int]: fn(x: UInt64, n: Int) !Bool {
     if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
 }
 

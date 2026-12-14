@@ -1845,9 +1845,41 @@ Untyped integer constant division rounds the quotient toward zero. For a nonzero
 divisor, its remainder satisfies `a = (a / b) * b + (a % b)` using mathematical
 values. For example, `-7 / 3` is `-2` and `-7 % 3` is `-1`. The intended core
 integer operations follow the same quotient and remainder convention, but typed
-operations use the selected overload's behavior. Runtime remainder-by-zero and
-overflow behavior for the core library remain to be specified; remainder by zero
+operations use the selected overload's behavior. Core integer remainder by zero returns zero in the unchecked form and an
+error in the checked form. Remainder by zero
 in an untyped numeric constant expression is a compile-time error.
+
+### Core integer operations with Int
+
+The core library provides explicit overloads between each fixed-width integer
+and `Int` in either order. `Int` currently aliases `Int64`; there is no second
+set of declarations for that identity. These are ordinary overloads, not
+implicit narrowing casts. No general promotion between unrelated widths is
+implied.
+
+- Addition, subtraction, multiplication, division, exponentiation, bitwise
+  operations and shifts return the left operand's type. In particular, the
+  result width of a commutative operation can depend on operand order.
+- Mixed `mod` returns `Int`. This is exact: an `Int` dividend bounds the
+  remainder by its own magnitude; an `Int` divisor bounds the remainder
+  strictly below its magnitude. The sign follows the dividend. Same-type
+  remainder retains the common type.
+- Comparisons use mathematical values, not unsigned reinterpretation of
+  negative numbers. Predicates return `Bool`; `compare_to` returns `Int`.
+- Core unchecked integer arithmetic wraps at the result width. Operands are
+  not narrowed before division or remainder. Division by zero and negative
+  integer exponents yield zero. The minimum signed value divided by -1 wraps
+  to itself; its remainder is zero. Zero to the zeroth power is one.
+- Checked add, subtract, multiply, divide, remainder and power return an error
+  on an unrepresentable result, zero divisor or negative exponent. A representable
+  remainder does not require a representable quotient.
+- Bitwise results use the low bits of the left operand's width, sign-extending
+  negative inputs as needed. Shift counts outside `[0, width)` yield zero.
+  Left shifts discard high bits; right shifts of signed values extend the sign.
+
+For example, `Int8(-128) / Int(10)` yields `Int8(-12)`, and the corresponding
+remainder is `Int(-8)`. An integer formatter can therefore index its digit
+string without converting the entire input to `Int` or negating it.
 
 ### Exponentiation (^)
 

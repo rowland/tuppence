@@ -4,93 +4,93 @@
 
 Int16: type(internal.I16)
 
-eq?[Bool, Int16]: fn(a: Int16, b: Int16) Bool {
+eq?[Bool, Int16, Int16]: fn(a: Int16, b: Int16) Bool {
     internal.eq?(a.0, b.0)
 }
 
-compare_to[Int, Int16]: fn(a: Int16, b: Int16) Int {
+compare_to[Int, Int16, Int16]: fn(a: Int16, b: Int16) Int {
     internal.compare_to(a.0, b.0)
 }
 
-lt?[Bool, Int16]: fn(a: Int16, b: Int16) Bool {
+lt?[Bool, Int16, Int16]: fn(a: Int16, b: Int16) Bool {
     internal.lt?(a.0, b.0)
 }
 
-gt?[Bool, Int16]: fn(a: Int16, b: Int16) Bool {
+gt?[Bool, Int16, Int16]: fn(a: Int16, b: Int16) Bool {
     internal.gt?(a.0, b.0)
 }
 
-lte?[Bool, Int16]: fn(a: Int16, b: Int16) Bool {
+lte?[Bool, Int16, Int16]: fn(a: Int16, b: Int16) Bool {
     internal.lte?(a.0, b.0)
 }
 
-gte?[Bool, Int16]: fn(a: Int16, b: Int16) Bool {
+gte?[Bool, Int16, Int16]: fn(a: Int16, b: Int16) Bool {
     internal.gte?(a.0, b.0)
 }
 
-add[Int16]: fn(a: Int16, b: Int16) Int16 {
+add[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.add(a.0, b.0)
 }
 
-sub[Int16]: fn(a: Int16, b: Int16) Int16 {
+sub[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.sub(a.0, b.0)
 }
 
-mul[Int16]: fn(a: Int16, b: Int16) Int16 {
+mul[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.mul(a.0, b.0)
 }
 
-div[Int16]: fn(a: Int16, b: Int16) Int16 {
+div[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.div(a.0, b.0)
 }
 
-mod[Int16]: fn(a: Int16, b: Int16) Int16 {
+mod[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.mod(a.0, b.0)
 }
 
-pow[Int16]: fn(base: Int16, exponent: Int16) Int16 {
+pow[Int16, Int16, Int16]: fn(base: Int16, exponent: Int16) Int16 {
     internal.pow(base.0, exponent.0)
 }
 
-checked_add[!Int16]: fn(a: Int16, b: Int16) !Int16 {
+checked_add[!Int16, Int16, Int16]: fn(a: Int16, b: Int16) !Int16 {
     internal.checked_add(a.0, b.0)
 }
 
-checked_sub[!Int16]: fn(a: Int16, b: Int16) !Int16 {
+checked_sub[!Int16, Int16, Int16]: fn(a: Int16, b: Int16) !Int16 {
     internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[!Int16]: fn(a: Int16, b: Int16) !Int16 {
+checked_mul[!Int16, Int16, Int16]: fn(a: Int16, b: Int16) !Int16 {
     internal.checked_mul(a.0, b.0)
 }
 
-checked_div[!Int16]: fn(a: Int16, b: Int16) !Int16 {
+checked_div[!Int16, Int16, Int16]: fn(a: Int16, b: Int16) !Int16 {
     internal.checked_div(a.0, b.0)
 }
 
-checked_mod[!Int16]: fn(a: Int16, b: Int16) !Int16 {
+checked_mod[!Int16, Int16, Int16]: fn(a: Int16, b: Int16) !Int16 {
     internal.checked_mod(a.0, b.0)
 }
 
-or[Int16]: fn(a: Int16, b: Int16) Int16 {
+or[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.or(a.0, b.0)
 }
 
-and[Int16]: fn(a: Int16, b: Int16) Int16 {
+and[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.and(a.0, b.0)
 }
 
 # shift left
-shl[Int16]: fn(x: Int16, n: Int) Int16 {
+shl[Int16, Int16, Int]: fn(x: Int16, n: Int) Int16 {
     internal.shl(x.0, n.0)
 }
 
 # shift right
-shr[Int16]: fn(x: Int16, n: Int) Int16 {
+shr[Int16, Int16, Int]: fn(x: Int16, n: Int) Int16 {
     internal.shr(x.0, n.0)
 }
 
-xor[Int16]: fn(a: Int16, b: Int16) Int16 {
+xor[Int16, Int16, Int16]: fn(a: Int16, b: Int16) Int16 {
     internal.xor(a.0, b.0)
 }
 
@@ -106,7 +106,7 @@ neg[Int16]: fn(x: Int16) Int16 {
     internal.neg(x.0)
 }
 
-index[!Bool, Int16]: fn(x: Int16, n: Int) !Bool {
+index[!Bool, Int16, Int]: fn(x: Int16, n: Int) !Bool {
     if n < 0 || n >= 16 { false } else { x.shr(n).and(1) == 1 }
 }
 

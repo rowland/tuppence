@@ -1,7 +1,7 @@
 # Core intrinsic punch list
 
 The source of truth is `ir.IntrinsicSignatures()` in `tup/ir/intrinsics.go`.
-The inventory covers 260 concrete signatures in 32 families. Each appears once
+The inventory covers 576 concrete signatures in 33 families. Each appears once
 as a direct body in the tested core subset. This includes the 242 previously
 empty bodies, nine bit casts, eight integer complements and byte length.
 
@@ -47,42 +47,51 @@ is a backend label, not a new Tuppence type name).
 
 | Family | Overloads | Signature pattern | C coverage |
 | --- | ---: | --- | --- |
-| `add` | 11 | `N,N → N` | helper |
-| `and` | 8 | `I,I → I` | helper |
+| `add` | 25 | `N,N → N`; `M → left` | helper |
+| `and` | 22 | `I,I → I`; `M → left` | helper |
 | `bit_cast` | 9 | `F → signed/unsigned I; signed I → F (same width)` | helper |
-| `checked_add` | 11 | `N,N → !N` | helper |
-| `checked_div` | 11 | `N,N → !N` | helper |
-| `checked_mod` | 11 | `N,N → !N` | helper |
-| `checked_mul` | 11 | `N,N → !N` | helper |
-| `checked_sub` | 11 | `N,N → !N` | helper |
-| `compare_to` | 12 | `N,N or B,B → I64` | helper |
+| `checked_add` | 25 | `N,N → !N`; `M → !left` | helper |
+| `checked_div` | 25 | `N,N → !N`; `M → !left` | helper |
+| `checked_mod` | 25 | `N,N → !N`; `M → !I64` | helper |
+| `checked_mul` | 25 | `N,N → !N`; `M → !left` | helper |
+| `checked_pow` | 22 | `I,I → !I`; `M → !left` | helper |
+| `checked_sub` | 25 | `N,N → !N`; `M → !left` | helper |
+| `compare_to` | 26 | `N,N or B,B → I64`; `M → I64` | helper |
 | `concat` | 1 | `B,B → B` | stub only |
 | `contains` | 1 | `B,B → BOOL` | helper |
-| `div` | 11 | `N,N → N` | helper |
-| `eq?` | 12 | `N,N → BOOL or B,B → BOOL` | helper |
-| `gt?` | 11 | `N,N → BOOL` | helper |
-| `gte?` | 11 | `N,N → BOOL` | helper |
+| `div` | 25 | `N,N → N`; `M → left` | helper |
+| `eq?` | 26 | `N,N → BOOL or B,B → BOOL`; `M → BOOL` | helper |
+| `gt?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
+| `gte?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
 | `index` | 1 | `B,I64 → !U8` | helper |
 | `len` | 1 | `B → I64` | helper |
-| `lt?` | 11 | `N,N → BOOL` | helper |
-| `lte?` | 11 | `N,N → BOOL` | helper |
+| `lt?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
+| `lte?` | 25 | `N,N → BOOL`; `M → BOOL` | helper |
 | `matches?` | 1 | `B,B → BOOL` | stub only |
-| `mod` | 11 | `N,N → N` | helper |
-| `mul` | 11 | `N,N → N` | helper |
+| `mod` | 25 | `N,N → N`; `M → I64` | helper |
+| `mul` | 25 | `N,N → N`; `M → left` | helper |
 | `neg` | 7 | `signed I or F → same` | helper |
 | `not` | 8 | `I → I` | helper |
-| `or` | 8 | `I,I → I` | helper |
-| `pow` | 11 | `N,N → N` | helper |
+| `or` | 22 | `I,I → I`; `M → left` | helper |
+| `pow` | 25 | `N,N → N`; `M → left` | helper |
 | `repeat` | 1 | `B,I64 → B` | stub only |
-| `shl` | 8 | `I,I64 → I` | helper |
-| `shr` | 8 | `I,I64 → I` | helper |
+| `shl` | 15 | `I,I64 → I`; `M → left` | helper |
+| `shr` | 15 | `I,I64 → I`; `M → left` | helper |
 | `slice` | 1 | `B,I64,I64 → B` | stub only |
-| `sub` | 11 | `N,N → N` | helper |
-| `xor` | 8 | `I,I → I` | helper |
+| `sub` | 25 | `N,N → N`; `M → left` | helper |
+| `xor` | 22 | `I,I → I`; `M → left` | helper |
 
 `N`: signed/unsigned 8/16/32/64-bit integers or 16/32/64-bit floats;
 `I`: any of those integers; `F`: any float; `B`: byte span. Repeated letters
 require equal storage. `!` means fallible, not exceptions. Current Int is I64.
+
+`M` adds both operand orders between Int and every other integer identity.
+For shifts, `I,I64` already covers one direction, so only the reverse is new.
+Regenerate `lib/core-int-mixed.tup` from `tup/` with `go generate ./cmd/genmixed`.
+It also supplies same-type checked integer power. For wrap, checked failure,
+division, remainder and shift rules see SPECIFICATION.md, “Core integer operations
+with Int”. The GNU C11 prototype uses arithmetic signed right shift and two’s
+complement integer conversions. No intermediate signed overflow is required.
 
 ## Remaining decisions and tests
 
@@ -91,20 +100,19 @@ require equal storage. `!` means fallible, not exceptions. Current Int is I64.
   and retention of backing arrays. Test ARC balance and invalid sizes.
 - [ ] Specify `matches?` pattern syntax and invalid-pattern behavior. Do not
   substitute byte equality for matching.
-- [ ] Settle unchecked integer overflow, zero remainder divisor, negative or
-  overflowing shifts, negative integer exponents, unordered three-way comparison
+- [ ] Settle unordered floating three-way comparison
   and checked nonfinite results. The provisional C ABI returns `TU_POLICY` on
   unresolved cases; **never** treat that as success, an exception or a trap.
   `TU_ERROR` is a checked failure, not yet a concrete runtime error payload.
   `TU_OK` alone makes `*out` available. Unchecked division by zero returns zero.
-- [ ] Reconcile `Numeric` checked signatures, `checked_pow` and exponent
+- [ ] Reconcile `Numeric` checked signatures, floating `checked_pow` and exponent
   types with the actual overloads. Review bit index widths and `!Bool` variants.
 - [ ] Support non-tail intrinsic uses and non-formal inputs, storage constructors,
   arbitrary result wrapping and target-dependent Int selection. Test ordinary
   named calls and aliases separately; no implicit cross-representation casts.
 - [ ] Bootstrap the rest of core. `core-nil.tup` uses the special `@false`
-  annotation and exports `Nil()`; `core-numeric.tup` contains a generic alias
-  the parser does not accept. Do not exclude these files in normal builds.
+  annotation and exports `Nil()`; `core-numeric.tup` needs exported bounded
+  functions with default arguments and whole-body checking. Do not exclude these files in normal builds.
 - [ ] Decide whether result-less `fx` permits an empty body and yields `nil`.
   Keep value-returning empty bodies invalid. No placeholder trap or ARC unwind.
 

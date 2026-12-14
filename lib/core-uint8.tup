@@ -4,93 +4,93 @@
 
 UInt8: type(internal.U8)
 
-eq?[Bool, UInt8]: fn(a: UInt8, b: UInt8) Bool {
+eq?[Bool, UInt8, UInt8]: fn(a: UInt8, b: UInt8) Bool {
     internal.eq?(a.0, b.0)
 }
 
-compare_to[Int, UInt8]: fn(a: UInt8, b: UInt8) Int {
+compare_to[Int, UInt8, UInt8]: fn(a: UInt8, b: UInt8) Int {
     internal.compare_to(a.0, b.0)
 }
 
-lt?[Bool, UInt8]: fn(a: UInt8, b: UInt8) Bool {
+lt?[Bool, UInt8, UInt8]: fn(a: UInt8, b: UInt8) Bool {
     internal.lt?(a.0, b.0)
 }
 
-gt?[Bool, UInt8]: fn(a: UInt8, b: UInt8) Bool {
+gt?[Bool, UInt8, UInt8]: fn(a: UInt8, b: UInt8) Bool {
     internal.gt?(a.0, b.0)
 }
 
-lte?[Bool, UInt8]: fn(a: UInt8, b: UInt8) Bool {
+lte?[Bool, UInt8, UInt8]: fn(a: UInt8, b: UInt8) Bool {
     internal.lte?(a.0, b.0)
 }
 
-gte?[Bool, UInt8]: fn(a: UInt8, b: UInt8) Bool {
+gte?[Bool, UInt8, UInt8]: fn(a: UInt8, b: UInt8) Bool {
     internal.gte?(a.0, b.0)
 }
 
-add[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+add[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.add(a.0, b.0)
 }
 
-sub[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+sub[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.sub(a.0, b.0)
 }
 
-mul[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+mul[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.mul(a.0, b.0)
 }
 
-div[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+div[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.div(a.0, b.0)
 }
 
-mod[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+mod[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.mod(a.0, b.0)
 }
 
-pow[UInt8]: fn(base: UInt8, exponent: UInt8) UInt8 {
+pow[UInt8, UInt8, UInt8]: fn(base: UInt8, exponent: UInt8) UInt8 {
     internal.pow(base.0, exponent.0)
 }
 
-checked_add[!UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
+checked_add[!UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
     internal.checked_add(a.0, b.0)
 }
 
-checked_sub[!UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
+checked_sub[!UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
     internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[!UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
+checked_mul[!UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
     internal.checked_mul(a.0, b.0)
 }
 
-checked_div[!UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
+checked_div[!UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
     internal.checked_div(a.0, b.0)
 }
 
-checked_mod[!UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
+checked_mod[!UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) !UInt8 {
     internal.checked_mod(a.0, b.0)
 }
 
-or[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+or[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.or(a.0, b.0)
 }
 
-and[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+and[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.and(a.0, b.0)
 }
 
 # shift left
-shl[UInt8]: fn(x: UInt8, n: Int) UInt8 {
+shl[UInt8, UInt8, Int]: fn(x: UInt8, n: Int) UInt8 {
     internal.shl(x.0, n.0)
 }
 
 # shift right
-shr[UInt8]: fn(x: UInt8, n: Int) UInt8 {
+shr[UInt8, UInt8, Int]: fn(x: UInt8, n: Int) UInt8 {
     internal.shr(x.0, n.0)
 }
 
-xor[UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
+xor[UInt8, UInt8, UInt8]: fn(a: UInt8, b: UInt8) UInt8 {
     internal.xor(a.0, b.0)
 }
 
@@ -98,7 +98,7 @@ not[UInt8]: fn(x: UInt8) UInt8 {
     internal.not(x.0)
 }
 
-index[Bool, UInt8]: fn(x: UInt8, n: Int) Bool {
+index[Bool, UInt8, Int]: fn(x: UInt8, n: Int) Bool {
     if n < 0 || n >= 8 { false } else { x.shr(n).and(1) == 1 }
 }
 

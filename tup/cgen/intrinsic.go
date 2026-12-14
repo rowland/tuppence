@@ -75,6 +75,18 @@ func scalarBody(s ir.IntrinsicSignature) string {
 	k := s.Inputs[0]
 	floating := k >= ir.StorageF16 && k <= ir.StorageF64
 	op := strings.TrimPrefix(s.Name, "checked_")
+	if !floating && s.Inputs[1] != 0 && k != s.Inputs[1] && (strings.HasSuffix(op, "?") || op == "compare_to") {
+		// Only UInt64 cannot be represented in int64_t. Test the signed operand
+		// before comparing the two nonnegative magnitudes.
+		cmp := "((int64_t)a > (int64_t)b) - ((int64_t)a < (int64_t)b)"
+		if k == ir.StorageU64 {
+			cmp = "b < 0 ? 1 : (a > (uint64_t)b) - (a < (uint64_t)b)"
+		} else if s.Inputs[1] == ir.StorageU64 {
+			cmp = "a < 0 ? -1 : ((uint64_t)a > b) - ((uint64_t)a < b)"
+		}
+		suffix := map[string]string{"eq?": " == 0", "lt?": " < 0", "gt?": " > 0", "lte?": " <= 0", "gte?": " >= 0"}[op]
+		return "*out = (" + cmp + ")" + suffix + ";"
+	}
 	if sym := map[string]string{"eq?": "==", "lt?": "<", "gt?": ">", "lte?": "<=", "gte?": ">=", "and": "&", "or": "|", "xor": "^"}[op]; sym != "" {
 		return "*out = a " + sym + " b;"
 	}
@@ -100,11 +112,6 @@ memcpy(out, &a, sizeof(a));`
 func integerBody(s ir.IntrinsicSignature, op string) string {
 	k := s.Inputs[0]
 	width := k.ScalarName()[1:]
-	signed := k <= ir.StorageI64
-	fail := "TU_POLICY"
-	if s.Checked {
-		fail = "TU_ERROR"
-	}
 	t := ctype(k)
 	switch op {
 	case "neg", "add", "sub", "mul":
@@ -113,51 +120,95 @@ func integerBody(s ir.IntrinsicSignature, op string) string {
 			op = "sub"
 			inputs = "0, a"
 		}
-		return fmt.Sprintf("%s v;\nif (__builtin_%s_overflow(%s, &v)) return %s;\n*out = v;", t, op, inputs, fail)
+		// GNU overflow builtins store the wrapped result even on overflow.
+		expr := "__builtin_" + op + "_overflow(" + inputs + ", &v)"
+		if s.Checked {
+			return t + " v; if (" + expr + ") return TU_ERROR; *out = v;"
+		}
+		return t + " v; (void)" + expr + "; *out = v;"
 	case "div", "mod":
-		zero := "return " + fail + ";"
-		if op == "div" && !s.Checked {
-			zero = "{ *out = 0; return TU_OK; }"
-		}
-		body := "if (b == 0) " + zero + "\n"
-		if signed {
-			overflow := "return " + fail + ";"
-			if op == "mod" {
-				overflow = "{ *out = 0; return TU_OK; }"
-			}
-			body += "if (a == INT" + width + "_MIN && b == -1) " + overflow + "\n"
-		}
-		if op == "div" {
-			return body + "*out = a / b;"
-		}
-		return body + "*out = a % b;"
+		return integerDivision(s, op)
 	case "shl", "shr":
-		body := "if (b < 0 || b >= " + width + ") return TU_POLICY;\n"
-		if signed {
-			body += "if (a < 0) return TU_POLICY;\n"
-		}
+		guard := "if ((uint64_t)b >= " + width + ") { *out = 0; return TU_OK; }\n"
 		if op == "shr" {
-			return body + "*out = a >> b;"
+			return guard + "*out = a >> b;"
 		}
-		limit := "INT" + width + "_MAX"
-		if !signed {
-			limit = "U" + limit
-		}
-		return body + "if ((uint64_t)a > ((uint64_t)" + limit + " >> b)) return TU_POLICY;\n*out = (uint64_t)a << b;"
+		return guard + "*out = (uint64_t)a << b;"
 	case "pow":
 		guard := ""
-		if signed {
-			guard = "if (b < 0) return TU_POLICY;\n"
+		if s.Inputs[1] <= ir.StorageI64 {
+			guard = "if (b < 0) " + integerInvalid(s) + "\n"
+		}
+		multiply := func(dst string) string {
+			expr := "__builtin_mul_overflow(" + dst + ", a, &" + dst + ")"
+			if s.Checked {
+				return "if (" + expr + ") return TU_ERROR;"
+			}
+			return "(void)" + expr + ";"
 		}
 		return guard + t + ` v = 1;
 while (b) {
-    if ((b & 1) && __builtin_mul_overflow(v, a, &v)) return TU_POLICY;
+    if (b & 1) { ` + multiply("v") + ` }
     b >>= 1;
-    if (b && __builtin_mul_overflow(a, a, &a)) return TU_POLICY;
+    if (b) { ` + multiply("a") + ` }
 }
 *out = v;`
 	}
 	return ""
+}
+
+func integerInvalid(s ir.IntrinsicSignature) string {
+	if s.Checked {
+		return "return TU_ERROR;"
+	}
+	return "{ *out = 0; return TU_OK; }"
+}
+
+// Divide without first narrowing either operand or converting a negative
+// dividend to unsigned. No signed division is performed on MIN / -1.
+func integerDivision(s ir.IntrinsicSignature, op string) string {
+	a, b := s.Inputs[0], s.Inputs[1]
+	body := "if (b == 0) " + integerInvalid(s) + "\n"
+	symbol := "/"
+	if op == "mod" {
+		symbol = "%"
+	}
+	if a >= ir.StorageU8 && b >= ir.StorageU8 {
+		return body + "*out = a " + symbol + " b;"
+	}
+	if a == ir.StorageU64 || b == ir.StorageU64 {
+		// Exactly one operand is I64. Unsigned subtraction also handles INT64_MIN.
+		signed := "a"
+		lhs, rhs := "magnitude", "b"
+		if a == ir.StorageU64 {
+			signed = "b"
+			lhs, rhs = "a", "magnitude"
+		}
+		body += fmt.Sprintf("uint64_t magnitude = %[1]s < 0 ? 0 - (uint64_t)%[1]s : (uint64_t)%[1]s;\nuint64_t v = %s %s %s;\n", signed, lhs, symbol, rhs)
+		if a == ir.StorageU64 && op == "mod" {
+			return body + "*out = v;"
+		}
+		if a == ir.StorageU64 && s.Checked {
+			body += "if (b < 0 && v != 0) return TU_ERROR;\n"
+		}
+		return body + "*out = " + signed + " < 0 ? 0 - v : v;"
+	}
+	if a <= ir.StorageI64 && b <= ir.StorageI64 {
+		special := "{ *out = a; return TU_OK; }"
+		if op == "mod" {
+			special = "{ *out = 0; return TU_OK; }"
+		} else if s.Checked {
+			special = "return TU_ERROR;"
+		}
+		body += "if (a == INT" + a.ScalarName()[1:] + "_MIN && b == -1) " + special + "\n"
+	}
+	if a == b {
+		return body + "*out = a " + symbol + " b;"
+	}
+	if a >= ir.StorageU8 && op == "div" && s.Checked {
+		body += "if (b < 0 && (int64_t)a / b != 0) return TU_ERROR;\n"
+	}
+	return body + "*out = (int64_t)a " + symbol + " (int64_t)b;"
 }
 
 func floatingBody(s ir.IntrinsicSignature, op string) string {

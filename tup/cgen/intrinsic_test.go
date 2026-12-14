@@ -69,11 +69,41 @@ func TestIntrinsicTemplates(t *testing.T) {
  assert(tu_div_I64_I64_I64(1,0,&x)==TU_OK && x==0);
  assert(tu_mod_I64_I64_I64(-7,3,&x)==TU_OK && x==-1);
  assert(tu_mod_I64_I64_I64(INT64_MIN,-1,&x)==TU_OK && x==0);
- assert(tu_neg_I64_I64(INT64_MIN,&x)==TU_POLICY);
- assert(tu_shl_I64_I64_I64(1,64,&x)==TU_POLICY);
- assert(tu_shr_I64_I64_I64(1,-1,&x)==TU_POLICY);
+ assert(tu_neg_I64_I64(INT64_MIN,&x)==TU_OK && x==INT64_MIN);
+ assert(tu_lt_I64_U64_BOOL(-1,UINT64_MAX,&flag)==TU_OK && flag);
+ assert(tu_gt_U64_I64_BOOL(UINT64_MAX,-1,&flag)==TU_OK && flag);
+ assert(tu_eq_U64_I64_BOOL(UINT64_MAX,-1,&flag)==TU_OK && !flag);
+ assert(tu_compare_to_U64_I64_I64(UINT64_MAX,INT64_MAX,&x)==TU_OK && x==1);
+ assert(tu_div_I8_I64_I8(-128,10,&i)==TU_OK && i==-12);
+ assert(tu_mod_I8_I64_I64(-128,10,&x)==TU_OK && x==-8);
+ assert(tu_mod_U64_I64_I64(UINT64_MAX,INT64_MIN,&x)==TU_OK && x==INT64_MAX);
+ assert(tu_mod_I64_U64_I64(INT64_MIN,UINT64_MAX,&x)==TU_OK && x==INT64_MIN);
+ assert(tu_div_I64_U64_I64(INT64_MIN,UINT64_MAX,&x)==TU_OK && x==0);
+ assert(tu_div_U64_I64_U64(UINT64_MAX,-1,&u)==TU_OK && u==1);
+ assert(tu_checked_div_U64_I64_U64(3,-2,&u)==TU_ERROR && u==1);
+ assert(tu_checked_div_U64_I64_U64(1,-2,&u)==TU_OK && u==0);
+ assert(tu_div_I8_I64_I8(100,256,&i)==TU_OK && i==0);
+ assert(tu_mod_I8_I64_I64(100,256,&x)==TU_OK && x==100);
+ assert(tu_div_I8_I64_I8(-128,-1,&i)==TU_OK && i==-128);
+ assert(tu_checked_div_I8_I64_I8(-128,-1,&i)==TU_ERROR && i==-128);
+ assert(tu_div_I64_I8_I64(INT64_MIN,-1,&x)==TU_OK && x==INT64_MIN);
+ assert(tu_checked_div_I64_I8_I64(INT64_MIN,-1,&x)==TU_ERROR);
+ assert(tu_mod_I64_I64_I64(5,0,&x)==TU_OK && x==0);
+ assert(tu_add_I8_I64_I8(127,1,&i)==TU_OK && i==-128);
+ assert(tu_mul_I64_U64_I64(INT64_MIN,UINT64_MAX,&x)==TU_OK && x==INT64_MIN);
+ assert(tu_checked_add_I64_U64_I64(INT64_MIN,UINT64_MAX,&x)==TU_OK && x==INT64_MAX);
+ assert(tu_checked_sub_U64_I64_U64(0,-1,&u)==TU_OK && u==1);
+ assert(tu_checked_mul_I8_I64_I8(1,256,&i)==TU_ERROR && i==-128);
+ assert(tu_checked_pow_I8_I64_I8(2,7,&i)==TU_ERROR);
+ assert(tu_pow_I8_I64_I8(3,-1,&i)==TU_OK && i==0);
+ assert(tu_checked_pow_I64_I8_I64(2,-2,&x)==TU_ERROR);
+ assert(tu_shr_I64_U64_I64(-3,1,&x)==TU_OK && x==-2);
+ assert(tu_shl_I64_U64_I64(1,UINT64_MAX,&x)==TU_OK && x==0);
+ assert(tu_xor_U64_I64_U64(UINT64_MAX,-1,&u)==TU_OK && u==0);
+ assert(tu_shl_I64_I64_I64(1,64,&x)==TU_OK && x==0);
+ assert(tu_shr_I64_I64_I64(1,-1,&x)==TU_OK && x==0);
  assert(tu_checked_mod_I8_I8_I8(1,0,&i)==TU_ERROR);
- assert(tu_pow_I8_I8_I8(2,7,&i)==TU_POLICY);
+ assert(tu_pow_I8_I8_I8(2,7,&i)==TU_OK && i==-128);
  return 0; }
 `)
 	runC(t, c.String())
@@ -137,4 +167,57 @@ func runC(t *testing.T, code string) {
 		t.Fatalf("%v: %s", err, data)
 	}
 
+}
+
+// Exercise the actual generated div/mod helpers against an unsigned-magnitude
+// oracle for every digit of each signed and unsigned boundary value.
+func TestIntegerFormatDigits(t *testing.T) {
+	var code, main strings.Builder
+	code.WriteString(Preamble + "\n#include <assert.h>\n")
+	for k := ir.StorageI8; k <= ir.StorageU64; k++ {
+		helper := func(name string, result ir.StorageKind) string {
+			def, err := TemplateFor(ir.IntrinsicSignature{Name: name, Inputs: [3]ir.StorageKind{k, ir.StorageI64}, Result: result})
+			if err != nil {
+				t.Fatal(err)
+			}
+			code.WriteString(def.Code)
+			return def.Symbol
+		}
+		div, mod := helper("div", k), helper("mod", ir.StorageI64)
+		width := k.ScalarName()[1:]
+		values := "0,1,UINT" + width + "_MAX"
+		negative := "0"
+		if k <= ir.StorageI64 {
+			values = "0,1,-1,INT" + width + "_MIN,INT" + width + "_MAX"
+			negative = "n < 0"
+		}
+		if width == "8" || width == "16" {
+			limit := "UINT" + width + "_MAX"
+			if k <= ir.StorageI64 {
+				limit = "INT" + width + "_MAX"
+			}
+			start := "0"
+			if k <= ir.StorageI64 {
+				start = "INT" + width + "_MIN"
+			}
+			fmt.Fprintf(&main, "{for(int i=%s;i<=%s;i++){%s n=i;\n", start, limit, ctype(k))
+		} else {
+			fmt.Fprintf(&main, "{%s values[]={%s}; for(size_t i=0;i<sizeof(values)/sizeof(values[0]);i++){%s n=values[i];\n", ctype(k), values, ctype(k))
+		}
+		fmt.Fprintf(&main, `for(int64_t base=2;base<=16;base++) {
+    %s x=n;
+    int neg=%s;
+    uint64_t magnitude=neg ? 0-(uint64_t)n : (uint64_t)n;
+    do {
+        int64_t rem;
+        assert(%s(x,base,&rem)==TU_OK);
+        assert(rem==(neg ? -1 : 1)*(int64_t)(magnitude %% base));
+        assert(%s(x,base,&x)==TU_OK);
+        magnitude/=base;
+        assert((uint64_t)x==(neg ? 0-magnitude : magnitude));
+    } while(magnitude);
+}}}
+`, ctype(k), negative, mod, div)
+	}
+	runC(t, code.String()+"int main(void){\n"+main.String()+"return 0;}\n")
 }

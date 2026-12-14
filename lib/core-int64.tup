@@ -4,93 +4,93 @@
 
 Int64: type(internal.I64)
 
-eq?[Bool, Int64]: fn(a: Int64, b: Int64) Bool {
+eq?[Bool, Int64, Int64]: fn(a: Int64, b: Int64) Bool {
     internal.eq?(a.0, b.0)
 }
 
-compare_to[Int, Int64]: fn(a: Int64, b: Int64) Int {
+compare_to[Int, Int64, Int64]: fn(a: Int64, b: Int64) Int {
     internal.compare_to(a.0, b.0)
 }
 
-lt?[Bool, Int64]: fn(a: Int64, b: Int64) Bool {
+lt?[Bool, Int64, Int64]: fn(a: Int64, b: Int64) Bool {
     internal.lt?(a.0, b.0)
 }
 
-gt?[Bool, Int64]: fn(a: Int64, b: Int64) Bool {
+gt?[Bool, Int64, Int64]: fn(a: Int64, b: Int64) Bool {
     internal.gt?(a.0, b.0)
 }
 
-lte?[Bool, Int64]: fn(a: Int64, b: Int64) Bool {
+lte?[Bool, Int64, Int64]: fn(a: Int64, b: Int64) Bool {
     internal.lte?(a.0, b.0)
 }
 
-gte?[Bool, Int64]: fn(a: Int64, b: Int64) Bool {
+gte?[Bool, Int64, Int64]: fn(a: Int64, b: Int64) Bool {
     internal.gte?(a.0, b.0)
 }
 
-add[Int64]: fn(a: Int64, b: Int64) Int64 {
+add[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.add(a.0, b.0)
 }
 
-sub[Int64]: fn(a: Int64, b: Int64) Int64 {
+sub[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.sub(a.0, b.0)
 }
 
-mul[Int64]: fn(a: Int64, b: Int64) Int64 {
+mul[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.mul(a.0, b.0)
 }
 
-div[Int64]: fn(a: Int64, b: Int64) Int64 {
+div[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.div(a.0, b.0)
 }
 
-mod[Int64]: fn(a: Int64, b: Int64) Int64 {
+mod[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.mod(a.0, b.0)
 }
 
-pow[Int64]: fn(base: Int64, exponent: Int64) Int64 {
+pow[Int64, Int64, Int64]: fn(base: Int64, exponent: Int64) Int64 {
     internal.pow(base.0, exponent.0)
 }
 
-checked_add[!Int64]: fn(a: Int64, b: Int64) !Int64 {
+checked_add[!Int64, Int64, Int64]: fn(a: Int64, b: Int64) !Int64 {
     internal.checked_add(a.0, b.0)
 }
 
-checked_sub[!Int64]: fn(a: Int64, b: Int64) !Int64 {
+checked_sub[!Int64, Int64, Int64]: fn(a: Int64, b: Int64) !Int64 {
     internal.checked_sub(a.0, b.0)
 }
 
-checked_mul[!Int64]: fn(a: Int64, b: Int64) !Int64 {
+checked_mul[!Int64, Int64, Int64]: fn(a: Int64, b: Int64) !Int64 {
     internal.checked_mul(a.0, b.0)
 }
 
-checked_div[!Int64]: fn(a: Int64, b: Int64) !Int64 {
+checked_div[!Int64, Int64, Int64]: fn(a: Int64, b: Int64) !Int64 {
     internal.checked_div(a.0, b.0)
 }
 
-checked_mod[!Int64]: fn(a: Int64, b: Int64) !Int64 {
+checked_mod[!Int64, Int64, Int64]: fn(a: Int64, b: Int64) !Int64 {
     internal.checked_mod(a.0, b.0)
 }
 
-or[Int64]: fn(a: Int64, b: Int64) Int64 {
+or[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.or(a.0, b.0)
 }
 
-and[Int64]: fn(a: Int64, b: Int64) Int64 {
+and[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.and(a.0, b.0)
 }
 
 # shift left
-shl[Int64]: fn(x: Int64, n: Int) Int64 {
+shl[Int64, Int64, Int]: fn(x: Int64, n: Int) Int64 {
     internal.shl(x.0, n.0)
 }
 
 # shift right
-shr[Int64]: fn(x: Int64, n: Int) Int64 {
+shr[Int64, Int64, Int]: fn(x: Int64, n: Int) Int64 {
     internal.shr(x.0, n.0)
 }
 
-xor[Int64]: fn(a: Int64, b: Int64) Int64 {
+xor[Int64, Int64, Int64]: fn(a: Int64, b: Int64) Int64 {
     internal.xor(a.0, b.0)
 }
 
@@ -106,7 +106,7 @@ neg[Int64]: fn(x: Int64) Int64 {
     internal.neg(x.0)
 }
 
-index[Bool, Int64]: fn(x: Int64, n: Int) Bool {
+index[Bool, Int64, Int]: fn(x: Int64, n: Int) Bool {
     if n < 0 || n >= 64 { false } else { x.shr(n).and(1) == 1 }
 }
 

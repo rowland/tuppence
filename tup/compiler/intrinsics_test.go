@@ -88,6 +88,47 @@ func TestCoreIntrinsics(t *testing.T) {
 	for _, c := range p.Intrinsics {
 		seen[c.Signature]++
 	}
+	// Check real call resolution independently of registry coverage. Int64
+	// is the Int alias target and must not acquire duplicate candidates.
+	scope := ir.ScopeID(p.PrimaryModule)
+	lookup := func(name string) ir.TypeID {
+		id, ok := p.ResolveTypeName(scope, name)
+		if !ok {
+			t.Fatal(name)
+		}
+		return id
+	}
+	word := lookup("Int")
+	for _, name := range []string{"Int8", "Int16", "Int32", "Int64", "UInt8", "UInt16", "UInt32", "UInt64"} {
+		typ := lookup(name)
+		for _, pair := range [][2]ir.TypeID{{typ, word}, {word, typ}} {
+			for _, op := range strings.Fields("eq? lt? gt? lte? gte? compare_to add sub mul div mod pow and or xor shl shr checked_add checked_sub checked_mul checked_div checked_mod checked_pow") {
+				call := ir.CallExpr{ID: 1, Name: op, Scope: scope, Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: pair[0]}, {Type: pair[1]}}}
+				ids := p.FindCallCandidates(call)
+				if len(ids) != 1 {
+					t.Fatalf("%s %s %v: %v", name, op, pair, ids)
+				}
+				fn, _ := p.Functions.Find(ids[0])
+				result, _ := p.Types.Find(fn.Result)
+				want := pair[0]
+				switch strings.TrimPrefix(op, "checked_") {
+				case "eq?", "lt?", "lte?", "gt?", "gte?":
+					want = lookup("Bool")
+				case "compare_to", "mod":
+					want = word
+				}
+				if strings.HasPrefix(op, "checked_") {
+					if !result.ErrorPlaceholder || len(result.Elements) != 1 {
+						t.Fatal(op, result)
+					}
+					result, _ = p.Types.Find(result.Elements[0])
+				}
+				if result.ID != want {
+					t.Fatal(op, pair, result.ID, want)
+				}
+			}
+		}
+	}
 	missing := []string{}
 	for _, sig := range ir.IntrinsicSignatures() {
 		if seen[sig] != 1 {

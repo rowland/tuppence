@@ -54,6 +54,35 @@ func coreIntrinsics() []IntrinsicSignature {
 			for _, name := range []string{"and", "or", "xor"} {
 				add(name, k, k, false)
 			}
+			add("checked_pow", k, k, true)
+			if k != StorageI64 {
+				// Int aliases Int64. Its same-width signatures already exist.
+				for _, inputs := range [][3]StorageKind{{k, StorageI64}, {StorageI64, k}} {
+					mixed := func(name string, result StorageKind, checked bool) {
+						out = append(out, IntrinsicSignature{name, inputs, result, checked})
+					}
+					for _, name := range []string{"eq?", "lt?", "gt?", "lte?", "gte?"} {
+						mixed(name, StorageBOOL, false)
+					}
+					mixed("compare_to", StorageI64, false)
+					for _, name := range []string{"add", "sub", "mul", "div", "mod", "pow"} {
+						result := inputs[0]
+						if name == "mod" {
+							result = StorageI64
+						}
+						mixed(name, result, false)
+						mixed("checked_"+name, result, true)
+					}
+					for _, name := range []string{"and", "or", "xor"} {
+						mixed(name, inputs[0], false)
+					}
+					// T shifted by Int already exists below.
+					if inputs[0] == StorageI64 {
+						mixed("shl", StorageI64, false)
+						mixed("shr", StorageI64, false)
+					}
+				}
+			}
 			add("not", 0, k, false)
 			add("shl", StorageI64, k, false)
 			add("shr", StorageI64, k, false)
