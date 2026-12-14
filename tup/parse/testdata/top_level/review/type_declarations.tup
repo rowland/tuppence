@@ -164,6 +164,6 @@ Int64 = type(internal.I64)
 Int64 = type(internal.I64)
 
 # generic contract alias
-UnsignedInt[a] = BaseNumeric[a]
+UnsignedInt[a] = Numeric[a]
 
-UnsignedInt[a] = BaseNumeric[a]
+UnsignedInt[a] = Numeric[a]

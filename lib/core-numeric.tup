@@ -1,5 +1,5 @@
-# Base contract for all numeric types (both signed and unsigned)
-BaseNumeric[a] = contract(
+# Operations shared by signed and unsigned numeric types.
+Numeric[a] = contract(
     eq?[a] = fn(a, a) Bool
     lt?[a] = fn(a, a) Bool
     gt?[a] = fn(a, a) Bool
@@ -22,13 +22,11 @@ BaseNumeric[a] = contract(
     checked_pow[a] = fn(a, Int) a
 )
 
-SignedInt[a] = BaseNumeric[a] | contract(
+SignedInt[a] = Numeric[a] | contract(
     neg[a] = fn(a) a
 )
 
-UnsignedInt[a] = BaseNumeric[a]
-
-Numeric[a] = SignedInt[a] | UnsignedInt[a]
+UnsignedInt[a] = Numeric[a]
 
 sqr[a]: fn(x: Numeric[a]) a { x * x }
 abs[a]: fn(x: SignedInt[a]) a { if a < 0 { -x } else { x } }

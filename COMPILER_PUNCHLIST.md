@@ -51,7 +51,7 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   short circuiting and branch narrowing. Emit runtime metadata for dynamic tests.
 - [x] E4c. Check `nil: Nil()` using a local zero-field default constructor.
   `TestEmptyExport` checks the real source with a sibling reference.
-- [x] E4d. Parse generic aliases (`UnsignedInt[a] = BaseNumeric[a]`).
+- [x] E4d. Parse generic aliases (`UnsignedInt[a] = Numeric[a]`).
 - [x] E4d.1. Speculative selector parsing accepts `digits[n.mod(base)]`.
   Full `-syntax-check-only ../lib/core` passes. `TestBracketCallSyntax`
   distinguishes ambiguous calls, forced indexing and explicit selectors.

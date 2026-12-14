@@ -1536,6 +1536,24 @@ and fields:
         id: Int
     )
 
+### Contract aliases and composition
+
+Contracts describe capabilities, not membership. An alias such as
+`UnsignedInt[a] = Numeric[a]` requires exactly the operations and fields of
+`Numeric[a]`. It does not exclude types that provide additional operations.
+
+For contracts, `|` forms the union of the **requirements**. A concrete type
+must satisfy every requirement from both sides. For example:
+
+    SignedInt[a] = Numeric[a] | contract(
+        neg[a] = fn(a) a
+    )
+
+Here `SignedInt` requires `neg` in addition to everything required by `Numeric`.
+A type satisfying `SignedInt` therefore also satisfies `UnsignedInt` as defined
+above. `@type:implements` asks the compiler to verify conformance; the annotation
+is not required for a type to satisfy a contract.
+
 ### Contracts on generic calls
 
 A generic function can declare a contract explicitly or imply one by using

@@ -97,7 +97,7 @@ require equal storage. `!` means fallible, not exceptions. Current Int is I64.
   unresolved cases; **never** treat that as success, an exception or a trap.
   `TU_ERROR` is a checked failure, not yet a concrete runtime error payload.
   `TU_OK` alone makes `*out` available. Unchecked division by zero returns zero.
-- [ ] Reconcile `BaseNumeric` checked signatures, `checked_pow` and exponent
+- [ ] Reconcile `Numeric` checked signatures, `checked_pow` and exponent
   types with the actual overloads. Review bit index widths and `!Bool` variants.
 - [ ] Support non-tail intrinsic uses and non-formal inputs, storage constructors,
   arbitrary result wrapping and target-dependent Int selection. Test ordinary
