@@ -156,6 +156,12 @@ func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin
 	if node == nil {
 		return CallArgument{}, false
 	}
+	if call, diag, handled := p.contextualBracketCall(scope, origin, node, enclosing); handled {
+		if diag != nil || call.Indexed == nil || call.Curry {
+			return CallArgument{}, false
+		}
+		return CallArgument{Type: call.Indexed.Result}, true
+	}
 	qualifier, name, headOK := parsedCallExpressionHead(node.Function)
 	if !headOK {
 		return CallArgument{}, false

@@ -59,7 +59,9 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 	}
 	enclosing := irFn.ID
 	genericBody := irFn.Generic
+	direct, _, _ := statementFreeBodyExpression(declaration)
 	walkParsedCallSites(declaration.Body, func(site parsedCallSite) {
+		site.direct = site.expr == direct
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	})
 	for _, stmt := range declaration.Body.Body.Statements {
@@ -104,6 +106,7 @@ func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declarat
 }
 
 type parsedCallSite struct {
+	direct          bool
 	expr            ast.Expression
 	bracketOverload bool // overload selector brackets on any callable head (fn or type-ctor)
 }
@@ -115,6 +118,23 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		origin := parsedFunctionOriginNode(node, p.SourceFiles)
 		if !origin.Valid() {
 			origin = fallbackOrigin
+		}
+		if call, diag, handled := p.contextualBracketCall(scope, origin, node, enclosing); handled {
+			if diag == nil && site.direct && call.Indexed != nil && !call.DeferredOwner.Valid() && !call.Curry {
+				if fn, found := p.Functions.Find(enclosing); found && fn.Result.Valid() && fn.Result != call.Indexed.Result {
+					if result, known := p.Types.Find(fn.Result); known && result.Kind == TypeNominal {
+						d := parsedCallDiagnostic(call.Origin, "INDEXED_CALL_RESULT", "indexed function result does not match the declared return type")
+						diag = &d
+					}
+				}
+			}
+			if diag != nil {
+				p.Diagnostics = append(p.Diagnostics, *diag)
+			} else {
+				call.ID = p.nextCallExprID()
+				p.recordCallExpr(call, nil, nil)
+			}
+			return
 		}
 		headCode, argsCode := "PARSED_CALL_HEAD_UNSUPPORTED", "PARSED_CALL_ARGS_UNSUPPORTED"
 		if site.bracketOverload {
@@ -315,6 +335,9 @@ func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 		if node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0 {
 			visit(parsedCallSite{expr: node, bracketOverload: true})
 		}
+	case *ast.IndexedAccess:
+		walkParsedCallExpression(node.Object, visit)
+		walkParsedCallExpression(node.Index, visit)
 	case *ast.MemberAccess:
 		if object, ok := node.Object.(ast.Expression); ok {
 			walkParsedCallExpression(object, visit)

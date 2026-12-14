@@ -61,6 +61,17 @@ func collectParsedModuleTypes(module *ast.Module, moduleID ModuleID, scope Scope
 		fallback = files[0].ID
 	}
 	for _, item := range module.TopLevelItems {
+		// Index the name before resolving signatures so forward references
+		// and arrays of named functions work in either source order.
+		if fn, public := namedFunctionType(item); fn != nil && fn.Name != nil {
+			next++
+			origin := parsedFunctionOriginNode(fn.Name, files)
+			d := Declaration{ID: DeclID(next), Name: fn.Name.Name, Scope: scope, Kind: DeclType, Exported: public, Origin: origin}
+			collected.Declarations = append(collected.Declarations, d)
+			collected.Entries = append(collected.Entries, ScopeEntry{Name: d.Name, Declaration: d.ID})
+			collected.Types = append(collected.Types, Type{ID: TypeID(d.ID), Name: d.Name, Kind: TypeNominal, Declaration: d.ID, HomeModule: moduleID, Origin: origin})
+			continue
+		}
 		var declaration *ast.TypeDeclaration
 		var exported bool
 		switch item := item.(type) {

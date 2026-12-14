@@ -234,6 +234,12 @@ func (p IndexedProgram) Dump() string {
 	}
 	out.WriteString("calls:\n")
 	for _, call := range p.Calls {
+		if c := call.Indexed; c != nil {
+			fmt.Fprintf(&out, "  indexed_call owner=%d array=%d key=%s element=%d result=%d\n", c.Owner, c.Array, c.Key, c.Element, c.Result)
+		}
+		if call.DeferredOwner.Valid() {
+			fmt.Fprintf(&out, "  deferred_selector owner=%d\n", call.DeferredOwner)
+		}
 		fmt.Fprintf(&out, "  %d scope=%d callee=%d qualifier=%s name=%s curry=%t overload_selectors=%v arguments=[", call.ID, call.Scope, call.Callee, call.Qualifier, call.Name, call.Curry, call.SelectorTypes)
 		for i, argument := range call.Arguments {
 			if i > 0 {

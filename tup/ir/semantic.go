@@ -215,6 +215,16 @@ func (p IndexedProgram) Valid() bool {
 			genericNames[owner.ID][typ.Name] = true
 			continue
 		}
+		if sig := typ.Callable; sig != nil {
+			if typ.Kind != TypeNominal || typ.Representation != 0 || !sig.Effect.Valid() || !p.validTypeForGenericOwner(sig.Result, 0, map[TypeID]bool{}, false) {
+				return false
+			}
+			for _, arg := range sig.Parameters {
+				if !arg.Valid() || arg.Default.Valid() || !p.validTypeForGenericOwner(arg.Type, 0, map[TypeID]bool{}, false) {
+					return false
+				}
+			}
+		}
 		if typ.Kind == TypeArray || typ.Kind == TypeNilable {
 			if element, ok := p.Types.Find(typ.Element); !ok || element.Kind == TypeProjectionTerm {
 				return false
@@ -677,6 +687,23 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, call.Origin) {
 			return false
 		}
+		var genericOwner DeclID
+		if c := call.Indexed; c != nil {
+			if call.Callee.Valid() || call.DeferredOwner.Valid() && c.Owner != call.DeferredOwner || !call.DeferredOwner.Valid() && len(call.SelectorTypes) != 0 || call.Qualifier != "" || p.checkIndexedCall(call) != nil {
+				return false
+			}
+		}
+		if call.DeferredOwner.Valid() {
+			fn, found := p.Functions.Find(call.DeferredOwner)
+			if !found || !fn.Generic || len(call.SelectorTypes) != 1 {
+				return false
+			}
+			genericOwner = fn.Declaration
+			term, found := p.Types.Find(call.SelectorTypes[0])
+			if !found || term.Kind != TypeGenericParameter || term.Declaration != genericOwner {
+				return false
+			}
+		}
 		if call.Callee.Valid() {
 			if _, ok := p.Calls.Find(call.Callee); !ok {
 				return false
@@ -687,7 +714,7 @@ func (p IndexedProgram) Valid() bool {
 			if !argument.Type.Valid() {
 				continue
 			}
-			if !p.validTypeForGenericOwner(argument.Type, 0, seenTypes, false) {
+			if !p.validTypeForGenericOwner(argument.Type, genericOwner, seenTypes, false) {
 				return false
 			}
 		}

@@ -55,6 +55,14 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [x] E4d.1. Speculative selector parsing accepts `digits[n.mod(base)]`.
   Full `-syntax-check-only ../lib/core` passes. `TestBracketCallSyntax`
   distinguishes ambiguous calls, forced indexing and explicit selectors.
+- [x] E4d.1a. Resolve `f[t](x)` for named arrays or array parameters of
+  named function references with simple signatures. Check integer keys,
+  arguments, effects, and direct nominal results. Revisit single generic
+  selectors with concrete use-site bindings (`TestUseSiteSpecializesSelector`);
+  test both interpretations with `TestBracketAmbiguityAtSpecialization`.
+- [ ] E4d.1b. Extend indexed-call IR to overloaded `index` on custom collections,
+  inferred locals and compound receivers. Generalize substitution to nested
+  structural terms. Lower bounds/failure behavior and closure invocation in the backend.
 - [ ] E4d.2. Resolve generic aliases and contracts (currently `TYPE_BODY_UNSUPPORTED`)
   and generic fields in core-range. Check the full module; the 18-file subset
   (bool, byte, string, nil, int*, uint*, float*) passes `-type-check-only`.

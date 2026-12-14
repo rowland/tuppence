@@ -51,7 +51,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		}
 	}
 	function, ok := p.Functions.Find(functionID)
-	if !ok || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if !ok || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return ResolvedCallPlan{}, false
 	}
 	declaration, ok := p.Declarations.Find(function.Declaration)

@@ -1865,6 +1865,13 @@ Compound assignment variants (<<= and >>=) update in place:
 
 Indexing calls `index(array, key)`. This can be overloaded for custom collections.
 
+In `f[t](x)`, a bare identifier `t` may be an index or an overload selector.
+If `f` is an array of functions and `t` is an integer index, the expression
+invokes the selected element with `x`. If `t` denotes a type, it may select an
+overload of `f`. Resolve these alternatives in context, deferring the choice
+when it depends on a generic binding. If both interpretations match, the call
+is ambiguous. Writing `(f[t])(x)` explicitly requests indexing.
+
     index(my_array, 2)  # Get 3rd element
 
 ### Chaining (|>)

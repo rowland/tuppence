@@ -52,6 +52,8 @@ func (a CallArgument) Valid() bool {
 
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
+	Indexed       *IndexedCallee // invoke the function value at Name[Key], not Name
+	DeferredOwner FunctionID     // selector is a type parameter awaiting specialization
 	ID            ExprID
 	Scope         ScopeID
 	Callee        ExprID

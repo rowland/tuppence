@@ -67,6 +67,7 @@ func (s StorageType) Valid() bool {
 // Type describes a semantic type or a compile-time type term. For generic
 // parameters and projection terms, Declaration is the owning function.
 type Type struct {
+	Callable       *CallableSignature // named function reference, including its effect
 	Truth          TruthMode
 	IsError        bool // declared with error(...), distinct from a fallible union
 	ID             TypeID

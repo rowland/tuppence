@@ -50,6 +50,7 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	for _, module := range program.Modules {
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], batches[module.ID], false)
 	}
+	program.resolveCallableTypes(parsed)
 	var bodies []parsedValueBodyReference
 	var tupleBodies []parsedPositionalTupleBody
 	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)

@@ -142,7 +142,7 @@ func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
 
 func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 	result := CallCandidateResult{Call: call}
-	if call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return result
 	}
 	bestDistance := int(^uint(0) >> 1)

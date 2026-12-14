@@ -100,9 +100,15 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 
 // appendRecordedCallOverloadDiagnostics records ambiguity for each stored call site.
 func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
+	deferred := make(map[FunctionID][]CallExpr)
+	for _, site := range p.Calls {
+		if site.DeferredOwner.Valid() {
+			deferred[site.DeferredOwner] = append(deferred[site.DeferredOwner], site)
+		}
+	}
 	seen := make(map[ExprID]struct{}, len(p.Calls))
 	for _, call := range p.Calls {
-		if !call.Valid() {
+		if !call.Valid() || call.Indexed != nil || call.DeferredOwner.Valid() {
 			continue
 		}
 		if _, exists := seen[call.ID]; exists {
@@ -113,6 +119,15 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 		if result.OverloadAmbiguity != nil {
 			p.Diagnostics = append(p.Diagnostics, *result.OverloadAmbiguity)
 			continue
+		}
+		// Revisit brackets in a generic body only when a unique caller has
+		// supplied concrete bindings. Never rewrite the shared body.
+		if len(result.Functions) == 1 && len(result.GenericBindings) == 1 && !result.GenericBindings[0].Deferred {
+			for _, site := range deferred[result.Functions[0]] {
+				if _, diag := p.ResolveBracketCall(site, result.GenericBindings[0].GenericCallBindings); diag != nil {
+					p.Diagnostics = append(p.Diagnostics, *diag)
+				}
+			}
 		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{
