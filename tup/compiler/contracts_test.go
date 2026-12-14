@@ -242,6 +242,9 @@ func TestCoreNumericString(t *testing.T) {
 	if f.LHS.String() != "string[String, a: Numeric]" || f.Type.String() != "fn(x: a, base: 10) String" {
 		t.Fatal(f.LHS.String(), f.Type.String())
 	}
+	if loops := strings.Count(f.Body.String(), "for "); loops != 1 {
+		t.Fatalf("expected one digit extraction loop, got %d", loops)
+	}
 	if strings.Contains(f.Body.String(), ".abs(") {
 		t.Fatal("taking the input magnitude overflows for the minimum signed integer")
 	}
