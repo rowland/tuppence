@@ -51,8 +51,12 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   short circuiting and branch narrowing. Emit runtime metadata for dynamic tests.
 - [x] E4c. Check `nil: Nil()` using a local zero-field default constructor.
   `TestEmptyExport` checks the real source with a sibling reference.
-- [ ] E4d. Parse generic aliases and check contracts in core-numeric. Re-run
-  syntax and semantic checks on lib/core.
+- [x] E4d. Parse generic aliases (`UnsignedInt[a] = BaseNumeric[a]`).
+- [ ] E4d.1. Disambiguate indexing from selectors at `digits[n.mod(base)]`
+  (core-numeric:58). Retest `-syntax-check-only ../lib/core` from `tup/`.
+- [ ] E4d.2. Resolve generic aliases and contracts (currently `TYPE_BODY_UNSUPPORTED`)
+  and generic fields in core-range. Check the full module; the 18-file subset
+  (bool, byte, string, nil, int*, uint*, float*) passes `-type-check-only`.
 - [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
   Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
 - [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the

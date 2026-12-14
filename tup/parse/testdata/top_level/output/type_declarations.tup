@@ -98,3 +98,6 @@ Float16: type(internal.F16)
 # signed integer minimum
 @type:min -9_223_372_036_854_775_808
 Int64 = type(internal.I64)
+
+# generic contract alias
+UnsignedInt[a] = BaseNumeric[a]

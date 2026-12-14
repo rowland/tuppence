@@ -67,6 +67,7 @@ func (d *TypeDeclarationLHS) String() string {
 //                      | union_declaration
 //                      | enum_declaration
 //                      | contract_declaration
+//                      | generic_type
 //                      | type_reference
 //                      | inline_import_type_reference .
 
@@ -86,6 +87,7 @@ func (n UnionType) typeDeclarationRHSNode()           {}
 func (n UnionDeclaration) typeDeclarationRHSNode()    {}
 func (n EnumDeclaration) typeDeclarationRHSNode()     {}
 func (n ContractDeclaration) typeDeclarationRHSNode() {}
+func (n GenericType) typeDeclarationRHSNode()         {}
 func (n TypeReference) typeDeclarationRHSNode()       {}
 
 // inline_import_type_reference = import_expression "." type_identifier .

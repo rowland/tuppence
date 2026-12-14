@@ -35,7 +35,7 @@ func (ctx *parserContext) TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclarat
 func (ctx *parserContext) newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
 	declaration := ast.NewTypeDeclaration(lhs, rhs)
 	switch rhs.(type) {
-	case *ast.TypeTuple, *ast.ErrorTuple, *ast.InlineImportTypeReference, *ast.TypeReference:
+	case *ast.TypeTuple, *ast.ErrorTuple, *ast.GenericType, *ast.InlineImportTypeReference, *ast.TypeReference:
 		ctx.setTypeSpan(declaration, tokens, remainder)
 	}
 	return declaration
@@ -71,6 +71,7 @@ func (ctx *parserContext) TypeDeclarationLHS(tokens []tok.Token) (*ast.TypeDecla
 //                      | union_declaration
 //                      | enum_declaration
 //                      | contract_declaration
+//                      | generic_type
 //                      | type_reference
 //                      | inline_import_type_reference .
 
@@ -131,6 +132,10 @@ func (ctx *parserContext) TypeDeclarationRHS(tokens []tok.Token) (ast.TypeDeclar
 		return contractDeclaration, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
+	}
+
+	if generic, rest, err := ctx.GenericType(tokens); err != ErrNoMatch {
+		return generic, rest, err
 	}
 
 	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {

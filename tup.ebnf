@@ -602,6 +602,7 @@ type_declaration_rhs = nilable_type
                      | union_declaration
                      | enum_declaration
                      | contract_declaration
+                     | generic_type
                      | type_reference
                      | inline_import_type_reference .
 
