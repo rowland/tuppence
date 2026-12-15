@@ -5,6 +5,7 @@ import "github.com/rowland/tuppence/tup/ast"
 // The default type of each source expression contributes to the element
 // union only when neither a result context nor a prefix fixes the type.
 type arrayBuilder struct {
+	owner Function
 	p     *IndexedProgram
 	scope ScopeID
 	add   func(Type) TypeID
@@ -68,6 +69,12 @@ func (b arrayBuilder) element(node ast.Expression, target TypeID, owner Origin) 
 	e := ArrayElement{Type: target, Origin: parsedFunctionOriginNode(node, b.p.SourceFiles)}
 	if !owner.Primary.contains(e.Origin.Primary) {
 		e.Origin = owner
+	}
+	switch node.(type) {
+	case *ast.Identifier, *ast.FunctionIdentifier, *ast.MulDivExpression, *ast.AddSubExpression:
+		g := generatorChecker{arrayBuilder: b, fn: b.owner}
+		e.Type = g.compile(node, e.Origin, &e.Computation)
+		return e, e.Type.Valid() && (!target.Valid() || target == e.Type)
 	}
 	if nested, ok := node.(*ast.ArrayLiteral); ok {
 		id, a, d := b.build(nested, target)

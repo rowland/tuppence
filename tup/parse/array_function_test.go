@@ -1,6 +1,7 @@
 package parse
 
 import (
+	"github.com/rowland/tuppence/tup/tok"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -52,5 +53,17 @@ func TestArrayFunctionCall(t *testing.T) {
 			ArrayFunctionCall,
 			StringerCheck[*ast.ArrayFunctionCall],
 		)
+	}
+}
+func TestArrayInitializerBlock(t *testing.T) {
+	for _, input := range []string{"array(Int, n) { |i| i * 2 }", "array(Int, 10) { it }"} {
+		tokens, err := tok.Tokenize([]byte(input), "app.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		node, rest, err := ArrayFunctionCall(tokens)
+		if err != nil || len(rest) != 1 || rest[0].Type != tok.TokEOF || node.String() != input {
+			t.Fatalf("%v %v %v", node, rest, err)
+		}
 	}
 }

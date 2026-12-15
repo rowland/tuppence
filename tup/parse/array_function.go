@@ -5,7 +5,7 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-// array_function_call = "array" "(" type_identifier [ "," expression ] ")" .
+// array_function_call = "array" "(" type_identifier [ "," expression ] ")" [ function_block ] .
 
 func (ctx *parserContext) ArrayFunctionCall(tokens []tok.Token) (expr *ast.ArrayFunctionCall, remainder []tok.Token, err error) {
 	remainder = ctx.skipTrivia(tokens)
@@ -36,7 +36,17 @@ func (ctx *parserContext) ArrayFunctionCall(tokens []tok.Token) (expr *ast.Array
 		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseParen, remainder)
 	}
 
-	return ast.NewArrayFunctionCall(typeArg, sizeArg), remainder, nil
+	expr = ast.NewArrayFunctionCall(typeArg, sizeArg)
+	if block, rest, blockErr := ctx.FunctionBlock(remainder); blockErr == nil {
+		expr.Initializer = block
+		remainder = rest
+	} else if blockErr != ErrNoMatch {
+		return nil, rest, blockErr
+	}
+	first := ctx.skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 func ArrayFunctionCall(tokens []tok.Token) (expr *ast.ArrayFunctionCall, remainder []tok.Token, err error) {

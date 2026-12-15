@@ -11,13 +11,15 @@ import (
 // ArrayInit is a single publication. Elements are evaluations in source order,
 // not stores. A fixed fill evaluates its one source operand just once.
 type ArrayInit struct {
-	Origin   Origin
-	Length   uint64
-	Fill     bool
-	Elements []ArrayElement
+	Origin    Origin
+	Length    uint64 // Literal/fixed count; dynamic blocks use Generator.Capacity.
+	Generator *ArrayGenerator
+	Fill      bool
+	Elements  []ArrayElement
 }
 
 type ArrayElement struct {
+	Computation []ArrayStep
 	Origin      Origin
 	Type        TypeID
 	Literal     LiteralKind
@@ -114,9 +116,18 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		}
 		expr, ok = bind.Right, true
 	}
-	lit, isArray := expr.(*ast.ArrayLiteral)
-	if !ok || !isArray {
+	if !ok {
 		return nil
+	}
+	if call, dynamic := expr.(*ast.ArrayFunctionCall); dynamic {
+		return p.checkArrayGenerator(c, call, nil, add)
+	}
+	lit, isArray := expr.(*ast.ArrayLiteral)
+	if !isArray {
+		return nil
+	}
+	if lit.Initializer != nil {
+		return p.checkArrayGenerator(c, nil, lit, add)
 	}
 	fn := c.function
 	scope := c.declaration.Scope
@@ -125,7 +136,7 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 			return nil
 		}
 	}
-	builder := arrayBuilder{p: p, scope: scope, add: add, cache: arrayConstructors{}}
+	builder := arrayBuilder{owner: fn, p: p, scope: scope, add: add, cache: arrayConstructors{}}
 	id, a, d := builder.build(lit, fn.Result)
 	if d != nil {
 		return d
@@ -165,7 +176,7 @@ func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *Ar
 		return 0, nil, fail("ARRAY_TYPE_MISMATCH", "array literal does not match the result type", a.Origin)
 	}
 	if lit.Initializer != nil {
-		return 0, nil, fail("ARRAY_INITIALIZER_UNSUPPORTED", "array initializer blocks are not checked yet", a.Origin)
+		return 0, nil, fail("ARRAY_INITIALIZER_UNSUPPORTED", "nested array initializer blocks are not checked yet", a.Origin)
 	}
 	if target.FixedLength && target.Length != a.Length {
 		if a.Length != 1 || target.Length == 0 || lit.ArrayType == nil {
@@ -193,11 +204,14 @@ func (p IndexedProgram) validArrayReturn(fn Function, scope ScopeID) bool {
 	if !ok || t.Kind != TypeArray || fn.Generic || fn.BodyTuple != nil || fn.BodyReference.Valid() || fn.BodyCall.Valid() || fn.BodyConstructor.Valid() || !a.Origin.Valid() || !fn.Origin.Primary.contains(a.Origin.Primary) {
 		return false
 	}
-	return p.validArrayInit(a, t, scope, arrayConstructors{})
+	if a.Generator != nil {
+		return p.validGenerator(fn, t, scope)
+	}
+	return p.validArrayInit(fn, a, t, scope, arrayConstructors{})
 }
 
-func (p IndexedProgram) validArrayInit(a *ArrayInit, t Type, scope ScopeID, cache arrayConstructors) bool {
-	if t.Kind != TypeArray || !a.Origin.Valid() {
+func (p IndexedProgram) validArrayInit(fn Function, a *ArrayInit, t Type, scope ScopeID, cache arrayConstructors) bool {
+	if a.Generator != nil || t.Kind != TypeArray || !a.Origin.Valid() {
 		return false
 	}
 	if t.FixedLength && a.Length != t.Length {
@@ -225,20 +239,27 @@ func (p IndexedProgram) validArrayInit(a *ArrayInit, t Type, scope ScopeID, cach
 				return false
 			}
 		}
-		if !p.validArrayElement(e, scope, cache) {
+		if !p.validArrayElement(fn, e, scope, cache) {
 			return false
 		}
 	}
 	return true
 }
 
-func (p IndexedProgram) validArrayElement(e ArrayElement, scope ScopeID, cache arrayConstructors) bool {
+func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, scope ScopeID, cache arrayConstructors) bool {
 	if !e.Origin.Valid() {
 		return false
 	}
+	if e.Computation != nil {
+		if e.Fields != nil || e.Nested != nil || e.Literal != 0 || e.Text != "" || e.Constructor.Valid() {
+			return false
+		}
+		g := generatorChecker{arrayBuilder: arrayBuilder{p: &p, scope: scope, cache: cache}, fn: fn}
+		return g.validate(e.Computation) == e.Type
+	}
 	if e.Nested != nil {
 		t, ok := p.Types.Find(e.Type)
-		return ok && e.Fields == nil && e.Literal == 0 && e.Text == "" && !e.Constructor.Valid() && e.Nested.Origin.Primary == e.Origin.Primary && p.validArrayInit(e.Nested, t, scope, cache)
+		return ok && e.Fields == nil && e.Literal == 0 && e.Text == "" && !e.Constructor.Valid() && e.Nested.Origin.Primary == e.Origin.Primary && p.validArrayInit(fn, e.Nested, t, scope, cache)
 	}
 	if e.Fields != nil {
 		t, ok := p.Types.Find(e.Type)
@@ -254,7 +275,7 @@ func (p IndexedProgram) validArrayElement(e ArrayElement, scope ScopeID, cache a
 				}
 				label = t.ElementNames[i]
 			}
-			if f.Label != label || f.Type != t.Elements[i] || !e.Origin.Primary.contains(f.Origin.Primary) || f.Origin.Primary.Start < end || f.Origin.Primary.Start <= e.Origin.Primary.Start || f.Origin.Primary.End >= e.Origin.Primary.End || !p.validArrayElement(f, scope, cache) {
+			if f.Label != label || f.Type != t.Elements[i] || !e.Origin.Primary.contains(f.Origin.Primary) || f.Origin.Primary.Start < end || f.Origin.Primary.Start <= e.Origin.Primary.Start || f.Origin.Primary.End >= e.Origin.Primary.End || !p.validArrayElement(fn, f, scope, cache) {
 				return false
 			}
 			end = f.Origin.Primary.End

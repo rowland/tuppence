@@ -9,6 +9,9 @@ import (
 )
 
 func (g *guardedBodyChecker) arrayType(n *ast.ArrayFunctionCall) TypeID {
+	if n.Initializer != nil {
+		return 0
+	} // Never treat a populated array as an empty reservation.
 	name, ok := n.TypeArg.(*ast.TypeIdentifier)
 	if !ok {
 		return 0

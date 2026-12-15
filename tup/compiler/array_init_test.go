@@ -180,3 +180,81 @@ func TestNestedArrayInit(t *testing.T) {
 		})
 	}
 }
+func TestArrayGenerator(t *testing.T) {
+	const pre = `Indices = [8]Int
+mul = fn(x: Int, y: Int) Int { internal.mul(x.0,y.0) }
+`
+	for _, tc := range []struct{ name, result, expr, want string }{
+		{"computed literal", "[]Int", "[n, n * 2, n]", ""},
+		{"infer computed", "_", "[n, x, n * 2]", ""},
+		{"wrong parameter", "[]Int", "[x]", "ARRAY_ELEMENT_TYPE"},
+		{"wrong operand", "[]Int", "[n * x]", "ARRAY_ELEMENT_TYPE"},
+		{"computed", "[]Int", "array(Int, n) { |i| i * 2 }", ""},
+		{"implicit", "_", "array(Int, 8) { it }", ""},
+		{"fixed", "Indices", "Indices { it }", ""},
+		{"reserve", "[]Int", "array(Int, n)", ""},
+		{"negative", "[]Int", "array(Int, -2)", ""},
+		{"zero", "[]Int", "array(Int)", ""},
+		{"unknown count", "[]Int", "array(Int, unknown)", "ARRAY_CAPACITY_TYPE"},
+		{"wrong count", "[]Int", "array(Int, x)", "ARRAY_CAPACITY_TYPE"},
+		{"wrong element", "[]Half", "array(Half, n) { it }", "ARRAY_INITIALIZER_TYPE"},
+		{"bad index", "[]Int", "array(Int, n) { |i,j| i }", "ARRAY_INITIALIZER_BINDER"},
+		{"unknown operand", "[]Int", "array(Int, n) { |i| j * 2 }", "ARRAY_INITIALIZER_TYPE"},
+		{"wrong target", "[8]Int", "array(Int, 8) { it }", "ARRAY_TYPE_MISMATCH"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := checkSource(t, pre+"items = fn(n: Int, x: Half) "+tc.result+" { "+tc.expr+" }")
+			if tc.want != "" {
+				if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.want {
+					t.Fatal(d.Formatted)
+				}
+				return
+			}
+			if len(d.Diagnostics) != 0 || !p.Valid() || !strings.Contains(p.Dump(), "array_init") {
+				t.Fatal(d.Formatted, "missing or invalid initialization")
+			}
+		})
+	}
+}
+func TestArrayGeneratorIntegrity(t *testing.T) {
+	const input = `mul = fn(x: Int, y: Int) Int { internal.mul(x.0,y.0) }
+ evens = fn(n: Int) []Int { array(Int, n) { |i| i * 2 } }`
+	graph, err := Load(fixture(t, map[string]string{"app.tup": scalarTypes + input}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := graph.Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	q, _, err := graph.Check()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(d.Formatted)
+	}
+	if q.Dump() != p.Dump() {
+		t.Error("unstable dump")
+	}
+	for _, fn := range p.Functions {
+		if fn.BodyArray == nil {
+			continue
+		}
+		g := fn.BodyArray.Generator
+		if g == nil || len(g.Capacity) != 1 || g.Capacity[0].Parameter != "n" || g.Binder != "i" || len(g.Body) != 3 || !g.Body[0].Index || g.Body[1].Literal.Text != "2" || g.Body[2].Operator != "mul" {
+			t.Fatal(g)
+		}
+		g.Capacity[0].Index = true
+		if p.Valid() {
+			t.Fatal("accepted index in capacity")
+		}
+		g.Capacity[0].Index = false
+		g.Body[2].Callee = 0
+		if p.Valid() {
+			t.Fatal("accepted unresolved operator")
+		}
+		return
+	}
+	t.Fatal("missing array")
+}

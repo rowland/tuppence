@@ -81,12 +81,13 @@ func (b *BuiltinFunctionCall) String() string {
 	return builder.String()
 }
 
-// array_function_call = "array" "(" type_identifier "," expression ")" .
+// array_function_call = "array" "(" type_identifier [ "," expression ] ")" [ function_block ] .
 
 type ArrayFunctionCall struct {
 	BaseNode
-	TypeArg Node // The type argument
-	SizeArg Node // The size argument (may be nil)
+	TypeArg     Node // The type argument
+	SizeArg     Node // The size argument (may be nil)
+	Initializer *FunctionBlock
 }
 
 func NewArrayFunctionCall(typeArg Node, sizeArg Node) *ArrayFunctionCall {
@@ -108,6 +109,10 @@ func (a *ArrayFunctionCall) String() string {
 	}
 
 	builder.WriteString(")")
+	if a.Initializer != nil {
+		builder.WriteByte(' ')
+		builder.WriteString(a.Initializer.String())
+	}
 	return builder.String()
 }
 

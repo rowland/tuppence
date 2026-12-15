@@ -154,6 +154,12 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		if a := function.BodyArray; a != nil {
 			fmt.Fprintf(&out, " array_init length=%d fill=%t", a.Length, a.Fill)
+			if g := a.Generator; g != nil {
+				out.WriteString(" capacity=")
+				dumpArraySteps(&out, g.Capacity)
+				fmt.Fprintf(&out, " binder=%q generator=", g.Binder)
+				dumpArraySteps(&out, g.Body)
+			}
 			for _, e := range a.Elements {
 				dumpArrayElement(&out, e)
 			}
@@ -329,7 +335,9 @@ func dumpArrayElement(out *strings.Builder, e ArrayElement) {
 	if e.Label != "" {
 		fmt.Fprintf(out, " label=%q", e.Label)
 	}
-	if e.Nested != nil {
+	if e.Computation != nil {
+		dumpArraySteps(out, e.Computation)
+	} else if e.Nested != nil {
 		fmt.Fprintf(out, " array_init length=%d fill=%t", e.Nested.Length, e.Nested.Fill)
 		for _, child := range e.Nested.Elements {
 			dumpArrayElement(out, child)
@@ -342,4 +350,20 @@ func dumpArrayElement(out *strings.Builder, e ArrayElement) {
 		fmt.Fprintf(out, " %q ctor=%d", e.Text, e.Constructor)
 	}
 	out.WriteByte(']')
+}
+func dumpArraySteps(out *strings.Builder, steps []ArrayStep) {
+	out.WriteString("[")
+	for _, s := range steps {
+		switch {
+		case s.Literal != nil:
+			dumpArrayElement(out, *s.Literal)
+		case s.Index:
+			fmt.Fprintf(out, " index:%d", s.Type)
+		case s.Parameter != "":
+			fmt.Fprintf(out, " parameter:%s:%d", s.Parameter, s.Type)
+		default:
+			fmt.Fprintf(out, " %s:%d:%d", s.Operator, s.Callee, s.Type)
+		}
+	}
+	out.WriteString("]")
 }

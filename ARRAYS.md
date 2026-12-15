@@ -67,8 +67,13 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   with ordered tuple fields. Deduplicate types, not values.
 - [x] A3a. Nested literal rows, fixed dimensions and ragged arrays in this
   result subset (TestNestedArrayInit). No storage or layout implied.
-- [ ] A3b. Computed expressions, block initialization, general locals and
-  contextual constructors. Check fixed conversions and rest calls separately.
+- [x] A3b. TestArrayGenerator and TestArrayGeneratorIntegrity: check direct
+  reservation and single-expression block returns (fixed and dynamic),
+  named/implicit index, formals and pure scalar arithmetic. Preserve the
+  capacity expression separately from the per-index expression. This is
+  semantic IR, not a runtime capacity policy or a general block checker.
+- [ ] A3c. General locals, calls, early exits, nested blocks and contextual
+  constructors. Check fixed conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.

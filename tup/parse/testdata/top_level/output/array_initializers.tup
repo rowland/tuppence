@@ -1,0 +1,5 @@
+# explicit index
+values = array(Int, n) { |i| i * 2 }
+
+# implicit index
+indices = array(Int, 10) { it }
