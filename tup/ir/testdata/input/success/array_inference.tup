@@ -1,0 +1,10 @@
+# No sibling pressure: Small and Int are distinct alternatives.
+Small = type(internal.I8)
+Int = type(internal.I64)
+Float = type(internal.F64)
+Byte = type(internal.U8)
+String = type([]Byte)
+
+inferred = fn(x: Small) _ { [x, 1, 2] }
+contextual = fn(x: Small) []Small { [x, 1, 2] }
+mixed = fn() _ { [1, "x", 123.456, (foo: "foo", bar: "bar")] }

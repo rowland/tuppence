@@ -1,0 +1,9 @@
+# The literal is checked against Small even though the call occurs later.
+Int = type(internal.I64)
+Small = type(internal.I8)
+inspect = fn(values: []Small) Int { 1 }
+
+sample = fn(x: Small) Int {
+    values = [x, 128]
+    inspect(values)
+}

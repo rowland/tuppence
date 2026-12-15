@@ -5,6 +5,13 @@ This is the implementation checklist for the intermediate representation describ
 dependencies rather than by document section. A box should be checked only when the
 implementation, focused tests, and readable dumps or diagnostics are present.
 
+## Array integration coverage
+
+- [x] Review array inference, templates, computed-local identity and failures in
+  [source fixtures and checked dumps](tup/ir/testdata/README.md). Run `make test-ir-goldens`.
+- [ ] Lower local initializers once at their definition and consume references in
+  the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
+
 ## Working rules
 
 - Keep semantic IR and executable SSA as separate representations.

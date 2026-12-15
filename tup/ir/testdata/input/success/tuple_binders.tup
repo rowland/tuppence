@@ -1,0 +1,5 @@
+# A constrained binder and an unconstrained binder in the same tuple.
+Pair[a: Add, b] = type(first: a, second: b)
+Add[x] = contract(
+    add[x] = fn(x, x) x
+)

@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
@@ -99,5 +100,46 @@ use = fn(n: Int) Int { take([n * 2,1]) }`)
 	a.Init.Elements[1].Constructor = 0
 	if p.Valid() {
 		t.Fatal("accepted missing constructor")
+	}
+}
+
+// Keep the complete example in the reviewed IR fixture, not a second Go string.
+func TestComputedArrayIdentity(t *testing.T) {
+	data, err := os.ReadFile("../ir/testdata/input/success/array_computed_alias.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := g.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 2 {
+		t.Fatal(err, d.Formatted)
+	}
+	a, b := p.Calls[0].Arguments[0].Array, p.Calls[1].Arguments[0].Array
+	if a == nil || b == nil || a.Local == 0 || a.Local != b.Local || a.Owner != b.Owner || a.Init != nil || b.Init != nil {
+		t.Fatal(a, b)
+	}
+	fn, ok := p.Functions.Find(a.Owner)
+	if !ok || len(fn.ArrayLocals) != 1 || fn.ReturnedArray != a.Local {
+		t.Fatal(fn)
+	}
+	a.Init = &fn.ArrayLocals[0].Init
+	if p.Calls[0].Arguments[0].Valid() || p.Valid() {
+		t.Fatal("accepted both reference and initializer")
+	}
+	a.Init = nil
+	a.Local++
+	if p.Valid() {
+		t.Fatal("accepted dangling reference")
+	}
+	a.Local--
+	if !p.Valid() {
+		t.Fatal("reference not restored")
+	}
+	fn.ArrayLocals[0].Init.Elements[1].Computation[2].Callee = 0
+	if p.Valid() {
+		t.Fatal("accepted unresolved multiplication")
 	}
 }

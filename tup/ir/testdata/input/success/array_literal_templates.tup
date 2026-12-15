@@ -1,0 +1,11 @@
+# Unlike a computed value, this literal template adapts at each use.
+Int = type(internal.I64)
+Small = type(internal.I8)
+pair = fn(values: [2]Small) Int { 1 }
+list = fn(values: []Int) Int { 2 }
+
+sample = fn() Int {
+    values = [1, 2]
+    first = pair(values)
+    list(values: values)
+}

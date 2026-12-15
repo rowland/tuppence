@@ -90,8 +90,7 @@ func (p IndexedProgram) arrayPrefixMatches(scope ScopeID, prefix ast.ArrayLitera
 
 func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) TypeID) *Diagnostic {
 	expr, _, ok := statementFreeBodyExpression(c.parsed)
-	// Preserve the existing single-evaluation return path for computed
-	// arrays. Across intervening statements only literal templates can replay.
+	computed := false
 	if !ok && c.parsed.Body != nil && c.parsed.Body.Body != nil {
 		body := c.parsed.Body.Body
 		result := body.Expression
@@ -104,6 +103,7 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		}
 		if lit := locals.literal(result); lit != nil {
 			expr, ok = lit, true
+			computed = parsedBareName(result) != "" && !templateArray(lit)
 		} else if len(body.Statements) == 1 {
 			bind, isBind := body.Statements[0].(*ast.Assignment)
 			if !isBind || bind.Mut {
@@ -141,13 +141,22 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		}
 	}
 	builder := arrayBuilder{owner: fn, p: p, scope: scope, add: add, cache: arrayConstructors{}}
-	id, a, d := builder.build(lit, fn.Result)
+	target := fn.Result
+	if computed && fn.ResultPending {
+		target = p.arrayUseContext(c, lit)
+	}
+	id, a, d := builder.build(lit, target)
 	if d != nil {
 		return d
 	}
 	for i := range p.Functions {
 		if p.Functions[i].ID == fn.ID {
-			p.Functions[i].BodyArray = a
+			if computed {
+				p.bindArray(fn.ID, id, *a)
+				p.Functions[i].ReturnedArray = a.Origin.Primary.Start
+			} else {
+				p.Functions[i].BodyArray = a
+			}
 			p.Functions[i].Result = id
 			p.Functions[i].ResultPending = false
 			break

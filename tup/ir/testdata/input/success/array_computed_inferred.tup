@@ -1,0 +1,12 @@
+# A later concrete use supplies the context before the result defaults.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn(x: Small) _ {
+    values = [x, 127]
+    alias = values
+    checked = inspect(alias)
+    values
+}
+
+inspect = fn(values: [2]Small) Int { 1 }

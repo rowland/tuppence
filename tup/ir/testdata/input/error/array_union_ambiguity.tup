@@ -1,0 +1,7 @@
+# Both variants fit. Int is not a member, so declaration order cannot decide.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Wide = type(internal.I16)
+Choice = Small | Wide
+
+sample = fn(x: Wide) []Choice { [x, 1] }

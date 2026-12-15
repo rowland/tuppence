@@ -152,6 +152,15 @@ func (p IndexedProgram) Dump() string {
 			fmt.Fprintf(&out, "{%q %d storage=%d default=%d}", parameter.Name, parameter.Type, parameter.Storage, parameter.Default)
 		}
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
+		for _, local := range function.ArrayLocals {
+			fmt.Fprintf(&out, " array_local@%d type=%d length=%d fill=%t", local.Init.Origin.Primary.Start, local.Type, local.Init.Length, local.Init.Fill)
+			for _, e := range local.Init.Elements {
+				dumpArrayElement(&out, e)
+			}
+		}
+		if function.ReturnedArray != 0 {
+			fmt.Fprintf(&out, " return_local@%d", function.ReturnedArray)
+		}
 		if a := function.BodyArray; a != nil {
 			fmt.Fprintf(&out, " array_init length=%d fill=%t", a.Length, a.Fill)
 			if g := a.Generator; g != nil {
@@ -276,7 +285,9 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
-			if a := argument.Array; a != nil {
+			if a := argument.Array; a != nil && a.Local != 0 {
+				fmt.Fprintf(&out, ":array_ref owner=%d local@%d", a.Owner, a.Local)
+			} else if a != nil && a.Init != nil {
 				fmt.Fprintf(&out, ":array owner=%d length=%d fill=%t", a.Owner, a.Init.Length, a.Init.Fill)
 				for _, e := range a.Init.Elements {
 					dumpArrayElement(&out, e)

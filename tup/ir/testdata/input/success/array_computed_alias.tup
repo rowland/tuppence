@@ -1,0 +1,13 @@
+# Only one multiplication and one array construction. Both calls and the
+# return refer to the same value, including through the alias.
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn(n: Int) []Int {
+    values = [n, n * 2, 3]
+    alias = values
+    first = inspect(alias)
+    second = inspect(values)
+    alias
+}

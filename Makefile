@@ -38,6 +38,11 @@ goldens:
 test-goldens:
 	cd tup && go test ./parse -run TestTopLevelGoldenFixtures
 
+# Verify single- and multi-module semantic snapshots without rewriting them.
+.PHONY: test-ir-goldens
+test-ir-goldens:
+	cd tup && go test ./ir -run '^TestIR(Multi)?Fixtures$$' -count=1
+
 # Refresh the curated parser error golden outputs.
 error-goldens:
 	cd tup && UPDATE_ERROR_GOLDENS=1 go test ./parse -run TestErrorGoldenFixtures

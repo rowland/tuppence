@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Wide = type(internal.I16)
+Choice = Small | Wide
+Defaultable = Wide | Int
+
+unique = fn() []Choice { [-129, 256] }
+defaulted = fn(x: Wide) []Defaultable { [x, 1] }

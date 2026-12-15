@@ -23,6 +23,9 @@ type CallArgument struct {
 // Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if v := a.Array; v != nil && (!v.Owner.Valid() || !a.Type.Valid() || (v.Local != 0) == (v.Init != nil)) {
+		return false
+	}
 	if a.Literal == LiteralBoolean {
 		if a.BooleanValue > 1 || a.LiteralNegated || a.LiteralOutOfIntegerRange {
 			return false

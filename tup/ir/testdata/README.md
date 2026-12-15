@@ -1,0 +1,39 @@
+# Reviewing semantic changes
+
+Run `make test-ir-goldens` at the repository root. The single-module suite parses
+`input/{success,error}/*.tup`, checks the resulting semantic snapshot and compares
+its dump and formatted diagnostics with `output/{success,error}/*.txt`. Negative
+cases also pin the diagnostic codes beside the source. `multi/` exercises module
+boundaries. These are **not** execution tests.
+
+## Start with these two programs
+
+- [Literal template](input/success/array_literal_templates.tup): the two calls
+  construct different arrays from the same literal. In the [dump](output/success/array_literal_templates.txt),
+  each argument has its own `:array` with its own element constructors.
+- [Computed value](input/success/array_computed_alias.tup): look for **one**
+  `array_local@` containing `mul`, **two** `array_ref` uses and a `return_local@`
+  with the same offset in the [dump](output/success/array_computed_alias.txt).
+  The offset identifies the initializer within its owning function, not a memory
+  address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
+  the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
+
+## More examples
+
+| Question | Source |
+| --- | --- |
+| Where does the expected type come from? | [Concrete call](input/success/array_computed_context.tup), [inferred return](input/success/array_computed_inferred.tup), [rejected overload](input/success/array_computed_overload.tup) |
+| When do siblings influence a literal? | [Inferred vs contextual and heterogeneous arrays](input/success/array_inference.tup) |
+| Which union member is selected? | [Unique fit and lexical default](input/success/array_union_selection.tup), [ambiguous](input/error/array_union_ambiguity.tup) |
+| Which operations initialize elements? | [Fill, ragged rows, reservation and generator](input/success/array_shapes.tup) |
+| What gets resolved at specialization? | [Receiver chain and helper](input/success/bounded_chain.tup), [tuple binders](input/success/tuple_binders.tup), [unknown bound](input/error/tuple_unknown_bound.tup) |
+| Which types must a loop step preserve? | [Matching slots](input/success/bounded_loop.tup), [swapped slots](input/error/bounded_loop_step.tup) |
+
+For new behavior, add a short standalone source and any expected codes first.
+Run the case before editing the checker. Regenerate only the intended snapshot,
+then inspect it and rerun without the update flag. For example, from `tup/`:
+
+```sh
+UPDATE_IR_GOLDEN=1 go test ./ir -run '^TestIRFixtures$/success/^array_computed_alias$' -count=1
+go test ./ir -run '^TestIRFixtures$/success/^array_computed_alias$' -count=1
+```

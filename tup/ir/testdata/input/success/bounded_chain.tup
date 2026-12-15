@@ -1,0 +1,18 @@
+# The receiver operation comes from the contract; twice is a lexical helper.
+Int = type(internal.I64)
+Word = type(internal.I16)
+Magnitude[a] = contract(
+    add[a] = fn(a, a) a
+)
+Digits[a] = Magnitude[a] | contract(
+    mod[a] = fn(a, Int) a
+)
+
+digit[t: Digits] = fn(x: t, base: Int) t {
+    result = x.mod(base).twice()
+    result
+}
+twice[u: Magnitude] = fn(y: u) u { y + y }
+add = fn(x: Word, y: Word) Word { internal.add(x.0, y.0) }
+mod = fn(x: Word, base: Int) Word { internal.mod(x.0, base.0) }
+use = fn(x: Word, base: Int) Word { digit(x, base) }

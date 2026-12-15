@@ -1,0 +1,2 @@
+# Contract lookup is lexical, not a new implicit binder.
+Box[a: Missing] = type(value: a)

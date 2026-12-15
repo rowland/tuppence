@@ -1,0 +1,65 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Small declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
+  3 kind=1 name=Int declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  4 kind=1 name=Float declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=F64
+  5 kind=1 name=Byte declaration=5 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
+  1610614273 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=5 elements=[] error_placeholder=false fixed_length=false length=0
+  6 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[1610614273] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 3] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379841 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379843 kind=3 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[6 6] error_placeholder=false fixed_length=false length=0 element_names=["foo" "bar"]
+  1929379844 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[3 6 4 1929379843] error_placeholder=false fixed_length=false length=0
+  1929379845 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379844 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+  1358956033 scope=1 name=Byte type=5 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Small:2,Int:3,Float:4,Byte:5,String:6,new:7,inferred:8,contextual:9,mixed:10,new:11,new:12,new:13]
+declarations:
+  2 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=64 declaration_origin_end=89 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=90 declaration_origin_end=114 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Float owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=115 declaration_origin_end=141 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=142 declaration_origin_end=166 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=167 declaration_origin_end=188 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=6 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=180 declaration_origin_end=188 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=inferred owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=190 declaration_origin_end=229 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=contextual owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=230 declaration_origin_end=277 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=mixed owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=278 declaration_origin_end=340 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=90 declaration_origin_end=114 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=64 declaration_origin_end=89 declaration_origin_derived_from=[]
+  13 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=115 declaration_origin_end=141 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=7 parameters=[{"" 1610614273 storage=0 default=0}] result=6 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[6 1610614273] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=8 parameters=[{"x" 2 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 array_init length=3 fill=false [2[ parameter:x:2]] [3 "1" ctor=5] [3 "2" ctor=5]
+  3 declaration=9 parameters=[{"x" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379840 2] generic_parameters=[] any=false cast=false storage=0 array_init length=3 fill=false [2[ parameter:x:2]] [2 "1" ctor=6] [2 "2" ctor=6]
+  4 declaration=10 parameters=[] result=1929379845 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 array_init length=4 fill=false [3 "1" ctor=5] [6 "\"x\"" ctor=0] [4 "123.456" ctor=7] [1929379843 [6 label="foo" "\"foo\"" ctor=0] [6 label="bar" "\"bar\"" ctor=0]]
+  5 declaration=11 parameters=[{"" 0 storage=4 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+  6 declaration=12 parameters=[{"" 0 storage=1 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=1
+  7 declaration=13 parameters=[{"" 0 storage=11 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=11
+aliases:
+  declaration=6 target=6
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

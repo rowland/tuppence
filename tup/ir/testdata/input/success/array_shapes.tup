@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+
+fill = fn() [8]Int { [8]Int[0] }
+rows = fn() _ { [[1], [2, 3]] }
+reserve = fn(n: Int) []Int { array(Int, n) }
+indices = fn(n: Int) []Int { array(Int, n) { |i| i } }

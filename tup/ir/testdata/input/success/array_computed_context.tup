@@ -1,0 +1,10 @@
+# The first use supplies both the fixed length and the type of 127.
+Int = type(internal.I64)
+Small = type(internal.I8)
+inspect = fn(values: [2]Small) Int { 1 }
+
+sample = fn(x: Small) Int {
+    values = [x, 127]
+    first = inspect(values)
+    inspect(values)
+}

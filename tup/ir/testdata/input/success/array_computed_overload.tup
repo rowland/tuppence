@@ -1,0 +1,13 @@
+# The rejected candidate must not commit its [2]Int shape for values.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Int
+List = []Int
+
+pick[Int, Pair, Small] = fn(values: Pair, limit: Small) Int { 1 }
+pick[Int, List, Int] = fn(values: List, limit: Int) Int { 2 }
+
+sample = fn(n: Int) Int {
+    values = [n, 0]
+    pick(values, 256)
+}

@@ -542,6 +542,9 @@ func (p IndexedProgram) Valid() bool {
 		validOperationTerm := func(id TypeID) bool {
 			return id == function.Result && produced[id] || p.validTypeForGenericOwner(id, function.Declaration, seenTypes, false)
 		}
+		if !p.validArrayLocals(function, declaration.Scope) {
+			return false
+		}
 		if function.BodyArray != nil && !p.validArrayReturn(function, declaration.Scope) {
 			return false
 		}

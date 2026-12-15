@@ -1,21 +1,23 @@
 package ir
 
 import (
-	"github.com/rowland/tuppence/tup/ast"
 	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
 )
 
 // ArrayOperand keeps construction evidence at the use, not on a shared
 // template. A local literal's source span may precede the call.
 type ArrayOperand struct {
 	Owner FunctionID
-	Init  ArrayInit
+	Local uint32 // Nonzero refers to one owner-local computation instead of Init.
+	Init  *ArrayInit
 }
 
 func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool {
 	a := arg.Array
 	fn, ok := p.Functions.Find(a.Owner)
-	if !ok || fn.Generic || !fn.Origin.Primary.contains(a.Init.Origin.Primary) || !fn.Origin.Primary.contains(call.Origin.Primary) {
+	if !ok || fn.Generic || !fn.Origin.Primary.contains(call.Origin.Primary) {
 		return false
 	}
 	decl, ok := p.Declarations.Find(fn.Declaration)
@@ -29,8 +31,15 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	if call.Scope != scope {
 		return false
 	}
+	if a.Local != 0 {
+		local := fn.arrayLocal(a.Local)
+		return local != nil && local.Init.Origin.Primary.End <= call.Origin.Primary.Start && p.sameArrayShape(local.Type, arg.Type) && a.Init == nil
+	}
+	if a.Init == nil || !fn.Origin.Primary.contains(a.Init.Origin.Primary) {
+		return false
+	}
 	t, ok := p.Types.Find(arg.Type)
-	return ok && p.validArrayInit(fn, &a.Init, t, scope, arrayConstructors{})
+	return ok && p.validArrayInit(fn, a.Init, t, scope, arrayConstructors{})
 }
 
 type arrayLocals map[string]*ast.ArrayLiteral
@@ -48,17 +57,28 @@ func templateArray(a *ast.ArrayLiteral) bool {
 		return false
 	}
 	for _, e := range a.Elements {
-		if row, ok := e.(*ast.ArrayLiteral); ok {
-			if !templateArray(row) {
-				return false
-			}
-			continue
-		}
-		if _, _, ok := arrayScalar(e); !ok {
+		if !templateElement(e) {
 			return false
 		}
 	}
 	return true
+}
+
+func templateElement(e ast.Expression) bool {
+	switch value := e.(type) {
+	case *ast.ArrayLiteral:
+		return templateArray(value)
+	case *ast.TupleLiteral:
+		for _, m := range value.Members {
+			if m == nil || !templateElement(m.Value) {
+				return false
+			}
+		}
+		return true
+	default:
+		_, _, ok := arrayScalar(e)
+		return ok
+	}
 }
 
 func (l arrayLocals) observe(stmt ast.Node, owner Function) {
@@ -75,7 +95,7 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) {
 		name := id.Name
 		_, seen := l[name]
 		l[name] = nil
-		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && templateArray(value) {
+		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && value != nil && value.Initializer == nil {
 			l[name] = value
 		}
 	}
@@ -120,9 +140,11 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 		return false
 	}
 	var literals []*ast.ArrayLiteral
+	var computed []bool
 	args, curry, ok := lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
 		lit := locals.literal(e)
 		literals = append(literals, lit)
+		computed = append(computed, lit != nil && parsedBareName(e) != "" && !templateArray(lit))
 		if lit != nil {
 			return CallArgument{}, true
 		}
@@ -186,6 +208,29 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 				continue
 			}
 			target := candidate.Parameters[slots[i]].Type
+			if computed[i] {
+				key := parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start
+				local, _ := trial.Functions.Find(owner)
+				if prior := local.arrayLocal(key); prior != nil {
+					if !trial.sameArrayShape(prior.Type, target) {
+						d := parsedCallDiagnostic(call.Origin, "ARRAY_LOCAL_CONFLICT", "computed array already has a different array type")
+						failure = &d
+						valid = false
+						break
+					}
+				} else {
+					_, init, d := builder.build(lit, target)
+					if d != nil {
+						failure = d
+						valid = false
+						break
+					}
+					trial.bindArray(owner, target, *init)
+				}
+				probe.Arguments[i].Type = target
+				probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Local: key}
+				continue
+			}
 			_, init, d := builder.build(lit, target)
 			if d != nil {
 				failure = d
@@ -193,7 +238,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 				break
 			}
 			probe.Arguments[i].Type = target
-			probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Init: *init}
+			probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Init: init}
 		}
 		if !valid {
 			continue
