@@ -152,6 +152,12 @@ func (p IndexedProgram) Dump() string {
 			fmt.Fprintf(&out, "{%q %d storage=%d default=%d}", parameter.Name, parameter.Type, parameter.Storage, parameter.Default)
 		}
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
+		if a := function.BodyArray; a != nil {
+			fmt.Fprintf(&out, " array_init length=%d fill=%t", a.Length, a.Fill)
+			for _, e := range a.Elements {
+				fmt.Fprintf(&out, " [%d %q ctor=%d]", e.Type, e.Text, e.Constructor)
+			}
+		}
 		if function.BodyReference.Valid() {
 			fmt.Fprintf(&out, " body_reference=%d", function.BodyReference)
 		}

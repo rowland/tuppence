@@ -900,7 +900,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	for i := range pending {
 		c := &pending[i]
 		var d *Diagnostic
-		if c.integerSwitch != nil {
+		if c.function.ID.Valid() && !c.invalidBody && !c.function.Generic {
+			d = staged.checkArrayReturn(c)
+		} else if c.integerSwitch != nil {
 			d = staged.checkIntegerSwitch(c)
 		} else if c.guardedTerm.Valid() {
 			d = staged.checkGuardedBody(c, func(array Type) TypeID {

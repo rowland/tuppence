@@ -28,6 +28,13 @@ func (ctx *parserContext) Size(tokens []tok.Token) (size ast.Size, remainder []t
 //               | "[" [ array_members ] "]" .
 
 func (ctx *parserContext) ArrayLiteral(tokens []tok.Token) (arr *ast.ArrayLiteral, remainder []tok.Token, err error) {
+	defer func() {
+		if arr != nil && err == nil {
+			first := ctx.skipTrivia(tokens)[0]
+			last := tokens[len(tokens)-len(remainder)-1]
+			arr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+		}
+	}()
 	remainder = ctx.skipTrivia(tokens)
 
 	if fixedSizeArray, remainder2, fixedErr := ctx.fixedSizeArrayLiteralType(remainder); fixedErr == nil {

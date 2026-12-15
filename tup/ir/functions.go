@@ -108,6 +108,7 @@ type Function struct {
 	// BodyTuple is a positional tuple of direct references, in source order.
 	// A non-nil value with no members is the empty tuple. It is not a result type.
 	BodyTuple *TupleBody
+	BodyArray *ArrayInit // Direct array construction, not a sequence of appends.
 	// BodyConstructor is the generated or default constructor that semantically
 	// wraps BodyTuple members into the declared result type.
 	BodyConstructor FunctionID

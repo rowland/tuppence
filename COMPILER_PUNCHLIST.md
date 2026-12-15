@@ -1,5 +1,8 @@
 # Compiler driver punch list
 
+Array semantics, implementation order and storage constraints: [ARRAYS.md](ARRAYS.md).
+Pause the formatter tail until the underlying array operations are available.
+
 Baseline 480ef2b: main.go parses independent filenames. parse.Module appends
 items; the caller must add sources. The grammar permits import expressions
 inside bodies and inline types. IR CollectModuleImports alone only sees named

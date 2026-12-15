@@ -1,0 +1,79 @@
+# Arrays: decisions and implementation queue
+
+Read alongside SPECIFICATION.md and IR_OWNERSHIP.md. This is a design and a
+tracking list, not a claim that the runtime exists. Check items only with a
+positive case, rejection tests, snapshot validation and the module test gates.
+
+## Language boundary
+
+* One element type, potentially an anonymous union. `Int[1,2,"x"]` is invalid;
+  `[1,2,"x"]` defaults to `[](Int | String)` (notation here describes the
+  semantic type). Use context before defaulting. Anonymous tuples participate
+  without a named declaration. Defer flow inference for `a = mut []` followed
+  by heterogeneous appends; do not default it to Any.
+* Fixed `[N]T` has length in its type. Dynamic `[]T` and slices are the same
+  semantic type. Allow compact inline fixed values even inside dynamic arrays.
+  Do not attach a descriptor to every IPv4 address. An escaping fixed-to-slice
+  conversion must preserve lifetime. No new literal-with-reserve syntax.
+* The array itself is the construction vehicle for collections. Use ordinary
+  constructors taking an array or rest arguments; no separate builder protocol.
+  A compatible anonymous return value may construct the named result; this
+  does not give a tuple its field's operations. String wraps []Byte explicitly,
+  permits binary bytes and is counted. Rune stays an alias. Defer CString and
+  short-string representations.
+* `<<`/`>>` map to shl/shr, appending/prepending one element. Compound forms
+  rebind mutable bindings. Nested arrays append an array only as one element.
+  Keep one generic per name: use index2, index3, with2, with3. Ordinary index
+  and with are fallible. Begin compiler safe-index proofs with constant fixed
+  indices; user-defined safe_index can define its own fallback.
+* Clamp requested capacity to [0, limit] before unsafe arithmetic. Limit, actual
+  exhaustion policy (likely process panic), growth past limit and whether to
+  keep public cap are open. Do not expose reuse or ARC counts through cap.
+
+## Lowering constraints
+
+Evaluate initializers in source order except for unobservable pure optimizations.
+Reserve unpublished storage once; initialize known slots directly, never by
+repeated append, bounds or uniqueness checks. Publish only on success. A fill
+is a single evaluation, not N evaluations. Track a managed initialized prefix
+at exits (static count for straight-line stores, iteration index for loops).
+Drop outstanding temporaries, initialized owners and allocation exactly once.
+Do not require a temporary per slot. Transfer owned results; retain borrowed
+ones as needed. Scalar tables need no per-store length updates; constants can
+use static data or bulk copies. Distinguish immortal backing (especially string
+literals) from ordinary ARC storage; sentinel versus tag is not settled.
+
+Share element operations/layout metadata across length-specific type entries.
+Keep semantic identity independent of location. Break recursive layout cycles
+with indirection. Support caller-provided result storage, escape analysis,
+configurable stack limits and per-alternative inline/boxed union representations.
+Use absolute waste and size ratios together: test Byte | Int32, 512/1024-byte
+alternatives, a rare large alternative and a homogeneous 1024-byte array.
+A representation bit in a tag is an option, not a second semantic type.
+
+Slices retain the backing owner, not an interior pointer alone. Consider compact
+indices. On exclusive ownership, reclaim unused ends or recenter elements for
+append/prepend. Preserve every live alias and account for managed slots outside
+the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
+
+## Ordered slices
+
+- [x] A1. Direct, statement-free, nongeneric array returns (TestArrayResult,
+  TestArrayInitIntegrity): explicit and contextual fixed/dynamic shapes,
+  source-ordered literal elements, fixed counts and fill, typed empties. Record
+  constructor evidence, not synthetic shl calls. Reject corrupt IR.
+- [ ] A2. Infer concrete element types and anonymous unions for uncontextualized
+  literals. Preserve source order; deduplicate types, not values. Include tuples.
+- [ ] A3. Nested arrays, computed expressions, block initialization, locals and
+  contextual constructors. Check fixed conversions and rest calls separately.
+- [ ] B. Lower initialization to storage plans by managedness, constant data and
+  exits. Test early returns at each slot and in loops before enabling reuse.
+- [ ] C. Backing ownership, static data, views, layout decisions and C emission.
+  Exercise alias retention, element destruction and overflow under sanitizers.
+- [ ] D. Core length, indexing, with, shifts, slices, concatenation, reverse,
+  multidimensional helpers and explicit string delegation. Resume format_int.
+- [ ] Stretch: mutable empty-array flow inference, broader proofs, compact strings.
+
+From the repo root run make test-goldens test, then go test ./... -count=1
+and go vet ./... in tup and tools/tupls. Probe both CLI modes on ../lib/core
+from tup. Distinguish checking from execution. Use TUP_UBSAN=1 for C tests.
