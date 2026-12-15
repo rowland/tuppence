@@ -1,0 +1,23 @@
+# Each argument alone fits either shape, but only (List, Pair) fits both calls.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Number = Small | Int
+Pair = [2]Int
+List = []Int
+Numbers = []Number
+MixedPair = [2]Number
+
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+link[Int, Pair, List] = fn(a: Pair, b: List) Int { 5 }
+link[Int, List, Pair] = fn(a: List, b: Pair) Int { 6 }
+join[Int, Pair, Pair] = fn(a: Pair, b: Pair) Int { 7 }
+join[Int, List, Pair] = fn(a: List, b: Pair) Int { 8 }
+join[Int, List, List] = fn(a: List, b: List) Int { 9 }
+
+sample = fn(x: Int) Int {
+    a = [x, 1]
+    b = [x, 2]
+    first = link(a, b)
+    join(a, b)
+}

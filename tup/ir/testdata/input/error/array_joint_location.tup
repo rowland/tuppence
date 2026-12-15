@@ -1,0 +1,20 @@
+# The second use rules out both candidates. Do not blame the final call.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Number = Small | Int
+Pair = [2]Int
+List = []Int
+Numbers = []Number
+MixedPair = [2]Number
+
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+send[Int, Numbers] = fn(values: Numbers) Int { 3 }
+send[Int, MixedPair] = fn(values: MixedPair) Int { 4 }
+
+sample = fn(x: Int) Int {
+    values = [x, 1]
+    first = pick(values)
+    next = send(values)
+    pick(values)
+}

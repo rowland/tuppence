@@ -157,10 +157,17 @@ func (p IndexedProgram) arrayProbe() IndexedProgram {
 }
 
 func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, infer func() arrayContexts) bool {
-	handled, ambiguous := p.tryArrayCall(call, node, owner, locals, nil)
+	handled, ambiguous := p.tryArrayCall(call, node, owner, locals, nil, nil)
 	if ambiguous && infer != nil {
-		if hints := infer(); len(hints) > 0 {
-			handled, ambiguous = p.tryArrayCall(call, node, owner, locals, hints)
+		hints := infer()
+		if report, conflict := hints.conflicts[call.Origin.Primary]; conflict {
+			if report {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_LOCAL_CONFLICT", "no common array type satisfies these calls"))
+			}
+			return true
+		}
+		if len(hints.shapes) > 0 {
+			handled, ambiguous = p.tryArrayCall(call, node, owner, locals, hints.shapes, nil)
 		}
 	}
 	if ambiguous {
@@ -171,7 +178,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 
 // Ambiguity publishes neither a candidate nor a diagnostic until the caller
 // has had a chance to propagate constraints from other uses of this binding.
-func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, contexts arrayContexts) (handled, unresolved bool) {
+func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
 	if node.Arguments == nil {
 		return false, false
 	}
@@ -286,6 +293,12 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 		}
 		if !valid {
 			continue
+		}
+		if choices != nil {
+			if distance < best {
+				choices.rows = nil
+			}
+			choices.add(probe)
 		}
 		if distance == best {
 			if !sameArrayTargets(selected, probe) {

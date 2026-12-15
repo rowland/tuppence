@@ -1,0 +1,20 @@
+# Reversing the calls leaves the same inferred List result.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Number = Small | Int
+Pair = [2]Int
+List = []Int
+Numbers = []Number
+MixedPair = [2]Number
+
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+send[Int, Numbers] = fn(values: Numbers) Int { 3 }
+send[Int, List] = fn(values: List) Int { 4 }
+
+sample = fn(x: Int) _ {
+    values = [x, 1]
+    first = send(values)
+    second = pick(values)
+    values
+}

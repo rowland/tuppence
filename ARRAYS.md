@@ -93,7 +93,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3g. Propagate concrete array shapes through ambiguous straight-line
   calls on shared computed bindings. Check chained constraints, aliases, source
   order, conflicts and unanchored ambiguity (`array_multiuse_*` fixtures).
-- [ ] A3h. Joint inference when no call independently fixes a shape,
+- [x] A3h. Joint inference by intersecting viable concrete call shapes until
+  stable. Preserve correlated arguments and report empty intersections. See
+  `array_joint_*` and TestJointArrayUses. No exhaustive cyclic search.
+- [ ] A3i. Extend beyond the straight-line immutable subset:
   mutable locals, nested calls and generic formals, early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.

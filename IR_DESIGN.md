@@ -660,8 +660,13 @@ Probe calls with their visible bindings on a disposable snapshot. Revisit
 ambiguous sites while a pass adds at least one binding. Only determined shapes
 constrain the source-order pass; an unresolved use cannot be resolved by
 prematurely defaulting an inferred result. Publish calls and constructors only
-in the ordinary pass, keeping one initializer per binding. This propagation
-does not search combinations of mutually ambiguous overloads.
+in the ordinary pass, keeping one initializer per binding. When concrete propagation
+stalls, retain each viable overload as a row mapping computed bindings to
+array shapes. Group calls sharing bindings and discard a row if another call
+has no compatible row across all shared arguments. Repeat only while rows
+are removed. Publish only shapes on which the surviving rows agree. An empty
+set yields a conflict, not a fallback to a default or a less visible candidate.
+This is pairwise consistency, not exhaustive search over cyclic constraints.
 
 ## 7. Call resolution and generic elaboration
 

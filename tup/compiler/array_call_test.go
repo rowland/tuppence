@@ -239,3 +239,63 @@ func TestArrayMultiUseResolution(t *testing.T) {
 		})
 	}
 }
+func TestJointArrayUses(t *testing.T) {
+	for _, tc := range []struct{ name, calls, shapes string }{
+		{"shared", "pick send", "LL"},
+		{"reversed", "send pick", "LL"},
+		{"chain", "pick link pick send", "PLPLL"},
+		{"correlated", "link join", "LPLP"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile("../ir/testdata/input/success/array_joint_" + tc.name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := graph.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			names := strings.Fields(tc.calls)
+			if len(p.Calls) != len(names) {
+				t.Fatal(p.Calls)
+			}
+			var shapes strings.Builder
+			seen := map[uint32]bool{}
+			for i, call := range p.Calls {
+				if call.Name != names[i] || len(p.FindCallCandidates(call)) != 1 {
+					t.Fatal(call)
+				}
+				for _, arg := range call.Arguments {
+					if arg.Array == nil || arg.Array.Local == 0 || arg.Array.Init != nil {
+						t.Fatal(arg)
+					}
+					seen[arg.Array.Local] = true
+					pair, _ := p.ResolveTypeName(call.Scope, "Pair")
+					list, _ := p.ResolveTypeName(call.Scope, "List")
+					switch arg.Type {
+					case pair:
+						shapes.WriteByte('P')
+					case list:
+						shapes.WriteByte('L')
+					default:
+						t.Fatal("unexpected array type", arg.Type)
+					}
+				}
+			}
+			if shapes.String() != tc.shapes {
+				t.Fatal(shapes.String(), tc.shapes)
+			}
+			fn, _ := p.Functions.Find(p.Calls[0].Arguments[0].Array.Owner)
+			if len(fn.ArrayLocals) != len(seen) {
+				t.Fatal("unexpected initializer count", fn.ArrayLocals)
+			}
+			if tc.name == "reversed" && (fn.ResultPending || fn.ReturnedArray != p.Calls[0].Arguments[0].Array.Local) {
+				t.Fatal("lost inferred return")
+			}
+		})
+	}
+}

@@ -63,7 +63,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 	locals := arrayLocals{}
 	var contexts arrayContexts
 	infer := func() arrayContexts {
-		if contexts == nil {
+		if contexts.shapes == nil {
 			contexts = p.arrayUseContexts(irFn, callScope, declaration.Body.Body)
 		}
 		return contexts

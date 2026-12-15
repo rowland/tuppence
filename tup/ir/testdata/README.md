@@ -18,6 +18,19 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## When neither call decides alone
+
+[Shared shape](input/success/array_joint_shared.tup) accepts `Pair` or `List`
+at `pick`, and `Numbers` or `List` at `send`. In the [dump](output/success/array_joint_shared.txt)
+both calls refer to one `List` initializer. Compare [reversed order and inferred
+return](input/success/array_joint_reversed.tup), a [chain](input/success/array_joint_chain.tup)
+and [correlated arguments](input/success/array_joint_correlated.tup), where
+only `(List, Pair)` is common to both calls.
+
+Negative cases: [disjoint sets](input/error/array_joint_disjoint.tup),
+[three-way conflict](input/error/array_joint_three.tup), [diagnostic location](input/error/array_joint_location.tup)
+and [independent template uses](input/error/array_joint_template.tup).
+
 ## Resolving an earlier overloaded call
 
 Compare [pick before list](input/success/array_multiuse_later.tup) with

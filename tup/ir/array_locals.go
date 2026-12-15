@@ -67,13 +67,18 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 // Resolve computed bindings on a disposable snapshot. Only shape IDs escape:
 // calls, diagnostics, constructors and initializers are published by the real
 // source-order walk. A retry must learn at least one new binding to continue.
-type arrayContexts map[uint32]TypeID
+type arrayShapes map[uint32]TypeID
+type arrayContexts struct {
+	shapes    arrayShapes
+	conflicts map[Span]bool // All sites in a conflict; true reports it once.
+}
 
 func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.BlockBody) arrayContexts {
 	type use struct {
-		call   CallExpr
-		node   *ast.FunctionCall
-		locals arrayLocals
+		call    CallExpr
+		node    *ast.FunctionCall
+		locals  arrayLocals
+		choices arrayChoices
 	}
 	var pending []use
 	locals := arrayLocals{}
@@ -100,7 +105,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 			return
 		}
 		call := CallExpr{Scope: scope, Origin: parsedFunctionOriginNode(node, p.SourceFiles), Qualifier: qualifier, Name: name}
-		pending = append(pending, use{call, node, visible})
+		pending = append(pending, use{call: call, node: node, locals: visible})
 	}
 	for _, stmt := range body.Statements {
 		walkParsedCallSites(stmt, collect)
@@ -114,7 +119,8 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		retry := pending[:0]
 		for _, u := range pending {
 			n := len(p.Diagnostics)
-			_, ambiguous := p.tryArrayCall(u.call, u.node, fn.ID, u.locals, nil)
+			u.choices = arrayChoices{site: u.call.Origin.Primary}
+			_, ambiguous := p.tryArrayCall(u.call, u.node, fn.ID, u.locals, nil, &u.choices)
 			if ambiguous {
 				retry = append(retry, u)
 			}
@@ -126,18 +132,22 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 			break
 		}
 	}
-	types := arrayContexts{}
+	types := arrayShapes{}
 	// A zero entry means an unresolved use, not absence of context. Do not
 	// default an inferred return to a dynamic array to break such a tie.
+	var choices []arrayChoices
 	for _, u := range pending {
-		for _, e := range u.locals {
-			types[parsedFunctionOriginNode(e, p.SourceFiles).Primary.Start] = 0
+		choices = append(choices, u.choices)
+		for key := range u.choices.rows[0] {
+			types[key] = 0
 		}
 	}
+	ctx := arrayContexts{shapes: types, conflicts: map[Span]bool{}}
+	p.intersectArrayUses(choices, ctx)
 	for _, local := range fn.ArrayLocals {
 		types[local.Init.Origin.Primary.Start] = local.Type
 	}
-	return types
+	return ctx
 }
 
 func (p IndexedProgram) arrayUseContext(c *pendingFunction, lit *ast.ArrayLiteral) (TypeID, bool) {
@@ -146,7 +156,7 @@ func (p IndexedProgram) arrayUseContext(c *pendingFunction, lit *ast.ArrayLitera
 		scope = body
 	}
 	types := p.arrayUseContexts(c.function, scope, c.parsed.Body.Body)
-	id, ok := types[parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start]
+	id, ok := types.shapes[parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start]
 	return id, ok
 }
 

@@ -1087,6 +1087,13 @@ reorder evaluation or construct the array again. An inferred result alone
 does not break a tie. Independent instantiations of a reusable literal
 template do not constrain one another.
 
+Two calls can also identify a unique type together. If one accepts `Pair` or
+`List` and another accepts `List` or `Numbers`, and all three shapes fit the
+initializer, the same computed value must be a `List`. With several arguments,
+the types must fit a single overload at each call; choices from different
+overloads cannot be mixed. If no common type exists, the uses conflict. If
+several remain, their order does not break the tie.
+
 ## Function Declaration
 
 ### Fully-qualified Names
