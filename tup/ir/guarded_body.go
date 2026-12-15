@@ -14,6 +14,7 @@ type guardedBodyChecker struct {
 	scope                        ScopeID
 	term, boolean, integer, text TypeID
 	names                        map[string]TypeID
+	calls                        []OpenCall
 }
 
 func (p *IndexedProgram) checkGuardedBody(c *pendingFunction) *Diagnostic {
@@ -39,6 +40,9 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction) *Diagnostic {
 		switch n := stmt.(type) {
 		case *ast.Assignment:
 			lhs, ok := n.Left.(*ast.OrdinalAssignmentLHS)
+			if ok && len(lhs.Identifiers) > 1 {
+				return fail(lhs.Identifiers[0], "cannot yet type-check a destructuring binding")
+			}
 			if !ok || n.Mut || lhs.RestOperator != nil || len(lhs.Identifiers) != 1 {
 				return fail(n, "expected a single immutable local binding")
 			}
@@ -78,11 +82,23 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction) *Diagnostic {
 	if g.expression(result) != g.fn.Result {
 		return fail(c.parsed, "cannot verify the final expression against the declared result")
 	}
+	if len(g.calls) > 0 {
+		for i := range p.Functions {
+			if p.Functions[i].ID == g.fn.ID {
+				p.Functions[i].OpenCalls = g.calls
+				break
+			}
+		}
+	}
 	return nil
 }
 
 func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 	switch n := e.(type) {
+	case *ast.FunctionCall:
+		return g.helperCall(n)
+	case *ast.IfExpression:
+		return g.conditional(n)
 	case *ast.IntegerLiteral:
 		arg, _, ok := fieldDefaultLiteral(n)
 		if ok && g.integer.Valid() {

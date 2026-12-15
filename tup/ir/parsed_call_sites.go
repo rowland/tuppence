@@ -61,6 +61,16 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 	genericBody := irFn.Generic
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	walkParsedCallSites(declaration.Body, func(site parsedCallSite) {
+		// Already checked and retained on the generic owner. A concrete
+		// CallExpr cannot contain the caller's open type parameter.
+		if len(irFn.OpenCalls) > 0 {
+			origin := parsedFunctionOriginNode(site.expr, p.SourceFiles)
+			for _, edge := range irFn.OpenCalls {
+				if edge.Origin.Primary == origin.Primary {
+					return
+				}
+			}
+		}
 		site.direct = site.expr == direct
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	})

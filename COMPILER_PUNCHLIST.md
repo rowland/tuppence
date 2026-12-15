@@ -137,8 +137,10 @@ and inspect binding evidence before expanding support.
 - [x] Preserve `!a` in checked `Numeric` requirements and reject plain or
   wrong-payload providers. `TestCoreIntegerFormatProviders` checks all eight
   callers and their operation evidence with a prefix-only formatter.
-- [ ] Check `max_chars` (bounded `max_digits` call and conditional addition),
-  then loop-carried types, indexing, append and `reverse`.
+- [x] Check `max_chars`, including conditional addition and the open call to
+  `max_digits`. Validate the target and substituted requirements on the owner.
+- [ ] Check the destructuring `for` binding: infer initial accumulator and
+  counter types, check condition and carried values, then indexing, append and `reverse`.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
 - [x] Retain the dividend type in mixed remainder, including checked success.

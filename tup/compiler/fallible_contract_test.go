@@ -58,7 +58,7 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		src := string(data)
 		// Isolate provider resolution from the still-unchecked formatter tail.
 		if filepath.Base(path) == "core-numeric.tup" {
-			prefix, _, ok := strings.Cut(src, "    max_chars =")
+			prefix, _, ok := strings.Cut(src, "    reversed, _ =")
 			if !ok {
 				t.Fatal("missing formatter boundary")
 			}
@@ -79,6 +79,20 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 	p, d, err := g.Check()
 	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
 		t.Fatal(err, d.Formatted)
+	}
+	helperChecked := false
+	for _, fn := range p.Functions {
+		decl, _ := p.Declarations.Find(fn.Declaration)
+		if decl.Name != "format_int" {
+			continue
+		}
+		if len(fn.OpenCalls) != 1 || fn.OpenCalls[0].Name != "max_digits" || fn.OpenCalls[0].Result != fn.Parameters[1].Type || fn.OpenCalls[0].TypeArgument != fn.Parameters[0].Type {
+			t.Fatal(fn.OpenCalls)
+		}
+		helperChecked = true
+	}
+	if !helperChecked {
+		t.Fatal("missing format_int")
 	}
 	checked := 0
 	for _, call := range p.Calls {

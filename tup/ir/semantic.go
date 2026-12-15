@@ -542,6 +542,11 @@ func (p IndexedProgram) Valid() bool {
 		validOperationTerm := func(id TypeID) bool {
 			return id == function.Result && produced[id] || p.validTypeForGenericOwner(id, function.Declaration, seenTypes, false)
 		}
+		for _, edge := range function.OpenCalls {
+			if !p.validOpenCall(function, edge) {
+				return false
+			}
+		}
 		for _, requirement := range function.Requirements {
 			// A named contract can contribute an origin from another file.
 			if !fileOwners[requirement.Origin.Primary.File].Valid() ||

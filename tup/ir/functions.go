@@ -86,6 +86,7 @@ func (r FieldProjectionRequirement) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
+	OpenCalls            []OpenCall // Definition-site calls with symbolic arguments, not concrete call sites.
 	ID                   FunctionID
 	Declaration          DeclID
 	Parameters           []FunctionParameter
@@ -132,7 +133,7 @@ type TupleBody struct {
 // Valid reports whether the function and its requirements are locally valid.
 func (f Function) Valid() bool {
 	if !f.ID.Valid() || !f.Declaration.Valid() || !f.Effect.Valid() || !f.Origin.Valid() ||
-		f.ResultPending && f.Result.Valid() || f.Generic && f.Any || !f.Generic && (len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
+		f.ResultPending && f.Result.Valid() || f.Generic && f.Any || !f.Generic && (len(f.OpenCalls) != 0 || len(f.Requirements) != 0 || len(f.FieldRequirements) != 0) {
 		return false
 	}
 	if f.Storage != 0 && (!f.Storage.Valid() || f.ResultPending || f.Generic || f.Cast || f.Effect != EffectPure || len(f.Parameters) != 1 || !f.Result.Valid() || !(f.Parameters[0].Type == f.Result && f.Parameters[0].Storage == 0 || f.Parameters[0].Storage == f.Storage && f.Parameters[0].Valid())) {
