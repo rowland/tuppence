@@ -18,6 +18,23 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Mutable array bindings
+
+Start with [snapshot](input/success/array_mut_snapshot.tup) and its
+[dump](output/success/array_mut_snapshot.txt). Each `array_local@` is a distinct
+initializer. The shared `mutable_root@` identifies the initial binding that fixes
+the type. The two calls see different values; the return sees the saved one.
+[Restore](input/success/array_mut_restore.tup) swaps the call order without
+creating a third initializer. Compare [contextual reassignment](input/success/array_mut_context.tup),
+[a fixed pair](input/success/array_mut_fixed.tup) and [reservation followed by generation](input/success/array_mut_generator.tup).
+
+- Binding errors: [immutable name](input/error/array_mut_immutable.tup),
+  [immutable alias](input/error/array_mut_alias.tup), [repeated mut](input/error/array_mut_redeclare.tup).
+- Type errors: [scalar](input/error/array_mut_scalar.tup), [different prefix](input/error/array_mut_prefix.tup),
+  [range](input/error/array_mut_range.tup), [fixed length](input/error/array_mut_length.tup).
+- Inference boundaries: [no template replay](input/error/array_mut_call.tup),
+  [untyped empty initializer](input/error/array_mut_empty.tup).
+
 ## When neither call decides alone
 
 [Shared shape](input/success/array_joint_shared.tup) accepts `Pair` or `List`

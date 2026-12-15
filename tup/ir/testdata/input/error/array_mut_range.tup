@@ -1,0 +1,9 @@
+# Unused reassignments must still fit the original element type.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn() Int {
+    values = mut Small[1]
+    values = [128]
+    1
+}

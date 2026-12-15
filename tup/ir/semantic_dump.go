@@ -154,6 +154,9 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		for _, local := range function.ArrayLocals {
 			fmt.Fprintf(&out, " array_local@%d type=%d length=%d fill=%t", local.Init.Origin.Primary.Start, local.Type, local.Init.Length, local.Init.Fill)
+			if local.MutableRoot != 0 {
+				fmt.Fprintf(&out, " mutable_root@%d", local.MutableRoot)
+			}
 			dumpGenerator(&out, &local.Init)
 			for _, e := range local.Init.Elements {
 				dumpArrayElement(&out, e)

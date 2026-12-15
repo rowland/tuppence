@@ -1,0 +1,8 @@
+# Only the first assignment introduces mut.
+Int = type(internal.I64)
+
+sample = fn() Int {
+    values = mut [1]
+    values = mut [2]
+    1
+}

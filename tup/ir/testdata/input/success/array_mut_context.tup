@@ -1,0 +1,13 @@
+# The declared element type survives a change of length and an empty reassignment.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+inspect = fn(values: []Small) Int { 1 }
+
+sample = fn() _ {
+    values = mut Small[]
+    values = [1, 127]
+    checked = inspect(values)
+    values = []
+    values
+}

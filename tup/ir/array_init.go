@@ -105,14 +105,18 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		if d != nil {
 			return d
 		}
-		computed = expr != nil && parsedBareName(result) != "" && !templateArray(expr)
+		if expr != nil && parsedBareName(result) != "" {
+			at := parsedFunctionOriginNode(expr, p.SourceFiles)
+			owner, _ := p.Functions.Find(fn.ID)
+			if owner.arrayLocal(at.Primary.Start) != nil {
+				return p.returnBoundArray(fn, at)
+			}
+			computed = !templateArray(expr)
+		}
 	}
 	lit, isArray := expr.(*ast.ArrayLiteral)
 	if !isArray && !isGenerator(expr) {
 		return nil
-	}
-	if computed && isGenerator(expr) {
-		return p.returnGeneratorLocal(fn, parsedFunctionOriginNode(expr, p.SourceFiles))
 	}
 	if !fn.ResultPending && !isGenerator(expr) {
 		if t, ok := p.Types.Find(fn.Result); !ok || t.Kind != TypeArray {
@@ -134,7 +138,7 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 	for i := range p.Functions {
 		if p.Functions[i].ID == fn.ID {
 			if computed {
-				p.bindArray(fn.ID, id, *a)
+				p.bindArray(fn.ID, ArrayLocal{Type: id, Init: *a})
 				p.Functions[i].ReturnedArray = a.Origin.Primary.Start
 			} else {
 				p.Functions[i].BodyArray = a

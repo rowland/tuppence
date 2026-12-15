@@ -1,0 +1,8 @@
+# A scalar cannot replace an array, even when the result goes unread.
+Int = type(internal.I64)
+
+sample = fn() Int {
+    values = mut [1]
+    values = 2
+    1
+}

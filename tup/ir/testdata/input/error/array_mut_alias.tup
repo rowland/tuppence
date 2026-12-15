@@ -1,0 +1,9 @@
+# An immutable snapshot does not inherit permission to rebind.
+Int = type(internal.I64)
+
+sample = fn() Int {
+    values = mut [1]
+    saved = values
+    saved = [2]
+    1
+}

@@ -9,8 +9,9 @@ import (
 // ArrayLocal represents one evaluation at the initializer, not at its first
 // consumer. An owner and literal source offset identify it through aliases.
 type ArrayLocal struct {
-	Type TypeID
-	Init ArrayInit
+	Type        TypeID
+	Init        ArrayInit
+	MutableRoot uint32 // First initializer in a fixed-type series, or zero.
 }
 
 func (f Function) arrayLocal(offset uint32) *ArrayLocal {
@@ -29,7 +30,7 @@ func (p IndexedProgram) sameArrayShape(a, b TypeID) bool {
 	return ok && found && x.Kind == TypeArray && y.Kind == TypeArray && x.Element == y.Element && x.FixedLength == y.FixedLength && x.Length == y.Length
 }
 
-func (p *IndexedProgram) bindArray(owner FunctionID, id TypeID, init ArrayInit) {
+func (p *IndexedProgram) bindArray(owner FunctionID, local ArrayLocal) {
 	// Candidate probes share existing rows. Publish only on a private copy.
 	p.Functions = slices.Clone(p.Functions)
 	for i := range p.Functions {
@@ -38,10 +39,10 @@ func (p *IndexedProgram) bindArray(owner FunctionID, id TypeID, init ArrayInit) 
 			continue
 		}
 		j := 0
-		for j < len(fn.ArrayLocals) && fn.ArrayLocals[j].Init.Origin.Primary.Start < init.Origin.Primary.Start {
+		for j < len(fn.ArrayLocals) && fn.ArrayLocals[j].Init.Origin.Primary.Start < local.Init.Origin.Primary.Start {
 			j++
 		}
-		fn.ArrayLocals = slices.Insert(slices.Clip(fn.ArrayLocals), j, ArrayLocal{Type: id, Init: init})
+		fn.ArrayLocals = slices.Insert(slices.Clip(fn.ArrayLocals), j, local)
 		return
 	}
 }
@@ -54,6 +55,12 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		span := a.Origin.Primary
 		if !ok || fn.Generic || span.Start == 0 || span.Start < end || !fn.Origin.Primary.contains(span) || !p.validArraySource(fn, &a, t, scope) {
 			return false
+		}
+		if key := local.MutableRoot; key != 0 {
+			root := fn.arrayLocal(key)
+			if key > span.Start || root == nil || root.MutableRoot != key || root.Type != local.Type {
+				return false
+			}
 		}
 		end = span.End
 	}
@@ -96,8 +103,8 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		computed := false
 		locals.visitArguments(node.Arguments, func(name string, source ast.Expression) bool {
 			if name != "" {
-				visible[name] = source
-				computed = computed || !templateArray(source)
+				visible[name] = locals[name]
+				computed = computed || locals[name].root != nil || !templateArray(source)
 			}
 			return false
 		})
@@ -161,7 +168,7 @@ func (p IndexedProgram) arrayUseContext(c *pendingFunction, lit *ast.ArrayLitera
 }
 
 // The result refers to a checked binding; never rebuild the block at return.
-func (p *IndexedProgram) returnGeneratorLocal(fn Function, at Origin) *Diagnostic {
+func (p *IndexedProgram) returnBoundArray(fn Function, at Origin) *Diagnostic {
 	for i := range p.Functions {
 		f := &p.Functions[i]
 		if f.ID != fn.ID {
@@ -178,7 +185,7 @@ func (p *IndexedProgram) returnGeneratorLocal(fn Function, at Origin) *Diagnosti
 		f.ReturnedArray = at.Primary.Start
 		return nil
 	}
-	return &Diagnostic{Severity: SeverityError, Code: "ARRAY_TYPE_MISMATCH", Message: "generated array does not match the result type", Origin: at}
+	return &Diagnostic{Severity: SeverityError, Code: "ARRAY_TYPE_MISMATCH", Message: "bound array does not match the result type", Origin: at}
 }
 
 // Collect in source order, resolving aliases only after each initializer.
@@ -186,7 +193,7 @@ func (p *IndexedProgram) returnGeneratorLocal(fn Function, at Origin) *Diagnosti
 // supplies no context; if its chain ends unused, check the definition here.
 func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Expression) (ast.Expression, *Diagnostic) {
 	locals := arrayLocals{}
-	var definitions []ast.Expression
+	var definitions []arrayBinding
 	consumed := map[*ast.ArrayLiteral]bool{}
 	mark := func(_ string, source ast.Expression) bool {
 		if lit, ok := source.(*ast.ArrayLiteral); ok {
@@ -203,8 +210,26 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		if len(definitions) > 0 {
 			walkParsedCallSites(stmt, visit)
 		}
-		if source := locals.observe(stmt, b.owner); source != nil {
-			definitions = append(definitions, source)
+		def, code := locals.observe(stmt, b.owner)
+		if code != "" {
+			bind := stmt.(*ast.Assignment)
+			at := parsedFunctionOriginNode(bind.Right, b.p.SourceFiles)
+			if !b.owner.Origin.Primary.contains(at.Primary) {
+				at = b.owner.Origin
+			}
+			msg := "expected an array initializer or a saved value of this binding"
+			switch code {
+			case "ARRAY_TYPE_MISMATCH":
+				msg = "cannot assign a scalar to an array binding"
+			case "ARRAY_IMMUTABLE":
+				msg = "cannot reassign an immutable array binding"
+			case "ARRAY_MUT_REDECLARED":
+				msg = "use mut only on the initial binding"
+			}
+			return nil, &Diagnostic{Severity: SeverityError, Code: code, Message: msg, Origin: at}
+		}
+		if def.source != nil {
+			definitions = append(definitions, def)
 		}
 	}
 	returned := locals.source(result)
@@ -213,7 +238,14 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	}
 	walkParsedCallExpression(result, visit)
 	mark("", returned)
-	for _, source := range definitions {
+	for _, def := range definitions {
+		source := def.source
+		if def.mutable {
+			if d := b.bindMutable(def); d != nil {
+				return nil, d
+			}
+			continue
+		}
 		if lit, ok := source.(*ast.ArrayLiteral); ok && consumed[lit] && !isGenerator(source) {
 			continue
 		}
@@ -221,7 +253,28 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		if d != nil {
 			return nil, d
 		}
-		b.p.bindArray(b.owner.ID, id, *init)
+		b.p.bindArray(b.owner.ID, ArrayLocal{Type: id, Init: *init})
 	}
 	return returned, nil
+}
+
+// The first initializer fixes the complete array type, not its dynamic length.
+// Each later literal gets that context even when the new value goes unread.
+func (b arrayBuilder) bindMutable(def arrayBinding) *Diagnostic {
+	root := parsedFunctionOriginNode(def.root, b.p.SourceFiles).Primary.Start
+	var target TypeID
+	if def.root != def.source {
+		fn, _ := b.p.Functions.Find(b.owner.ID)
+		first := fn.arrayLocal(root)
+		if first == nil {
+			return &Diagnostic{Severity: SeverityError, Code: "ARRAY_LOCAL_CONFLICT", Message: "missing initial array binding", Origin: b.owner.Origin}
+		}
+		target = first.Type
+	}
+	id, init, d := b.buildSource(def.source, target)
+	if d != nil {
+		return d
+	}
+	b.p.bindArray(b.owner.ID, ArrayLocal{Type: id, Init: *init, MutableRoot: root})
+	return nil
 }

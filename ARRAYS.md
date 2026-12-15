@@ -96,8 +96,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3h. Joint inference by intersecting viable concrete call shapes until
   stable. Preserve correlated arguments and report empty intersections. See
   `array_joint_*` and TestJointArrayUses. No exhaustive cyclic search.
-- [ ] A3i. Extend beyond the straight-line immutable subset:
-  mutable locals, nested calls and generic formals, early exits, nested blocks
+- [x] A3i. Straight-line mutable array bindings initialized by literal,
+  reservation or generator. Check replacement initializers against one type;
+  aliases retain their snapshots. See `array_mut_*` and TestMutableArraySnapshots.
+- [ ] A3j. Independent array values as assignment sources, nested calls and
+  generic formals, early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and

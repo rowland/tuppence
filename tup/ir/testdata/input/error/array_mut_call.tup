@@ -1,0 +1,10 @@
+# A mutable literal is not a template that can be reconstructed at each call.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+inspect = fn(values: []Small) Int { 1 }
+
+sample = fn() Int {
+    values = mut [1, 2]
+    inspect(values)
+}

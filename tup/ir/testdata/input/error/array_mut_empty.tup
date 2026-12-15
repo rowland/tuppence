@@ -1,0 +1,9 @@
+# An untyped empty initializer cannot infer its type from later assignments yet.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn() Int {
+    values = mut []
+    values = [1]
+    1
+}

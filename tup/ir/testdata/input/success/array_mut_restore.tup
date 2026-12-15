@@ -1,0 +1,13 @@
+# Restoring a snapshot reuses the original value, not a third initializer.
+Int = type(internal.I64)
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn() []Int {
+    values = mut [1]
+    saved = values
+    values = [2, 3]
+    current = inspect(values)
+    values = saved
+    inspect(values)
+    values
+}

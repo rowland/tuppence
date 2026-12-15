@@ -15,6 +15,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   reordering calls or repeating initialization (TestArrayMultiUseResolution).
 - [x] Intersect ambiguous call candidates on shared computed bindings; retain
   argument correlations and reject disjoint choices (`array_joint_*`).
+- [x] Check straight-line mutable array initializer sequences and snapshot
+  references (`array_mut_*`). Compound updates and storage reuse are separate.
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

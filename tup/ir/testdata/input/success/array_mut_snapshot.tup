@@ -1,0 +1,14 @@
+# Aliases keep the old value. Both calls after rebinding must not see the same initializer.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn(n: Int) []Int {
+    values = mut [n, 1]
+    saved = values
+    values = [2, 3, 4]
+    old = inspect(saved)
+    current = inspect(values)
+    saved
+}

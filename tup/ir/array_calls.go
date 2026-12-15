@@ -42,14 +42,21 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	return ok && p.validArraySource(fn, a.Init, t, scope)
 }
 
-type arrayLocals map[string]ast.Expression
+// A name points at the value visible now. Aliases copy that value, never
+// the right to rebind the original name.
+type arrayBinding struct {
+	source  ast.Expression
+	root    ast.Expression // first initializer of a mutable series, also on snapshots
+	mutable bool
+}
+type arrayLocals map[string]arrayBinding
 
 func (l arrayLocals) source(e ast.Expression) ast.Expression {
 	switch e.(type) {
 	case *ast.ArrayLiteral, *ast.ArrayFunctionCall:
 		return e
 	}
-	return l[parsedBareName(e)]
+	return l[parsedBareName(e)].source
 }
 
 func isGenerator(e ast.Expression) bool {
@@ -93,28 +100,63 @@ func templateElement(e ast.Expression) bool {
 	}
 }
 
-func (l arrayLocals) observe(stmt ast.Node, owner Function) ast.Expression {
+// Observe after visiting the RHS. Only the declaration pass checks the
+// transition; the call passes replay the same source-order name mapping.
+func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, string) {
 	bind, ok := stmt.(*ast.Assignment)
 	if !ok {
-		return nil
+		return arrayBinding{}, ""
 	}
 	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
 	if !ok {
-		return nil
+		return arrayBinding{}, ""
 	}
-	value := l.source(bind.Right)
-	for _, id := range lhs.Identifiers {
-		name := id.Name
-		_, seen := l[name]
-		l[name] = nil
-		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && value != nil {
-			l[name] = value
-			if value == bind.Right && !templateArray(value) {
-				return value
-			}
+	if len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
+		for _, id := range lhs.Identifiers {
+			l[id.Name] = arrayBinding{}
 		}
+		return arrayBinding{}, ""
 	}
-	return nil
+	name := lhs.Identifiers[0].Name
+	if name == "" || name == "_" || namedParameterIndex(owner.Parameters, name) >= 0 {
+		return arrayBinding{}, ""
+	}
+	old, seen := l[name]
+	next := l[parsedBareName(bind.Right)]
+	next.mutable = false
+	next.source = l.source(bind.Right)
+	direct := next.source != nil && next.source == bind.Right
+	if old.source != nil && !old.mutable {
+		return arrayBinding{}, "ARRAY_IMMUTABLE"
+	}
+	if old.mutable && bind.Mut {
+		return arrayBinding{}, "ARRAY_MUT_REDECLARED"
+	}
+	if old.mutable || bind.Mut && next.source != nil {
+		if !direct {
+			if old.mutable && next.root != nil && next.root == old.root {
+				next.mutable = true
+				l[name] = next
+				return arrayBinding{}, ""
+			}
+			if _, _, scalar := arrayScalar(bind.Right); scalar {
+				return arrayBinding{}, "ARRAY_TYPE_MISMATCH"
+			}
+			return arrayBinding{}, "ARRAY_REBIND_UNSUPPORTED"
+		}
+		next.mutable = true
+		next.root = old.root
+		if next.root == nil {
+			next.root = next.source
+		}
+	} else if seen {
+		next = arrayBinding{}
+	}
+	l[name] = next
+	if direct && next.source != nil && (next.mutable || !templateArray(next.source)) {
+		return next, ""
+	}
+	return arrayBinding{}, ""
 }
 
 func (l arrayLocals) hasArgument(args *ast.FunctionArguments) bool {
@@ -191,7 +233,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 	args, curry, ok := lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
 		lit := locals.source(e)
 		literals = append(literals, lit)
-		computed = append(computed, lit != nil && parsedBareName(e) != "" && !templateArray(lit))
+		computed = append(computed, lit != nil && parsedBareName(e) != "" && (locals[parsedBareName(e)].root != nil || !templateArray(lit)))
 		if lit != nil {
 			return CallArgument{}, true
 		}
@@ -276,7 +318,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 						valid = false
 						break
 					}
-					trial.bindArray(owner, target, *init)
+					trial.bindArray(owner, ArrayLocal{Type: target, Init: *init})
 				}
 				probe.Arguments[i].Type = target
 				probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Local: key}

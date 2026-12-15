@@ -1,0 +1,11 @@
+# A fixed generator can be replaced by an equal-length literal.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+Pair = [2]Int
+
+sample = fn() Pair {
+    values = mut Pair { it }
+    values = [3, 5]
+    values
+}

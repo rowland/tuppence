@@ -1,0 +1,9 @@
+# Reassignment requires mut at the original binding.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn() Int {
+    values = [1, 2]
+    values = [3, 4]
+    1
+}

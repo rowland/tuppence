@@ -1094,6 +1094,19 @@ the types must fit a single overload at each call; choices from different
 overloads cannot be mixed. If no common type exists, the uses conflict. If
 several remain, their order does not break the tie.
 
+`mut` on a local array binding permits subsequent assignments in its declaring
+scope. Each assignment binds a new value of the same type. A dynamic array may
+change length; a fixed array must keep its declared length. An immutable alias
+keeps the value it captured and does not inherit permission to reassign.
+
+    values = mut Int[1, 2]
+    saved = values
+    values = [3, 4, 5]  # constructed as []Int
+    values = saved      # restores the two-element value
+
+A mutable binding is not a reusable literal template. A later call cannot
+instantiate an already typed array with another element type.
+
 ## Function Declaration
 
 ### Fully-qualified Names

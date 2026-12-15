@@ -299,3 +299,49 @@ func TestJointArrayUses(t *testing.T) {
 		})
 	}
 }
+func TestMutableArraySnapshots(t *testing.T) {
+	for _, name := range []string{"snapshot", "restore"} {
+		t.Run(name, func(t *testing.T) {
+			data, err := os.ReadFile("../ir/testdata/input/success/array_mut_" + name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := graph.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 2 {
+				t.Fatal(err, d.Formatted)
+			}
+			old, current := p.Calls[0].Arguments[0].Array, p.Calls[1].Arguments[0].Array
+			if name == "restore" {
+				old, current = current, old
+			}
+			if old == nil || current == nil || old.Owner != current.Owner || old.Local == 0 || old.Local >= current.Local || old.Init != nil || current.Init != nil {
+				t.Fatal(old, current)
+			}
+			fn, ok := p.Functions.Find(old.Owner)
+			if !ok || len(fn.ArrayLocals) != 2 || fn.ReturnedArray != old.Local {
+				t.Fatal(fn)
+			}
+			first, second := fn.ArrayLocals[0], &fn.ArrayLocals[1]
+			if first.MutableRoot != old.Local || second.MutableRoot != old.Local || first.Type != second.Type || current.Local != second.Init.Origin.Primary.Start {
+				t.Fatal(first, second)
+			}
+			second.MutableRoot++
+			if p.Valid() {
+				t.Fatal("accepted dangling mutable root")
+			}
+			second.MutableRoot = first.MutableRoot
+			if !p.Valid() {
+				t.Fatal("failed to restore binding")
+			}
+			firstRoot := &fn.ArrayLocals[0].MutableRoot
+			*firstRoot = current.Local
+			if p.Valid() {
+				t.Fatal("accepted a forward mutable root")
+			}
+		})
+	}
+}

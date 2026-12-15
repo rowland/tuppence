@@ -1,0 +1,9 @@
+# A fixed pair cannot grow.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn() Int {
+    values = mut [2]Int[1, 2]
+    values = [1, 2, 3]
+    1
+}

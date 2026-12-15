@@ -1,0 +1,9 @@
+# Reservation and generation share an array type but not an initialization plan.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn(n: Int) []Int {
+    values = mut array(Int, n)
+    values = array(Int, n) { |i| i }
+    values
+}
