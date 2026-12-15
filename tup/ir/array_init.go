@@ -100,17 +100,11 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		if ret, explicit := result.(*ast.ReturnExpression); explicit {
 			result = ret.Expression
 		}
-		locals := arrayLocals{}
-		for _, stmt := range body.Statements {
-			if source := locals.observe(stmt, fn); source != nil {
-				id, init, d := builder.generator(source, 0)
-				if d != nil {
-					return d
-				}
-				p.bindArray(fn.ID, id, *init)
-			}
+		var d *Diagnostic
+		expr, d = builder.checkArrayBindings(body, result)
+		if d != nil {
+			return d
 		}
-		expr = locals.source(result)
 		computed = expr != nil && parsedBareName(result) != "" && !templateArray(expr)
 	}
 	lit, isArray := expr.(*ast.ArrayLiteral)
@@ -169,6 +163,15 @@ func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *Ar
 		}
 		id = builder.infer(lit, a)
 		if !id.Valid() {
+			// Inference retains the successful prefix, so its length identifies
+			// the failing element. Prefix/type lookup failures have no such list.
+			if i := len(a.Elements); a.Elements != nil && i < len(lit.Elements) {
+				at := parsedFunctionOriginNode(lit.Elements[i], p.SourceFiles)
+				if !a.Origin.Primary.contains(at.Primary) {
+					at = a.Origin
+				}
+				return 0, nil, fail("ARRAY_ELEMENT_UNKNOWN", fmt.Sprintf("cannot infer type of array element %d", i), at)
+			}
 			return 0, nil, fail("ARRAY_ELEMENT_UNKNOWN", "cannot infer array element type", a.Origin)
 		}
 	}

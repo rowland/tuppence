@@ -1,0 +1,8 @@
+# An alias alone is not a consumer. Check the original initializer.
+Int = type(internal.I64)
+
+sample = fn(x: Int) Int {
+    values = [x, missing]
+    alias = values
+    x
+}

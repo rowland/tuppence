@@ -1,0 +1,7 @@
+# Explicit Small still rejects 128 even if nobody reads the array.
+Small = type(internal.I8)
+
+sample = fn(x: Small) Small {
+    unused = Small[x, 128]
+    x
+}

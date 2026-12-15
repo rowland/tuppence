@@ -124,3 +124,48 @@ func (p *IndexedProgram) returnGeneratorLocal(fn Function, at Origin) *Diagnosti
 	}
 	return &Diagnostic{Severity: SeverityError, Code: "ARRAY_TYPE_MISMATCH", Message: "generated array does not match the result type", Origin: at}
 }
+
+// Collect in source order, resolving aliases only after each initializer.
+// Calls and the final result have their own contextual checkers. A bare alias
+// supplies no context; if its chain ends unused, check the definition here.
+func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Expression) (ast.Expression, *Diagnostic) {
+	locals := arrayLocals{}
+	var definitions []ast.Expression
+	consumed := map[*ast.ArrayLiteral]bool{}
+	mark := func(source ast.Expression) bool {
+		if lit, ok := source.(*ast.ArrayLiteral); ok {
+			consumed[lit] = true
+		}
+		return false
+	}
+	visit := func(site parsedCallSite) {
+		if node, ok := site.expr.(*ast.FunctionCall); ok && node.Arguments != nil {
+			locals.visitArguments(node.Arguments, mark)
+		}
+	}
+	for _, stmt := range body.Statements {
+		if len(definitions) > 0 {
+			walkParsedCallSites(stmt, visit)
+		}
+		if source := locals.observe(stmt, b.owner); source != nil {
+			definitions = append(definitions, source)
+		}
+	}
+	returned := locals.source(result)
+	if len(definitions) == 0 {
+		return returned, nil
+	}
+	walkParsedCallExpression(result, visit)
+	mark(returned)
+	for _, source := range definitions {
+		if lit, ok := source.(*ast.ArrayLiteral); ok && consumed[lit] && !isGenerator(source) {
+			continue
+		}
+		id, init, d := b.buildSource(source, 0)
+		if d != nil {
+			return nil, d
+		}
+		b.p.bindArray(b.owner.ID, id, *init)
+	}
+	return returned, nil
+}

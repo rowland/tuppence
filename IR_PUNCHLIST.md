@@ -9,6 +9,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 
 - [x] Review array inference, templates, computed-local identity and failures in
   [source fixtures and checked dumps](tup/ir/testdata/README.md). Run `make test-ir-goldens`.
+- [x] Check unused computed array bindings without defaulting later concrete
+  arguments or returns. Review `array_unused_*` under `tup/ir/testdata`.
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

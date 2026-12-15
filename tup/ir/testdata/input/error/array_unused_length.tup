@@ -1,0 +1,7 @@
+# A computed fixed array must still match its declared length.
+Int = type(internal.I64)
+
+sample = fn(x: Int) Int {
+    unused = [3]Int[x, 2]
+    x
+}

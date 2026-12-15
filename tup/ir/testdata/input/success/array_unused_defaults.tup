@@ -1,0 +1,9 @@
+# No consumer supplies a type. The literal 1 defaults to Int, not Small.
+Small = type(internal.I8)
+Int = type(internal.I64)
+
+sample = fn(x: Small) Small {
+    values = [x, 1]
+    alias = values
+    x
+}

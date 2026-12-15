@@ -18,6 +18,19 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Unused computed arrays
+
+Compare the identical initializers in [later use](input/success/array_unused_later.tup).
+In the [dump](output/success/array_unused_later.txt), only the second local is
+passed to `inspect`: its `1` is `Small`, while the unused local's `1` defaults to
+`Int`. [A returned alias](input/success/array_unused_return.tup) needs no `Int`
+declaration. [An alias without a consumer](input/success/array_unused_defaults.tup)
+does not supply context or create a second initialization.
+
+Unused bindings still report [an unknown element](input/error/array_unused_unknown.tup),
+[an out-of-range literal](input/error/array_unused_range.tup) or
+[a wrong fixed length](input/error/array_unused_length.tup).
+
 ## Generator locals
 
 In the [dynamic example](input/success/array_generator_dynamic.tup), `n * 2`

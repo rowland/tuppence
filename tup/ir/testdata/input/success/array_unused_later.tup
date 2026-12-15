@@ -1,0 +1,12 @@
+# Only the first binding defaults. The final named argument constrains the
+# second through an alias, even though both initializers have identical text.
+Small = type(internal.I8)
+Int = type(internal.I64)
+inspect = fn(values: [2]Small) Int { 1 }
+
+sample = fn(x: Small) Int {
+    unused = [x, 1]
+    used = [x, 1]
+    alias = used
+    inspect(values: alias)
+}

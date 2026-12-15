@@ -109,7 +109,7 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) ast.Expression {
 		l[name] = nil
 		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && value != nil {
 			l[name] = value
-			if value == bind.Right && isGenerator(value) {
+			if value == bind.Right && !templateArray(value) {
 				return value
 			}
 		}
@@ -118,17 +118,26 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) ast.Expression {
 }
 
 func (l arrayLocals) hasArgument(args *ast.FunctionArguments) bool {
+	return l.visitArguments(args, func(ast.Expression) bool { return true })
+}
+
+// Visit array sources in argument order. Stop when the visitor returns true.
+func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(ast.Expression) bool) bool {
 	if args.Args != nil {
 		for _, a := range args.Args.Args {
-			if a != nil && l.source(a.Expr) != nil {
-				return true
+			if a != nil {
+				if source := l.source(a.Expr); source != nil && visit(source) {
+					return true
+				}
 			}
 		}
 	}
 	if args.LabeledArgs != nil {
 		for _, a := range args.LabeledArgs.Args {
-			if a != nil && a.Argument != nil && l.source(a.Argument.Expr) != nil {
-				return true
+			if a != nil && a.Argument != nil {
+				if source := l.source(a.Argument.Expr); source != nil && visit(source) {
+					return true
+				}
 			}
 		}
 	}

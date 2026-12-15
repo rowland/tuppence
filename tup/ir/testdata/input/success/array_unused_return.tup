@@ -1,0 +1,10 @@
+# There is no Int declaration. The returned binding gets its context from
+# the result, while the unused binding has an explicit element type.
+Small = type(internal.I8)
+
+sample = fn(x: Small) [2]Small {
+    unused = Small[x, 127]
+    kept = [x, 127]
+    alias = kept
+    return alias
+}

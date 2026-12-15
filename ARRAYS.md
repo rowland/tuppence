@@ -87,7 +87,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3e. Immutable local generators and reservations in straight-line bodies.
   Check at definition, retain one plan through aliases, concrete calls and returns.
   See `array_generator_*` fixtures and TestGeneratorLocalIdentity. Not execution.
-- [ ] A3f. Multiple-use overload constraint solving, unused computed literals,
+- [x] A3f. Check otherwise unused computed literals in straight-line immutable
+  bindings. Preserve call and return context through aliases; default only the
+  unconsumed definitions. See `array_unused_*` fixtures.
+- [ ] A3g. Multiple-use overload constraint solving,
   mutable locals, nested calls and generic formals, early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.
