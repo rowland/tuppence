@@ -116,7 +116,8 @@ may expose more digits than a shortest source-width conversion.
   unresolved cases; **never** treat that as success, an exception or a trap.
   `TU_ERROR` is a checked failure, not yet a concrete runtime error payload.
   `TU_OK` alone makes `*out` available. Unchecked division by zero returns zero.
-- [ ] Reconcile `Numeric` checked signatures, floating `checked_pow` and exponent
+- [x] Match all six fallible `Numeric` requirements for every integer width.
+- [ ] Reconcile floating `checked_pow` and exponent
   types with the actual overloads. Review inconsistent bit-index `!Bool` versus `Bool` results.
 - [ ] Support non-tail intrinsic uses and non-formal inputs, storage constructors,
   arbitrary result wrapping and target-dependent Int selection. Test ordinary

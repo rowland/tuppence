@@ -129,7 +129,7 @@ func (g *guardedBodyChecker) binary(name string, left, right ast.Expression) Typ
 	if a == g.term || b == g.term {
 		var result TypeID
 		for _, op := range g.fn.Requirements {
-			if op.Name == name && op.Effect == EffectPure && len(op.Parameters) == 2 && op.Parameters[0] == a && op.Parameters[1] == b {
+			if !op.Fallible && op.Name == name && op.Effect == EffectPure && len(op.Parameters) == 2 && op.Parameters[0] == a && op.Parameters[1] == b {
 				if result.Valid() {
 					return 0
 				}

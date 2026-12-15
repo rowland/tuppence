@@ -154,33 +154,15 @@ twice[t: Both] = fn(v: t) t { v + v }`)
 
 func TestCoreAbsBound(t *testing.T) {
 	// abs must sit on Numeric so unsigned values are admitted without neg.
-	const contracts = `Numeric[a] = contract(
- eq?[a] = fn(a, a) Bool
- lt?[a] = fn(a, a) Bool
- gt?[a] = fn(a, a) Bool
- lte?[a] = fn(a, a) Bool
- gte?[a] = fn(a, a) Bool
- compare_to[a] = fn(a, a) Int
- add[a] = fn(a, a) a
- sub[a] = fn(a, a) a
- mul[a] = fn(a, a) a
- div[a] = fn(a, a) a
- mod[a] = fn(a, a) a
- pow[a] = fn(a, Int) a
- checked_add[a] = fn(a, a) a
- checked_sub[a] = fn(a, a) a
- checked_mul[a] = fn(a, a) a
- checked_div[a] = fn(a, a) a
- checked_mod[a] = fn(a, a) a
- checked_pow[a] = fn(a, Int) a
-)
-SignedInt[a] = Numeric[a] | contract(
- neg[a] = fn(a) a
-)
-`
-	const abs = `abs[a: Numeric]: fn(x: a) a { if x < 0 { 0 - x } else { x } }
-`
-	p, d := checkSource(t, "Bool = Flag\n"+contracts+abs)
+	data, err := os.ReadFile("../../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	src, _, ok := strings.Cut(string(data), "max_digits[")
+	if !ok {
+		t.Fatal("missing max_digits boundary")
+	}
+	p, d := checkSource(t, "Bool = Flag\n"+src)
 	if len(d.Diagnostics) != 0 || !p.Valid() {
 		t.Fatal(d.Formatted, p.Dump())
 	}
@@ -208,10 +190,6 @@ SignedInt[a] = Numeric[a] | contract(
 		if !have[name] {
 			t.Fatalf("missing %s in %v", name, have)
 		}
-	}
-	data, err := os.ReadFile("../../lib/core-numeric.tup")
-	if err != nil {
-		t.Fatal(err)
 	}
 	if !strings.Contains(string(data), "abs[a: Numeric]: fn(x: a) a { if x < 0 { 0 - x } else { x } }") {
 		t.Fatal("core abs must use Numeric with subtraction, not SignedInt/neg")

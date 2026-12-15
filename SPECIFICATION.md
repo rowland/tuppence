@@ -1895,6 +1895,11 @@ are not implicit casts. Type aliases use the same constructors as their targets.
   to 8, 16 and 32 bits respectively. `Float64(UInt64(...))` is not lossless
   for every input, regardless of whether a particular value fits.
 
+A checked operation in `Numeric` returns `!a`, where `a` is the success
+value type. For example, `checked_add[a] = fn(a, a) !a` requires a provider
+returning `!Int8` when `a` is `Int8`. A plain `Int8` result does not satisfy
+this requirement, nor does a fallible result satisfy a plain requirement.
+
 ### Core numeric formatting
 
 Each core integer type exports a concrete `string` overload accepting a base

@@ -14,12 +14,12 @@ Numeric[a] = contract(
     mod[a] = fn(a, a) a
     pow[a] = fn(a, Int) a
 
-    checked_add[a] = fn(a, a) a
-    checked_sub[a] = fn(a, a) a
-    checked_mul[a] = fn(a, a) a
-    checked_div[a] = fn(a, a) a
-    checked_mod[a] = fn(a, a) a
-    checked_pow[a] = fn(a, Int) a
+    checked_add[a] = fn(a, a) !a
+    checked_sub[a] = fn(a, a) !a
+    checked_mul[a] = fn(a, a) !a
+    checked_div[a] = fn(a, a) !a
+    checked_mod[a] = fn(a, a) !a
+    checked_pow[a] = fn(a, Int) !a
 )
 
 SignedInt[a] = Numeric[a] | contract(

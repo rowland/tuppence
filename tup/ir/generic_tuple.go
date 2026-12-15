@@ -542,5 +542,5 @@ func (p IndexedProgram) inheritTupleBounds(fn *Function, types TypeTable) {
 	walk(fn.Result)
 }
 func sameTupleOperation(a, b OperationRequirement) bool {
-	return a.Name == b.Name && a.Result == b.Result && a.Effect == b.Effect && a.UFCS == b.UFCS && slices.Equal(a.Parameters, b.Parameters)
+	return a.Name == b.Name && a.Fallible == b.Fallible && a.Result == b.Result && a.Effect == b.Effect && a.UFCS == b.UFCS && slices.Equal(a.Parameters, b.Parameters)
 }

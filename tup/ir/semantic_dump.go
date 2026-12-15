@@ -177,6 +177,9 @@ func (p IndexedProgram) Dump() string {
 		for _, requirement := range function.Requirements {
 			span := requirement.Origin.Primary
 			fmt.Fprintf(&out, "    requirement name=%s parameters=%v result=%d effect=%d origin_file=%d origin_start=%d origin_end=%d", requirement.Name, requirement.Parameters, requirement.Result, requirement.Effect, span.File, span.Start, span.End)
+			if requirement.Fallible {
+				out.WriteString(" fallible=true")
+			}
 			if requirement.UFCS {
 				out.WriteString(" ufcs=true")
 			}

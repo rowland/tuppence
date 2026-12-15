@@ -44,6 +44,9 @@ func namedParameterIndex(parameters []FunctionParameter, name string) int {
 // declaration depends on. Name does not identify a resolved function; Origin
 // points to the contract member or body operation that introduced it.
 type OperationRequirement struct {
+	// For !T, Result is the success term T. Substitute it before matching
+	// the provider's error union; never treat !T as an implicit T.
+	Fallible   bool
 	Name       string
 	Parameters []TypeID
 	Result     TypeID

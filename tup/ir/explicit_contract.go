@@ -165,7 +165,7 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, contr
 		// Name alone cannot distinguish unary and binary requirements or
 		// a comparison returning a different type from a self operation.
 		covers := func(member OperationRequirement) bool {
-			return member.Name == operation.Name && member.Result == result && slices.Equal(member.Parameters, []TypeID{result, result})
+			return !member.Fallible && member.Name == operation.Name && member.Result == result && slices.Equal(member.Parameters, []TypeID{result, result})
 		}
 		if binary && (!slices.ContainsFunc(f.Requirements, covers) ||
 			(operation.hasLabels && !matchesContractArgumentNames(nested, operation))) {
@@ -421,7 +421,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 	}
 	for _, needed := range f.Requirements {
 		if !slices.ContainsFunc(declared, func(member OperationRequirement) bool {
-			return member.Name == needed.Name && member.Effect == needed.Effect && member.Result == needed.Result && slices.Equal(member.Parameters, needed.Parameters)
+			return member.Name == needed.Name && member.Fallible == needed.Fallible && member.Effect == needed.Effect && member.Result == needed.Result && slices.Equal(member.Parameters, needed.Parameters)
 		}) {
 			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover operation %q", needed.Name), needed.Origin)
 		}
@@ -527,7 +527,15 @@ func (p IndexedProgram) lowerExplicitOperations(scope ScopeID, bound *localContr
 			}
 			return p.ResolveTypeName(scope, ref.TypeIdentifier.Name)
 		}
-		result, ok := resolve(member.Type.ReturnType.Type)
+		var resultNode ast.Node = member.Type.ReturnType.Type
+		union, fallible := resultNode.(*ast.UnionWithError)
+		if fallible {
+			if union == nil || len(union.Members) != 1 {
+				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a single success type for a fallible operation", origin)
+			}
+			resultNode = union.Members[0]
+		}
+		result, ok := resolve(resultNode)
 		if !ok {
 			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the binder or a known result type", origin)
 		}
@@ -549,9 +557,9 @@ func (p IndexedProgram) lowerExplicitOperations(scope ScopeID, bound *localContr
 			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected an input of the contract binder type", origin)
 		}
 		if !slices.ContainsFunc(declared, func(op OperationRequirement) bool {
-			return op.Name == member.LHS.Name.Name && op.Result == result && slices.Equal(op.Parameters, params)
+			return op.Name == member.LHS.Name.Name && op.Fallible == fallible && op.Result == result && slices.Equal(op.Parameters, params)
 		}) {
-			declared = append(declared, OperationRequirement{Name: member.LHS.Name.Name, Parameters: params, Result: result, Effect: EffectPure, Origin: origin})
+			declared = append(declared, OperationRequirement{Name: member.LHS.Name.Name, Parameters: params, Fallible: fallible, Result: result, Effect: EffectPure, Origin: origin})
 		}
 	}
 	return declared, nil

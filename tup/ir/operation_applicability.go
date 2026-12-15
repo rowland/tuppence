@@ -62,13 +62,21 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 		if !visible || distance > best {
 			continue
 		}
+		providerResult := candidate.Result
 		if !candidate.ResultPending {
 			if !candidate.Result.Valid() {
 				continue
 			}
 			// A projection term is a symbolic result, not a concrete return type.
 			// The generic-provider path below defers its resolution.
-			if typ, known := p.Types.Find(candidate.Result); known && typ.Kind != TypeGenericParameter && typ.Kind != TypeProjectionTerm && typ.ID != result.ID {
+			if requirement.Fallible {
+				union, known := p.Types.Find(candidate.Result)
+				if !known || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
+					continue
+				}
+				providerResult = union.Elements[0]
+			}
+			if typ, known := p.Types.Find(providerResult); known && typ.Kind != TypeGenericParameter && typ.Kind != TypeProjectionTerm && typ.ID != result.ID {
 				continue
 			}
 		}
@@ -96,7 +104,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 			}
 			continue
 		}
-		if candidate.Result != result.ID {
+		if providerResult != result.ID {
 			continue
 		}
 		if distance < best || !selected.Valid() {
@@ -111,7 +119,11 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 	if selected.Valid() && !ambiguous {
 		return selected, "", ""
 	}
-	signature := fmt.Sprintf("%s(%s) -> %s", requirement.Name, strings.Join(names, ", "), display(result))
+	resultName := display(result)
+	if requirement.Fallible {
+		resultName = "!" + resultName
+	}
+	signature := fmt.Sprintf("%s(%s) -> %s", requirement.Name, strings.Join(names, ", "), resultName)
 	if ambiguous {
 		return 0, "GENERIC_OPERATION_AMBIGUOUS", "ambiguous required operation " + signature
 	}

@@ -134,9 +134,9 @@ and inspect binding evidence before expanding support.
   Reject invalid branches without publishing queued bodies from a failed batch.
 - [x] Check the `format_int` prefix through `neg`: immutable locals, Bool
   comparisons and disjunction, and early String returns (`TestFormatIntGuards`).
-- [ ] Reconcile `Numeric` checked operations returning `a` with providers
-  returning `!a`. Preserve fallibility in contract matching. Test all eight
-  callers with a prefix-only formatter before relying on full body checking.
+- [x] Preserve `!a` in checked `Numeric` requirements and reject plain or
+  wrong-payload providers. `TestCoreIntegerFormatProviders` checks all eight
+  callers and their operation evidence with a prefix-only formatter.
 - [ ] Check `max_chars` (bounded `max_digits` call and conditional addition),
   then loop-carried types, indexing, append and `reverse`.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
