@@ -903,7 +903,12 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if c.integerSwitch != nil {
 			d = staged.checkIntegerSwitch(c)
 		} else if c.guardedTerm.Valid() {
-			d = staged.checkGuardedBody(c)
+			d = staged.checkGuardedBody(c, func(array Type) TypeID {
+				// Body-created arrays share the signature allocator's ID space.
+				array.ID = addType(array)
+				staged.Types = append(staged.Types, array)
+				return array.ID
+			})
 		}
 		if d != nil {
 			diagnostics = append(diagnostics, *d)

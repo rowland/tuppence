@@ -139,8 +139,11 @@ and inspect binding evidence before expanding support.
   callers and their operation evidence with a prefix-only formatter.
 - [x] Check `max_chars`, including conditional addition and the open call to
   `max_digits`. Validate the target and substituted requirements on the owner.
-- [ ] Check the destructuring `for` binding: infer initial accumulator and
-  counter types, check condition and carried values, then indexing, append and `reverse`.
+- [x] Check traditional loop bindings, Bool conditions, positional destructuring
+  and header/body steps (`TestBoundedCarriedLoop`). The core provider fixture
+  uses the real loop header and a simplified step, not the complete formatter.
+- [ ] Resolve `n.mod(base).abs()` on the open binder, then byte indexing,
+  fallback returns, append and `reverse`. Check break/continue paths separately.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
 - [x] Retain the dividend type in mixed remainder, including checked success.

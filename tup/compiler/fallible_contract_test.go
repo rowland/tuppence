@@ -58,11 +58,13 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		src := string(data)
 		// Isolate provider resolution from the still-unchecked formatter tail.
 		if filepath.Base(path) == "core-numeric.tup" {
-			prefix, _, ok := strings.Cut(src, "    reversed, _ =")
+			prefix, _, ok := strings.Cut(src, "        digit =")
 			if !ok {
 				t.Fatal("missing formatter boundary")
 			}
-			src = prefix + "    digits\n}\n"
+			// Retain the actual initializer, condition and destructuring. The
+			// simplified step exercises the carried types, not byte extraction.
+			src = prefix + "        (acc, n / base)\n    }\n    digits\n}\n"
 		}
 		callers += strings.Count(src, "format_int(x, base)")
 		files[filepath.Base(path)] = src

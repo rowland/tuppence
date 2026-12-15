@@ -1,10 +1,6 @@
 package ir
 
-import (
-	"fmt"
-
-	"github.com/rowland/tuppence/tup/ast"
-)
+import "github.com/rowland/tuppence/tup/ast"
 
 // Locals are visible only after their initializer. These are compile-time
 // type facts, not runtime slots or copies of the values they name.
@@ -15,11 +11,12 @@ type guardedBodyChecker struct {
 	term, boolean, integer, text TypeID
 	names                        map[string]TypeID
 	calls                        []OpenCall
+	newArray                     func(Type) TypeID
 }
 
-func (p *IndexedProgram) checkGuardedBody(c *pendingFunction) *Diagnostic {
+func (p *IndexedProgram) checkGuardedBody(c *pendingFunction, newArray func(Type) TypeID) *Diagnostic {
 	scope := c.declaration.Scope
-	g := guardedBodyChecker{p: p, fn: c.function, scope: scope, term: c.guardedTerm, names: map[string]TypeID{}}
+	g := guardedBodyChecker{newArray: newArray, p: p, fn: c.function, scope: scope, term: c.guardedTerm, names: map[string]TypeID{}}
 	g.boolean, _ = p.ResolveTypeName(scope, "Bool")
 	g.integer, _ = p.ResolveTypeName(scope, "Int")
 	g.text, _ = p.ResolveTypeName(scope, "String")
@@ -28,59 +25,16 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction) *Diagnostic {
 			g.names[param.Name] = param.Type
 		}
 	}
-	fail := func(node ast.Node, message string) *Diagnostic {
-		origin := parsedFunctionOriginNode(node, p.SourceFiles)
-		if !origin.Valid() || !g.fn.Origin.Primary.contains(origin.Primary) {
-			origin = g.fn.Origin
-		}
-		return &Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BODY_UNSUPPORTED", Message: message, Origin: origin}
-	}
 	body := c.parsed.Body.Body
-	for _, stmt := range body.Statements {
-		switch n := stmt.(type) {
-		case *ast.Assignment:
-			lhs, ok := n.Left.(*ast.OrdinalAssignmentLHS)
-			if ok && len(lhs.Identifiers) > 1 {
-				return fail(lhs.Identifiers[0], "cannot yet type-check a destructuring binding")
-			}
-			if !ok || n.Mut || lhs.RestOperator != nil || len(lhs.Identifiers) != 1 {
-				return fail(n, "expected a single immutable local binding")
-			}
-			id := lhs.Identifiers[0]
-			if id.Name == "_" || g.names[id.Name].Valid() {
-				return fail(id, "expected a fresh local name")
-			}
-			typ := g.expression(n.Right)
-			if !typ.Valid() {
-				return fail(id, fmt.Sprintf("cannot type-check initializer of %q", id.Name))
-			}
-			g.names[id.Name] = typ
-		case *ast.IfExpression:
-			if n.HasElse || len(n.Conditions) != 1 || len(n.Blocks) != 1 {
-				return fail(n, "expected an early-return guard")
-			}
-			cond, ok := n.Conditions[0].(ast.Expression)
-			if !ok || !g.boolean.Valid() || g.expression(cond) != g.boolean {
-				return fail(n, "expected a checked Bool guard")
-			}
-			b := n.Blocks[0].Body
-			if b == nil || len(b.Statements) != 0 {
-				return fail(n, "expected a direct guard return")
-			}
-			ret, ok := b.Expression.(*ast.ReturnExpression)
-			if !ok || g.expression(ret.Expression) != g.fn.Result {
-				return fail(n, "guard must return the declared result type")
-			}
-		default:
-			return fail(n, "expected a local binding or early-return guard")
-		}
+	if d := g.statements(body.Statements); d != nil {
+		return d
 	}
 	result := body.Expression
 	if ret, ok := result.(*ast.ReturnExpression); ok {
 		result = ret.Expression
 	}
 	if g.expression(result) != g.fn.Result {
-		return fail(c.parsed, "cannot verify the final expression against the declared result")
+		return g.fail(c.parsed, "cannot verify the final expression against the declared result")
 	}
 	if len(g.calls) > 0 {
 		for i := range p.Functions {
@@ -88,6 +42,44 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction) *Diagnostic {
 				p.Functions[i].OpenCalls = g.calls
 				break
 			}
+		}
+	}
+	return nil
+}
+
+func (g *guardedBodyChecker) fail(node ast.Node, message string) *Diagnostic {
+	origin := parsedFunctionOriginNode(node, g.p.SourceFiles)
+	if !origin.Valid() || !g.fn.Origin.Primary.contains(origin.Primary) {
+		origin = g.fn.Origin
+	}
+	return &Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BODY_UNSUPPORTED", Message: message, Origin: origin}
+}
+
+func (g *guardedBodyChecker) statements(statements []ast.Statement) *Diagnostic {
+	for _, stmt := range statements {
+		switch n := stmt.(type) {
+		case *ast.Assignment:
+			if d := g.assignment(n); d != nil {
+				return d
+			}
+		case *ast.IfExpression:
+			if n.HasElse || len(n.Conditions) != 1 || len(n.Blocks) != 1 {
+				return g.fail(n, "expected an early-return guard")
+			}
+			cond, ok := n.Conditions[0].(ast.Expression)
+			if !ok || !g.boolean.Valid() || g.expression(cond) != g.boolean {
+				return g.fail(n, "expected a checked Bool guard")
+			}
+			b := n.Blocks[0].Body
+			if b == nil || len(b.Statements) != 0 {
+				return g.fail(n, "expected a direct guard return")
+			}
+			ret, ok := b.Expression.(*ast.ReturnExpression)
+			if !ok || g.expression(ret.Expression) != g.fn.Result {
+				return g.fail(n, "guard must return the declared result type")
+			}
+		default:
+			return g.fail(n, "expected a local binding or early-return guard")
 		}
 	}
 	return nil
@@ -111,13 +103,20 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 		if _, _, ok := fieldDefaultLiteral(n); ok && g.p.IntrinsicStorage(g.text) == StorageBytes {
 			return g.text
 		}
+	case *ast.ArrayFunctionCall:
+		return g.arrayType(n)
+	case *ast.MulDivExpression:
+		op := map[ast.MulDivOp]string{ast.OpMul: "mul", ast.OpDiv: "div", ast.OpMod: "mod"}[n.Operator]
+		if op != "" {
+			return g.binary(op, n.Left, n.Right)
+		}
 	case *ast.AddSubExpression:
 		op, ok := lowerParsedAddSub(n, g.p.SourceFiles)
 		if ok {
 			return g.binary(op.Name, n.Left, n.Right)
 		}
 	case *ast.RelationalComparison:
-		op := map[ast.RelOp]string{ast.OpEq: "eq?", ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpLte: "lte?", ast.OpGte: "gte?"}[n.Operator]
+		op := map[ast.RelOp]string{ast.OpEq: "eq?", ast.OpNeq: "eq?", ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpLte: "lte?", ast.OpGte: "gte?"}[n.Operator]
 		if op != "" && g.binary(op, n.Left, n.Right) == g.boolean {
 			return g.boolean
 		}
