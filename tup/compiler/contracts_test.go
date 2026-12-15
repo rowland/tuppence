@@ -218,6 +218,75 @@ SignedInt[a] = Numeric[a] | contract(
 	}
 }
 
+func TestMixedBoundProviders(t *testing.T) {
+	const src = `Bool = Flag
+Ordered[a] = contract(
+ lt?[a] = fn(a,a) Bool
+)
+less[t: Ordered] = fn(x: t, y: t) Bool { x < y }
+choose[t: Ordered] = fn(n: Int, x: t) Int { n }
+lt? = fn(x: Half, y: Half) Bool { internal.lt?(x.0,y.0) }`
+	p, d := checkSource(t, src)
+	if len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(d.Formatted)
+	}
+	scope := ir.ScopeID(p.PrimaryModule)
+	word, _ := p.ResolveTypeName(scope, "Word")
+	for _, name := range []string{"Half", "Word"} {
+		typ, _ := p.ResolveTypeName(scope, name)
+		for _, callee := range []string{"less", "choose"} {
+			first := typ
+			if callee == "choose" {
+				first = word
+			}
+			r := p.FindCallCandidatesWithResolution(ir.CallExpr{Scope: scope, Name: callee, Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: first}, {Type: typ}}})
+			if name == "Half" && len(r.Functions) != 1 || name == "Word" && (len(r.Functions) != 0 || len(r.RequirementFailures) == 0) {
+				t.Fatal(callee, name, r)
+			}
+		}
+	}
+}
+
+func TestMixedBoundSignatures(t *testing.T) {
+	const bound = `Bool = Flag
+Measured[a] = contract(
+ div[a] = fn(a,Int) a
+ lt?[a] = fn(a,a) Bool
+)
+`
+	for _, tc := range []struct{ signature, body, code string }{
+		{"fn(x: a, n: Int) Int", "n", ""},
+		{"fn(n: Int, x: a) a", "x", ""},
+		{"fn(x: a, n: Int) a", "x / n", ""},
+		{"fn(x: a, y: a) Bool", "x < y", ""},
+		{"fn(x: a, n: Int) Int", "x / n", "GENERIC_CONTRACT_UNCOVERED"},
+		{"fn(x: a, n: Int) a", "n / x", "GENERIC_CONTRACT_UNCOVERED"},
+		{"fn(x: a, n: Int) Int", "x", "GENERIC_CONTRACT_BODY_UNSUPPORTED"},
+		{"fn(x: a, n: Int) Int", "missing(x)", "GENERIC_CONTRACT_BODY_UNSUPPORTED"},
+	} {
+		t.Run(tc.signature+tc.body, func(t *testing.T) {
+			p, d := checkSource(t, bound+"probe[a: Measured] = "+tc.signature+" { "+tc.body+" }")
+			if tc.code != "" {
+				if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code || len(p.Functions) != 0 {
+					t.Fatal(d.Formatted)
+				}
+				return
+			}
+			if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 1 {
+				t.Fatal(d.Formatted)
+			}
+			fn := p.Functions[0]
+			if len(fn.Requirements) != 2 {
+				t.Fatal(fn)
+			}
+			term, _ := p.Types.Find(fn.Requirements[0].Parameters[0])
+			if term.Kind != ir.TypeGenericParameter || term.Declaration != fn.Declaration || fn.Requirements[0].Result != term.ID {
+				t.Fatal(fn)
+			}
+		})
+	}
+}
+
 func TestCoreSquareBound(t *testing.T) {
 	data, err := os.ReadFile("../../lib/core-numeric.tup")
 	if err != nil {

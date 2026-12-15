@@ -126,7 +126,11 @@ and inspect binding evidence before expanding support.
   `IntegerFormat` adds mixed div/mod without imposing them on floating types.
 - [x] Check integer parameter defaults (`base: 10`) and both integer string arities.
 - [x] Resolve identity and exact widening constructors; reject lossy pairs.
-- [ ] Check `max_digits` and `format_int` with concrete results and mixed inputs.
+- [x] Bind operation contracts to the constrained input independently of the
+  result. Test direct formal returns, mixed operators, comparison results,
+  operand order and missing providers (`TestMixedBound*`).
+- [ ] Check `max_digits` and `format_int` bodies. Start with shadow-aware
+  `sizeof`, integer arithmetic, and exhaustive nested `switch` results.
   Verify loop-carried types, locals, `max_digits` and `reverse` calls.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.

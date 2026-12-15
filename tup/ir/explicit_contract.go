@@ -332,7 +332,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 			if !ok || term.Kind != TypeGenericParameter || term.Declaration != f.Declaration || term.Name != binder.Name.Name {
 				continue
 			}
-			if !returnsConcreteFormal(candidate) {
+			if !returnsMatchingFormal(candidate) {
 				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "expected a pure body directly returning a named formal of the explicit result type", f.Origin)
 			}
 			declared, diagnostic := p.lowerExplicitOperations(contractScope, candidate.bound, term.ID, files)
@@ -366,26 +366,42 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 			return nil
 		}
 	}
-	binary := binder != nil && len(f.Parameters) == 2
-	if !f.Result.Valid() || (len(f.Parameters) != 1 && !binary) ||
-		slices.ContainsFunc(f.Parameters, func(parameter FunctionParameter) bool { return parameter.Type != f.Result }) {
-		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected function inputs matching the result", f.Origin)
-	}
+	// The bound describes the declaration-owned input, not the result.
+	term := f.Result
 	if binder != nil {
-		term, ok := types.Find(f.Result)
-		if !ok || term.Kind != TypeGenericParameter || term.Declaration != f.Declaration || term.Name != binder.Name.Name {
-			return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected the inputs and result to name the constrained type parameter", f.Origin)
+		term = 0
+		for _, parameter := range candidate.parsed.Type.Parameters {
+			switch parameter.(type) {
+			case *ast.RestParameter, *ast.LabeledRestParameter:
+				return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "rest parameters are not supported in this bounded form", f.Origin)
+			}
 		}
+		for _, input := range f.Parameters {
+			v, ok := types.Find(input.Type)
+			if ok && v.Kind == TypeGenericParameter && v.Declaration == f.Declaration && v.Name == binder.Name.Name {
+				term = v.ID
+				break
+			}
+		}
+	} else if len(f.Parameters) != 1 || f.Parameters[0].Type != f.Result {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one input matching the result", f.Origin)
 	}
-	declared, diagnostic := p.lowerExplicitOperations(contractScope, candidate.bound, f.Result, files)
+	if !term.Valid() || !f.Result.Valid() {
+		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected a constrained input and explicit result", f.Origin)
+	}
+	declared, diagnostic := p.lowerExplicitOperations(contractScope, candidate.bound, term, files)
 	if diagnostic != nil {
 		return diagnostic
 	}
 	for _, field := range f.FieldRequirements {
 		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", field.Name), field.Origin)
 	}
-	if binary {
-		f.Requirements = inferBoundBinaryAddition(candidate, files)
+	if binder != nil && (len(f.Parameters) > 1 || term != f.Result) {
+		if returnsMatchingFormal(candidate) {
+			f.Requirements = declared
+			return nil
+		}
+		f.Requirements = inferBoundFormalOperation(candidate, term, files)
 	}
 	if len(f.Requirements) == 0 {
 		return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this body against the explicit contract yet", f.Origin)
@@ -401,53 +417,68 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 	return nil
 }
 
-func returnsConcreteFormal(candidate *pendingFunction) bool {
-	f, parsed := candidate.function, candidate.parsed
-	if f.Effect != EffectPure || parsed.Body == nil || parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
+func returnsMatchingFormal(candidate *pendingFunction) bool {
+	f := candidate.function
+	expr, _, ok := statementFreeBodyExpression(candidate.parsed)
+	if !ok || f.Effect != EffectPure {
 		return false
-	}
-	expr := parsed.Body.Body.Expression
-	if returned, ok := expr.(*ast.ReturnExpression); ok && returned != nil {
-		expr = returned.Expression
 	}
 	name := parsedBareName(expr)
-	if name == "" || name == "_" {
-		return false
-	}
-	for i, parameter := range parsed.Type.Parameters {
-		if labeled, ok := parameter.(*ast.LabeledParameter); ok && labeled.Identifier != nil && labeled.Identifier.Name == name {
-			return f.Parameters[i].Type == f.Result
-		}
-	}
-	return false
+	index := namedParameterIndex(f.Parameters, name)
+	return name != "" && name != "_" && index >= 0 && f.Parameters[index].Type == f.Result
 }
 
-// The two-input bounded form currently checks a directly returned addition on
-// two named formals of the shared type. Do not infer through local bindings.
-func inferBoundBinaryAddition(candidate *pendingFunction, files SourceFileTable) []OperationRequirement {
-	f, parsed := candidate.function, candidate.parsed
-	if f.Effect != EffectPure || !f.Result.Valid() || len(parsed.Type.Parameters) != 2 || parsed.Body == nil ||
-		parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {
+// A direct operator on named formals must match the complete signature.
+// Preserve operand order even when the constrained operand is on the right.
+func inferBoundFormalOperation(candidate *pendingFunction, term TypeID, files SourceFileTable) []OperationRequirement {
+	f := candidate.function
+	expr, _, ok := statementFreeBodyExpression(candidate.parsed)
+	if !ok || f.Effect != EffectPure {
 		return nil
 	}
-	expr := parsed.Body.Body.Expression
-	if returned, ok := expr.(*ast.ReturnExpression); ok && returned != nil {
-		expr = returned.Expression
-	}
-	call, ok := LowerParsedAddition(expr, files)
-	if !ok || !f.Origin.Primary.contains(call.Origin.Primary) {
-		return nil
-	}
-	for _, operand := range call.Arguments {
-		name := parsedBareName(operand)
-		if name == "" || name == "_" || !slices.ContainsFunc(parsed.Type.Parameters, func(parameter ast.FunctionTypeParameter) bool {
-			labeled, ok := parameter.(*ast.LabeledParameter)
-			return ok && labeled.Identifier != nil && labeled.Identifier.Name == name
-		}) {
+	var name string
+	var left, right ast.Expression
+	switch n := expr.(type) {
+	case *ast.AddSubExpression:
+		call, ok := lowerParsedAddSub(n, files)
+		if !ok {
 			return nil
 		}
+		name, left, right = call.Name, n.Left, n.Right
+	case *ast.MulDivExpression:
+		switch n.Operator {
+		case ast.OpMul:
+			name = "mul"
+		case ast.OpDiv:
+			name = "div"
+		case ast.OpMod:
+			name = "mod"
+		}
+		left, right = n.Left, n.Right
+	case *ast.RelationalComparison:
+		name = map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpGte: "gte?", ast.OpLte: "lte?", ast.OpEq: "eq?"}[n.Operator]
+		left, right = n.Left, n.Right
 	}
-	return []OperationRequirement{{Name: call.Name, Parameters: []TypeID{f.Result, f.Result}, Result: f.Result, Effect: f.Effect, Origin: call.Origin}}
+	if name == "" {
+		return nil
+	}
+	origin := parsedFunctionOriginNode(expr, files)
+	if !origin.Valid() || !f.Origin.Primary.contains(origin.Primary) {
+		return nil
+	}
+	var params []TypeID
+	for _, operand := range []ast.Expression{left, right} {
+		key := parsedBareName(operand)
+		index := namedParameterIndex(f.Parameters, key)
+		if key == "" || index < 0 {
+			return nil
+		}
+		params = append(params, f.Parameters[index].Type)
+	}
+	if !slices.Contains(params, term) {
+		return nil
+	}
+	return []OperationRequirement{{Name: name, Parameters: params, Result: f.Result, Effect: f.Effect, Origin: origin}}
 }
 
 // Instantiate the supported operation signatures with the supplied binder term.

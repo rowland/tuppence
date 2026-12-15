@@ -205,6 +205,9 @@ func (ctx *parserContext) ComparisonExpression(tokens []tok.Token) (expr ast.Exp
 
 	var relationalComparison ast.Expression
 	if relationalComparison, remainder, err = ctx.RelationalComparisonTail(left, remainder); err == nil {
+		first := ctx.skipTrivia(tokens)[0]
+		last := tokens[len(tokens)-len(remainder)-1]
+		relationalComparison.(*ast.RelationalComparison).SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 		return relationalComparison, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
