@@ -129,9 +129,11 @@ and inspect binding evidence before expanding support.
 - [x] Bind operation contracts to the constrained input independently of the
   result. Test direct formal returns, mixed operators, comparison results,
   operand order and missing providers (`TestMixedBound*`).
-- [ ] Check `max_digits` and `format_int` bodies. Start with shadow-aware
-  `sizeof`, integer arithmetic, and exhaustive nested `switch` results.
-  Verify loop-carried types, locals, `max_digits` and `reverse` calls.
+- [x] Check `max_digits`: shadow-aware `sizeof`, integer arithmetic, and
+  nested integer switches with explicit fallbacks (`TestCoreMaxDigits`).
+  Reject invalid branches without publishing queued bodies from a failed batch.
+- [ ] Check `format_int`: start with local bindings, guard conditions and early
+  String returns. Verify loop-carried types, `max_digits` and `reverse` calls.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
 - [x] Retain the dividend type in mixed remainder, including checked success.

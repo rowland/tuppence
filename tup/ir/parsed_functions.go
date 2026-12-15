@@ -11,15 +11,16 @@ import (
 )
 
 type pendingFunction struct {
-	declaration Declaration
-	entry       ScopeEntry
-	function    Function
-	parsed      *ast.FunctionDeclaration
-	bound       *localContract
-	generics    []*ast.Identifier
-	parameters  []pendingFunctionParameter
-	result      *pendingFunctionType
-	invalidBody bool
+	integerSwitch *ast.SwitchExpression
+	declaration   Declaration
+	entry         ScopeEntry
+	function      Function
+	parsed        *ast.FunctionDeclaration
+	bound         *localContract
+	generics      []*ast.Identifier
+	parameters    []pendingFunctionParameter
+	result        *pendingFunctionType
+	invalidBody   bool
 }
 
 type pendingFunctionParameter struct {
@@ -818,6 +819,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	if len(diagnostics) != 0 {
 		return false, diagnostics
 	}
+	// Body indexes refer to staged functions. Publish their queues only on commit.
+	var stagedBodies []parsedValueBodyReference
+	var stagedTuples []parsedPositionalTupleBody
 	var ready []withheldNumericTuple
 	for _, withheld := range numericBodies {
 		candidate, found := pendingFunctionByParsed(pending, withheld.parsed)
@@ -848,16 +852,16 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				bodyOwner := parsedFunctionOriginNode(candidate.parsed, files)
 				if body, ok := parsedDirectValueBodyReference(candidate.parsed, bodyOwner, files); ok {
 					body.function = len(staged.Functions)
-					*bodiesToLower = append(*bodiesToLower, body)
+					stagedBodies = append(stagedBodies, body)
 				} else if tuple, ok := parsedPositionalTupleBodyReference(candidate.parsed, bodyOwner, files); ok && tupleBodies != nil {
 					tuple.function = len(staged.Functions)
-					*tupleBodies = append(*tupleBodies, tuple)
+					stagedTuples = append(stagedTuples, tuple)
 				} else if tupleBodies != nil {
 					for i := range ready {
 						if ready[i].parsed == candidate.parsed {
 							body := ready[i].body
 							body.function = len(staged.Functions)
-							*tupleBodies = append(*tupleBodies, body)
+							stagedTuples = append(stagedTuples, body)
 							ready[i].queued = true
 						}
 					}
@@ -890,7 +894,27 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			formal.Default = id
 		}
 	}
+	// Resolve concrete operators only after all overloads, including later
+	// declarations, are visible. A failed body still rolls back the batch.
+	for i := range pending {
+		c := &pending[i]
+		if c.integerSwitch == nil {
+			continue
+		}
+		if d := staged.checkIntegerSwitch(c); d != nil {
+			diagnostics = append(diagnostics, *d)
+		}
+	}
+	if len(diagnostics) != 0 {
+		return false, diagnostics
+	}
 	*program = staged
+	if bodiesToLower != nil {
+		*bodiesToLower = append(*bodiesToLower, stagedBodies...)
+	}
+	if tupleBodies != nil {
+		*tupleBodies = append(*tupleBodies, stagedTuples...)
+	}
 	for _, withheld := range ready {
 		if !withheld.queued {
 			skippedNumeric = append(skippedNumeric, withheld)

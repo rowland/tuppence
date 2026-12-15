@@ -397,6 +397,13 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", field.Name), field.Origin)
 	}
 	if binder != nil && (len(f.Parameters) > 1 || term != f.Result) {
+		if expr, _, ok := statementFreeBodyExpression(candidate.parsed); ok && f.Effect == EffectPure {
+			if sw, ok := expr.(*ast.SwitchExpression); ok && sw != nil {
+				candidate.integerSwitch = sw
+				f.Requirements = declared
+				return nil
+			}
+		}
 		if returnsMatchingFormal(candidate) {
 			f.Requirements = declared
 			return nil
