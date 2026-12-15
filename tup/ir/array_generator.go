@@ -230,7 +230,7 @@ func (g generatorChecker) validate(code []ArrayStep) TypeID {
 			expected.Parameter = s.Parameter
 		case s.Literal != nil:
 			e := s.Literal
-			if e.Label != "" || e.Literal == 0 || e.Type != s.Type || !g.fn.BodyArray.Origin.Primary.contains(e.Origin.Primary) || !g.p.validArrayElement(g.fn, *e, g.scope, g.cache) {
+			if e.Label != "" || e.Literal == 0 || e.Type != s.Type || !g.fn.BodyArray.Origin.Primary.contains(e.Origin.Primary) || !g.p.validArrayElement(g.fn, *e, e.Type, g.scope, g.cache) {
 				return 0
 			}
 			expected.Literal = e

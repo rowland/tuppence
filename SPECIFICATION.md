@@ -1065,6 +1065,19 @@ All four functions could take `a2` as an argument.
 Only if there is ambiguity, such as in the cases of overloaded and generic functions,
 will the array type default to the composite of the most natural types for each member.
 
+A concrete expected element type applies independently to every element. Without
+such context, a typed sibling is not an expected type. For `x: Int16`, `[x, 1, 2]`
+therefore infers an array of `Int16 | Int` when those names denote distinct types,
+but in a `[]Int16` result the literals are constructed as `Int16` after range checking.
+
+For an explicit union element type, an already typed member keeps its identity.
+For a literal, check applicability for each distinct member. A single applicable
+member supplies the context. If several apply, use the ordinary lexical literal
+default only if it is one of them; otherwise report ambiguity. If none apply,
+report an element type error. Neither declaration order nor element order ranks
+members. Storage priority within a constructor does not rank nominal types.
+The declared union is never implicitly widened.
+
 ## Function Declaration
 
 ### Fully-qualified Names

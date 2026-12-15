@@ -2,7 +2,7 @@ package ir
 
 import (
 	"fmt"
-	"slices"
+
 	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -187,8 +187,23 @@ func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *Ar
 	}
 	if a.Elements == nil {
 		a.Elements = make([]ArrayElement, 0, len(lit.Elements))
+		element, _ := p.Types.Find(target.Element)
 		for i, node := range lit.Elements {
-			e, ok := builder.element(node, target.Element, a.Origin)
+			expected := target.Element
+			if element.Kind == TypeUnion {
+				if arg, _, scalar := arrayScalar(node); scalar {
+					selected, ambiguous := builder.cache.unionTarget(p, scope, element, arg, true)
+					at := parsedFunctionOriginNode(node, p.SourceFiles)
+					if ambiguous {
+						return 0, nil, fail("ARRAY_ELEMENT_AMBIGUOUS", fmt.Sprintf("array element %d fits several union members; specify its type explicitly", i), at)
+					}
+					if !selected.Valid() {
+						return 0, nil, fail("ARRAY_ELEMENT_TYPE", fmt.Sprintf("array element %d fits no union member", i), at)
+					}
+					expected = selected
+				}
+			}
+			e, ok := builder.element(node, expected, a.Origin)
 			if !ok {
 				return 0, nil, fail("ARRAY_ELEMENT_TYPE", fmt.Sprintf("cannot construct array element %d", i), e.Origin)
 			}
@@ -233,20 +248,17 @@ func (p IndexedProgram) validArrayInit(fn Function, a *ArrayInit, t Type, scope 
 		if e.Label != "" || !a.Origin.Primary.contains(e.Origin.Primary) {
 			return false
 		}
-		if e.Type != t.Element {
-			u, ok := p.Types.Find(t.Element)
-			if !ok || u.Kind != TypeUnion || !slices.Contains(u.Elements, e.Type) {
-				return false
-			}
+		if !p.arrayAccepts(t.Element, e.Type) {
+			return false
 		}
-		if !p.validArrayElement(fn, e, scope, cache) {
+		if !p.validArrayElement(fn, e, t.Element, scope, cache) {
 			return false
 		}
 	}
 	return true
 }
 
-func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, scope ScopeID, cache arrayConstructors) bool {
+func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, target TypeID, scope ScopeID, cache arrayConstructors) bool {
 	if !e.Origin.Valid() {
 		return false
 	}
@@ -275,7 +287,7 @@ func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, scope Sco
 				}
 				label = t.ElementNames[i]
 			}
-			if f.Label != label || f.Type != t.Elements[i] || !e.Origin.Primary.contains(f.Origin.Primary) || f.Origin.Primary.Start < end || f.Origin.Primary.Start <= e.Origin.Primary.Start || f.Origin.Primary.End >= e.Origin.Primary.End || !p.validArrayElement(fn, f, scope, cache) {
+			if f.Label != label || f.Type != t.Elements[i] || !e.Origin.Primary.contains(f.Origin.Primary) || f.Origin.Primary.Start < end || f.Origin.Primary.Start <= e.Origin.Primary.Start || f.Origin.Primary.End >= e.Origin.Primary.End || !p.validArrayElement(fn, f, f.Type, scope, cache) {
 				return false
 			}
 			end = f.Origin.Primary.End
@@ -308,6 +320,12 @@ func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, scope Sco
 		}
 	default:
 		return false
+	}
+	if u, found := p.Types.Find(target); found && u.Kind == TypeUnion {
+		selected, ambiguous := cache.unionTarget(&p, scope, u, arg, false)
+		if ambiguous || selected != e.Type {
+			return false
+		}
 	}
 	ctor, ok := cache.resolve(&p, scope, e.Type, arg, false)
 	if !ok || ctor != e.Constructor {

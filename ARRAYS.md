@@ -65,6 +65,9 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A2. Infer direct `_` array results and a single immutable binding returned
   by name. TestArrayInference and TestMixedArrayBinding check anonymous unions
   with ordered tuple fields. Deduplicate types, not values.
+- [x] A2b. TestArrayElementContext: siblings do not constrain numeric literals.
+  In an explicit union use a unique applicable member or an applicable lexical
+  default, never branch order. TestArrayUnionRejectsNondefaultEvidence checks IR.
 - [x] A3a. Nested literal rows, fixed dimensions and ragged arrays in this
   result subset (TestNestedArrayInit). No storage or layout implied.
 - [x] A3b. TestArrayGenerator and TestArrayGeneratorIntegrity: check direct

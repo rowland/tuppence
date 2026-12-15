@@ -74,7 +74,7 @@ func (b arrayBuilder) element(node ast.Expression, target TypeID, owner Origin) 
 	case *ast.Identifier, *ast.FunctionIdentifier, *ast.MulDivExpression, *ast.AddSubExpression:
 		g := generatorChecker{arrayBuilder: b, fn: b.owner}
 		e.Type = g.compile(node, e.Origin, &e.Computation)
-		return e, e.Type.Valid() && (!target.Valid() || target == e.Type)
+		return e, e.Type.Valid() && (!target.Valid() || b.p.arrayAccepts(target, e.Type))
 	}
 	if nested, ok := node.(*ast.ArrayLiteral); ok {
 		id, a, d := b.build(nested, target)
@@ -115,6 +115,21 @@ func (b arrayBuilder) element(node ast.Expression, target TypeID, owner Origin) 
 		e.Type = b.add(t)
 		return e, true
 	}
+	arg, text, ok := arrayScalar(node)
+	if !ok {
+		return e, false
+	}
+	e.Literal, e.Text = arg.Literal, text
+	if !e.Type.Valid() {
+		e.Type, ok = b.p.defaultArrayLiteralType(b.scope, arg)
+		if !ok {
+			return e, false
+		}
+	}
+	e.Constructor, ok = b.cache.resolve(b.p, b.scope, e.Type, arg, true)
+	return e, ok
+}
+func arrayScalar(node ast.Expression) (CallArgument, string, bool) {
 	arg, text, ok := fieldDefaultLiteral(node)
 	switch x := node.(type) {
 	case *ast.BooleanLiteral:
@@ -126,25 +141,65 @@ func (b arrayBuilder) element(node ast.Expression, target TypeID, owner Origin) 
 		}
 	case *ast.UnaryExpression:
 		if x.Operator != ast.OpNegSign {
-			return e, false
+			return CallArgument{}, "", false
 		}
 		arg, text, ok = fieldDefaultLiteral(x.Expression)
 		if arg.Literal != LiteralInteger && arg.Literal != LiteralFloat {
-			return e, false
+			return CallArgument{}, "", false
 		}
 		arg.LiteralNegated = true
 		text = "-" + text
 	}
-	if !ok {
-		return e, false
+	return arg, text, ok
+}
+
+func (p IndexedProgram) arrayAccepts(target, actual TypeID) bool {
+	if target == actual {
+		return true
 	}
-	e.Literal, e.Text = arg.Literal, text
-	if !e.Type.Valid() {
-		e.Type, ok = b.p.defaultLiteralType(b.scope, arg)
-		if !ok {
-			return e, false
+	t, ok := p.Types.Find(target)
+	if !ok || t.Kind != TypeUnion {
+		return false
+	}
+	for _, member := range t.Elements {
+		if member == actual {
+			return true
 		}
 	}
-	e.Constructor, ok = b.cache.resolve(b.p, b.scope, e.Type, arg, true)
-	return e, ok
+	return false
+}
+
+// Look up the default only to break a tie between applicable semantic types.
+// Storage selection belongs to each member's ordinary constructor resolver.
+func (cache arrayConstructors) unionTarget(p *IndexedProgram, scope ScopeID, u Type, arg CallArgument, install bool) (TypeID, bool) {
+	var first TypeID
+	for _, member := range u.Elements {
+		if member == first {
+			continue
+		}
+		if _, ok := cache.resolve(p, scope, member, arg, install); !ok {
+			continue
+		}
+		if !first.Valid() {
+			first = member
+			continue
+		}
+		fallback, ok := p.defaultArrayLiteralType(scope, arg)
+		if ok && fallback != u.ID && p.arrayAccepts(u.ID, fallback) {
+			if _, ok := cache.resolve(p, scope, fallback, arg, install); ok {
+				return fallback, false
+			}
+		}
+		return 0, true
+	}
+	return first, false
+}
+
+// An integer is outside integer range only if neither signed nor unsigned
+// storage can represent it. These are storage facts, not nominal type names.
+func (p IndexedProgram) defaultArrayLiteralType(scope ScopeID, arg CallArgument) (TypeID, bool) {
+	if arg.Literal == LiteralInteger {
+		arg.LiteralOutOfIntegerRange = !arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) && !arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageU64)
+	}
+	return p.defaultLiteralType(scope, arg)
 }
