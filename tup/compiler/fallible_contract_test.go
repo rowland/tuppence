@@ -88,8 +88,23 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		if decl.Name != "format_int" {
 			continue
 		}
-		if len(fn.OpenCalls) != 4 || fn.OpenCalls[3].Name != "index" || fn.OpenCalls[1].Name != "mod" || fn.OpenCalls[2].Name != "abs" || fn.OpenCalls[2].Result != fn.Parameters[0].Type || fn.OpenCalls[0].Name != "max_digits" || fn.OpenCalls[0].Result != fn.Parameters[1].Type || fn.OpenCalls[0].TypeArgument != fn.Parameters[0].Type {
+		if len(fn.OpenCalls) != 5 {
 			t.Fatal(fn.OpenCalls)
+		}
+		for i, name := range []string{"max_digits", "mod", "abs", "int", "index"} {
+			if fn.OpenCalls[i].Name != name {
+				t.Fatal(fn.OpenCalls)
+			}
+		}
+		term, word := fn.Parameters[0].Type, fn.Parameters[1].Type
+		max, abs, conv, idx := fn.OpenCalls[0], fn.OpenCalls[2], fn.OpenCalls[3], fn.OpenCalls[4]
+		if max.Result != word || max.TypeArgument != term || abs.Result != term || conv.Result != word || len(idx.Arguments) != 2 || idx.Arguments[0] != fn.Result || idx.Arguments[1] != word || !idx.Callee.Valid() {
+			t.Fatal(fn.OpenCalls)
+		}
+		provider, ok := p.Functions.Find(idx.Callee)
+		result, _ := p.Types.Find(provider.Result)
+		if !ok || !result.ErrorPlaceholder || len(result.Elements) != 1 || result.Elements[0] != idx.Result {
+			t.Fatal(provider)
 		}
 		helperChecked = true
 	}
@@ -107,14 +122,13 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 			if len(r.OperationEvidence) != len(helper.Requirements) {
 				t.Fatalf("incomplete provider evidence: %d of %d", len(r.OperationEvidence), len(helper.Requirements))
 			}
-			indexed := false
+			converted := false
 			fallible := map[string]bool{}
 			for _, e := range r.OperationEvidence {
 				provider, _ := p.Functions.Find(e.Operation)
 				decl, _ := p.Declarations.Find(provider.Declaration)
-				if decl.Name == "index" {
-					result, _ := p.Types.Find(provider.Result)
-					indexed = len(provider.Parameters) == 2 && provider.Parameters[0].Type == helper.Result && provider.Parameters[1].Type == call.Arguments[0].Type && result.ErrorPlaceholder && len(result.Elements) == 1 && result.Elements[0] == helper.OpenCalls[3].Result
+				if decl.Name == "int" {
+					converted = len(provider.Parameters) == 1 && provider.Parameters[0].Type == call.Arguments[0].Type && provider.Result == helper.Parameters[1].Type
 				}
 				if !strings.HasPrefix(decl.Name, "checked_") {
 					continue
@@ -125,8 +139,8 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 				}
 				fallible[decl.Name] = true
 			}
-			if !indexed {
-				t.Fatal("missing fallible index provider", call)
+			if !converted {
+				t.Fatal("missing int provider", call)
 			}
 			if len(fallible) != 6 {
 				t.Fatal(fallible)

@@ -44,6 +44,17 @@ func TestIntrinsicTemplates(t *testing.T) {
 	c.WriteString(smoke.String())
 	c.WriteString(`
  double wide; int64_t integer;
+ assert(tu_to_int_U64_I64(UINT64_MAX,&integer)==TU_OK && integer==INT64_MAX);
+ assert(tu_to_int_U64_I64(7,&integer)==TU_OK && integer==7);
+ assert(tu_to_int_F16_I64(-3.75,&integer)==TU_OK && integer==-3);
+ assert(tu_to_int_F32_I64(3.75f,&integer)==TU_OK && integer==3);
+ assert(tu_to_int_F64_I64(-0.75,&integer)==TU_OK && integer==0);
+ assert(tu_to_int_F64_I64(NAN,&integer)==TU_OK && integer==0);
+ assert(tu_to_int_F64_I64(INFINITY,&integer)==TU_OK && integer==INT64_MAX);
+ assert(tu_to_int_F64_I64(-INFINITY,&integer)==TU_OK && integer==INT64_MIN);
+ assert(tu_to_int_F64_I64(0x1p63,&integer)==TU_OK && integer==INT64_MAX);
+ assert(tu_to_int_F64_I64(-0x1p63,&integer)==TU_OK && integer==INT64_MIN);
+ assert(tu_to_int_F64_I64(0x1.fffffffffffffp62,&integer)==TU_OK && integer==INT64_MAX-1023);
  assert(tu_widen_F32_F64(-0.0f,&wide)==TU_OK && signbit(wide));
  assert(tu_widen_F32_F64(0.1f,&wide)==TU_OK && wide==(double)0.1f);
  assert(tu_widen_U32_F64(UINT32_MAX,&wide)==TU_OK && wide==4294967295.0);

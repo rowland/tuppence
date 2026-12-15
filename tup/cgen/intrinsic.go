@@ -104,6 +104,16 @@ func scalarBody(s ir.IntrinsicSignature) string {
 			guard = "if (isnan(a) || isnan(b)) return TU_POLICY;\n"
 		}
 		return guard + "*out = (a > b) - (a < b);"
+	case "to_int":
+		if s.Inputs[0] == ir.StorageU64 {
+			return "*out = a > INT64_MAX ? INT64_MAX : (int64_t)a;"
+		}
+		// Guard before casting: INT64_MAX rounds up to 2^63 in double.
+		return `double value = (double)a;
+if (isnan(value)) *out = 0;
+else if (value >= 0x1p63) *out = INT64_MAX;
+else if (value <= -0x1p63) *out = INT64_MIN;
+else *out = (int64_t)value;`
 	case "widen":
 		return "*out = a;"
 	case "bit_cast":

@@ -127,6 +127,12 @@ func TestCoreIntrinsics(t *testing.T) {
 	}
 	word := lookup("Int")
 	for name := range sources {
+		ids := p.FindCallCandidates(ir.CallExpr{ID: 1, Scope: scope, Name: "int", Origin: p.Functions[0].Origin, Arguments: []ir.CallArgument{{Type: lookup(name)}}})
+		if len(ids) != 1 {
+			t.Errorf("int(%s): %v", name, ids)
+		} else if f, _ := p.Functions.Find(ids[0]); f.Result != word || f.Effect != ir.EffectPure {
+			t.Fatal(f)
+		}
 		if strings.HasPrefix(name, "Float") {
 			continue
 		}

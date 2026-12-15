@@ -1,7 +1,7 @@
 # Core intrinsic punch list
 
 The source of truth is `ir.IntrinsicSignatures()` in `tup/ir/intrinsics.go`.
-The inventory covers 681 concrete signatures in 35 families. Each appears once
+The inventory covers 685 concrete signatures in 36 families. Each appears once
 as a direct body in the tested core subset. This includes the 242 previously
 empty bodies, nine bit casts, eight integer complements and byte length.
 
@@ -80,6 +80,7 @@ is a backend label, not a new Tuppence type name).
 | `shr` | 15 | `I,I64 → I`; `M → left` | helper |
 | `slice` | 1 | `B,I64,I64 → B` | stub only |
 | `sub` | 25 | `N,N → N`; `M → left` | helper |
+| `to_int` | 4 | U64 or float → I64; truncate toward zero, clamp overflow, NaN → 0 | helper |
 | `widen` | 33 | exact numeric widening only | helper |
 | `xor` | 22 | `I,I → I`; `M → left` | helper |
 

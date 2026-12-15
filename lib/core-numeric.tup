@@ -6,6 +6,7 @@ Numeric[a] = contract(
     lte?[a] = fn(a, a) Bool
     gte?[a] = fn(a, a) Bool
     compare_to[a] = fn(a, a) Int
+    int[a] = fn(a) Int
 
     add[a] = fn(a, a) a
     sub[a] = fn(a, a) a
@@ -32,7 +33,6 @@ UnsignedInt[a] = Numeric[a]
 IntegerFormat[a] = Numeric[a] | contract(
     div[a] = fn(a, Int) a
     mod[a] = fn(a, Int) a
-    index[a] = fn(String, a) !Byte
 )
 
 sqr[a: Numeric]: fn(x: a) a { x * x }
@@ -61,7 +61,7 @@ format_int[a: IntegerFormat] = fn(x: a, base: Int) String {
     neg = x < zero
     max_chars = max_digits(x, base) + if neg { 1 } else { 0 }
     reversed, _ = for acc, n = (array(Byte, max_chars), x); n != zero {
-        digit = n.mod(base).abs()
+        digit = n.mod(base).abs().int()
         b = digits[digit] || { return "invalid digit access" }
         (acc << b, n / base)
     }

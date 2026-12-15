@@ -115,7 +115,7 @@ signed[t: SignedInt] = fn(x: t) t { x * x }`)
 	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 3 {
 		t.Fatal(d.Formatted, p.Dump())
 	}
-	want := strings.Fields("eq? lt? gt? lte? gte? compare_to add sub mul div mod pow checked_add checked_sub checked_mul checked_div checked_mod checked_pow")
+	want := strings.Fields("eq? lt? gt? lte? gte? compare_to int add sub mul div mod pow checked_add checked_sub checked_mul checked_div checked_mod checked_pow")
 	for _, fn := range p.Functions {
 		decl, _ := p.Declarations.Find(fn.Declaration)
 		expected := slices.Clone(want)
@@ -371,7 +371,7 @@ func TestIntegerFormatRequirements(t *testing.T) {
 		t.Fatal(err)
 	}
 	contracts, _, _ := strings.Cut(string(data), "sqr[")
-	p, d := checkSource(t, "Bool = Flag\nByte = type(internal.U8)\nString = type([]Byte)\n"+contracts+"probe[t: IntegerFormat] = fn(x: t) t { x * x }")
+	p, d := checkSource(t, "Bool = Flag\n"+contracts+"probe[t: IntegerFormat] = fn(x: t) t { x * x }")
 	if len(d.Diagnostics) != 0 || !p.Valid() {
 		t.Fatal(d.Formatted)
 	}
@@ -380,15 +380,17 @@ func TestIntegerFormatRequirements(t *testing.T) {
 		t.Fatal("missing probe")
 	}
 	f := p.Functions[i]
-	scope := ir.ScopeID(p.PrimaryModule)
-	text, _ := p.ResolveTypeName(scope, "String")
-	octet, _ := p.ResolveTypeName(scope, "Byte")
-	if !slices.ContainsFunc(f.Requirements, func(r ir.OperationRequirement) bool {
-		return r.Name == "index" && r.Fallible && r.Result == octet && slices.Equal(r.Parameters, []ir.TypeID{text, f.Result})
-	}) {
-		t.Fatal("missing fallible index requirement")
-	}
 	word, _ := p.ResolveTypeName(ir.ScopeID(p.PrimaryModule), "Int")
+	for _, r := range f.Requirements {
+		if r.Name == "index" {
+			t.Fatal("numeric formatting must not require string indexing")
+		}
+	}
+	if !slices.ContainsFunc(f.Requirements, func(r ir.OperationRequirement) bool {
+		return r.Name == "int" && !r.Fallible && r.Result == word && slices.Equal(r.Parameters, []ir.TypeID{f.Result})
+	}) {
+		t.Fatal("missing int conversion")
+	}
 	for _, op := range []string{"mod", "div"} {
 		for _, rhs := range []ir.TypeID{f.Result, word} {
 			result := f.Result

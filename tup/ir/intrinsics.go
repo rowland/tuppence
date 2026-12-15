@@ -34,6 +34,9 @@ func IntrinsicSignatures() []IntrinsicSignature { return slices.Clone(signatures
 func coreIntrinsics() []IntrinsicSignature {
 	var out []IntrinsicSignature
 	// Only whole-domain exact conversions. Float significands have 11, 24, 53 bits.
+	for _, src := range []StorageKind{StorageU64, StorageF16, StorageF32, StorageF64} {
+		out = append(out, IntrinsicSignature{"to_int", [3]StorageKind{src}, StorageI64, false})
+	}
 	widen := func(dst StorageKind, sources ...StorageKind) {
 		for _, src := range sources {
 			out = append(out, IntrinsicSignature{"widen", [3]StorageKind{src}, dst, false})

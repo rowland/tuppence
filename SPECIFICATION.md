@@ -1900,13 +1900,27 @@ value type. For example, `checked_add[a] = fn(a, a) !a` requires a provider
 returning `!Int8` when `a` is `Int8`. A plain `Int8` result does not satisfy
 this requirement, nor does a fallible result satisfy a plain requirement.
 
+### Explicit numeric conversion to Int
+
+`Numeric[a]` requires `int(a) Int`. All core integers and floats provide it.
+`x.int()` is an explicit function call, not an implicit cast or a constructor.
+It preserves representable integers and truncates floats toward zero, so
+`(-3.75).int()` yields `-3`. Numeric constructors remain lossless.
+
+The provisional behavior for values outside the `Int` range is saturation
+at the nearest bound (including infinities); NaN yields zero.
+
 ### Core numeric formatting
 
 Each core integer type exports a concrete `string` overload accepting a base
 from 2 through 16 (default 10). Only the private `format_int` helper is generic.
 It takes the magnitude of the remainder with `abs`, never of the entire input.
 Its `IntegerFormat` bound requires `div(a, Int) a` and `mod(a, Int) a` in
-addition to `Numeric`. `Float16` and `Float32` widen to `Float64` and delegate
+addition to `Numeric`. The expression `n.mod(base).abs().int()` converts only
+an already bounded digit, never the entire dividend. `digits[digit]` therefore
+resolves to `index(String, Int) !Byte` without a generic indexing requirement.
+
+`Float16` and `Float32` widen to `Float64` and delegate
 to its one-argument `string` overload. Float formatting is decimal, may use an
 exponent, and does not accept a radix. The initial implementation distinguishes
 negative zero and handles infinities and NaN. Precision controls and exact

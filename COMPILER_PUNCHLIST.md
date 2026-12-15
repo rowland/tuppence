@@ -145,10 +145,11 @@ and inspect binding evidence before expanding support.
 - [x] Check `n.mod(base).abs()` on the open binder. TestBoundedMethodChain
   distinguishes contract operations from definition-site generic helpers;
   TestCoreIntegerFormatProviders retains the real digit expression.
-- [x] Check `digits[digit] || { return ... }` via a declared fallible index
-  requirement, a truthy success type and a direct return of the enclosing
-  result type. TestBoundedIndexFallback covers rejection; the provider
-  fixture checks all eight integer callers through the byte binding.
+- [x] Provide `int(a) Int` on Numeric and all eleven core numeric types.
+  Convert the bounded digit only. TestConvertedIndex checks the call-site
+  diagnostic and concrete lexical `index(String, Int) !Byte` lookup.
+  The provider fixture checks all eight callers through the byte binding.
+- [ ] Confirm provisional saturation and NaN-to-zero conversion policy.
 - [ ] Check dynamic array append (`acc << b`) and the carried step, then
   resolve `Byte('-')`, `reverse` and the array-to-String result boundary.
   Check break/continue paths separately. Track per-use provider selection

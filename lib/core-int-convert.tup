@@ -1,0 +1,12 @@
+# Explicit numeric conversion. Only the potentially lossy cases need a primitive.
+int[Int, Int8]: fn(x: Int8) Int { Int64(x) }
+int[Int, Int16]: fn(x: Int16) Int { Int64(x) }
+int[Int, Int32]: fn(x: Int32) Int { Int64(x) }
+int[Int, Int64]: fn(x: Int64) Int { x }
+int[Int, UInt8]: fn(x: UInt8) Int { Int64(x) }
+int[Int, UInt16]: fn(x: UInt16) Int { Int64(x) }
+int[Int, UInt32]: fn(x: UInt32) Int { Int64(x) }
+int[Int, UInt64]: fn(x: UInt64) Int { internal.to_int(x.0) }
+int[Int, Float16]: fn(x: Float16) Int { internal.to_int(x.0) }
+int[Int, Float32]: fn(x: Float32) Int { internal.to_int(x.0) }
+int[Int, Float64]: fn(x: Float64) Int { internal.to_int(x.0) }

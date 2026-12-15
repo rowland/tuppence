@@ -90,7 +90,7 @@ func (g *guardedBodyChecker) indexFallback(index *ast.IndexedAccess, rhs ast.Exp
 	if !collection.Valid() || !edge.Origin.Valid() || !g.fn.Origin.Primary.contains(edge.Origin.Primary) {
 		return 0
 	}
-	_, edge.Result = g.resolveOpenCall(edge)
+	edge.Callee, edge.Result = g.resolveOpenCall(edge)
 	if !edge.Result.Valid() {
 		return 0
 	}
@@ -139,22 +139,48 @@ func (edge OpenCall) matchesOperation(op OperationRequirement) bool {
 
 func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID) {
 	if edge.IndexFallback {
-		if edge.UFCS || edge.Name != "index" || len(edge.Arguments) != 2 || edge.Arguments[1] != g.term {
+		if edge.UFCS || edge.Name != "index" || len(edge.Arguments) != 2 {
 			return 0, 0
 		}
+		var callee FunctionID
 		var result TypeID
-		for _, op := range g.fn.Requirements {
-			if !edge.matchesOperation(op) {
-				continue
+		if edge.Arguments[1] == g.term {
+			for _, op := range g.fn.Requirements {
+				if !edge.matchesOperation(op) {
+					continue
+				}
+				if result.Valid() || op.Effect != EffectPure || !op.Fallible {
+					return 0, 0
+				}
+				result = op.Result
 			}
-			if result.Valid() || op.Effect != EffectPure || !op.Fallible {
+		} else {
+			// A concrete key (e.g. the result of int()) makes this an ordinary
+			// lexical call, not an operation required of the enclosing binder.
+			call := CallExpr{Name: edge.Name, Scope: g.scope, Origin: edge.Origin}
+			for _, id := range edge.Arguments {
+				if !g.p.concreteProjectionType(id, make(map[TypeID]bool)) {
+					return 0, 0
+				}
+				call.Arguments = append(call.Arguments, CallArgument{Type: id})
+			}
+			ids := g.p.FindCallCandidates(call)
+			if len(ids) != 1 {
 				return 0, 0
 			}
-			result = op.Result
+			fn, ok := g.p.Functions.Find(ids[0])
+			if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending {
+				return 0, 0
+			}
+			union, ok := g.p.Types.Find(fn.Result)
+			if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
+				return 0, 0
+			}
+			callee, result = fn.ID, union.Elements[0]
 		}
 		// Errors are false. Require a guaranteed truthy success payload.
 		if plan, ok := g.p.PlanTruthTest(result); ok && plan.Mode == TruthTrue {
-			return 0, result
+			return callee, result
 		}
 		return 0, 0
 	}
@@ -238,7 +264,12 @@ func (g *guardedBodyChecker) checkedHelperResult(f Function) TypeID {
 			needed.Parameters[i] = substitute(id)
 		}
 		needed.Result = substitute(needed.Result)
-		if !slices.ContainsFunc(g.fn.Requirements, func(have OperationRequirement) bool { return sameTupleOperation(have, needed) }) {
+		if !slices.ContainsFunc(g.fn.Requirements, func(have OperationRequirement) bool {
+			// A receiver call in the caller changes its provider preference,
+			// not the signature promised to a helper such as max_digits.
+			have.UFCS = needed.UFCS
+			return sameTupleOperation(have, needed)
+		}) {
 			return 0
 		}
 	}
