@@ -1,0 +1,15 @@
+# The order of the two consumers does not change the selected shape.
+Int = type(internal.I64)
+Pair = [2]Int
+List = []Int
+
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+pair = fn(values: Pair) Int { 3 }
+list = fn(values: List) Int { 4 }
+
+sample = fn(x: Int) Int {
+    values = [x, 1]
+    first = list(values)
+    pick(values)
+}

@@ -652,6 +652,17 @@ recursive component cannot determine a result unambiguously, report the cycle an
 an annotation location. An annotation on one function may suffice to resolve the
 others. Do not infer an arbitrary union simply to terminate a cycle.
 
+### Computed array constraints across calls
+
+For straight-line concrete calls, identify a computed local by function and
+initializer offset, not the spelling of an alias or the text of the expression.
+Probe calls with their visible bindings on a disposable snapshot. Revisit
+ambiguous sites while a pass adds at least one binding. Only determined shapes
+constrain the source-order pass; an unresolved use cannot be resolved by
+prematurely defaulting an inferred result. Publish calls and constructors only
+in the ordinary pass, keeping one initializer per binding. This propagation
+does not search combinations of mutually ambiguous overloads.
+
 ## 7. Call resolution and generic elaboration
 
 ```go

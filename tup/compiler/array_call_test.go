@@ -188,3 +188,54 @@ func TestGeneratorLocalIdentity(t *testing.T) {
 		t.Fatal("accepted unresolved generator operation")
 	}
 }
+func TestArrayMultiUseResolution(t *testing.T) {
+	for _, tc := range []struct {
+		name, order string
+		fixed       bool
+		bindings    int
+	}{
+		{"later", "pick list", false, 1},
+		{"earlier", "list pick", false, 1},
+		{"chain", "pick link list", false, 2},
+		{"result", "pick link pair", true, 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile("../ir/testdata/input/success/array_multiuse_" + tc.name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := g.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			names := strings.Fields(tc.order)
+			if len(p.Calls) != len(names) {
+				t.Fatal(p.Calls)
+			}
+			seen := map[uint32]bool{}
+			for i, c := range p.Calls {
+				if c.Name != names[i] || len(p.FindCallCandidates(c)) != 1 {
+					t.Fatal("wrong order or candidate count", c)
+				}
+				for _, arg := range c.Arguments {
+					typ, ok := p.Types.Find(arg.Type)
+					if !ok || typ.FixedLength != tc.fixed || arg.Array == nil || arg.Array.Local == 0 || arg.Array.Init != nil {
+						t.Fatal(arg)
+					}
+					seen[arg.Array.Local] = true
+				}
+			}
+			fn, _ := p.Functions.Find(p.Calls[0].Arguments[0].Array.Owner)
+			if len(seen) != tc.bindings || len(fn.ArrayLocals) != len(seen) {
+				t.Fatal("duplicated or lost binding", fn.ArrayLocals)
+			}
+			if tc.fixed && fn.ReturnedArray != p.Calls[0].Arguments[0].Array.Local {
+				t.Fatal("wrong returned binding")
+			}
+		})
+	}
+}

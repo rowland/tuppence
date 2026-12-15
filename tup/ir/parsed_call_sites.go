@@ -61,8 +61,16 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 	genericBody := irFn.Generic
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	locals := arrayLocals{}
+	var contexts arrayContexts
+	infer := func() arrayContexts {
+		if contexts == nil {
+			contexts = p.arrayUseContexts(irFn, callScope, declaration.Body.Body)
+		}
+		return contexts
+	}
 	visit := func(site parsedCallSite) {
 		site.locals = locals
+		site.infer = infer
 		// Already checked and retained on the generic owner. A concrete
 		// CallExpr cannot contain the caller's open type parameter.
 		if len(irFn.OpenCalls) > 0 {
@@ -123,6 +131,7 @@ func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declarat
 }
 
 type parsedCallSite struct {
+	infer           func() arrayContexts
 	locals          arrayLocals
 	direct          bool
 	expr            ast.Expression
@@ -166,7 +175,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				"overload-bracket call has unsupported callee expression"))
 			return
 		}
-		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, node, enclosing, site.locals) {
+		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, node, enclosing, site.locals, site.infer) {
 			return
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)

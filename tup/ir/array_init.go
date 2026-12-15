@@ -121,7 +121,11 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 	}
 	target := fn.Result
 	if computed && fn.ResultPending {
-		target = p.arrayUseContext(c, lit)
+		var constrained bool
+		target, constrained = p.arrayUseContext(c, lit)
+		if constrained && !target.Valid() {
+			return nil
+		} // The call pass reports the ambiguity.
 	}
 	id, a, d := builder.buildSource(expr, target)
 	if d != nil {

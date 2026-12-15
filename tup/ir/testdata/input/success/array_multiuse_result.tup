@@ -1,0 +1,21 @@
+# pair fixes b, link then fixes a, and only then can pick resolve.
+Int = type(internal.I64)
+Pair = [2]Int
+List = []Int
+
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+pair = fn(values: Pair) Int { 3 }
+list = fn(values: List) Int { 4 }
+
+link[Int, Pair, Pair] = fn(left: Pair, right: Pair) Int { 5 }
+link[Int, List, List] = fn(left: List, right: List) Int { 6 }
+
+sample = fn(x: Int) _ {
+    a = [x, 1]
+    b = [x, 2]
+    first = pick(a)
+    second = link(a, b)
+    third = pair(b)
+    a
+}

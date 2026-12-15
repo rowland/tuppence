@@ -18,6 +18,21 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Resolving an earlier overloaded call
+
+Compare [pick before list](input/success/array_multiuse_later.tup) with
+[list before pick](input/success/array_multiuse_earlier.tup). Both select the
+`List` overload, but `calls:` stays in source order. In the [chain](input/success/array_multiuse_chain.tup),
+`list(b)` fixes `b`, `link(a, b)` fixes `a`, and only then is `pick(a)` known.
+Compare the [fixed pair version](input/success/array_multiuse_result.tup): the
+inferred result refers to `a`, not another construction.
+
+[No concrete use](input/error/array_multiuse_ambiguous.tup) and an
+[inferred result alone](input/error/array_multiuse_pending.tup) leave ambiguity.
+A [different binding](input/error/array_multiuse_isolated.tup) or a
+[reusable template](input/error/array_multiuse_template.tup) cannot settle it.
+[Conflicting uses](input/error/array_multiuse_conflict.tup) fail at the incompatible call.
+
 ## Unused computed arrays
 
 Compare the identical initializers in [later use](input/success/array_unused_later.tup).

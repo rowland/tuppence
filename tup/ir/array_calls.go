@@ -118,26 +118,26 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) ast.Expression {
 }
 
 func (l arrayLocals) hasArgument(args *ast.FunctionArguments) bool {
-	return l.visitArguments(args, func(ast.Expression) bool { return true })
+	return l.visitArguments(args, func(string, ast.Expression) bool { return true })
 }
 
-// Visit array sources in argument order. Stop when the visitor returns true.
-func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(ast.Expression) bool) bool {
+// Visit array sources in argument order. The name is empty for inline values.
+func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(string, ast.Expression) bool) bool {
+	check := func(expr ast.Expression) bool {
+		source := l.source(expr)
+		return source != nil && visit(parsedBareName(expr), source)
+	}
 	if args.Args != nil {
 		for _, a := range args.Args.Args {
-			if a != nil {
-				if source := l.source(a.Expr); source != nil && visit(source) {
-					return true
-				}
+			if a != nil && check(a.Expr) {
+				return true
 			}
 		}
 	}
 	if args.LabeledArgs != nil {
 		for _, a := range args.LabeledArgs.Args {
-			if a != nil && a.Argument != nil {
-				if source := l.source(a.Argument.Expr); source != nil && visit(source) {
-					return true
-				}
+			if a != nil && a.Argument != nil && check(a.Argument.Expr) {
+				return true
 			}
 		}
 	}
@@ -156,13 +156,28 @@ func (p IndexedProgram) arrayProbe() IndexedProgram {
 	return p
 }
 
-func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals) bool {
+func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, infer func() arrayContexts) bool {
+	handled, ambiguous := p.tryArrayCall(call, node, owner, locals, nil)
+	if ambiguous && infer != nil {
+		if hints := infer(); len(hints) > 0 {
+			handled, ambiguous = p.tryArrayCall(call, node, owner, locals, hints)
+		}
+	}
+	if ambiguous {
+		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "OVERLOAD_CALL_AMBIGUOUS", "multiple applicable array parameter types; specify the array type"))
+	}
+	return handled
+}
+
+// Ambiguity publishes neither a candidate nor a diagnostic until the caller
+// has had a chance to propagate constraints from other uses of this binding.
+func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, contexts arrayContexts) (handled, unresolved bool) {
 	if node.Arguments == nil {
-		return false
+		return false, false
 	}
 	// Do not recursively lower nested ordinary calls twice.
 	if !locals.hasArgument(node.Arguments) {
-		return false
+		return false, false
 	}
 	var literals []ast.Expression
 	var computed []bool
@@ -176,13 +191,13 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 		return p.parsedCallArgumentFromExpression(call.Scope, call.Origin, e, owner)
 	})
 	if !ok {
-		return false
+		return false, false
 	}
 	call.Arguments = args
 	call.Curry = curry
 	if d := applyASTCallSiteSelectors(*p, call.Scope, node, p.SourceFiles, &call); d != nil {
 		p.Diagnostics = append(p.Diagnostics, *d)
-		return true
+		return true, false
 	}
 	fn, _ := p.Functions.Find(owner)
 	var winner *IndexedProgram
@@ -236,14 +251,18 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 			if computed[i] {
 				key := parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start
 				local, _ := trial.Functions.Find(owner)
-				if prior := local.arrayLocal(key); prior != nil {
-					if !trial.sameArrayShape(prior.Type, target) {
-						d := parsedCallDiagnostic(call.Origin, "ARRAY_LOCAL_CONFLICT", "computed array already has a different array type")
-						failure = &d
-						valid = false
-						break
-					}
-				} else {
+				prior := local.arrayLocal(key)
+				shape := contexts[key]
+				if prior != nil {
+					shape = prior.Type
+				}
+				if shape.Valid() && !trial.sameArrayShape(shape, target) {
+					d := parsedCallDiagnostic(call.Origin, "ARRAY_LOCAL_CONFLICT", "computed array already has a different array type")
+					failure = &d
+					valid = false
+					break
+				}
+				if prior == nil {
 					_, init, d := builder.buildSource(lit, target)
 					if d != nil {
 						failure = d
@@ -280,22 +299,21 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 		selected = probe
 	}
 	if ambiguous {
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "OVERLOAD_CALL_AMBIGUOUS", "multiple applicable array parameter types; specify the array type"))
-		return true
+		return true, true
 	}
 	if winner == nil {
 		if failure == nil {
-			return false
+			return false, false
 		}
 		p.Diagnostics = append(p.Diagnostics, *failure)
-		return true
+		return true, false
 	}
 	selected.ID = winner.nextCallExprID()
 	if !winner.recordCallExpr(selected, nil, nil) {
-		return false
+		return false, false
 	}
 	*p = *winner
-	return true
+	return true, false
 }
 
 func sameArrayTargets(a, b CallExpr) bool {

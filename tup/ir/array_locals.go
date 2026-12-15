@@ -64,44 +64,90 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 	return a != nil && p.sameArrayShape(a.Type, fn.Result) && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
 }
 
-// An inferred result is not a constraint. Before defaulting its literals,
-// ask the ordinary call checker for the first concrete use in this block.
-// The later call pass owns publication of calls and diagnostics.
-func (p IndexedProgram) arrayUseContext(c *pendingFunction, lit *ast.ArrayLiteral) TypeID {
-	key := parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start
+// Resolve computed bindings on a disposable snapshot. Only shape IDs escape:
+// calls, diagnostics, constructors and initializers are published by the real
+// source-order walk. A retry must learn at least one new binding to continue.
+type arrayContexts map[uint32]TypeID
+
+func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.BlockBody) arrayContexts {
+	type use struct {
+		call   CallExpr
+		node   *ast.FunctionCall
+		locals arrayLocals
+	}
+	var pending []use
+	locals := arrayLocals{}
+	collect := func(site parsedCallSite) {
+		node, ok := site.expr.(*ast.FunctionCall)
+		if !ok || node.Arguments == nil {
+			return
+		}
+		qualifier, name, ok := parsedCallExpressionHead(node.Function)
+		if !ok {
+			return
+		}
+		// Capture the bindings visible here, not later aliases or rebindings.
+		visible := arrayLocals{}
+		computed := false
+		locals.visitArguments(node.Arguments, func(name string, source ast.Expression) bool {
+			if name != "" {
+				visible[name] = source
+				computed = computed || !templateArray(source)
+			}
+			return false
+		})
+		if !computed {
+			return
+		}
+		call := CallExpr{Scope: scope, Origin: parsedFunctionOriginNode(node, p.SourceFiles), Qualifier: qualifier, Name: name}
+		pending = append(pending, use{call, node, visible})
+	}
+	for _, stmt := range body.Statements {
+		walkParsedCallSites(stmt, collect)
+		locals.observe(stmt, fn)
+	}
+	walkParsedCallExpression(body.Expression, collect)
+	p.Calls = slices.Clip(p.Calls)
+	p.Diagnostics = slices.Clip(p.Diagnostics)
+	for len(pending) > 0 {
+		before := len(fn.ArrayLocals)
+		retry := pending[:0]
+		for _, u := range pending {
+			n := len(p.Diagnostics)
+			_, ambiguous := p.tryArrayCall(u.call, u.node, fn.ID, u.locals, nil)
+			if ambiguous {
+				retry = append(retry, u)
+			}
+			p.Diagnostics = p.Diagnostics[:n]
+		}
+		fn, _ = p.Functions.Find(fn.ID)
+		pending = retry
+		if len(fn.ArrayLocals) == before {
+			break
+		}
+	}
+	types := arrayContexts{}
+	// A zero entry means an unresolved use, not absence of context. Do not
+	// default an inferred return to a dynamic array to break such a tie.
+	for _, u := range pending {
+		for _, e := range u.locals {
+			types[parsedFunctionOriginNode(e, p.SourceFiles).Primary.Start] = 0
+		}
+	}
+	for _, local := range fn.ArrayLocals {
+		types[local.Init.Origin.Primary.Start] = local.Type
+	}
+	return types
+}
+
+func (p IndexedProgram) arrayUseContext(c *pendingFunction, lit *ast.ArrayLiteral) (TypeID, bool) {
 	scope := c.declaration.Scope
 	if body, ok := p.functionBodyScope(c.function.ID); ok {
 		scope = body
 	}
-	locals := arrayLocals{}
-	p.Calls = slices.Clip(p.Calls)
-	p.Diagnostics = slices.Clip(p.Diagnostics)
-	for _, stmt := range c.parsed.Body.Body.Statements {
-		var target TypeID
-		walkParsedCallSites(stmt, func(site parsedCallSite) {
-			node, ok := site.expr.(*ast.FunctionCall)
-			if !ok || target.Valid() || node.Arguments == nil || !locals.hasArgument(node.Arguments) {
-				return
-			}
-			qualifier, name, ok := parsedCallExpressionHead(node.Function)
-			if !ok {
-				return
-			}
-			call := CallExpr{Scope: scope, Origin: parsedFunctionOriginNode(node, p.SourceFiles), Qualifier: qualifier, Name: name}
-			if !p.recordArrayCall(call, node, c.function.ID, locals) {
-				return
-			}
-			owner, _ := p.Functions.Find(c.function.ID)
-			if local := owner.arrayLocal(key); local != nil {
-				target = local.Type
-			}
-		})
-		if target.Valid() {
-			return target
-		}
-		locals.observe(stmt, c.function)
-	}
-	return 0
+	types := p.arrayUseContexts(c.function, scope, c.parsed.Body.Body)
+	id, ok := types[parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start]
+	return id, ok
 }
 
 // The result refers to a checked binding; never rebuild the block at return.
@@ -132,7 +178,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	locals := arrayLocals{}
 	var definitions []ast.Expression
 	consumed := map[*ast.ArrayLiteral]bool{}
-	mark := func(source ast.Expression) bool {
+	mark := func(_ string, source ast.Expression) bool {
 		if lit, ok := source.(*ast.ArrayLiteral); ok {
 			consumed[lit] = true
 		}
@@ -156,7 +202,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		return returned, nil
 	}
 	walkParsedCallExpression(result, visit)
-	mark(returned)
+	mark("", returned)
 	for _, source := range definitions {
 		if lit, ok := source.(*ast.ArrayLiteral); ok && consumed[lit] && !isGenerator(source) {
 			continue

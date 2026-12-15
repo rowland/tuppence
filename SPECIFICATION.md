@@ -1078,6 +1078,15 @@ report an element type error. Neither declaration order nor element order ranks
 members. Storage priority within a constructor does not rank nominal types.
 The declared union is never implicitly widened.
 
+A computed array bound to an immutable local has one type across its uses,
+including aliases. An unambiguous call can constrain an earlier overloaded
+call on that same value. For example, if `pick` accepts either `[2]Int` or
+`[]Int`, and `list` accepts only `[]Int`, then `pick(a)` followed by `list(a)`
+selects the dynamic overload for `a = [x, 1]` with `x: Int`. This does not
+reorder evaluation or construct the array again. An inferred result alone
+does not break a tie. Independent instantiations of a reusable literal
+template do not constrain one another.
+
 ## Function Declaration
 
 ### Fully-qualified Names
