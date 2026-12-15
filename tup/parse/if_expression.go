@@ -97,7 +97,11 @@ func (ctx *parserContext) IfExpression(tokens []tok.Token) (*ast.IfExpression, [
 		remainder = remainder3
 	}
 
-	return ast.NewIfExpression(conditions, blocks, hasElse), remainder, nil
+	expr := ast.NewIfExpression(conditions, blocks, hasElse)
+	first := ctx.skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 func Condition(tokens []tok.Token) (ast.Expression, []tok.Token, error) {

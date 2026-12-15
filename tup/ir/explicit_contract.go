@@ -396,6 +396,12 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 	for _, field := range f.FieldRequirements {
 		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", field.Name), field.Origin)
 	}
+	if binder != nil && f.Effect == EffectPure && candidate.parsed.Body != nil && candidate.parsed.Body.Body != nil && len(candidate.parsed.Body.Body.Statements) > 0 {
+		// Concrete operators require the complete overload set, not source order.
+		candidate.guardedTerm = term
+		f.Requirements = declared
+		return nil
+	}
 	if binder != nil && (len(f.Parameters) > 1 || term != f.Result) {
 		if expr, _, ok := statementFreeBodyExpression(candidate.parsed); ok && f.Effect == EffectPure {
 			if sw, ok := expr.(*ast.SwitchExpression); ok && sw != nil {

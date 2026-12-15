@@ -12,6 +12,7 @@ import (
 
 type pendingFunction struct {
 	integerSwitch *ast.SwitchExpression
+	guardedTerm   TypeID
 	declaration   Declaration
 	entry         ScopeEntry
 	function      Function
@@ -898,10 +899,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// declarations, are visible. A failed body still rolls back the batch.
 	for i := range pending {
 		c := &pending[i]
-		if c.integerSwitch == nil {
-			continue
+		var d *Diagnostic
+		if c.integerSwitch != nil {
+			d = staged.checkIntegerSwitch(c)
+		} else if c.guardedTerm.Valid() {
+			d = staged.checkGuardedBody(c)
 		}
-		if d := staged.checkIntegerSwitch(c); d != nil {
+		if d != nil {
 			diagnostics = append(diagnostics, *d)
 		}
 	}
