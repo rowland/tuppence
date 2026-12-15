@@ -2,7 +2,6 @@ package ir
 
 import (
 	"fmt"
-
 	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -91,30 +90,35 @@ func (p IndexedProgram) arrayPrefixMatches(scope ScopeID, prefix ast.ArrayLitera
 
 func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) TypeID) *Diagnostic {
 	expr, _, ok := statementFreeBodyExpression(c.parsed)
-	// A single immutable literal binding returned by name takes its context
-	// from that use. Do not fold mutable bindings or skip intervening work.
+	// Preserve the existing single-evaluation return path for computed
+	// arrays. Across intervening statements only literal templates can replay.
 	if !ok && c.parsed.Body != nil && c.parsed.Body.Body != nil {
 		body := c.parsed.Body.Body
-		if len(body.Statements) != 1 {
-			return nil
-		}
-		bind, isBind := body.Statements[0].(*ast.Assignment)
-		if !isBind || bind.Mut {
-			return nil
-		}
-		lhs, ordinal := bind.Left.(*ast.OrdinalAssignmentLHS)
-		if !ordinal || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
-			return nil
-		}
-		name := lhs.Identifiers[0].Name
 		result := body.Expression
 		if ret, explicit := result.(*ast.ReturnExpression); explicit {
 			result = ret.Expression
 		}
-		if name == "_" || name == "" || parsedBareName(result) != name {
-			return nil
+		locals := arrayLocals{}
+		for _, stmt := range body.Statements {
+			locals.observe(stmt, c.function)
 		}
-		expr, ok = bind.Right, true
+		if lit := locals.literal(result); lit != nil {
+			expr, ok = lit, true
+		} else if len(body.Statements) == 1 {
+			bind, isBind := body.Statements[0].(*ast.Assignment)
+			if !isBind || bind.Mut {
+				return nil
+			}
+			lhs, ordinal := bind.Left.(*ast.OrdinalAssignmentLHS)
+			if !ordinal || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
+				return nil
+			}
+			name := lhs.Identifiers[0].Name
+			if name == "_" || name == "" || parsedBareName(result) != name {
+				return nil
+			}
+			expr, ok = bind.Right, true
+		}
 	}
 	if !ok {
 		return nil
@@ -267,6 +271,7 @@ func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, target Ty
 			return false
 		}
 		g := generatorChecker{arrayBuilder: arrayBuilder{p: &p, scope: scope, cache: cache}, fn: fn}
+		g.fn.BodyArray = &ArrayInit{Origin: e.Origin}
 		return g.validate(e.Computation) == e.Type
 	}
 	if e.Nested != nil {

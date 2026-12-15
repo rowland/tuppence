@@ -325,3 +325,13 @@ func TestArrayLiteral(t *testing.T) {
 		})
 	}
 }
+func TestSingletonArrayBeforeCall(t *testing.T) {
+	tokens, err := tok.Tokenize([]byte("[1]\n small(a)"), "app.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	a, rest, err := ArrayLiteral(tokens)
+	if err != nil || a.String() != "[1]" || len(rest) != len(tokens)-3 {
+		t.Fatal(a, rest, err)
+	}
+}

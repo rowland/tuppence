@@ -38,7 +38,7 @@ func (ctx *parserContext) ArrayLiteral(tokens []tok.Token) (arr *ast.ArrayLitera
 	remainder = ctx.skipTrivia(tokens)
 
 	if fixedSizeArray, remainder2, fixedErr := ctx.fixedSizeArrayLiteralType(remainder); fixedErr == nil {
-		if arr, remainder, err = ctx.arrayLiteralWithType(fixedSizeArray, remainder2); err == nil {
+		if arr, remainder, err := ctx.arrayLiteralWithType(fixedSizeArray, remainder2); err == nil {
 			return arr, remainder, nil
 		} else if err != ErrNoMatch {
 			return nil, remainder, err

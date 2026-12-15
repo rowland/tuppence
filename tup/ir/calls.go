@@ -4,6 +4,7 @@ import "strings"
 
 // CallArgument describes one positional or named argument in source order.
 type CallArgument struct {
+	Array                    *ArrayOperand
 	Name                     string
 	Ordinal                  *int
 	Type                     TypeID

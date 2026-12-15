@@ -740,6 +740,9 @@ func (p IndexedProgram) Valid() bool {
 		}
 		seenTypes := make(map[TypeID]bool)
 		for _, argument := range call.Arguments {
+			if argument.Array != nil && !p.validArrayOperand(call, argument) {
+				return false
+			}
 			if !argument.Type.Valid() {
 				continue
 			}

@@ -7,6 +7,12 @@ import (
 )
 
 func (p IndexedProgram) parsedCallArgumentsFromAST(scope ScopeID, origin Origin, args *ast.FunctionArguments, enclosing FunctionID) (arguments []CallArgument, curry bool, ok bool) {
+	return lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
+		return p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
+	})
+}
+
+func lowerArguments(args *ast.FunctionArguments, lower func(ast.Expression) (CallArgument, bool)) (arguments []CallArgument, curry, ok bool) {
 	if args == nil {
 		return nil, false, true
 	}
@@ -18,7 +24,7 @@ func (p IndexedProgram) parsedCallArgumentsFromAST(scope ScopeID, origin Origin,
 			if arg == nil || arg.Spread {
 				return nil, false, false
 			}
-			lowered, argOK := p.parsedCallArgumentFromExpression(scope, origin, arg.Expr, enclosing)
+			lowered, argOK := lower(arg.Expr)
 			if !argOK {
 				return nil, false, false
 			}
@@ -30,7 +36,7 @@ func (p IndexedProgram) parsedCallArgumentsFromAST(scope ScopeID, origin Origin,
 			if labeled == nil || labeled.Argument == nil || labeled.Argument.Spread {
 				return nil, false, false
 			}
-			lowered, argOK := p.parsedCallArgumentFromExpression(scope, origin, labeled.Argument.Expr, enclosing)
+			lowered, argOK := lower(labeled.Argument.Expr)
 			if !argOK {
 				return nil, false, false
 			}

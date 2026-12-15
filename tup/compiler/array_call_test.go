@@ -1,0 +1,103 @@
+package compiler
+
+import (
+	"strings"
+	"testing"
+)
+
+func TestContextualArrayCalls(t *testing.T) {
+	const pre = `Small = type(internal.I8)
+Wide = type(internal.I16)
+small = fn(xs: []Small) Int { 1 }
+wide = fn(xs: []Wide) Int { 2 }
+fixed = fn(xs: [2]Small) Int { 3 }
+Smalls = []Small
+Wides = []Wide
+choose[Int, Smalls] = fn(xs: Smalls) Int { 1 }
+choose[Int, Wides] = fn(xs: Wides) Int { 2 }
+pair = fn(n: Int, xs: []Wide) Int { n }
+`
+	for _, tc := range []struct{ name, body, want, code string }{
+		{"overload", "choose([256])", "Wide", ""},
+		{"ambiguous", "choose([1])", "", "OVERLOAD_CALL_AMBIGUOUS"},
+		{"computed", "wide([x,n * 2])", "", "ARRAY_ELEMENT_TYPE"},
+		{"direct", "small([1,2])", "Small", ""},
+		{"typed", "wide(Wide[256])", "Wide", ""},
+		{"empty", "small([])", "Small", ""},
+		{"named formal", "pair(n,xs: [256])", "Wide", ""},
+		{"named two", "pair(1,xs: [256,1])", "Wide", ""},
+		{"singleton local", "a = [1]\n small(a)", "Small", ""},
+		{"single", "wide([256])", "Wide", ""},
+		{"named", "pair(1,xs: [256])", "Wide", ""},
+		{"multiple contexts", "a = [1,2]\n first = small(a)\n second = fixed(a)\n wide(a)", "Small Small Wide", ""},
+		{"alias", "a = [1,2]\n b = a\n wide(b)", "Wide", ""},
+		{"parameter", "wide([x,1])", "Wide", ""},
+		{"range", "a = [256]\n small(a)", "", "ARRAY_ELEMENT_TYPE"},
+		{"explicit type", "a = Wide[1]\n small(a)", "", "ARRAY_TYPE_MISMATCH"},
+		{"fixed count", "fixed([1,2,3])", "", "ARRAY_LENGTH_MISMATCH"},
+		{"later binding", "first = small(a)\n a = [1]\n 1", "", "PARSED_CALL_ARGS_UNSUPPORTED"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := checkSource(t, pre+"use = fn(x: Wide,n: Int) Int { "+tc.body+" }")
+			if tc.code != "" {
+				if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code || len(p.Calls) != 0 {
+					t.Fatal(d.Formatted, p.Calls)
+				}
+				return
+			}
+			want := strings.Fields(tc.want)
+			if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != len(want) {
+				t.Fatal(d.Formatted, len(p.Calls))
+			}
+			for i, c := range p.Calls {
+				if len(p.FindCallCandidates(c)) != 1 {
+					t.Fatal(c)
+				}
+				id, _ := p.ResolveTypeName(c.Scope, want[i])
+				a, _ := p.Types.Find(c.Arguments[len(c.Arguments)-1].Type)
+				if a.Element != id {
+					t.Fatal(a, id)
+				}
+			}
+		})
+	}
+}
+func TestArrayLocalReturnAndUse(t *testing.T) {
+	p, d := checkSource(t, `Small = type(internal.I8)
+Wide = type(internal.I16)
+take = fn(xs: []Small) Int { 1 }
+f = fn() []Wide {
+ a = [1,2]
+ b = a
+ n = take(b)
+ a
+}`)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
+		t.Fatal(d.Formatted)
+	}
+	for _, fn := range p.Functions {
+		if fn.BodyArray != nil {
+			if fn.Result == p.Calls[0].Arguments[0].Type {
+				t.Fatal("lost result context")
+			}
+			return
+		}
+	}
+	t.Fatal("missing array return")
+}
+func TestArrayCallEvidence(t *testing.T) {
+	p, d := checkSource(t, `mul = fn(x: Int,y: Int) Int { internal.mul(x.0,y.0) }
+take = fn(xs: []Int) Int { 1 }
+use = fn(n: Int) Int { take([n * 2,1]) }`)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
+		t.Fatal(d.Formatted, p.Calls)
+	}
+	a := p.Calls[0].Arguments[0].Array
+	if a == nil || len(a.Init.Elements) != 2 || len(a.Init.Elements[0].Computation) != 3 {
+		t.Fatal(a)
+	}
+	a.Init.Elements[1].Constructor = 0
+	if p.Valid() {
+		t.Fatal("accepted missing constructor")
+	}
+}

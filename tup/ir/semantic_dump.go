@@ -276,6 +276,12 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
+			if a := argument.Array; a != nil {
+				fmt.Fprintf(&out, ":array owner=%d length=%d fill=%t", a.Owner, a.Init.Length, a.Init.Fill)
+				for _, e := range a.Init.Elements {
+					dumpArrayElement(&out, e)
+				}
+			}
 			if argument.Literal == LiteralBoolean {
 				fmt.Fprintf(&out, ":bool=%d", argument.BooleanValue)
 			}

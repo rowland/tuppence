@@ -75,8 +75,15 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   named/implicit index, formals and pure scalar arithmetic. Preserve the
   capacity expression separately from the per-index expression. This is
   semantic IR, not a runtime capacity policy or a general block checker.
-- [ ] A3c. General locals, calls, early exits, nested blocks and contextual
-  constructors. Check fixed conversions and rest calls separately.
+- [x] A3c. TestContextualArrayCalls, TestArrayLocalReturnAndUse and
+  TestArrayCallEvidence: direct literal arguments and straight-line immutable
+  literal locals/aliases in concrete calls and returns. Probe formal slots
+  independently; retain source and constructors per use. Never replay computed
+  array locals as templates. TestSingletonArrayBeforeCall covers parser fallback.
+- [ ] A3d. Runtime local values need a single evaluation with binding identity,
+  not expression substitution. Check computed locals, nested calls and generic
+  formals, early exits, nested blocks and contextual constructors. Check fixed
+  conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.

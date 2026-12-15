@@ -1,0 +1,238 @@
+package ir
+
+import (
+	"github.com/rowland/tuppence/tup/ast"
+	"slices"
+)
+
+// ArrayOperand keeps construction evidence at the use, not on a shared
+// template. A local literal's source span may precede the call.
+type ArrayOperand struct {
+	Owner FunctionID
+	Init  ArrayInit
+}
+
+func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool {
+	a := arg.Array
+	fn, ok := p.Functions.Find(a.Owner)
+	if !ok || fn.Generic || !fn.Origin.Primary.contains(a.Init.Origin.Primary) || !fn.Origin.Primary.contains(call.Origin.Primary) {
+		return false
+	}
+	decl, ok := p.Declarations.Find(fn.Declaration)
+	if !ok {
+		return false
+	}
+	scope := decl.Scope
+	if body, ok := p.functionBodyScope(fn.ID); ok {
+		scope = body
+	}
+	if call.Scope != scope {
+		return false
+	}
+	t, ok := p.Types.Find(arg.Type)
+	return ok && p.validArrayInit(fn, &a.Init, t, scope, arrayConstructors{})
+}
+
+type arrayLocals map[string]*ast.ArrayLiteral
+
+func (l arrayLocals) literal(e ast.Expression) *ast.ArrayLiteral {
+	if a, ok := e.(*ast.ArrayLiteral); ok {
+		return a
+	}
+	return l[parsedBareName(e)]
+}
+
+// Never replay a computation at each use. Only literal trees are templates.
+func templateArray(a *ast.ArrayLiteral) bool {
+	if a == nil || a.Initializer != nil {
+		return false
+	}
+	for _, e := range a.Elements {
+		if row, ok := e.(*ast.ArrayLiteral); ok {
+			if !templateArray(row) {
+				return false
+			}
+			continue
+		}
+		if _, _, ok := arrayScalar(e); !ok {
+			return false
+		}
+	}
+	return true
+}
+
+func (l arrayLocals) observe(stmt ast.Node, owner Function) {
+	bind, ok := stmt.(*ast.Assignment)
+	if !ok {
+		return
+	}
+	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
+	if !ok {
+		return
+	}
+	value := l.literal(bind.Right)
+	for _, id := range lhs.Identifiers {
+		name := id.Name
+		_, seen := l[name]
+		l[name] = nil
+		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && templateArray(value) {
+			l[name] = value
+		}
+	}
+}
+
+func (l arrayLocals) hasArgument(args *ast.FunctionArguments) bool {
+	if args.Args != nil {
+		for _, a := range args.Args.Args {
+			if a != nil && l.literal(a.Expr) != nil {
+				return true
+			}
+		}
+	}
+	if args.LabeledArgs != nil {
+		for _, a := range args.LabeledArgs.Args {
+			if a != nil && a.Argument != nil && l.literal(a.Argument.Expr) != nil {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// Probe concrete formals without publishing constructors from losing overloads.
+// ensureStorageConstructor appends declarations, functions and scope entries.
+func (p IndexedProgram) arrayProbe() IndexedProgram {
+	p.Functions = slices.Clip(p.Functions)
+	p.Declarations = slices.Clip(p.Declarations)
+	p.Scopes = slices.Clone(p.Scopes)
+	for i := range p.Scopes {
+		p.Scopes[i].Entries = slices.Clip(p.Scopes[i].Entries)
+	}
+	return p
+}
+
+func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals) bool {
+	if node.Arguments == nil {
+		return false
+	}
+	// Do not recursively lower nested ordinary calls twice.
+	if !locals.hasArgument(node.Arguments) {
+		return false
+	}
+	var literals []*ast.ArrayLiteral
+	args, curry, ok := lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
+		lit := locals.literal(e)
+		literals = append(literals, lit)
+		if lit != nil {
+			return CallArgument{}, true
+		}
+		return p.parsedCallArgumentFromExpression(call.Scope, call.Origin, e, owner)
+	})
+	if !ok {
+		return false
+	}
+	call.Arguments = args
+	call.Curry = curry
+	if d := applyASTCallSiteSelectors(*p, call.Scope, node, p.SourceFiles, &call); d != nil {
+		p.Diagnostics = append(p.Diagnostics, *d)
+		return true
+	}
+	fn, _ := p.Functions.Find(owner)
+	var winner *IndexedProgram
+	var selected CallExpr
+	var failure *Diagnostic
+	best := int(^uint(0) >> 1)
+	ambiguous := false
+	for _, candidate := range p.Functions {
+		if candidate.Generic || candidate.Any {
+			continue
+		}
+		decl, ok := p.Declarations.Find(candidate.Declaration)
+		if !ok {
+			continue
+		}
+		distance, visible := p.callVisibilityDistance(call, decl)
+		if !visible || distance > best || !callMatchesOverloadSelectorPrefix(call, candidate) {
+			continue
+		}
+		var slots []int
+		if !mapCallArgumentSlots(call, candidate.Parameters, func(arg CallArgument, index int) bool {
+			lit := literals[len(slots)]
+			slots = append(slots, index)
+			formal := candidate.Parameters[index]
+			if lit == nil {
+				return true
+			}
+			t, ok := p.Types.Find(formal.Type)
+			return ok && t.Kind == TypeArray
+		}) {
+			continue
+		}
+		trial := p.arrayProbe()
+		builder := arrayBuilder{p: &trial, owner: fn, scope: call.Scope, cache: arrayConstructors{}}
+		probe := call
+		probe.Arguments = slices.Clone(args)
+		valid := true
+		for i, lit := range literals {
+			if lit == nil {
+				formal := candidate.Parameters[slots[i]]
+				if args[i].Literal.Valid() {
+					trial.ensureStorageConstructor(formal.Type)
+				}
+				if !trial.argumentMatchesParameter(args[i], formal, candidate, call.Scope) {
+					valid = false
+					break
+				}
+				continue
+			}
+			target := candidate.Parameters[slots[i]].Type
+			_, init, d := builder.build(lit, target)
+			if d != nil {
+				failure = d
+				valid = false
+				break
+			}
+			probe.Arguments[i].Type = target
+			probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Init: *init}
+		}
+		if !valid {
+			continue
+		}
+		if distance == best {
+			if !sameArrayTargets(selected, probe) {
+				ambiguous = true
+			}
+			continue
+		}
+		winner = &trial
+		best = distance
+		ambiguous = false
+		selected = probe
+	}
+	if ambiguous {
+		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "OVERLOAD_CALL_AMBIGUOUS", "multiple applicable array parameter types; specify the array type"))
+		return true
+	}
+	if winner == nil {
+		if failure == nil {
+			return false
+		}
+		p.Diagnostics = append(p.Diagnostics, *failure)
+		return true
+	}
+	selected.ID = winner.nextCallExprID()
+	if !winner.recordCallExpr(selected, nil, nil) {
+		return false
+	}
+	*p = *winner
+	return true
+}
+
+func sameArrayTargets(a, b CallExpr) bool {
+	for i, arg := range a.Arguments {
+		if arg.Type != b.Arguments[i].Type {
+			return false
+		}
+	}
+	return true
+}
