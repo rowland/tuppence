@@ -18,6 +18,20 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Assigning one local array to another
+
+In [snapshot](input/success/array_transfer_snapshot.tup), `target = source`
+captures the old value of `source`. In the [dump](output/success/array_transfer_snapshot.txt),
+`array_transfer@` connects the receiving `root@` to the captured `source@`;
+there is no new initializer for the assignment. Compare the [chain](input/success/array_transfer_chain.tup),
+[generator](input/success/array_transfer_generator.tup) and [fixed context](input/success/array_transfer_context.tup).
+A [literal template](input/success/array_transfer_template.tup) instead has a
+`template@` origin and a separate initialization at its use.
+
+Negative cases: [fixed vs dynamic](input/error/array_transfer_shape.tup),
+[distinct types with identical storage](input/error/array_transfer_element.tup)
+and [incompatible destinations](input/error/array_transfer_conflict.tup).
+
 ## Mutable array bindings
 
 Start with [snapshot](input/success/array_mut_snapshot.tup) and its

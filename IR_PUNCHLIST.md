@@ -17,6 +17,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   argument correlations and reject disjoint choices (`array_joint_*`).
 - [x] Check straight-line mutable array initializer sequences and snapshot
   references (`array_mut_*`). Compound updates and storage reuse are separate.
+- [x] Check cross-binding array assignments. Preserve the captured source
+  separately from the destination's mutable root (`array_transfer_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

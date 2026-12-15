@@ -1,0 +1,14 @@
+# The fixed destination supplies context for the computed source through an alias.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+inspect = fn(xs: Pair) Int { 1 }
+
+sample = fn(x: Small) Pair {
+    source = [x, 127]
+    alias = source
+    target = mut Pair[0]
+    first = inspect(source)
+    target = alias
+    target
+}

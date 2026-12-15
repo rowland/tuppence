@@ -1,0 +1,10 @@
+# One computed source cannot satisfy two different destination shapes.
+Int = type(internal.I64)
+sample = fn(x: Int) Int {
+    source = [x, 1]
+    fixed = mut [2]Int[0]
+    dynamic = mut Int[]
+    fixed = source
+    dynamic = source
+    x
+}

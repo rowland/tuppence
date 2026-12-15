@@ -33,7 +33,7 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	}
 	if a.Local != 0 {
 		local := fn.arrayLocal(a.Local)
-		return local != nil && local.Init.Origin.Primary.End <= call.Origin.Primary.Start && p.sameArrayShape(local.Type, arg.Type) && a.Init == nil
+		return local != nil && local.site().End <= call.Origin.Primary.Start && p.sameArrayShape(local.Type, arg.Type) && a.Init == nil
 	}
 	if a.Init == nil || !fn.Origin.Primary.contains(a.Init.Origin.Primary) {
 		return false
@@ -48,6 +48,9 @@ type arrayBinding struct {
 	source  ast.Expression
 	root    ast.Expression // first initializer of a mutable series, also on snapshots
 	mutable bool
+	// Only present on the transition returned by observe, never on aliases.
+	assignment ast.Expression
+	template   *ast.ArrayLiteral
 }
 type arrayLocals map[string]arrayBinding
 
@@ -134,10 +137,20 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, strin
 	}
 	if old.mutable || bind.Mut && next.source != nil {
 		if !direct {
-			if old.mutable && next.root != nil && next.root == old.root {
+			if old.mutable && next.source != nil {
+				// Capture the current value, but keep the destination's original type.
+				// An unmaterialized template instead gets a fresh use-site identity.
+				var template *ast.ArrayLiteral
+				if next.root == nil && templateArray(next.source) {
+					template = next.source.(*ast.ArrayLiteral)
+					next.source = bind.Right
+				}
 				next.mutable = true
+				next.root = old.root
 				l[name] = next
-				return arrayBinding{}, ""
+				next.assignment = bind.Right
+				next.template = template
+				return next, ""
 			}
 			if _, _, scalar := arrayScalar(bind.Right); scalar {
 				return arrayBinding{}, "ARRAY_TYPE_MISMATCH"

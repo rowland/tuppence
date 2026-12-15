@@ -345,3 +345,74 @@ func TestMutableArraySnapshots(t *testing.T) {
 		})
 	}
 }
+func TestArrayTransferIdentity(t *testing.T) {
+	for _, tc := range []struct {
+		name              string
+		locals, transfers int
+	}{
+		{"generator", 2, 1}, {"snapshot", 4, 1}, {"context", 2, 1}, {"chain", 4, 2}, {"template", 2, 0},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			data, err := os.ReadFile("../ir/testdata/input/success/array_transfer_" + tc.name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := graph.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			for _, fn := range p.Functions {
+				if fn.ReturnedArray == 0 {
+					continue
+				}
+				if len(fn.ArrayLocals) != tc.locals || len(fn.ArrayTransfers) != tc.transfers {
+					t.Fatal(fn)
+				}
+				if tc.transfers == 0 {
+					use := &fn.ArrayLocals[1].TemplateUse
+					if !use.Valid() || use.Start != fn.ReturnedArray || use.Start <= fn.ArrayLocals[1].Init.Origin.Primary.End {
+						t.Fatal(fn)
+					}
+					use.Start = fn.ArrayLocals[1].Init.Origin.Primary.Start
+					if p.Valid() {
+						t.Fatal("accepted overlapping template and use")
+					}
+					return
+				}
+				for _, edge := range fn.ArrayTransfers {
+					if edge.Source != fn.ReturnedArray || edge.Root == edge.Source {
+						t.Fatal(edge)
+					}
+				}
+				if len(p.Calls) == 0 || p.Calls[0].Arguments[0].Array.Local != fn.ReturnedArray {
+					t.Fatal(p.Calls)
+				}
+				edge := &fn.ArrayTransfers[0]
+				saved := *edge
+				edge.Source = 0
+				if p.Valid() {
+					t.Fatal("accepted missing source")
+				}
+				*edge = saved
+				edge.Site.Start = 1
+				if p.Valid() {
+					t.Fatal("accepted use before definition")
+				}
+				*edge = saved
+				if !p.Valid() {
+					t.Fatal("restoring reference did not restore validity")
+				}
+				edge.Root = edge.Source
+				if p.Valid() {
+					t.Fatal("accepted transfer to its own source")
+				}
+				return
+			}
+			t.Fatal("missing returned value")
+		})
+	}
+}

@@ -1,0 +1,8 @@
+# Equal lengths do not convert a dynamic array into a fixed array.
+Int = type(internal.I64)
+sample = fn(n: Int) Int {
+    target = mut [2]Int[0]
+    source = array(Int, 2) { it }
+    target = source
+    n
+}

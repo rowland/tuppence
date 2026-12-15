@@ -1,0 +1,12 @@
+# The two names share one generated value, not two evaluations of the block.
+Int = type(internal.I64)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn(n: Int) []Int {
+    target = mut Int[0]
+    indices = array(Int, n) { it }
+    target = indices
+    first = inspect(indices)
+    second = inspect(target)
+    target
+}

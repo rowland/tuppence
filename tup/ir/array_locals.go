@@ -10,14 +10,22 @@ import (
 // consumer. An owner and literal source offset identify it through aliases.
 type ArrayLocal struct {
 	Type        TypeID
+	TemplateUse Span // Nonzero only for materialization of an immutable literal at assignment.
 	Init        ArrayInit
 	MutableRoot uint32 // First initializer in a fixed-type series, or zero.
+}
+
+func (a *ArrayLocal) site() Span {
+	if a.TemplateUse.Valid() {
+		return a.TemplateUse
+	}
+	return a.Init.Origin.Primary
 }
 
 func (f Function) arrayLocal(offset uint32) *ArrayLocal {
 	for i := range f.ArrayLocals {
 		a := &f.ArrayLocals[i]
-		if a.Init.Origin.Primary.Start == offset {
+		if a.site().Start == offset {
 			return a
 		}
 	}
@@ -39,7 +47,7 @@ func (p *IndexedProgram) bindArray(owner FunctionID, local ArrayLocal) {
 			continue
 		}
 		j := 0
-		for j < len(fn.ArrayLocals) && fn.ArrayLocals[j].Init.Origin.Primary.Start < local.Init.Origin.Primary.Start {
+		for j < len(fn.ArrayLocals) && fn.ArrayLocals[j].site().Start < local.site().Start {
 			j++
 		}
 		fn.ArrayLocals = slices.Insert(slices.Clip(fn.ArrayLocals), j, local)
@@ -52,7 +60,10 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 	for _, local := range fn.ArrayLocals {
 		t, ok := p.Types.Find(local.Type)
 		a := local.Init
-		span := a.Origin.Primary
+		span := local.site()
+		if local.TemplateUse != (Span{}) && (!local.TemplateUse.Valid() || local.MutableRoot == 0 || a.Generator != nil || !fn.Origin.Primary.contains(a.Origin.Primary) || a.Origin.Primary.End > span.Start) {
+			return false
+		}
 		if !ok || fn.Generic || span.Start == 0 || span.Start < end || !fn.Origin.Primary.contains(span) || !p.validArraySource(fn, &a, t, scope) {
 			return false
 		}
@@ -63,6 +74,9 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 			}
 		}
 		end = span.End
+	}
+	if !p.validArrayTransfers(fn) {
+		return false
 	}
 	if fn.ReturnedArray == 0 {
 		return true
@@ -152,7 +166,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 	ctx := arrayContexts{shapes: types, conflicts: map[Span]bool{}}
 	p.intersectArrayUses(choices, ctx)
 	for _, local := range fn.ArrayLocals {
-		types[local.Init.Origin.Primary.Start] = local.Type
+		types[local.site().Start] = local.Type
 	}
 	return ctx
 }
@@ -217,7 +231,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 			if !b.owner.Origin.Primary.contains(at.Primary) {
 				at = b.owner.Origin
 			}
-			msg := "expected an array initializer or a saved value of this binding"
+			msg := "expected an array initializer or a compatible local array"
 			switch code {
 			case "ARRAY_TYPE_MISMATCH":
 				msg = "cannot assign a scalar to an array binding"
@@ -227,6 +241,9 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 				msg = "use mut only on the initial binding"
 			}
 			return nil, &Diagnostic{Severity: SeverityError, Code: code, Message: msg, Origin: at}
+		}
+		if def.assignment != nil {
+			mark("", def.source)
 		}
 		if def.source != nil {
 			definitions = append(definitions, def)
@@ -263,13 +280,16 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 func (b arrayBuilder) bindMutable(def arrayBinding) *Diagnostic {
 	root := parsedFunctionOriginNode(def.root, b.p.SourceFiles).Primary.Start
 	var target TypeID
-	if def.root != def.source {
+	if def.assignment != nil || def.root != def.source {
 		fn, _ := b.p.Functions.Find(b.owner.ID)
 		first := fn.arrayLocal(root)
 		if first == nil {
 			return &Diagnostic{Severity: SeverityError, Code: "ARRAY_LOCAL_CONFLICT", Message: "missing initial array binding", Origin: b.owner.Origin}
 		}
 		target = first.Type
+	}
+	if def.assignment != nil {
+		return b.transferArray(def, root, target)
 	}
 	id, init, d := b.buildSource(def.source, target)
 	if d != nil {

@@ -1,0 +1,15 @@
+# Both destinations receive the original value. Changing the middle name
+# must not reset its declared type or redirect the last name.
+Int = type(internal.I64)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn(n: Int) []Int {
+    first = [n, 1]
+    middle = mut Int[]
+    last = mut Int[]
+    middle = first
+    last = middle
+    middle = [4]
+    checked = inspect(last)
+    last
+}

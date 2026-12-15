@@ -1,0 +1,10 @@
+# Distinct nominal types are not interchangeable even with identical storage.
+Int = type(internal.I64)
+Other = type(internal.I64)
+
+sample = fn() Int {
+    source = mut Other[1]
+    target = mut Int[]
+    target = source
+    1
+}

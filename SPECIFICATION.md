@@ -1107,6 +1107,12 @@ keeps the value it captured and does not inherit permission to reassign.
 A mutable binding is not a reusable literal template. A later call cannot
 instantiate an already typed array with another element type.
 
+Assigning another local array to a mutable binding captures the source's
+current value, not a reference to its name. Subsequent assignments to either
+name leave the other unchanged. The destination supplies context for an
+unresolved initializer, but cannot change an established element type or
+convert a dynamic array into a fixed array merely because the lengths agree.
+
 ## Function Declaration
 
 ### Fully-qualified Names

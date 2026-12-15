@@ -1,0 +1,15 @@
+# Rebinding either name later must not change the snapshot taken at assignment.
+Int = type(internal.I64)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn() []Int {
+    source = mut Int[1, 2]
+    target = mut Int[]
+    target = source
+    source = [3]
+    saved = target
+    before = inspect(target)
+    target = [4, 5, 6]
+    after = inspect(source)
+    saved
+}

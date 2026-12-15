@@ -1,0 +1,12 @@
+# A reusable literal is constructed at assignment, not permanently typed at definition.
+Int = type(internal.I64)
+Small = type(internal.I8)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn() []Small {
+    seed = [1, 2]
+    target = mut Small[]
+    target = seed
+    other = inspect(seed)
+    target
+}
