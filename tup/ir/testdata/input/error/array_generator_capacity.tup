@@ -1,0 +1,8 @@
+# The index is not in scope while evaluating the count.
+Int = type(internal.I64)
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn() Int {
+    values = array(Int, i) { |i| i }
+    inspect(values)
+}

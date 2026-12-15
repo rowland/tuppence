@@ -1,0 +1,8 @@
+# Reservation is not a generator of zeroes. No body means no initialized slots.
+Int = type(internal.I64)
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn(n: Int) Int {
+    buffer = array(Int, n)
+    inspect(values: buffer)
+}

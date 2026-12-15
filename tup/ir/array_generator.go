@@ -29,9 +29,10 @@ type generatorChecker struct {
 	binder  string
 }
 
-func (p *IndexedProgram) checkArrayGenerator(c *pendingFunction, call *ast.ArrayFunctionCall, lit *ast.ArrayLiteral, add func(Type) TypeID) *Diagnostic {
-	scope := c.declaration.Scope
-	g := generatorChecker{arrayBuilder: arrayBuilder{p: p, scope: scope, cache: arrayConstructors{}, add: add}, fn: c.function}
+// Both generator forms declare their shape independently of consumers.
+func (b arrayBuilder) generator(expr ast.Expression, id TypeID) (TypeID, *ArrayInit, *Diagnostic) {
+	p, scope := b.p, b.scope
+	g := generatorChecker{arrayBuilder: b, fn: b.owner}
 	g.integer, _ = p.ResolveTypeName(scope, "Int")
 	init := &ArrayInit{Generator: &ArrayGenerator{}}
 	plan := init.Generator
@@ -39,40 +40,40 @@ func (p *IndexedProgram) checkArrayGenerator(c *pendingFunction, call *ast.Array
 		return &Diagnostic{Severity: SeverityError, Code: code, Message: msg, Origin: init.Origin}
 	}
 	var block *ast.FunctionBlock
-	id := c.function.Result
-	if call != nil {
+	if call, ok := expr.(*ast.ArrayFunctionCall); ok {
 		init.Origin = parsedFunctionOriginNode(call, p.SourceFiles)
 		block = call.Initializer
 		name, ok := call.TypeArg.(*ast.TypeIdentifier)
 		if !ok {
-			return fail("ARRAY_TYPE_MISMATCH", "expected named element type")
+			return 0, nil, fail("ARRAY_TYPE_MISMATCH", "expected named element type")
 		}
 		elem, ok := p.ResolveTypeName(scope, name.Name)
 		if !ok {
-			return fail("ARRAY_TYPE_MISMATCH", "unknown array element type")
+			return 0, nil, fail("ARRAY_TYPE_MISMATCH", "unknown array element type")
 		}
-		if c.function.ResultPending {
-			id = add(Type{Kind: TypeArray, Element: elem, Origin: init.Origin})
+		if !id.Valid() {
+			id = b.add(Type{Kind: TypeArray, Element: elem, Origin: init.Origin})
 		}
 		target, ok := p.Types.Find(id)
 		if !ok || target.Kind != TypeArray || target.FixedLength || target.Element != elem {
-			return fail("ARRAY_TYPE_MISMATCH", "expected a matching dynamic array result")
+			return 0, nil, fail("ARRAY_TYPE_MISMATCH", "expected a matching dynamic array result")
 		}
 		if call.SizeArg != nil {
 			expr, ok := call.SizeArg.(ast.Expression)
 			if !ok || !g.integer.Valid() || g.compile(expr, init.Origin, &plan.Capacity) != g.integer {
-				return fail("ARRAY_CAPACITY_TYPE", "expected an Int capacity")
+				return 0, nil, fail("ARRAY_CAPACITY_TYPE", "expected an Int capacity")
 			}
 		}
 	} else {
+		lit := expr.(*ast.ArrayLiteral)
 		init.Origin = parsedFunctionOriginNode(lit, p.SourceFiles)
 		block = lit.Initializer
-		if c.function.ResultPending {
+		if !id.Valid() {
 			id = g.infer(lit, init)
 		}
 		target, ok := p.Types.Find(id)
 		if !ok || target.Kind != TypeArray || !target.FixedLength || !p.arrayPrefixMatches(scope, lit.ArrayType, target) {
-			return fail("ARRAY_TYPE_MISMATCH", "expected a matching fixed array result")
+			return 0, nil, fail("ARRAY_TYPE_MISMATCH", "expected a matching fixed array result")
 		}
 		init.Length = target.Length
 	}
@@ -81,25 +82,17 @@ func (p *IndexedProgram) checkArrayGenerator(c *pendingFunction, call *ast.Array
 		if block.Parameters != nil {
 			lhs, ok := block.Parameters.Parameters.(*ast.OrdinalAssignmentLHS)
 			if !ok || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
-				return fail("ARRAY_INITIALIZER_BINDER", "expected one index parameter")
+				return 0, nil, fail("ARRAY_INITIALIZER_BINDER", "expected one index parameter")
 			}
 			g.binder = lhs.Identifiers[0].Name
 		}
 		plan.Binder = g.binder
 		t, _ := p.Types.Find(id)
 		if block.Body == nil || len(block.Body.Statements) > 0 || g.compile(block.Body.Expression, init.Origin, &plan.Body) != t.Element {
-			return fail("ARRAY_INITIALIZER_TYPE", "expected a pure initializer expression of the element type")
+			return 0, nil, fail("ARRAY_INITIALIZER_TYPE", "expected a pure initializer expression of the element type")
 		}
 	}
-	for i := range p.Functions {
-		if p.Functions[i].ID == c.function.ID {
-			p.Functions[i].Result = id
-			p.Functions[i].ResultPending = false
-			p.Functions[i].BodyArray = init
-			break
-		}
-	}
-	return nil
+	return id, init, nil
 }
 
 func (g generatorChecker) parameter(name string) TypeID {
@@ -191,25 +184,24 @@ func (g generatorChecker) compile(expr ast.Expression, at Origin, out *[]ArraySt
 	return step.Type
 }
 
-func (p IndexedProgram) validGenerator(fn Function, t Type, scope ScopeID) bool {
-	a := fn.BodyArray
+func (p IndexedProgram) validGenerator(fn Function, a *ArrayInit, t Type, scope ScopeID) bool {
 	plan := a.Generator
 	if len(a.Elements) != 0 || a.Fill || a.Length != t.Length || t.FixedLength && (len(plan.Capacity) != 0 || len(plan.Body) == 0) {
 		return false
 	}
 	g := generatorChecker{arrayBuilder: arrayBuilder{p: &p, scope: scope, cache: arrayConstructors{}}, fn: fn}
 	g.integer, _ = p.ResolveTypeName(scope, "Int")
-	if len(plan.Capacity) > 0 && (!g.integer.Valid() || g.validate(plan.Capacity) != g.integer) {
+	if len(plan.Capacity) > 0 && (!g.integer.Valid() || g.validate(plan.Capacity, a.Origin) != g.integer) {
 		return false
 	}
 	if plan.Binder == "" {
 		return len(plan.Body) == 0
 	}
 	g.binder = plan.Binder
-	return g.validate(plan.Body) == t.Element
+	return g.validate(plan.Body, a.Origin) == t.Element
 }
 
-func (g generatorChecker) validate(code []ArrayStep) TypeID {
+func (g generatorChecker) validate(code []ArrayStep, at Origin) TypeID {
 	var stack []TypeID
 	for _, s := range code {
 		if !s.Type.Valid() {
@@ -230,7 +222,7 @@ func (g generatorChecker) validate(code []ArrayStep) TypeID {
 			expected.Parameter = s.Parameter
 		case s.Literal != nil:
 			e := s.Literal
-			if e.Label != "" || e.Literal == 0 || e.Type != s.Type || !g.fn.BodyArray.Origin.Primary.contains(e.Origin.Primary) || !g.p.validArrayElement(g.fn, *e, e.Type, g.scope, g.cache) {
+			if e.Label != "" || e.Literal == 0 || e.Type != s.Type || !at.Primary.contains(e.Origin.Primary) || !g.p.validArrayElement(g.fn, *e, e.Type, g.scope, g.cache) {
 				return 0
 			}
 			expected.Literal = e
@@ -239,7 +231,7 @@ func (g generatorChecker) validate(code []ArrayStep) TypeID {
 			if n < 2 {
 				return 0
 			}
-			id, result := g.operator(s.Operator, stack[n-2], stack[n-1], g.fn.BodyArray.Origin)
+			id, result := g.operator(s.Operator, stack[n-2], stack[n-1], at)
 			if result != s.Type {
 				return 0
 			}

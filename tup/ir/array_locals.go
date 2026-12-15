@@ -52,7 +52,7 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		t, ok := p.Types.Find(local.Type)
 		a := local.Init
 		span := a.Origin.Primary
-		if !ok || fn.Generic || span.Start == 0 || span.Start < end || !fn.Origin.Primary.contains(span) || !p.validArrayInit(fn, &a, t, scope, arrayConstructors{}) {
+		if !ok || fn.Generic || span.Start == 0 || span.Start < end || !fn.Origin.Primary.contains(span) || !p.validArraySource(fn, &a, t, scope) {
 			return false
 		}
 		end = span.End
@@ -61,7 +61,7 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		return true
 	}
 	a := fn.arrayLocal(fn.ReturnedArray)
-	return a != nil && a.Type == fn.Result && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
+	return a != nil && p.sameArrayShape(a.Type, fn.Result) && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
 }
 
 // An inferred result is not a constraint. Before defaulting its literals,
@@ -102,4 +102,25 @@ func (p IndexedProgram) arrayUseContext(c *pendingFunction, lit *ast.ArrayLitera
 		locals.observe(stmt, c.function)
 	}
 	return 0
+}
+
+// The result refers to a checked binding; never rebuild the block at return.
+func (p *IndexedProgram) returnGeneratorLocal(fn Function, at Origin) *Diagnostic {
+	for i := range p.Functions {
+		f := &p.Functions[i]
+		if f.ID != fn.ID {
+			continue
+		}
+		local := f.arrayLocal(at.Primary.Start)
+		if local == nil || !fn.ResultPending && !p.sameArrayShape(fn.Result, local.Type) {
+			break
+		}
+		if fn.ResultPending {
+			f.Result = local.Type
+			f.ResultPending = false
+		}
+		f.ReturnedArray = at.Primary.Start
+		return nil
+	}
+	return &Diagnostic{Severity: SeverityError, Code: "ARRAY_TYPE_MISMATCH", Message: "generated array does not match the result type", Origin: at}
 }

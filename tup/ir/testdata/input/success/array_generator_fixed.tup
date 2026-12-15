@@ -1,0 +1,10 @@
+# The fixed length comes from the type. The implicit index is local to the block.
+Int = type(internal.I64)
+Pair = [2]Int
+inspect = fn(values: Pair) Int { 1 }
+
+indices = fn() Pair {
+    values = Pair { it }
+    checked = inspect(values)
+    values
+}

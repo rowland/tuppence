@@ -89,7 +89,10 @@ func (p IndexedProgram) arrayPrefixMatches(scope ScopeID, prefix ast.ArrayLitera
 }
 
 func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) TypeID) *Diagnostic {
-	expr, _, ok := statementFreeBodyExpression(c.parsed)
+	node, _, ok := statementFreeBodyExpression(c.parsed)
+	expr, _ := node.(ast.Expression)
+	fn := c.function
+	builder := arrayBuilder{owner: fn, p: p, scope: c.declaration.Scope, add: add, cache: arrayConstructors{}}
 	computed := false
 	if !ok && c.parsed.Body != nil && c.parsed.Body.Body != nil {
 		body := c.parsed.Body.Body
@@ -99,53 +102,34 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		}
 		locals := arrayLocals{}
 		for _, stmt := range body.Statements {
-			locals.observe(stmt, c.function)
+			if source := locals.observe(stmt, fn); source != nil {
+				id, init, d := builder.generator(source, 0)
+				if d != nil {
+					return d
+				}
+				p.bindArray(fn.ID, id, *init)
+			}
 		}
-		if lit := locals.literal(result); lit != nil {
-			expr, ok = lit, true
-			computed = parsedBareName(result) != "" && !templateArray(lit)
-		} else if len(body.Statements) == 1 {
-			bind, isBind := body.Statements[0].(*ast.Assignment)
-			if !isBind || bind.Mut {
-				return nil
-			}
-			lhs, ordinal := bind.Left.(*ast.OrdinalAssignmentLHS)
-			if !ordinal || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
-				return nil
-			}
-			name := lhs.Identifiers[0].Name
-			if name == "_" || name == "" || parsedBareName(result) != name {
-				return nil
-			}
-			expr, ok = bind.Right, true
-		}
-	}
-	if !ok {
-		return nil
-	}
-	if call, dynamic := expr.(*ast.ArrayFunctionCall); dynamic {
-		return p.checkArrayGenerator(c, call, nil, add)
+		expr = locals.source(result)
+		computed = expr != nil && parsedBareName(result) != "" && !templateArray(expr)
 	}
 	lit, isArray := expr.(*ast.ArrayLiteral)
-	if !isArray {
+	if !isArray && !isGenerator(expr) {
 		return nil
 	}
-	if lit.Initializer != nil {
-		return p.checkArrayGenerator(c, nil, lit, add)
+	if computed && isGenerator(expr) {
+		return p.returnGeneratorLocal(fn, parsedFunctionOriginNode(expr, p.SourceFiles))
 	}
-	fn := c.function
-	scope := c.declaration.Scope
-	if !fn.ResultPending {
+	if !fn.ResultPending && !isGenerator(expr) {
 		if t, ok := p.Types.Find(fn.Result); !ok || t.Kind != TypeArray {
 			return nil
 		}
 	}
-	builder := arrayBuilder{owner: fn, p: p, scope: scope, add: add, cache: arrayConstructors{}}
 	target := fn.Result
 	if computed && fn.ResultPending {
 		target = p.arrayUseContext(c, lit)
 	}
-	id, a, d := builder.build(lit, target)
+	id, a, d := builder.buildSource(expr, target)
 	if d != nil {
 		return d
 	}
@@ -163,6 +147,13 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 		}
 	}
 	return nil
+}
+
+func (b arrayBuilder) buildSource(expr ast.Expression, target TypeID) (TypeID, *ArrayInit, *Diagnostic) {
+	if isGenerator(expr) {
+		return b.generator(expr, target)
+	}
+	return b.build(expr.(*ast.ArrayLiteral), target)
 }
 
 func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *ArrayInit, *Diagnostic) {
@@ -232,8 +223,15 @@ func (p IndexedProgram) validArrayReturn(fn Function, scope ScopeID) bool {
 	if !ok || t.Kind != TypeArray || fn.Generic || fn.BodyTuple != nil || fn.BodyReference.Valid() || fn.BodyCall.Valid() || fn.BodyConstructor.Valid() || !a.Origin.Valid() || !fn.Origin.Primary.contains(a.Origin.Primary) {
 		return false
 	}
+	return p.validArraySource(fn, a, t, scope)
+}
+
+func (p IndexedProgram) validArraySource(fn Function, a *ArrayInit, t Type, scope ScopeID) bool {
+	if t.Kind != TypeArray || !a.Origin.Valid() {
+		return false
+	}
 	if a.Generator != nil {
-		return p.validGenerator(fn, t, scope)
+		return p.validGenerator(fn, a, t, scope)
 	}
 	return p.validArrayInit(fn, a, t, scope, arrayConstructors{})
 }
@@ -280,8 +278,7 @@ func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, target Ty
 			return false
 		}
 		g := generatorChecker{arrayBuilder: arrayBuilder{p: &p, scope: scope, cache: cache}, fn: fn}
-		g.fn.BodyArray = &ArrayInit{Origin: e.Origin}
-		return g.validate(e.Computation) == e.Type
+		return g.validate(e.Computation, e.Origin) == e.Type
 	}
 	if e.Nested != nil {
 		t, ok := p.Types.Find(e.Type)

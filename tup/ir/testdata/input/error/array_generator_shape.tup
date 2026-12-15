@@ -1,0 +1,8 @@
+# A count of two does not make the dynamic array a fixed pair.
+Int = type(internal.I64)
+pair = fn(values: [2]Int) Int { 1 }
+
+sample = fn() Int {
+    values = array(Int, 2) { it }
+    pair(values)
+}

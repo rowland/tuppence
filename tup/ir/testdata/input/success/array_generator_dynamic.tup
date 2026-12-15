@@ -1,0 +1,12 @@
+# One capacity expression and one indexed body, shared by both uses and return.
+Int = type(internal.I64)
+mul = fn(x: Int, y: Int) Int { internal.mul(x.0, y.0) }
+inspect = fn(values: []Int) Int { 1 }
+
+evens = fn(n: Int) _ {
+    values = array(Int, n * 2) { |i| i * 2 }
+    alias = values
+    first = inspect(alias)
+    second = inspect(values)
+    alias
+}

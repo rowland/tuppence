@@ -1,0 +1,7 @@
+# Even an unused initializer must be checked at its binding.
+Int = type(internal.I64)
+
+sample = fn(n: Int) Int {
+    values = array(Int, n) { |i| missing }
+    n
+}

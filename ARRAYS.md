@@ -84,8 +84,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   and refer to it through aliases, concrete calls and returns. Check the first
   applicable concrete use before defaulting an inferred result. Reject conflicting
   shapes. See [review fixtures](tup/ir/testdata/README.md) and TestComputedArrayIdentity.
-- [ ] A3e. Multiple-use overload constraint solving, unused and mutable locals,
-  local generators, nested calls and generic formals, early exits, nested blocks
+- [x] A3e. Immutable local generators and reservations in straight-line bodies.
+  Check at definition, retain one plan through aliases, concrete calls and returns.
+  See `array_generator_*` fixtures and TestGeneratorLocalIdentity. Not execution.
+- [ ] A3f. Multiple-use overload constraint solving, unused computed literals,
+  mutable locals, nested calls and generic formals, early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and

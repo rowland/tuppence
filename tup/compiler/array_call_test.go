@@ -143,3 +143,48 @@ func TestComputedArrayIdentity(t *testing.T) {
 		t.Fatal("accepted unresolved multiplication")
 	}
 }
+func TestGeneratorLocalIdentity(t *testing.T) {
+	data, err := os.ReadFile("../ir/testdata/input/success/array_generator_dynamic.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	g, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := g.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 2 {
+		t.Fatal(err, d.Formatted)
+	}
+	first := p.Calls[0].Arguments[0].Array
+	if first == nil || first.Local == 0 {
+		t.Fatal("missing local")
+	}
+	fn, ok := p.Functions.Find(first.Owner)
+	if !ok || len(fn.ArrayLocals) != 1 || fn.ReturnedArray != first.Local || fn.BodyArray != nil {
+		t.Fatal(fn)
+	}
+	for _, call := range p.Calls {
+		a := call.Arguments[0].Array
+		if a == nil || a.Local != first.Local || a.Owner != first.Owner || a.Init != nil {
+			t.Fatal("generator repeated at call")
+		}
+	}
+	plan := fn.ArrayLocals[0].Init.Generator
+	if plan == nil || len(plan.Body) != 3 || len(plan.Capacity) != 3 {
+		t.Fatal(plan)
+	}
+	old := plan.Capacity[0]
+	plan.Capacity[0] = plan.Body[0]
+	if p.Valid() {
+		t.Fatal("accepted index in capacity")
+	}
+	plan.Capacity[0] = old
+	if !p.Valid() {
+		t.Fatal("capacity not restored")
+	}
+	plan.Body[2].Callee = 0
+	if p.Valid() {
+		t.Fatal("accepted unresolved generator operation")
+	}
+}

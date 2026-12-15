@@ -1,0 +1,7 @@
+# Inline generators belong to the argument; there is no local to reference.
+Int = type(internal.I64)
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn(n: Int) Int {
+    inspect(array(Int, n) { it })
+}

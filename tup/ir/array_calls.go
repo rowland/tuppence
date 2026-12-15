@@ -39,21 +39,33 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 		return false
 	}
 	t, ok := p.Types.Find(arg.Type)
-	return ok && p.validArrayInit(fn, a.Init, t, scope, arrayConstructors{})
+	return ok && p.validArraySource(fn, a.Init, t, scope)
 }
 
-type arrayLocals map[string]*ast.ArrayLiteral
+type arrayLocals map[string]ast.Expression
 
-func (l arrayLocals) literal(e ast.Expression) *ast.ArrayLiteral {
-	if a, ok := e.(*ast.ArrayLiteral); ok {
-		return a
+func (l arrayLocals) source(e ast.Expression) ast.Expression {
+	switch e.(type) {
+	case *ast.ArrayLiteral, *ast.ArrayFunctionCall:
+		return e
 	}
 	return l[parsedBareName(e)]
 }
 
+func isGenerator(e ast.Expression) bool {
+	switch a := e.(type) {
+	case *ast.ArrayFunctionCall:
+		return true
+	case *ast.ArrayLiteral:
+		return a.Initializer != nil
+	}
+	return false
+}
+
 // Never replay a computation at each use. Only literal trees are templates.
-func templateArray(a *ast.ArrayLiteral) bool {
-	if a == nil || a.Initializer != nil {
+func templateArray(expr ast.Expression) bool {
+	a, ok := expr.(*ast.ArrayLiteral)
+	if !ok || a == nil || a.Initializer != nil {
 		return false
 	}
 	for _, e := range a.Elements {
@@ -81,37 +93,41 @@ func templateElement(e ast.Expression) bool {
 	}
 }
 
-func (l arrayLocals) observe(stmt ast.Node, owner Function) {
+func (l arrayLocals) observe(stmt ast.Node, owner Function) ast.Expression {
 	bind, ok := stmt.(*ast.Assignment)
 	if !ok {
-		return
+		return nil
 	}
 	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
 	if !ok {
-		return
+		return nil
 	}
-	value := l.literal(bind.Right)
+	value := l.source(bind.Right)
 	for _, id := range lhs.Identifiers {
 		name := id.Name
 		_, seen := l[name]
 		l[name] = nil
-		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && value != nil && value.Initializer == nil {
+		if !seen && name != "_" && name != "" && !bind.Mut && len(lhs.Identifiers) == 1 && lhs.RestOperator == nil && namedParameterIndex(owner.Parameters, name) < 0 && value != nil {
 			l[name] = value
+			if value == bind.Right && isGenerator(value) {
+				return value
+			}
 		}
 	}
+	return nil
 }
 
 func (l arrayLocals) hasArgument(args *ast.FunctionArguments) bool {
 	if args.Args != nil {
 		for _, a := range args.Args.Args {
-			if a != nil && l.literal(a.Expr) != nil {
+			if a != nil && l.source(a.Expr) != nil {
 				return true
 			}
 		}
 	}
 	if args.LabeledArgs != nil {
 		for _, a := range args.LabeledArgs.Args {
-			if a != nil && a.Argument != nil && l.literal(a.Argument.Expr) != nil {
+			if a != nil && a.Argument != nil && l.source(a.Argument.Expr) != nil {
 				return true
 			}
 		}
@@ -139,10 +155,10 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 	if !locals.hasArgument(node.Arguments) {
 		return false
 	}
-	var literals []*ast.ArrayLiteral
+	var literals []ast.Expression
 	var computed []bool
 	args, curry, ok := lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
-		lit := locals.literal(e)
+		lit := locals.source(e)
 		literals = append(literals, lit)
 		computed = append(computed, lit != nil && parsedBareName(e) != "" && !templateArray(lit))
 		if lit != nil {
@@ -219,7 +235,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 						break
 					}
 				} else {
-					_, init, d := builder.build(lit, target)
+					_, init, d := builder.buildSource(lit, target)
 					if d != nil {
 						failure = d
 						valid = false
@@ -231,7 +247,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 				probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Local: key}
 				continue
 			}
-			_, init, d := builder.build(lit, target)
+			_, init, d := builder.buildSource(lit, target)
 			if d != nil {
 				failure = d
 				valid = false

@@ -154,6 +154,7 @@ func (p IndexedProgram) Dump() string {
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
 		for _, local := range function.ArrayLocals {
 			fmt.Fprintf(&out, " array_local@%d type=%d length=%d fill=%t", local.Init.Origin.Primary.Start, local.Type, local.Init.Length, local.Init.Fill)
+			dumpGenerator(&out, &local.Init)
 			for _, e := range local.Init.Elements {
 				dumpArrayElement(&out, e)
 			}
@@ -163,12 +164,7 @@ func (p IndexedProgram) Dump() string {
 		}
 		if a := function.BodyArray; a != nil {
 			fmt.Fprintf(&out, " array_init length=%d fill=%t", a.Length, a.Fill)
-			if g := a.Generator; g != nil {
-				out.WriteString(" capacity=")
-				dumpArraySteps(&out, g.Capacity)
-				fmt.Fprintf(&out, " binder=%q generator=", g.Binder)
-				dumpArraySteps(&out, g.Body)
-			}
+			dumpGenerator(&out, a)
 			for _, e := range a.Elements {
 				dumpArrayElement(&out, e)
 			}
@@ -289,6 +285,7 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, ":array_ref owner=%d local@%d", a.Owner, a.Local)
 			} else if a != nil && a.Init != nil {
 				fmt.Fprintf(&out, ":array owner=%d length=%d fill=%t", a.Owner, a.Init.Length, a.Init.Fill)
+				dumpGenerator(&out, a.Init)
 				for _, e := range a.Init.Elements {
 					dumpArrayElement(&out, e)
 				}
@@ -383,4 +380,12 @@ func dumpArraySteps(out *strings.Builder, steps []ArrayStep) {
 		}
 	}
 	out.WriteString("]")
+}
+func dumpGenerator(out *strings.Builder, a *ArrayInit) {
+	if g := a.Generator; g != nil {
+		out.WriteString(" capacity=")
+		dumpArraySteps(out, g.Capacity)
+		fmt.Fprintf(out, " binder=%q generator=", g.Binder)
+		dumpArraySteps(out, g.Body)
+	}
 }

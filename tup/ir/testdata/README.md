@@ -18,6 +18,17 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Generator locals
+
+In the [dynamic example](input/success/array_generator_dynamic.tup), `n * 2`
+sets the count once, while `i * 2` computes each element. The [dump](output/success/array_generator_dynamic.txt)
+keeps `capacity` and `generator` on the same local, even through an alias.
+Compare [fixed length](input/success/array_generator_fixed.tup), [reservation only](input/success/array_generator_reserve.tup)
+and an [inline call argument](input/success/array_generator_argument.tup).
+Errors cover [index scope](input/error/array_generator_capacity.tup),
+[element type](input/error/array_generator_element.tup), [fixed vs dynamic](input/error/array_generator_shape.tup)
+and an [unused invalid initializer](input/error/array_generator_unused.tup).
+
 ## More examples
 
 | Question | Source |
