@@ -895,22 +895,37 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			formal.Default = id
 		}
 	}
+	// Body-created structural types share the signature allocator. It can
+	// return an existing ID for an anonymous tuple already staged.
+	bodyType := func(t Type) TypeID {
+		for _, old := range staged.Types {
+			if old.Kind != t.Kind {
+				continue
+			}
+			if t.Kind == TypeArray && old.FixedLength == t.FixedLength && old.Length == t.Length && old.Element == t.Element {
+				return old.ID
+			}
+			if t.Kind == TypeUnion && !old.ErrorPlaceholder && slices.Equal(t.Elements, old.Elements) {
+				return old.ID
+			}
+		}
+		t.ID = addType(t)
+		if _, exists := staged.Types.Find(t.ID); !exists {
+			staged.Types = append(staged.Types, t)
+		}
+		return t.ID
+	}
 	// Resolve concrete operators only after all overloads, including later
 	// declarations, are visible. A failed body still rolls back the batch.
 	for i := range pending {
 		c := &pending[i]
 		var d *Diagnostic
 		if c.function.ID.Valid() && !c.invalidBody && !c.function.Generic {
-			d = staged.checkArrayReturn(c)
+			d = staged.checkArrayReturn(c, bodyType)
 		} else if c.integerSwitch != nil {
 			d = staged.checkIntegerSwitch(c)
 		} else if c.guardedTerm.Valid() {
-			d = staged.checkGuardedBody(c, func(array Type) TypeID {
-				// Body-created arrays share the signature allocator's ID space.
-				array.ID = addType(array)
-				staged.Types = append(staged.Types, array)
-				return array.ID
-			})
+			d = staged.checkGuardedBody(c, bodyType)
 		}
 		if d != nil {
 			diagnostics = append(diagnostics, *d)

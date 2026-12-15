@@ -369,7 +369,11 @@ func (ctx *parserContext) PrefixedUnaryExpression(tokens []tok.Token) (expr *ast
 		return nil, remainder, err
 	}
 
-	return ast.NewUnaryExpression(operator, expression), remainder, nil
+	expr = ast.NewUnaryExpression(operator, expression)
+	first := ctx.skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 // negatable_expression = negatable_postfix_expression .

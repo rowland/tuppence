@@ -2,6 +2,8 @@ package ir
 
 import (
 	"fmt"
+	"slices"
+	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
 )
@@ -21,6 +23,9 @@ type ArrayElement struct {
 	Literal     LiteralKind
 	Text        string
 	Constructor FunctionID
+	Fields      []ArrayElement
+	Nested      *ArrayInit
+	Label       string
 }
 
 // Constructor selection depends on admissible storage, not the literal's
@@ -29,11 +34,12 @@ type arrayLiteralKey struct {
 	target     TypeID
 	kind       LiteralKind
 	applicable IntegerLiteralApplicability
+	negated    bool
 }
 type arrayConstructors map[arrayLiteralKey]FunctionID
 
 func (cache arrayConstructors) resolve(p *IndexedProgram, scope ScopeID, target TypeID, arg CallArgument, install bool) (FunctionID, bool) {
-	key := arrayLiteralKey{target, arg.Literal, arg.LiteralApplicability}
+	key := arrayLiteralKey{target, arg.Literal, arg.LiteralApplicability, arg.LiteralNegated}
 	if id, ok := cache[key]; ok {
 		return id, true
 	}
@@ -81,65 +87,117 @@ func (p IndexedProgram) arrayPrefixMatches(scope ScopeID, prefix ast.ArrayLitera
 	return !target.FixedLength && id == target.Element
 }
 
-func (p *IndexedProgram) checkArrayReturn(c *pendingFunction) *Diagnostic {
+func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) TypeID) *Diagnostic {
 	expr, _, ok := statementFreeBodyExpression(c.parsed)
+	// A single immutable literal binding returned by name takes its context
+	// from that use. Do not fold mutable bindings or skip intervening work.
+	if !ok && c.parsed.Body != nil && c.parsed.Body.Body != nil {
+		body := c.parsed.Body.Body
+		if len(body.Statements) != 1 {
+			return nil
+		}
+		bind, isBind := body.Statements[0].(*ast.Assignment)
+		if !isBind || bind.Mut {
+			return nil
+		}
+		lhs, ordinal := bind.Left.(*ast.OrdinalAssignmentLHS)
+		if !ordinal || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
+			return nil
+		}
+		name := lhs.Identifiers[0].Name
+		result := body.Expression
+		if ret, explicit := result.(*ast.ReturnExpression); explicit {
+			result = ret.Expression
+		}
+		if name == "_" || name == "" || parsedBareName(result) != name {
+			return nil
+		}
+		expr, ok = bind.Right, true
+	}
 	lit, isArray := expr.(*ast.ArrayLiteral)
 	if !ok || !isArray {
 		return nil
 	}
 	fn := c.function
-	target, ok := p.Types.Find(fn.Result)
-	if !ok || target.Kind != TypeArray {
-		return nil
-	}
 	scope := c.declaration.Scope
-	a := &ArrayInit{Origin: parsedFunctionOriginNode(lit, p.SourceFiles), Length: uint64(len(lit.Elements))}
-	fail := func(code, msg string, at Origin) *Diagnostic {
-		return &Diagnostic{Severity: SeverityError, Code: code, Message: msg, Origin: at}
-	}
-	if !p.arrayPrefixMatches(scope, lit.ArrayType, target) {
-		return fail("ARRAY_TYPE_MISMATCH", "array literal does not match the result type", a.Origin)
-	}
-	if lit.Initializer != nil {
-		return fail("ARRAY_INITIALIZER_UNSUPPORTED", "array initializer blocks are not checked yet", a.Origin)
-	}
-	if target.FixedLength && target.Length != a.Length {
-		if a.Length != 1 || target.Length == 0 || lit.ArrayType == nil {
-			return fail("ARRAY_LENGTH_MISMATCH", fmt.Sprintf("expected %d elements, got %d", target.Length, a.Length), a.Origin)
+	if !fn.ResultPending {
+		if t, ok := p.Types.Find(fn.Result); !ok || t.Kind != TypeArray {
+			return nil
 		}
-		a.Fill = true
-		a.Length = target.Length
 	}
-	cache := arrayConstructors{}
-	a.Elements = make([]ArrayElement, 0, len(lit.Elements))
-	for i, node := range lit.Elements {
-		at := parsedFunctionOriginNode(node, p.SourceFiles)
-		if !a.Origin.Primary.contains(at.Primary) {
-			at = a.Origin
-		}
-		arg, text, ok := fieldDefaultLiteral(node)
-		e := ArrayElement{Origin: at, Type: target.Element, Literal: arg.Literal, Text: text}
-		if ok {
-			e.Constructor, ok = cache.resolve(p, scope, e.Type, arg, true)
-		}
-		if !ok {
-			return fail("ARRAY_ELEMENT_TYPE", fmt.Sprintf("cannot construct array element %d", i), at)
-		}
-		a.Elements = append(a.Elements, e)
+	builder := arrayBuilder{p: p, scope: scope, add: add, cache: arrayConstructors{}}
+	id, a, d := builder.build(lit, fn.Result)
+	if d != nil {
+		return d
 	}
 	for i := range p.Functions {
 		if p.Functions[i].ID == fn.ID {
 			p.Functions[i].BodyArray = a
+			p.Functions[i].Result = id
+			p.Functions[i].ResultPending = false
 			break
 		}
 	}
 	return nil
 }
 
+func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *ArrayInit, *Diagnostic) {
+	p, scope := builder.p, builder.scope
+	a := &ArrayInit{Origin: parsedFunctionOriginNode(lit, p.SourceFiles), Length: uint64(len(lit.Elements))}
+	fail := func(code, msg string, at Origin) *Diagnostic {
+		return &Diagnostic{Severity: SeverityError, Code: code, Message: msg, Origin: at}
+	}
+
+	if !id.Valid() {
+		if lit.ArrayType == nil && len(lit.Elements) == 0 {
+			return 0, nil, fail("ARRAY_ELEMENT_UNKNOWN", "empty array needs an element type", a.Origin)
+		}
+		id = builder.infer(lit, a)
+		if !id.Valid() {
+			return 0, nil, fail("ARRAY_ELEMENT_UNKNOWN", "cannot infer array element type", a.Origin)
+		}
+	}
+	target, ok := p.Types.Find(id)
+	if !ok || target.Kind != TypeArray {
+		return 0, nil, fail("ARRAY_TYPE_MISMATCH", "expected an array element", a.Origin)
+	}
+	if !p.arrayPrefixMatches(scope, lit.ArrayType, target) {
+		return 0, nil, fail("ARRAY_TYPE_MISMATCH", "array literal does not match the result type", a.Origin)
+	}
+	if lit.Initializer != nil {
+		return 0, nil, fail("ARRAY_INITIALIZER_UNSUPPORTED", "array initializer blocks are not checked yet", a.Origin)
+	}
+	if target.FixedLength && target.Length != a.Length {
+		if a.Length != 1 || target.Length == 0 || lit.ArrayType == nil {
+			return 0, nil, fail("ARRAY_LENGTH_MISMATCH", fmt.Sprintf("expected %d elements, got %d", target.Length, a.Length), a.Origin)
+		}
+		a.Fill = true
+		a.Length = target.Length
+	}
+	if a.Elements == nil {
+		a.Elements = make([]ArrayElement, 0, len(lit.Elements))
+		for i, node := range lit.Elements {
+			e, ok := builder.element(node, target.Element, a.Origin)
+			if !ok {
+				return 0, nil, fail("ARRAY_ELEMENT_TYPE", fmt.Sprintf("cannot construct array element %d", i), e.Origin)
+			}
+			a.Elements = append(a.Elements, e)
+		}
+	}
+	return id, a, nil
+}
+
 func (p IndexedProgram) validArrayReturn(fn Function, scope ScopeID) bool {
 	a := fn.BodyArray
 	t, ok := p.Types.Find(fn.Result)
 	if !ok || t.Kind != TypeArray || fn.Generic || fn.BodyTuple != nil || fn.BodyReference.Valid() || fn.BodyCall.Valid() || fn.BodyConstructor.Valid() || !a.Origin.Valid() || !fn.Origin.Primary.contains(a.Origin.Primary) {
+		return false
+	}
+	return p.validArrayInit(a, t, scope, arrayConstructors{})
+}
+
+func (p IndexedProgram) validArrayInit(a *ArrayInit, t Type, scope ScopeID, cache arrayConstructors) bool {
+	if t.Kind != TypeArray || !a.Origin.Valid() {
 		return false
 	}
 	if t.FixedLength && a.Length != t.Length {
@@ -152,39 +210,87 @@ func (p IndexedProgram) validArrayReturn(fn Function, scope ScopeID) bool {
 	} else if a.Length != uint64(len(a.Elements)) {
 		return false
 	}
-	cache := arrayConstructors{}
 	end := a.Origin.Primary.Start
 	for _, e := range a.Elements {
-		if e.Origin.Primary.Start < end {
+		if e.Origin.Primary.Start < end || e.Origin.Primary.Start <= a.Origin.Primary.Start || e.Origin.Primary.End >= a.Origin.Primary.End {
 			return false
 		}
 		end = e.Origin.Primary.End
-		if e.Type != t.Element || !e.Origin.Valid() || !a.Origin.Primary.contains(e.Origin.Primary) {
+		if e.Label != "" || !a.Origin.Primary.contains(e.Origin.Primary) {
 			return false
 		}
-		arg := CallArgument{Literal: e.Literal, LiteralTemplate: true}
-		switch e.Literal {
-		case LiteralInteger:
-			sign, _, mag, ok := integerLiteralFacts(e.Text)
-			if !ok || sign != IntegerLiteralSignPositive {
+		if e.Type != t.Element {
+			u, ok := p.Types.Find(t.Element)
+			if !ok || u.Kind != TypeUnion || !slices.Contains(u.Elements, e.Type) {
 				return false
 			}
-			arg.LiteralApplicability = IntegerLiteralApplicabilityForMagnitude(mag)
-		case LiteralFloat:
-			if !isFloatLiteralSpelling(e.Text) {
-				return false
-			}
-		case LiteralString:
-			if _, ok := decodeStringLiteral(e.Text); !ok {
-				return false
-			}
-		default:
+		}
+		if !p.validArrayElement(e, scope, cache) {
 			return false
 		}
-		ctor, ok := cache.resolve(&p, scope, e.Type, arg, false)
-		if !ok || ctor != e.Constructor {
+	}
+	return true
+}
+
+func (p IndexedProgram) validArrayElement(e ArrayElement, scope ScopeID, cache arrayConstructors) bool {
+	if !e.Origin.Valid() {
+		return false
+	}
+	if e.Nested != nil {
+		t, ok := p.Types.Find(e.Type)
+		return ok && e.Fields == nil && e.Literal == 0 && e.Text == "" && !e.Constructor.Valid() && e.Nested.Origin.Primary == e.Origin.Primary && p.validArrayInit(e.Nested, t, scope, cache)
+	}
+	if e.Fields != nil {
+		t, ok := p.Types.Find(e.Type)
+		if !ok || t.Kind != TypeTuple || t.Declaration.Valid() || len(t.Elements) != len(e.Fields) || e.Literal != 0 || e.Text != "" || e.Constructor.Valid() {
 			return false
 		}
+		end := e.Origin.Primary.Start
+		for i, f := range e.Fields {
+			label := ""
+			if t.ElementNames != nil {
+				if i >= len(t.ElementNames) {
+					return false
+				}
+				label = t.ElementNames[i]
+			}
+			if f.Label != label || f.Type != t.Elements[i] || !e.Origin.Primary.contains(f.Origin.Primary) || f.Origin.Primary.Start < end || f.Origin.Primary.Start <= e.Origin.Primary.Start || f.Origin.Primary.End >= e.Origin.Primary.End || !p.validArrayElement(f, scope, cache) {
+				return false
+			}
+			end = f.Origin.Primary.End
+		}
+		return true
+	}
+	arg := CallArgument{Literal: e.Literal, LiteralTemplate: true}
+	switch e.Literal {
+	case LiteralInteger:
+		arg.LiteralNegated = strings.HasPrefix(e.Text, "-")
+		sign, _, mag, ok := integerLiteralFacts(strings.TrimPrefix(e.Text, "-"))
+		if !ok || sign != IntegerLiteralSignPositive {
+			return false
+		}
+		arg.LiteralApplicability = IntegerLiteralApplicabilityForMagnitude(mag)
+	case LiteralFloat:
+		arg.LiteralNegated = strings.HasPrefix(e.Text, "-")
+		if !isFloatLiteralSpelling(strings.TrimPrefix(e.Text, "-")) {
+			return false
+		}
+	case LiteralBoolean:
+		if e.Text == "true" {
+			arg.BooleanValue = 1
+		} else if e.Text != "false" {
+			return false
+		}
+	case LiteralString:
+		if _, ok := decodeStringLiteral(e.Text); !ok {
+			return false
+		}
+	default:
+		return false
+	}
+	ctor, ok := cache.resolve(&p, scope, e.Type, arg, false)
+	if !ok || ctor != e.Constructor {
+		return false
 	}
 	return true
 }

@@ -11,6 +11,9 @@ String = type([]Tiny)
 Colors = [3]String
 `
 	for _, tc := range []struct{ name, result, expr, want string }{
+		{"negative", "[]Int", "[1,-2,-9223372036854775808]", ""},
+		{"unsigned negative", "[]Tiny", "[1,-2]", "ARRAY_ELEMENT_TYPE"},
+		{"boolean", "[]Flag", "[true,false]", ""},
 		{"typed", "[]Int", "Int[4,9,27001]", ""},
 		{"context", "[]Tiny", "[0,255]", ""},
 		{"empty", "[]Int", "[]", ""},
@@ -67,4 +70,113 @@ func TestArrayInitIntegrity(t *testing.T) {
 		return
 	}
 	t.Fatal("no initializer")
+}
+func TestArrayInference(t *testing.T) {
+	const pre = `Byte = type(internal.U8)
+String = type([]Byte)
+Float = type(internal.F64)
+`
+	for _, tc := range []struct {
+		name, expr, want string
+		count            int
+	}{
+		{"empty", "[]", "ARRAY_ELEMENT_UNKNOWN", 0},
+		{"typed empty", "Int[]", "", 1},
+		{"explicit wrong", `Int[1,2,"x"]`, "ARRAY_ELEMENT_TYPE", 0},
+		{"homogeneous", `[1,2,3]`, "", 1},
+		{"mixed", `[1,2,"x"]`, "", 2},
+		{"tuple", `[1, "x", 123.456, (foo: "foo", bar: "bar")]`, "", 4},
+		{"repeated shapes", `[(foo: 1, bar: 2),(foo: 3, bar: 4),(a: 1, b: 2)]`, "", 2},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := checkSource(t, pre+"values = fn() _ { "+tc.expr+" }")
+			if tc.want != "" {
+				if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.want {
+					t.Fatal(d.Formatted)
+				}
+				return
+			}
+			if len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(d.Formatted)
+			}
+			for _, fn := range p.Functions {
+				if fn.BodyArray == nil {
+					continue
+				}
+				arr, _ := p.Types.Find(fn.Result)
+				elem, _ := p.Types.Find(arr.Element)
+				if fn.ResultPending || tc.count > 1 && len(elem.Elements) != tc.count {
+					t.Fatal(arr, elem)
+				}
+				return
+			}
+			t.Fatal("missing inferred result")
+		})
+	}
+}
+func TestMixedArrayBinding(t *testing.T) {
+	const src = `Byte = type(internal.U8)
+String = type([]Byte)
+Float = type(internal.F64)
+values = fn() _ {
+ a = [1, "x", 123.456, (foo: "foo", bar: "bar")]
+ a
+}`
+	p, d := checkSource(t, src)
+	if len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(d.Formatted)
+	}
+	for _, fn := range p.Functions {
+		if fn.BodyArray == nil {
+			continue
+		}
+		a := fn.BodyArray
+		if len(a.Elements) != 4 || len(a.Elements[3].Fields) != 2 {
+			t.Fatal(a)
+		}
+		for i, name := range []string{"Int", "String", "Float"} {
+			decl, _ := p.Declarations.Find(fn.Declaration)
+			id, ok := p.ResolveTypeName(decl.Scope, name)
+			if !ok || id != a.Elements[i].Type {
+				t.Fatal(name, a.Elements[i])
+			}
+		}
+		fields := a.Elements[3].Fields
+		if fields[0].Label != "foo" || fields[1].Label != "bar" || fields[1].Text != `"bar"` {
+			t.Fatal(fields)
+		}
+		fields[1].Label = "foo"
+		if p.Valid() {
+			t.Fatal("accepted invalid tuple label")
+		}
+		return
+	}
+	t.Fatal("missing mixed array binding")
+}
+func TestNestedArrayInit(t *testing.T) {
+	for _, tc := range []struct {
+		name, target, expr string
+		bad                bool
+	}{
+		{"matrix", "[2][3]Int", "[[1,2,3],[4,5,6]]", false},
+		{"fixed rows", "[][2]Int", "[[1,2],[3,4]]", false},
+		{"ragged", "[][]Int", "[[],[1,2],[3]]", false},
+		{"inferred", "_", "[[1,2],[3]]", false},
+		{"fixed row mismatch", "[2][3]Int", "[[1,2,3],[4,5]]", true},
+		{"inner mismatch", "[][]Int", `[[1,2],["x"]]`, true},
+		{"wrong shape", "[][2]Int", "[[1,2],3]", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := checkSource(t, "matrix = fn() "+tc.target+" { "+tc.expr+" }")
+			if tc.bad {
+				if len(d.Diagnostics) != 1 {
+					t.Fatal(d.Formatted)
+				}
+				return
+			}
+			if len(d.Diagnostics) != 0 || !p.Valid() || !strings.Contains(p.Dump(), "array_init") {
+				t.Fatal(d.Formatted)
+			}
+		})
+	}
 }

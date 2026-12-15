@@ -155,7 +155,7 @@ func (p IndexedProgram) Dump() string {
 		if a := function.BodyArray; a != nil {
 			fmt.Fprintf(&out, " array_init length=%d fill=%t", a.Length, a.Fill)
 			for _, e := range a.Elements {
-				fmt.Fprintf(&out, " [%d %q ctor=%d]", e.Type, e.Text, e.Constructor)
+				dumpArrayElement(&out, e)
 			}
 		}
 		if function.BodyReference.Valid() {
@@ -323,4 +323,23 @@ func dumpTupleBodyNested(body *TupleBody) []string {
 		out[i] = fmt.Sprintf("m=%v", nested.Members)
 	}
 	return out
+}
+func dumpArrayElement(out *strings.Builder, e ArrayElement) {
+	fmt.Fprintf(out, " [%d", e.Type)
+	if e.Label != "" {
+		fmt.Fprintf(out, " label=%q", e.Label)
+	}
+	if e.Nested != nil {
+		fmt.Fprintf(out, " array_init length=%d fill=%t", e.Nested.Length, e.Nested.Fill)
+		for _, child := range e.Nested.Elements {
+			dumpArrayElement(out, child)
+		}
+	} else if e.Fields != nil {
+		for _, field := range e.Fields {
+			dumpArrayElement(out, field)
+		}
+	} else {
+		fmt.Fprintf(out, " %q ctor=%d", e.Text, e.Constructor)
+	}
+	out.WriteByte(']')
 }
