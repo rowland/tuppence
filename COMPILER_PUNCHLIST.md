@@ -142,8 +142,12 @@ and inspect binding evidence before expanding support.
 - [x] Check traditional loop bindings, Bool conditions, positional destructuring
   and header/body steps (`TestBoundedCarriedLoop`). The core provider fixture
   uses the real loop header and a simplified step, not the complete formatter.
-- [ ] Resolve `n.mod(base).abs()` on the open binder, then byte indexing,
-  fallback returns, append and `reverse`. Check break/continue paths separately.
+- [x] Check `n.mod(base).abs()` on the open binder. TestBoundedMethodChain
+  distinguishes contract operations from definition-site generic helpers;
+  TestCoreIntegerFormatProviders retains the real digit expression.
+- [ ] Check byte indexing and fallback returns, then append and `reverse`.
+  Check break/continue paths separately. Track per-use provider selection
+  when the same signature is used both lexically and via UFCS.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
 - [x] Retain the dividend type in mixed remainder, including checked success.

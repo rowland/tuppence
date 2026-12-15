@@ -37,42 +37,51 @@ func (g *guardedBodyChecker) conditional(n *ast.IfExpression) TypeID {
 // a specialization or recording the caller's binder as a concrete type.
 func (g *guardedBodyChecker) helperCall(n *ast.FunctionCall) TypeID {
 	name := parsedBareName(n.Function)
+	access, method := n.Function.(*ast.MemberAccess)
+	if method {
+		name = parsedBareName(access.Member)
+	}
 	args := n.Arguments
-	if name == "" || g.names[name].Valid() || n.ParameterTypes != nil || n.FunctionBlock != nil || args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil {
+	if name == "" || g.names[name].Valid() || n.ParameterTypes != nil || n.FunctionBlock != nil || args == nil || args.PartialApplication || args.LabeledArgs != nil {
 		return 0
 	}
-	call := CallExpr{Scope: g.scope, Name: name, Origin: g.fn.Origin}
-	for _, arg := range args.Args.Args {
-		if arg == nil || arg.Spread {
+	edge := OpenCall{Name: name, UFCS: method, TypeArgument: g.term, Origin: parsedFunctionOriginNode(n, g.p.SourceFiles)}
+	if !edge.Origin.Valid() || !g.fn.Origin.Primary.contains(edge.Origin.Primary) {
+		return 0
+	}
+	if method {
+		receiver, ok := access.Object.(ast.Expression)
+		if !ok || g.expression(receiver) != g.term {
 			return 0
 		}
-		typ := g.expression(arg.Expr)
-		if !typ.Valid() {
-			return 0
+		edge.Arguments = append(edge.Arguments, g.term)
+	}
+	if args.Args != nil {
+		for _, arg := range args.Args.Args {
+			if arg == nil || arg.Spread {
+				return 0
+			}
+			typ := g.expression(arg.Expr)
+			if !typ.Valid() {
+				return 0
+			}
+			edge.Arguments = append(edge.Arguments, typ)
 		}
-		call.Arguments = append(call.Arguments, CallArgument{Type: typ})
 	}
-	call.Origin = parsedFunctionOriginNode(n, g.p.SourceFiles)
-	if !call.Origin.Valid() || !g.fn.Origin.Primary.contains(call.Origin.Primary) {
+	edge.Callee, edge.Result = g.resolveOpenCall(edge)
+	if !edge.Result.Valid() {
 		return 0
-	}
-	callee, result := g.resolveHelper(call)
-	if !result.Valid() {
-		return 0
-	}
-	edge := OpenCall{Name: name, Callee: callee, TypeArgument: g.term, Result: result, Origin: call.Origin}
-	for _, arg := range call.Arguments {
-		edge.Arguments = append(edge.Arguments, arg.Type)
 	}
 	g.calls = append(g.calls, edge)
-	return result
+	return edge.Result
 }
 
 // OpenCall retains the definition-site target and the enclosing binder until
 // specialization. Arguments are positional and already type-checked.
 type OpenCall struct {
 	Name         string
-	Callee       FunctionID
+	UFCS         bool       // Receiver is argument zero.
+	Callee       FunctionID // Zero for a contract operation selected at specialization.
 	TypeArgument TypeID
 	Arguments    []TypeID
 	Result       TypeID
@@ -82,19 +91,52 @@ type OpenCall struct {
 func (p IndexedProgram) validOpenCall(owner Function, edge OpenCall) bool {
 	decl, ok := p.Declarations.Find(owner.Declaration)
 	term, found := p.Types.Find(edge.TypeArgument)
-	if !ok || !found || !owner.Generic || owner.Effect != EffectPure || term.Kind != TypeGenericParameter || term.Declaration != owner.Declaration || !edge.Callee.Valid() || !edge.Result.Valid() || !edge.Origin.Valid() || !owner.Origin.Primary.contains(edge.Origin.Primary) {
+	if !ok || !found || !owner.Generic || owner.Effect != EffectPure || term.Kind != TypeGenericParameter || term.Declaration != owner.Declaration || !edge.Result.Valid() || !edge.Origin.Valid() || !owner.Origin.Primary.contains(edge.Origin.Primary) {
 		return false
 	}
 	g := guardedBodyChecker{p: &p, fn: owner, scope: decl.Scope, term: term.ID}
-	call := CallExpr{Name: edge.Name, Scope: decl.Scope, Origin: edge.Origin}
 	for _, id := range edge.Arguments {
 		if !p.validTypeForGenericOwner(id, owner.Declaration, map[TypeID]bool{}, false) {
 			return false
 		}
+	}
+	if edge.UFCS && !edge.Callee.Valid() && !slices.ContainsFunc(owner.Requirements, func(op OperationRequirement) bool { return op.UFCS && edge.matchesOperation(op) }) {
+		return false
+	}
+	callee, result := g.resolveOpenCall(edge)
+	return callee == edge.Callee && result == edge.Result
+}
+
+func (edge OpenCall) matchesOperation(op OperationRequirement) bool {
+	return op.Name == edge.Name && slices.Equal(op.Parameters, edge.Arguments)
+}
+
+func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID) {
+	if edge.UFCS {
+		if len(edge.Arguments) == 0 || edge.Arguments[0] != g.term {
+			return 0, 0
+		}
+		// A matching contract operation needs no concrete provider yet. Never
+		// pass its success type to the next call if the result is fallible.
+		var result TypeID
+		for _, op := range g.fn.Requirements {
+			if !edge.matchesOperation(op) {
+				continue
+			}
+			if op.Fallible || op.Effect != EffectPure || result.Valid() {
+				return 0, 0
+			}
+			result = op.Result
+		}
+		if result.Valid() {
+			return 0, result
+		}
+	}
+	call := CallExpr{Name: edge.Name, Scope: g.scope, Origin: edge.Origin}
+	for _, id := range edge.Arguments {
 		call.Arguments = append(call.Arguments, CallArgument{Type: id})
 	}
-	callee, result := g.resolveHelper(call)
-	return callee == edge.Callee && result == edge.Result
+	return g.resolveHelper(call)
 }
 
 func (g *guardedBodyChecker) resolveHelper(call CallExpr) (FunctionID, TypeID) {

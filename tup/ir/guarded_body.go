@@ -1,6 +1,10 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // Locals are visible only after their initializer. These are compile-time
 // type facts, not runtime slots or copies of the values they name.
@@ -39,6 +43,19 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction, newArray func(Type
 	if len(g.calls) > 0 {
 		for i := range p.Functions {
 			if p.Functions[i].ID == g.fn.ID {
+				// Keep receiver lookup local to this function, not its shared contract.
+				reqs := slices.Clone(g.fn.Requirements)
+				for _, edge := range g.calls {
+					if !edge.UFCS || edge.Callee.Valid() {
+						continue
+					}
+					for j, op := range reqs {
+						if edge.matchesOperation(op) {
+							reqs[j].UFCS = true
+						}
+					}
+				}
+				p.Functions[i].Requirements = reqs
 				p.Functions[i].OpenCalls = g.calls
 				break
 			}
