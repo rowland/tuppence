@@ -1,0 +1,8 @@
+# The original name does not become mutable.
+Int = type(internal.I64)
+sample = fn(n: Int) Int {
+    source = [n, 1]
+    target = mut source
+    source = [2]
+    n
+}

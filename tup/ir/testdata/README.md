@@ -18,6 +18,20 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Starting a mutable binding from a local
+
+In [generator](input/success/array_capture_generator.tup), `first = mut indices`
+and `second = mut first` create independent bindings. In the [dump](output/success/array_capture_generator.txt),
+the two `array_transfer@` entries have distinct roots but the same `source@`.
+Only one generator exists. Compare [later changes](input/success/array_capture_snapshot.tup),
+[computed source](input/success/array_capture_computed.tup), [fixed alias](input/success/array_capture_alias.tup),
+[earlier context](input/success/array_capture_context.tup) and [literal template](input/success/array_capture_template.tup).
+
+Negative cases: [immutable source](input/error/array_capture_immutable.tup),
+[range](input/error/array_capture_range.tup), [shape](input/error/array_capture_shape.tup),
+[unresolved overload](input/error/array_capture_ambiguous.tup) and
+[incompatible uses](input/error/array_capture_conflict.tup).
+
 ## Assigning one local array to another
 
 In [snapshot](input/success/array_transfer_snapshot.tup), `target = source`

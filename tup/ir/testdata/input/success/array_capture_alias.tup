@@ -1,0 +1,12 @@
+# A captured fixed array keeps its shape even through an immutable alias.
+Int = type(internal.I64)
+Pair = [2]Int
+
+sample = fn() Pair {
+    source = Pair { it }
+    alias = source
+    target = mut alias
+    target = [4, 5]
+    target = source
+    target
+}

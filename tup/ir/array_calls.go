@@ -137,7 +137,7 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, strin
 	}
 	if old.mutable || bind.Mut && next.source != nil {
 		if !direct {
-			if old.mutable && next.source != nil {
+			if next.source != nil {
 				// Capture the current value, but keep the destination's original type.
 				// An unmaterialized template instead gets a fresh use-site identity.
 				var template *ast.ArrayLiteral
@@ -147,6 +147,9 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, strin
 				}
 				next.mutable = true
 				next.root = old.root
+				if next.root == nil {
+					next.root = bind.Right
+				}
 				l[name] = next
 				next.assignment = bind.Right
 				next.template = template

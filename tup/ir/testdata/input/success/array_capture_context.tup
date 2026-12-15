@@ -1,0 +1,13 @@
+# The earlier call establishes a fixed shape before the mutable capture.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+inspect = fn(xs: Pair) Int { 1 }
+
+sample = fn(x: Small) _ {
+    source = [x, 1]
+    checked = inspect(source)
+    target = mut source
+    target = [2, 3]
+    target
+}

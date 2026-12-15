@@ -1,0 +1,12 @@
+# Two new mutable names share one generator, not each other’s future assignments.
+Int = type(internal.I64)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn(n: Int) _ {
+    indices = array(Int, n) { it }
+    first = mut indices
+    second = mut first
+    first = [0]
+    checked = inspect(second)
+    second
+}

@@ -102,7 +102,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3j. Reassign an existing mutable array from another local. Preserve
   source identity through subsequent assignments; instantiate reusable templates
   at the use. See `array_transfer_*` and TestArrayTransferIdentity.
-- [ ] A3k. Initialize a new mutable binding from another local, nested calls and
+- [x] A3k. Initialize a new mutable binding from a local value or template.
+  Keep independent roots and preserve prior call constraints (`array_capture_*`,
+  TestArrayCaptureRoots). No placeholder initializer or second evaluation.
+- [ ] A3l. Nested calls and
   generic formals, early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.

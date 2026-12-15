@@ -1,0 +1,10 @@
+# The initializer of source is evaluated once, without a placeholder empty array.
+Int = type(internal.I64)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn(n: Int) []Int {
+    source = [n, 1]
+    target = mut source
+    checked = inspect(source)
+    target
+}

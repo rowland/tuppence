@@ -416,3 +416,48 @@ func TestArrayTransferIdentity(t *testing.T) {
 		})
 	}
 }
+func TestArrayCaptureRoots(t *testing.T) {
+	data, err := os.ReadFile("../ir/testdata/input/success/array_capture_generator.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := graph.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
+		t.Fatal(err, d.Formatted)
+	}
+	value := p.Calls[0].Arguments[0].Array
+	fn, ok := p.Functions.Find(value.Owner)
+	if !ok || len(fn.ArrayLocals) != 2 || len(fn.ArrayTransfers) != 2 || fn.ReturnedArray != value.Local {
+		t.Fatal(fn)
+	}
+	initial, replacement := fn.ArrayLocals[0], fn.ArrayLocals[1]
+	if initial.Init.Generator == nil || initial.Init.Origin.Primary.Start != value.Local || initial.MutableRoot != 0 {
+		t.Fatal(initial)
+	}
+	first, second := &fn.ArrayTransfers[0], &fn.ArrayTransfers[1]
+	if first.Root != first.Site.Start || second.Root != second.Site.Start || first.Root == second.Root || first.Source != value.Local || second.Source != value.Local || replacement.MutableRoot != first.Root {
+		t.Fatal(first, second)
+	}
+	saved := *first
+	first.Source = second.Root
+	if p.Valid() {
+		t.Fatal("accepted a transfer as a source value")
+	}
+	*first = saved
+	first.Root = second.Root
+	if p.Valid() {
+		t.Fatal("accepted forward capture root")
+	}
+	*first = saved
+	if !p.Valid() {
+		t.Fatal("failed to restore valid roots")
+	}
+	first.Site.End = replacement.Init.Origin.Primary.End
+	if p.Valid() {
+		t.Fatal("accepted a capture overlapping its own reassignment")
+	}
+}

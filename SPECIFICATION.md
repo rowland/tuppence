@@ -1113,6 +1113,16 @@ name leave the other unchanged. The destination supplies context for an
 unresolved initializer, but cannot change an established element type or
 convert a dynamic array into a fixed array merely because the lengths agree.
 
+`target = mut source` introduces an independently reassignable name for the
+current array value. It neither re-evaluates the source initializer nor makes
+`source` mutable. When `source` is a reusable literal template, this use
+constructs a value and fixes the type of `target` only.
+
+    source = mut Int[1, 2]
+    target = mut source
+    source = [3]          # target still holds [1, 2]
+    target = [4, 5, 6]    # source still holds [3]
+
 ## Function Declaration
 
 ### Fully-qualified Names

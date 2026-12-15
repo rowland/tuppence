@@ -1,0 +1,10 @@
+# Reassignments must fit the element type of the captured value.
+Int = type(internal.I64)
+Small = type(internal.I8)
+
+sample = fn() Int {
+    source = mut Small[1]
+    target = mut source
+    target = [128]
+    1
+}

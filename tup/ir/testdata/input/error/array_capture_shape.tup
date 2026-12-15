@@ -1,0 +1,8 @@
+# Dynamic length two does not make a fixed pair.
+Int = type(internal.I64)
+sample = fn() Int {
+    source = mut [1, 2]
+    target = mut source
+    target = [2]Int[4, 5]
+    1
+}

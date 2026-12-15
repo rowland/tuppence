@@ -68,8 +68,8 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 			return false
 		}
 		if key := local.MutableRoot; key != 0 {
-			root := fn.arrayLocal(key)
-			if key > span.Start || root == nil || root.MutableRoot != key || root.Type != local.Type {
+			root := fn.arrayRoot(key)
+			if key > span.Start || root == nil || root.Type != local.Type {
 				return false
 			}
 		}
@@ -90,8 +90,9 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 // source-order walk. A retry must learn at least one new binding to continue.
 type arrayShapes map[uint32]TypeID
 type arrayContexts struct {
-	shapes    arrayShapes
-	conflicts map[Span]bool // All sites in a conflict; true reports it once.
+	shapes       arrayShapes
+	incompatible map[uint32]bool // Captured values with disjoint earlier call constraints.
+	conflicts    map[Span]bool   // All sites in a conflict; true reports it once.
 }
 
 func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.BlockBody) arrayContexts {
@@ -165,6 +166,16 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 	}
 	ctx := arrayContexts{shapes: types, conflicts: map[Span]bool{}}
 	p.intersectArrayUses(choices, ctx)
+	if len(ctx.conflicts) > 0 {
+		ctx.incompatible = map[uint32]bool{}
+		for _, u := range pending {
+			if _, conflict := ctx.conflicts[u.call.Origin.Primary]; conflict {
+				for _, binding := range u.locals {
+					ctx.incompatible[parsedFunctionOriginNode(binding.source, p.SourceFiles).Primary.Start] = true
+				}
+			}
+		}
+	}
 	for _, local := range fn.ArrayLocals {
 		types[local.site().Start] = local.Type
 	}
@@ -207,7 +218,11 @@ func (p *IndexedProgram) returnBoundArray(fn Function, at Origin) *Diagnostic {
 // supplies no context; if its chain ends unused, check the definition here.
 func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Expression) (ast.Expression, *Diagnostic) {
 	locals := arrayLocals{}
-	var definitions []arrayBinding
+	type definition struct {
+		arrayBinding
+		index int
+	}
+	var definitions []definition
 	consumed := map[*ast.ArrayLiteral]bool{}
 	mark := func(_ string, source ast.Expression) bool {
 		if lit, ok := source.(*ast.ArrayLiteral); ok {
@@ -220,7 +235,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 			locals.visitArguments(node.Arguments, mark)
 		}
 	}
-	for _, stmt := range body.Statements {
+	for index, stmt := range body.Statements {
 		if len(definitions) > 0 {
 			walkParsedCallSites(stmt, visit)
 		}
@@ -246,7 +261,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 			mark("", def.source)
 		}
 		if def.source != nil {
-			definitions = append(definitions, def)
+			definitions = append(definitions, definition{def, index})
 		}
 	}
 	returned := locals.source(result)
@@ -258,7 +273,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	for _, def := range definitions {
 		source := def.source
 		if def.mutable {
-			if d := b.bindMutable(def); d != nil {
+			if d := b.bindMutable(def.arrayBinding, body, def.index); d != nil {
 				return nil, d
 			}
 			continue
@@ -277,19 +292,23 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 
 // The first initializer fixes the complete array type, not its dynamic length.
 // Each later literal gets that context even when the new value goes unread.
-func (b arrayBuilder) bindMutable(def arrayBinding) *Diagnostic {
+func (b arrayBuilder) bindMutable(def arrayBinding, body *ast.BlockBody, index int) *Diagnostic {
 	root := parsedFunctionOriginNode(def.root, b.p.SourceFiles).Primary.Start
 	var target TypeID
-	if def.assignment != nil || def.root != def.source {
+	site := def.assignment
+	if site == nil {
+		site = def.source
+	}
+	if site != def.root {
 		fn, _ := b.p.Functions.Find(b.owner.ID)
-		first := fn.arrayLocal(root)
+		first := fn.arrayRoot(root)
 		if first == nil {
 			return &Diagnostic{Severity: SeverityError, Code: "ARRAY_LOCAL_CONFLICT", Message: "missing initial array binding", Origin: b.owner.Origin}
 		}
 		target = first.Type
 	}
 	if def.assignment != nil {
-		return b.transferArray(def, root, target)
+		return b.transferArray(def, root, target, body, index)
 	}
 	id, init, d := b.buildSource(def.source, target)
 	if d != nil {

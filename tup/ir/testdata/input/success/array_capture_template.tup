@@ -1,0 +1,12 @@
+# The mutable name fixes its type. The original template remains reusable.
+Int = type(internal.I64)
+Small = type(internal.I8)
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() []Int {
+    seed = [1, 2]
+    target = mut seed
+    checked = inspect(seed)
+    target = []
+    target
+}

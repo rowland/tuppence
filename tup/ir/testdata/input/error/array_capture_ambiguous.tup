@@ -1,0 +1,13 @@
+# Capturing an unresolved value is not a reason to pick the dynamic overload.
+Int = type(internal.I64)
+Pair = [2]Int
+List = []Int
+pick[Int, Pair] = fn(xs: Pair) Int { 1 }
+pick[Int, List] = fn(xs: List) Int { 2 }
+
+sample = fn(n: Int) Int {
+    source = [n, 1]
+    checked = pick(source)
+    target = mut source
+    n
+}

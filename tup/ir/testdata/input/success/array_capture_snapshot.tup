@@ -1,0 +1,14 @@
+# Only the source constructs the initial array. Rebinding either name leaves the other alone.
+Int = type(internal.I64)
+inspect = fn(xs: []Int) Int { 1 }
+
+sample = fn() []Int {
+    source = mut Int[1, 2]
+    target = mut source
+    source = [3]
+    saved = target
+    before = inspect(target)
+    target = [4, 5, 6]
+    after = inspect(source)
+    saved
+}
