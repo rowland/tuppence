@@ -138,6 +138,11 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 			return g.boolean
 		}
 	case *ast.LogicalOrExpression:
+		if len(n.Operands) == 2 {
+			if index, ok := n.Operands[0].(*ast.IndexedAccess); ok {
+				return g.indexFallback(index, n.Operands[1])
+			}
+		}
 		if len(n.Operands) < 2 {
 			return 0
 		}

@@ -32,6 +32,7 @@ UnsignedInt[a] = Numeric[a]
 IntegerFormat[a] = Numeric[a] | contract(
     div[a] = fn(a, Int) a
     mod[a] = fn(a, Int) a
+    index[a] = fn(String, a) !Byte
 )
 
 sqr[a: Numeric]: fn(x: a) a { x * x }

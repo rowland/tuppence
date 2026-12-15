@@ -433,6 +433,10 @@ func (ctx *parserContext) continuePostfixExpression(
 				first := ctx.skipTrivia(tokens)[0]
 				last := tokens[len(tokens)-len(remainder2)-1]
 				access.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+			} else if index, ok := nextExpr.(*ast.IndexedAccess); ok {
+				first := ctx.skipTrivia(tokens)[0]
+				last := tokens[len(tokens)-len(remainder2)-1]
+				index.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 			} else if call, ok := nextExpr.(*ast.FunctionCall); ok {
 				// Block lookahead may have consumed trivia after the call.
 				end := len(tokens) - len(remainder2)

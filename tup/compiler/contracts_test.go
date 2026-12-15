@@ -371,11 +371,23 @@ func TestIntegerFormatRequirements(t *testing.T) {
 		t.Fatal(err)
 	}
 	contracts, _, _ := strings.Cut(string(data), "sqr[")
-	p, d := checkSource(t, "Bool = Flag\n"+contracts+"probe[t: IntegerFormat] = fn(x: t) t { x * x }")
-	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Functions) != 1 {
+	p, d := checkSource(t, "Bool = Flag\nByte = type(internal.U8)\nString = type([]Byte)\n"+contracts+"probe[t: IntegerFormat] = fn(x: t) t { x * x }")
+	if len(d.Diagnostics) != 0 || !p.Valid() {
 		t.Fatal(d.Formatted)
 	}
-	f := p.Functions[0]
+	i := slices.IndexFunc(p.Functions, func(fn ir.Function) bool { return fn.Generic })
+	if i < 0 {
+		t.Fatal("missing probe")
+	}
+	f := p.Functions[i]
+	scope := ir.ScopeID(p.PrimaryModule)
+	text, _ := p.ResolveTypeName(scope, "String")
+	octet, _ := p.ResolveTypeName(scope, "Byte")
+	if !slices.ContainsFunc(f.Requirements, func(r ir.OperationRequirement) bool {
+		return r.Name == "index" && r.Fallible && r.Result == octet && slices.Equal(r.Parameters, []ir.TypeID{text, f.Result})
+	}) {
+		t.Fatal("missing fallible index requirement")
+	}
 	word, _ := p.ResolveTypeName(ir.ScopeID(p.PrimaryModule), "Int")
 	for _, op := range []string{"mod", "div"} {
 		for _, rhs := range []ir.TypeID{f.Result, word} {

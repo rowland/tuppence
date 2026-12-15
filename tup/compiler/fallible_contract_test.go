@@ -58,7 +58,7 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		src := string(data)
 		// Isolate provider resolution from the still-unchecked formatter tail.
 		if filepath.Base(path) == "core-numeric.tup" {
-			prefix, _, ok := strings.Cut(src, "        b = digits[digit]")
+			prefix, _, ok := strings.Cut(src, "        (acc << b,")
 			if !ok {
 				t.Fatal("missing formatter boundary")
 			}
@@ -88,7 +88,7 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		if decl.Name != "format_int" {
 			continue
 		}
-		if len(fn.OpenCalls) != 3 || fn.OpenCalls[1].Name != "mod" || fn.OpenCalls[2].Name != "abs" || fn.OpenCalls[2].Result != fn.Parameters[0].Type || fn.OpenCalls[0].Name != "max_digits" || fn.OpenCalls[0].Result != fn.Parameters[1].Type || fn.OpenCalls[0].TypeArgument != fn.Parameters[0].Type {
+		if len(fn.OpenCalls) != 4 || fn.OpenCalls[3].Name != "index" || fn.OpenCalls[1].Name != "mod" || fn.OpenCalls[2].Name != "abs" || fn.OpenCalls[2].Result != fn.Parameters[0].Type || fn.OpenCalls[0].Name != "max_digits" || fn.OpenCalls[0].Result != fn.Parameters[1].Type || fn.OpenCalls[0].TypeArgument != fn.Parameters[0].Type {
 			t.Fatal(fn.OpenCalls)
 		}
 		helperChecked = true
@@ -107,10 +107,15 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 			if len(r.OperationEvidence) != len(helper.Requirements) {
 				t.Fatalf("incomplete provider evidence: %d of %d", len(r.OperationEvidence), len(helper.Requirements))
 			}
+			indexed := false
 			fallible := map[string]bool{}
 			for _, e := range r.OperationEvidence {
 				provider, _ := p.Functions.Find(e.Operation)
 				decl, _ := p.Declarations.Find(provider.Declaration)
+				if decl.Name == "index" {
+					result, _ := p.Types.Find(provider.Result)
+					indexed = len(provider.Parameters) == 2 && provider.Parameters[0].Type == helper.Result && provider.Parameters[1].Type == call.Arguments[0].Type && result.ErrorPlaceholder && len(result.Elements) == 1 && result.Elements[0] == helper.OpenCalls[3].Result
+				}
 				if !strings.HasPrefix(decl.Name, "checked_") {
 					continue
 				}
@@ -119,6 +124,9 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 					t.Fatal(decl.Name, result)
 				}
 				fallible[decl.Name] = true
+			}
+			if !indexed {
+				t.Fatal("missing fallible index provider", call)
 			}
 			if len(fallible) != 6 {
 				t.Fatal(fallible)

@@ -76,16 +76,42 @@ func (g *guardedBodyChecker) helperCall(n *ast.FunctionCall) TypeID {
 	return edge.Result
 }
 
+func (g *guardedBodyChecker) indexFallback(index *ast.IndexedAccess, rhs ast.Expression) TypeID {
+	block, ok := rhs.(*ast.Block)
+	if !ok || block.Body == nil || len(block.Body.Statements) != 0 || g.names["index"].Valid() {
+		return 0
+	}
+	ret, ok := block.Body.Expression.(*ast.ReturnExpression)
+	if !ok {
+		return 0
+	}
+	collection, key := g.expression(index.Object), g.expression(index.Index)
+	edge := OpenCall{Name: "index", IndexFallback: true, TypeArgument: g.term, Arguments: []TypeID{collection, key}, Origin: parsedFunctionOriginNode(index, g.p.SourceFiles)}
+	if !collection.Valid() || !edge.Origin.Valid() || !g.fn.Origin.Primary.contains(edge.Origin.Primary) {
+		return 0
+	}
+	_, edge.Result = g.resolveOpenCall(edge)
+	if !edge.Result.Valid() {
+		return 0
+	}
+	g.calls = append(g.calls, edge)
+	if g.expression(ret.Expression) != g.fn.Result {
+		return 0
+	}
+	return edge.Result
+}
+
 // OpenCall retains the definition-site target and the enclosing binder until
 // specialization. Arguments are positional and already type-checked.
 type OpenCall struct {
-	Name         string
-	UFCS         bool       // Receiver is argument zero.
-	Callee       FunctionID // Zero for a contract operation selected at specialization.
-	TypeArgument TypeID
-	Arguments    []TypeID
-	Result       TypeID
-	Origin       Origin
+	IndexFallback bool // Fallible lexical index with direct return on the false branch.
+	Name          string
+	UFCS          bool       // Receiver is argument zero.
+	Callee        FunctionID // Zero for a contract operation selected at specialization.
+	TypeArgument  TypeID
+	Arguments     []TypeID
+	Result        TypeID
+	Origin        Origin
 }
 
 func (p IndexedProgram) validOpenCall(owner Function, edge OpenCall) bool {
@@ -112,6 +138,26 @@ func (edge OpenCall) matchesOperation(op OperationRequirement) bool {
 }
 
 func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID) {
+	if edge.IndexFallback {
+		if edge.UFCS || edge.Name != "index" || len(edge.Arguments) != 2 || edge.Arguments[1] != g.term {
+			return 0, 0
+		}
+		var result TypeID
+		for _, op := range g.fn.Requirements {
+			if !edge.matchesOperation(op) {
+				continue
+			}
+			if result.Valid() || op.Effect != EffectPure || !op.Fallible {
+				return 0, 0
+			}
+			result = op.Result
+		}
+		// Errors are false. Require a guaranteed truthy success payload.
+		if plan, ok := g.p.PlanTruthTest(result); ok && plan.Mode == TruthTrue {
+			return 0, result
+		}
+		return 0, 0
+	}
 	if edge.UFCS {
 		if len(edge.Arguments) == 0 || edge.Arguments[0] != g.term {
 			return 0, 0

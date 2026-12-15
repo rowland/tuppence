@@ -145,7 +145,12 @@ and inspect binding evidence before expanding support.
 - [x] Check `n.mod(base).abs()` on the open binder. TestBoundedMethodChain
   distinguishes contract operations from definition-site generic helpers;
   TestCoreIntegerFormatProviders retains the real digit expression.
-- [ ] Check byte indexing and fallback returns, then append and `reverse`.
+- [x] Check `digits[digit] || { return ... }` via a declared fallible index
+  requirement, a truthy success type and a direct return of the enclosing
+  result type. TestBoundedIndexFallback covers rejection; the provider
+  fixture checks all eight integer callers through the byte binding.
+- [ ] Check dynamic array append (`acc << b`) and the carried step, then
+  resolve `Byte('-')`, `reverse` and the array-to-String result boundary.
   Check break/continue paths separately. Track per-use provider selection
   when the same signature is used both lexically and via UFCS.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.

@@ -175,7 +175,7 @@ func (p IndexedProgram) Dump() string {
 		}
 		out.WriteByte('\n')
 		for _, edge := range function.OpenCalls {
-			fmt.Fprintf(&out, "    open_call name=%s callee=%d ufcs=%t type_argument=%d arguments=%v result=%d origin_file=%d origin_start=%d origin_end=%d\n", edge.Name, edge.Callee, edge.UFCS, edge.TypeArgument, edge.Arguments, edge.Result, edge.Origin.Primary.File, edge.Origin.Primary.Start, edge.Origin.Primary.End)
+			fmt.Fprintf(&out, "    open_call name=%s callee=%d ufcs=%t index_fallback=%t type_argument=%d arguments=%v result=%d origin_file=%d origin_start=%d origin_end=%d\n", edge.Name, edge.Callee, edge.UFCS, edge.IndexFallback, edge.TypeArgument, edge.Arguments, edge.Result, edge.Origin.Primary.File, edge.Origin.Primary.Start, edge.Origin.Primary.End)
 		}
 		for _, requirement := range function.Requirements {
 			span := requirement.Origin.Primary
