@@ -1,0 +1,4 @@
+Private = type ()
+First = import("alib").Unit
+Broken = import("alib").Private
+consumer = fn() _ { 1 }

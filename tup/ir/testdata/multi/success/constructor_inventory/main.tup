@@ -1,0 +1,3 @@
+Local = type ()
+Public = import("alib").Unit
+keep = fn(value: Public) Public { value }

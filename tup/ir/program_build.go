@@ -123,6 +123,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			return success
 		}
 		batch := batches[module]
+		batch.constructorFloor = next
 		dependencyErrors := make(map[TypeReferenceID]Diagnostic)
 		visiting[module] = true
 		if len(batch.Diagnostics) == 0 {

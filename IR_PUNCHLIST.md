@@ -10,8 +10,9 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [x] Compare unit and source coverage and add 162 annotated regression cases
   (see `tup/ir/testdata/README.md`). Reject duplicate private and nested
   formals before IR installation and preserve nested array diagnostics.
-- [ ] Investigate provider inventory order in `gap_module_inline_private`:
-  compare `zlib` with `alib` for the same inaccessible type.
+- [x] Reserve all module type IDs before generating constructors. Both
+  `gap_module_inline_private` orders report `TYPE_NOT_FOUND` on `Private`;
+  `constructor_inventory` verifies the corresponding public import.
 - [ ] Check why `gap_tuple_nested_result` needs an unrelated defaulted
   formal to retain its literal body, and why `gap_tuple_default_constructor`
   rejects storage-backed defaults. Require positive body evidence, not just

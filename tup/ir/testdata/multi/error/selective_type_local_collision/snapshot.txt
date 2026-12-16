@@ -7,24 +7,24 @@ source_files:
 primary_module:
   id=2
 types:
-  2 kind=3 name= declaration=0 home_module=0 default_constructor=3 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
-  4 kind=3 name= declaration=0 home_module=0 default_constructor=5 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
+  2 kind=3 name= declaration=0 home_module=0 default_constructor=5 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=6 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
 type_references:
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Unit:2,new:3]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Unit:2,new:5]
   2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
-  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[Local:4,new:5]
+  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[Local:4,new:6]
 declarations:
   2 scope=1 kind=3 name=Unit owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=0 declaration_origin_end=13 declaration_origin_derived_from=[]
-  3 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=11 declaration_origin_end=13 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=11 declaration_origin_end=13 declaration_origin_derived_from=[]
   4 scope=2 kind=3 name=Local owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=30 declaration_origin_end=45 declaration_origin_derived_from=[]
-  5 scope=2 kind=2 name=new owner_type=4 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=43 declaration_origin_end=45 declaration_origin_derived_from=[]
+  6 scope=2 kind=2 name=new owner_type=4 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=43 declaration_origin_end=45 declaration_origin_derived_from=[]
 bindings:
 functions:
-  1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=5 parameters=[] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4] generic_parameters=[] any=false cast=false storage=0
+  1 declaration=5 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=6 parameters=[] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=2 target=2
   declaration=4 target=4

@@ -1,0 +1,9 @@
+# alib.tup
+Unit: type ()
+Private = type ()
+
+# main.tup
+Local = type ()
+Public = import("alib").Unit
+# => type: alib.Unit
+keep = fn(value: Public) Public { value }

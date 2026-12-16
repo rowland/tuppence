@@ -10,16 +10,17 @@ import (
 // CollectedTypeDeclarations contains IR declarations and scope entries derived
 // from parsed type declarations. Type bodies are resolved separately.
 type CollectedTypeDeclarations struct {
-	templates       []pendingTupleTemplate
-	syntax          *ast.Module
-	Declarations    DeclarationTable
-	Entries         []ScopeEntry
-	Types           TypeTable
-	References      []TypeReference
-	Structured      []CollectedStructuredType
-	PendingDefaults []CollectedPendingDefault
-	Diagnostics     []Diagnostic
-	importRHS       map[TypeReferenceID]collectedTypeImport // Non-nil for an atomic module-import batch.
+	constructorFloor DeclID // First ID beyond all pre-collected module declarations.
+	templates        []pendingTupleTemplate
+	syntax           *ast.Module
+	Declarations     DeclarationTable
+	Entries          []ScopeEntry
+	Types            TypeTable
+	References       []TypeReference
+	Structured       []CollectedStructuredType
+	PendingDefaults  []CollectedPendingDefault
+	Diagnostics      []Diagnostic
+	importRHS        map[TypeReferenceID]collectedTypeImport // Non-nil for an atomic module-import batch.
 }
 
 type CollectedPendingDefault struct {
@@ -420,7 +421,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	// not installed yet, but generated constructors must not take identities
 	// that the batch already owns.
 	reservedDeclarations := append(slices.Clone(p.Declarations), collected.Declarations...)
-	nextConstructorDeclaration := nextDeclarationID(reservedDeclarations)
+	nextConstructorDeclaration := max(collected.constructorFloor, nextDeclarationID(reservedDeclarations))
 	nextConstructorFunction := nextFunctionID(p.Functions)
 	for i := range structuredTypes {
 		isDeclaredTuple := slices.ContainsFunc(collected.Structured, func(structured CollectedStructuredType) bool {

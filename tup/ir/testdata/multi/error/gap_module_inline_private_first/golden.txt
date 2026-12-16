@@ -1,0 +1,11 @@
+# alib.tup
+Unit: type ()
+Private = type ()
+provide = fn() _ { 1 }
+
+# main.tup
+Private = type ()
+First = import("alib").Unit
+Broken = import("alib").Private
+# => main.tup:3:10: error[TYPE_NOT_FOUND]: type "import(\"alib\").Private" was not found
+consumer = fn() _ { 1 }
