@@ -1,0 +1,10 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, c: Bool) _ {
+    if a || b {
+        if !c { return Small[128] }
+        # => main.tup:6:30: error[ARRAY_ELEMENT_TYPE]: cannot construct array element 0
+    }
+    return [2]
+}

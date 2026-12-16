@@ -1,0 +1,9 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, c: Bool) _ {
+    if a || b {
+        if absent { return Small[1] }
+    }
+    return [2]
+}

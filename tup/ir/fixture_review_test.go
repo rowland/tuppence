@@ -458,6 +458,9 @@ func (r reviewFile) annotate() {
 			r.note(x.Site, "capture "+r.ref(x.Source))
 		}
 		for _, g := range fn.ArrayGuards {
+			if len(g.Condition.Operands) > 0 || g.Condition.Op == "true" || g.Condition.Op == "false" {
+				r.note(g.Site, "guard: "+g.Condition.String())
+			}
 			if g.Call.Valid() {
 				returns[g.Call] = true
 				continue

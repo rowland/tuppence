@@ -1,0 +1,13 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, c: Bool) _ {
+    # => result: []Small | []Int
+    if a || b {
+        # => guard: ((a || b) && !c)
+        if !c { return Small[1] }
+        # => return []Small
+    }
+    return [2]
+    # => return []Int
+}

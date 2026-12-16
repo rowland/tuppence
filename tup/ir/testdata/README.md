@@ -98,6 +98,13 @@ Compare [default](input/success/array_join_default.tup) with its
 
 ## Guarded array returns
 
+Compare [precedence](output/success/array_condition_mixed.txt) with
+[explicit grouping](output/success/array_condition_grouped.txt). The
+[nested guard](output/success/array_condition_nested.txt) combines two
+single-arm tests as an ordered conjunction; the inner return contributes
+`[]Small` even for an [earlier consumer](output/error/array_condition_forward.txt).
+These annotations show the checked test tree, not runtime evaluation.
+
 Start with [two guards](input/success/array_guard_multiple.tup) and its
 [dump](snapshot/success/array_guard_multiple.txt). Each `guard@` identifies the
 condition and its own return value; the final `array_init` is the fallback.

@@ -1,0 +1,8 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, c: Bool) []Int {
+    if !unknown { return [1] }
+    # => main.tup:5:9: error[ARRAY_GUARD_UNSUPPORTED]: expected a parameter, boolean literal or logical guard
+    return []
+}

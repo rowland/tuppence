@@ -1,0 +1,11 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+consume = fn(xs: []Int) Int { 1 }
+use = fn(a: Bool) Int { consume(sample(a, a, a)) }
+sample = fn(a: Bool, b: Bool, c: Bool) _ {
+    if a || b {
+        if !c { return Small[1] }
+    }
+    return [2]
+}

@@ -63,8 +63,9 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [x] Infer the union of guarded array exits and publish the entire set to
   earlier and later consumers (`array_join_*`).
 - [x] Check whole initializers and typed exits against declared array unions.
-- [ ] Parse bare union results as shown in the specification; inline unions
-  currently require parentheses. Preserve the named union form.
+- [x] Preserve `!`, `&&`, `||` and nested single-arm conditions in ordered
+  array guards. Include inner exits in forward result inference. Keep the
+  existing parenthesized inline union grammar during array work.
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

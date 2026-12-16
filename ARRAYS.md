@@ -132,9 +132,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   (`array_join_*`, TestArrayGuardJoins). Retain the concrete fallback type.
 - [x] A3u. Check explicitly declared unions of array results (`array_declared_*`,
   TestDeclaredArrayResults). Preserve unused alternatives and reject ambiguous literals.
-- [ ] A3v. Align unparenthesized union return syntax with the spec. Then extend
-  guard conditions and nested blocks, and address
-  contextual constructors. Check fixed conversions and rest calls separately.
+- [x] A3v. Retain short-circuit guards over parameters and boolean literals,
+  including nested single-arm guards leading straight to a return. Test
+  `array_condition_*` and `TestArrayGuardConditions`. Keep union syntax unchanged.
+- [ ] A3w. Check guard-local bindings and nested block scope. Then address
+  contextual constructors, fixed conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
