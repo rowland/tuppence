@@ -20,8 +20,8 @@ func (p IndexedProgram) resolveCallSiteOverloadSelectors(scope ScopeID, selector
 			nodeOrigin = origin
 		}
 		if isRest {
-			if i == 0 || i != len(selectors)-1 {
-				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "a rest selector must select the final formal parameter, not the result or an earlier parameter")
+			if i == 0 || restPosition != 0 || i < len(selectors)-2 {
+				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "only one callable selector may follow a rest selector")
 				return nil, 0, &d
 			}
 			restPosition = i + 1
@@ -29,6 +29,13 @@ func (p IndexedProgram) resolveCallSiteOverloadSelectors(scope ScopeID, selector
 		selected, diagnostic := p.resolveOverloadSelectorTypeReference(scope, selector, nodeOrigin)
 		if diagnostic != nil {
 			return nil, 0, diagnostic
+		}
+		if restPosition > 0 && i+1 > restPosition {
+			typ, _ := p.Types.Find(selected)
+			if typ.Callable == nil {
+				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "only a callable selector may follow rest")
+				return nil, 0, &d
+			}
 		}
 		resolved = append(resolved, selected)
 	}

@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+Other = type()
+apply = fn(xs: ...Int, f: fn(Int) Other) Int { 0 }
+bad = fn() Int { apply() { |x| x } }

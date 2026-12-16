@@ -38,6 +38,7 @@ type pendingFunctionType struct {
 }
 
 type pendingFunctionStructured struct {
+	effect           EffectKind
 	member           *pendingFunctionType
 	members          []pendingFunctionType
 	elementNames     []string
@@ -559,13 +560,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			if declaration.Type.HasSideEffects {
 				candidate.function.Effect = Effectful
 			}
-			for pos, parameter := range declaration.Type.Parameters {
+			for _, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter)
 				rest := isRestFormal(parameter)
-				if rest && pos != len(declaration.Type.Parameters)-1 {
-					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "REST_POSITION_UNSUPPORTED", Message: "only final rest parameters are supported; a trailing callable is not implemented yet", Origin: candidate.function.Origin})
-					continue
-				}
 				if lit, ok := node.(*ast.IntegerLiteral); ok && name != "" {
 					candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, literal: lit})
 					continue
@@ -575,6 +572,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					continue
 				}
 				spec, ok := parsedFunctionTypeSpec(node, scope, files)
+				if callback, isFn := node.(*ast.FunctionType); isFn && len(candidate.parameters) > 0 && candidate.parameters[len(candidate.parameters)-1].rest {
+					spec, ok = restCallbackSpec(callback, scope, files, candidate.function.Origin)
+				}
 				if !ok {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
 					continue
@@ -614,6 +614,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	addType := func(typ Type) TypeID {
 		// Anonymous tuple identity is the ordered member types and field names.
 		// A declared tuple with the same shape stays a different type.
+		if typ.Kind == TypeCallable {
+			for _, existing := range stagedTypes {
+				if existing.Kind == TypeCallable && !invalidBodyTypes[existing.ID] && sameCallback(existing.Callable, typ.Callable) {
+					return existing.ID
+				}
+			}
+		}
 		if typ.Kind == TypeTuple && typ.Application == nil {
 			for _, existing := range stagedTypes {
 				if invalidBodyTypes[existing.ID] || existing.Kind != TypeTuple || existing.Declaration.Valid() || existing.DefaultConstructor.Valid() {
@@ -719,7 +726,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return materialize(resolveTerm(spec))
 	}
 	type parsedSignature struct {
-		rest           bool
+		rest           int
 		selectedResult TypeID
 		parameters     []Type
 		exported       bool
@@ -756,6 +763,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			signature = append(signature, term)
 		}
+		if !validRestTail(candidate.function.Parameters, staged.Types, stagedTypes) {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "REST_POSITION_UNSUPPORTED", Message: "a rest parameter must be last or followed by one required callable", Origin: candidate.function.Origin})
+			candidate.function = Function{}
+			continue
+		}
 		if candidate.result != nil && !candidate.invalidBody {
 			candidate.function.Result = materialize(anonymousTupleTerm(resolveTerm(*candidate.result), *candidate.result))
 		}
@@ -772,14 +784,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if slices.ContainsFunc(signatures[key], func(previous parsedSignature) bool {
 			return (decl.Scope != rootScope || decl.Exported || previous.exported) &&
 				!(previous.selectedResult.Valid() && selectedResult.Valid() && previous.selectedResult != selectedResult) &&
-				previous.rest == candidate.function.hasRest() && slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
+				previous.rest == functionSelectorRest(candidate.function) && slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
 		}) {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
 				Message: fmt.Sprintf("function %q is already declared with these parameter types in this scope", decl.Name), Origin: parsedFunctionOriginNode(candidate.parsed.LHS.Name, files)})
 			candidate.function = Function{}
 			continue
 		}
-		signatures[key] = append(signatures[key], parsedSignature{candidate.function.hasRest(), selectedResult, signature, decl.Exported})
+		signatures[key] = append(signatures[key], parsedSignature{functionSelectorRest(candidate.function), selectedResult, signature, decl.Exported})
 		if candidate.invalidBody {
 			candidate.function = Function{}
 			continue
@@ -968,7 +980,7 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 	if signature == nil {
 		return false
 	}
-	for _, parameter := range signature.Parameters {
+	for i, parameter := range signature.Parameters {
 		switch parameter.(type) {
 		case *ast.RestParameter, *ast.LabeledRestParameter:
 			if signature.InferredReturn {
@@ -977,6 +989,12 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 		}
 		name, node := parsedFunctionParameter(parameter)
 		if _, ok := node.(*ast.IntegerLiteral); ok && name != "" {
+			continue
+		}
+		if cb, ok := node.(*ast.FunctionType); ok && i > 0 && isRestFormal(signature.Parameters[i-1]) {
+			if _, valid := restCallbackSpec(cb, scope, files, Origin{}); !valid {
+				return true
+			}
 			continue
 		}
 		if _, ok := parsedFunctionTypeSpec(node, scope, files); !ok {
@@ -1003,6 +1021,9 @@ func sameLocalSignatureTerm(left, right Type) bool {
 	if left.ID.Valid() || right.ID.Valid() {
 		return left.ID == right.ID
 	}
+	if left.Kind == TypeCallable || right.Kind == TypeCallable {
+		return sameCallback(left.Callable, right.Callable)
+	}
 	return left.Kind == right.Kind && left.Element == right.Element &&
 		left.FixedLength == right.FixedLength && left.Length == right.Length &&
 		left.ErrorPlaceholder == right.ErrorPlaceholder &&
@@ -1021,6 +1042,15 @@ func anonymousTupleTerm(term Type, spec pendingFunctionType) Type {
 
 func materializeFunctionStructured(structured *pendingFunctionStructured, memberID func(pendingFunctionType) TypeID) Type {
 	typ := Type{Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, ErrorPlaceholder: structured.errorPlaceholder, Origin: structured.origin}
+	if structured.kind == TypeCallable {
+		sig := &CallableSignature{Effect: structured.effect}
+		for i, name := range structured.elementNames {
+			sig.Parameters = append(sig.Parameters, FunctionParameter{Name: name, Type: memberID(structured.members[i])})
+		}
+		sig.Result = memberID(structured.members[len(structured.elementNames)])
+		typ.Callable = sig
+		return typ
+	}
 	if structured.member != nil {
 		typ.Element = memberID(*structured.member)
 		return typ

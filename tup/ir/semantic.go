@@ -219,7 +219,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		if sig := typ.Callable; sig != nil {
-			if typ.Kind != TypeNominal || typ.Representation != 0 || !sig.Effect.Valid() || !p.validTypeForGenericOwner(sig.Result, 0, map[TypeID]bool{}, false) {
+			if (typ.Kind != TypeNominal && typ.Kind != TypeCallable) || typ.Representation != 0 || !sig.Effect.Valid() || !p.validTypeForGenericOwner(sig.Result, 0, map[TypeID]bool{}, false) {
 				return false
 			}
 			for _, arg := range sig.Parameters {
@@ -256,8 +256,8 @@ func (p IndexedProgram) Valid() bool {
 			}
 			continue
 		}
-		if typ.Kind == TypeAny {
-			continue // Open domain with no declaration or member references.
+		if typ.Kind == TypeAny || typ.Kind == TypeCallable {
+			continue // Structural types without a declaration.
 		}
 		declaration, ok := p.Declarations.Find(typ.Declaration)
 		if !ok || declaration.Kind != DeclType {
@@ -497,6 +497,9 @@ func (p IndexedProgram) Valid() bool {
 		}
 		delete(genericNames, function.Declaration)
 		seenTypes := make(map[TypeID]bool)
+		if !validRestTail(function.Parameters, p.Types, nil) {
+			return false
+		}
 		seenParameterNames := make(map[string]struct{}, len(function.Parameters))
 		for _, parameter := range function.Parameters {
 			if !parameter.Valid() {
@@ -713,6 +716,12 @@ func (p IndexedProgram) Valid() bool {
 	availableResults := map[ExprID]int{}
 	for index, call := range p.Calls {
 		availableResults[call.ID] = index
+		if call.SelectorRest > 0 && call.SelectorRest < len(call.SelectorTypes) {
+			tail, ok := p.Types.Find(call.SelectorTypes[call.SelectorRest])
+			if !ok || tail.Callable == nil {
+				return false
+			}
+		}
 		scope, ok := p.Scopes.Find(call.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, call.Origin) {
 			return false
@@ -757,6 +766,9 @@ func (p IndexedProgram) Valid() bool {
 		seenTypes := make(map[TypeID]bool)
 		var childEnd uint32
 		for _, argument := range call.Arguments {
+			if argument.Callback != nil && !p.validCallback(call.Scope, argument) {
+				return false
+			}
 			if id := argument.FromCall; id.Valid() {
 				childIndex, ok := availableResults[id]
 				if !ok || childIndex >= index {

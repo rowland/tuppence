@@ -150,8 +150,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   Lower escaping views only once ownership and lifetime planning are available.
 - [x] A3z. Check final concrete rest arguments, including empty packs, explicit
   selectors and same-tier fixed-arity preference for functions and constructors.
-- [ ] A3z follow-up: reserve the final callable (explicit or trailing block),
-  check generic and inferred-export rest signatures, and lower pack storage in B.
+- [x] A3z.1. Reserve one final callable outside the pack for concrete calls.
+  Accept callable parameters, named functions and parameter-returning blocks.
+- [ ] Check general trailing block expressions and captures, indirect calls,
+  generic and inferred-export rest signatures, and lower pack storage in B.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.

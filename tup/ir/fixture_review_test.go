@@ -204,6 +204,16 @@ func (r reviewFile) typeName(id TypeID, seen map[TypeID]bool) string {
 	seen[id] = true
 	defer delete(seen, id)
 	switch t.Kind {
+	case TypeCallable:
+		var args []string
+		for _, a := range t.Callable.Parameters {
+			args = append(args, r.typeName(a.Type, seen))
+		}
+		kind := "fn"
+		if t.Callable.Effect == Effectful {
+			kind = "fx"
+		}
+		return kind + "(" + strings.Join(args, ", ") + ") " + r.typeName(t.Callable.Result, seen)
 	case TypeArray, TypeNilable:
 		elem := r.typeName(t.Element, seen)
 		if e, _ := r.Types.Find(t.Element); e.Kind == TypeUnion {
@@ -530,6 +540,13 @@ func (r reviewFile) annotate() {
 		var args []string
 		for _, a := range c.Arguments {
 			text := r.typ(a.Type)
+			if cb := a.Callback; cb != nil {
+				if cb.Function.Valid() {
+					text = cb.Name + ": " + text
+				} else {
+					text = fmt.Sprintf("block %s returns parameter %d", text, cb.Projection)
+				}
+			}
 			if a.Literal.Valid() {
 				text = "literal"
 			}

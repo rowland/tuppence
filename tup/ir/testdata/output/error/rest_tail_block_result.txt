@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+Other = type()
+apply = fn(xs: ...Int, f: fn(Int) Other) Int { 0 }
+bad = fn() Int { apply() { |x| x } }
+# => main.tup:5:18: error[REST_CALLBACK_MISMATCH]: arguments do not match a rest overload with a final callable

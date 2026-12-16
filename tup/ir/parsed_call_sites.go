@@ -237,7 +237,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				"overload-bracket call has unsupported callee expression"))
 			return
 		}
-		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, site, enclosing) {
+		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
+		if !genericBody && p.recordRestCallback(head, node, enclosing) {
+			return
+		}
+		if !genericBody && p.recordArrayCall(head, site, enclosing) {
 			return
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)

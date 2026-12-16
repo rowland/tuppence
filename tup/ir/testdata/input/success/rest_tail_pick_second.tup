@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+combine = fn(values: ...Int, f: fn(Int, Int) Int) Int { 0 }
+use = fn() Int { combine(1, 2, 3) { |x, y| y } }

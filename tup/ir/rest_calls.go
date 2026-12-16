@@ -15,7 +15,27 @@ func isRestFormal(node ast.FunctionTypeParameter) bool {
 }
 
 func (f Function) hasRest() bool {
-	return len(f.Parameters) > 0 && f.Parameters[len(f.Parameters)-1].Rest
+	return restSlot(f.Parameters) >= 0
+}
+
+func restSlot(parameters []FunctionParameter) int {
+	return slices.IndexFunc(parameters, func(p FunctionParameter) bool { return p.Rest })
+}
+
+func validRestTail(parameters []FunctionParameter, types, pending TypeTable) bool {
+	i := restSlot(parameters)
+	if i < 0 || i == len(parameters)-1 {
+		return true
+	}
+	if i != len(parameters)-2 {
+		return false
+	}
+	last := parameters[i+1]
+	typ, ok := types.Find(last.Type)
+	if !ok {
+		typ, ok = pending.Find(last.Type)
+	}
+	return ok && !last.Rest && last.Default == 0 && typ.Callable != nil
 }
 
 // A rest slot is never an exact arity merely because it received one item.

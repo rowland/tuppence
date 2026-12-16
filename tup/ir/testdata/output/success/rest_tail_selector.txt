@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply[Int, ...Int, Transform] = fn(xs: ...Int, f: Transform) Int { 0 }
+use = fn(x: Int, f: Transform) Int { apply[Int, ...Int, Transform](x, f) }
+# => apply(Int, Transform) -> Int; rest xs: 1; overload on line 3

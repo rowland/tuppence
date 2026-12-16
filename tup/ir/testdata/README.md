@@ -106,6 +106,15 @@ line identifies the winning declaration. See [required prefix](output/success/re
 [export](output/success/rest_overlap_export.txt), [body argument](output/success/rest_overlap_body.txt),
 [wrong element](output/error/rest_overlap_bad.txt) and [unresolved tie](output/error/rest_overlap_tie.txt).
 
+## Callable after rest
+
+Compare [typed and labeled arguments](output/success/rest_tail_formal.txt),
+[a named function](output/success/rest_tail_inline.txt), [empty and nonempty
+packs with blocks](output/success/rest_tail_block.txt), [fixed priority](output/success/rest_tail_fixed.txt)
+and [a required prefix](output/success/rest_tail_prefix.txt). Block parameter
+numbers are one-based. [General expression bodies](output/error/rest_tail_expression.txt)
+are not yet lowered.
+
 ## Fixed arrays as slice arguments
 
 Compare [exact shape](output/success/array_slice_reversed.txt) with

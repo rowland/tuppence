@@ -270,7 +270,13 @@ linked design/audit before choosing an answer.
   signatures. Distinguish `...T` selectors from `T` and `[]T`. Record ordered
   pack plans and select applicable same-tier fixed arity first. See
   `rest_overlap_*`, `TestRestOverlapEvidence` and `TestRestCallPlans`.
-- [ ] Reserve a trailing callable, check generic and inferred-result exports,
+- [x] Reserve one trailing callable for concrete signatures; check named and
+  inline callback types, function references and parameter-returning blocks.
+  See `rest_tail_*` and `TestRestTailPlans`.
+- [ ] Lower block expressions beyond a parameter reference (including the
+  specification's `x * 2`), captures and invocation of a callback parameter.
+  Cover nested calls, constructor callbacks and partial application.
+- [ ] Check generic and inferred-result exports,
   and extend packed binding handling beyond direct argument references.
   Keep semantic plans distinct from runtime pack allocation and cleanup.
 - [ ] Decide overload ranking for union parameters, generic candidates, structural adaptation, and mixed specificity.

@@ -59,12 +59,21 @@ func TestRestSelectorInvalidPositions(t *testing.T) {
 		}
 	}
 	call := CallExpr{ID: 1, Scope: 1, Name: "pick", Origin: testOrigin(), SelectorTypes: []TypeID{1, 1, 1}}
-	for _, pos := range []int{-1, 1, 2, 4} {
+	for _, pos := range []int{-1, 1, 4} {
 		call.SelectorRest = pos
 		if call.Valid() {
 			t.Errorf("accepted malformed rest position %d", pos)
 		}
 	}
+	call.SelectorRest = 2
+	if !call.Valid() {
+		t.Fatal("rest before final slot rejected")
+	}
+	call.SelectorTypes = append(call.SelectorTypes, 1)
+	if call.Valid() {
+		t.Fatal("two slots after rest accepted")
+	}
+	call.SelectorTypes = call.SelectorTypes[:3]
 	call.SelectorRest = 3
 	if !call.Valid() {
 		t.Fatal("valid rest prefix rejected")

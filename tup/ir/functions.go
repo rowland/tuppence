@@ -154,7 +154,7 @@ func (f Function) Valid() bool {
 		return false
 	}
 	for i, parameter := range f.Parameters {
-		if parameter.Rest && (i != len(f.Parameters)-1 || !parameter.Valid() || f.Cast || f.GeneratedConstructor || f.Storage != 0) {
+		if parameter.Rest && (i < len(f.Parameters)-2 || i+1 < len(f.Parameters) && f.Parameters[i+1].Rest || !parameter.Valid() || f.Cast || f.GeneratedConstructor || f.Storage != 0) {
 			return false
 		}
 		if parameter.Storage != 0 && (f.Storage == 0 || f.Any || !parameter.Valid()) {

@@ -432,7 +432,14 @@ RHS binding is rejected with the same diagnostic.
 
 Function selections such as `(pick: take, drop) = import("lib")` bind each
 name to its complete exported overload set after all module signature batches.
-A final rest formal retains its element type and a distinct rest marker.
+A rest formal retains its element type and a distinct rest marker.
+If one required callable follows it, reserve the final positional argument
+or bind the callback by label. Never count the callable in the pack. Named
+callable types keep their nominal identity; inline signatures carry effect,
+parameter and result types. Contextual references retain the selected function
+ID. The first block form records which block parameter supplies its result;
+this is not execution or general closure conversion.
+
 Each positional element maps to the same formal in source order. Even an
 empty pack appears in the completed call plan. Prefer fixed arity only among
 applicable peers in the same location and tier, including type-owned `new`.

@@ -500,14 +500,14 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 
 // mapCallArgumentSlots visits each actual argument in source order, with its formal slot.
 func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit func(CallArgument, int) bool) bool {
-	rest := len(parameters) > 0 && parameters[len(parameters)-1].Rest
-	if !rest && len(call.Arguments) > len(parameters) {
+	rest := restSlot(parameters)
+	if rest < 0 && len(call.Arguments) > len(parameters) {
 		return false
 	}
 	matched := make([]bool, len(parameters))
 	positional := 0
 	labeled := false
-	for _, argument := range call.Arguments {
+	for actual, argument := range call.Arguments {
 		if argument.Ordinal != nil && argument.Name != "" {
 			return false
 		}
@@ -521,7 +521,11 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 			index = *argument.Ordinal
 		} else if argument.Name != "" {
 			index = namedParameterIndex(parameters, argument.Name)
-		} else if rest && positional == len(parameters)-1 {
+		} else if rest >= 0 && positional == rest && rest+1 < len(parameters) && actual == len(call.Arguments)-1 && !call.Curry {
+			// The required callable is outside the pack. A labeled tail instead
+			// goes through normal slot lookup, leaving every positional item in xs.
+			index = rest + 1
+		} else if rest >= 0 && positional == rest {
 			if !visit(argument, positional) {
 				return false
 			}

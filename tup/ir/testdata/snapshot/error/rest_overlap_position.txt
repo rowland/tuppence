@@ -27,7 +27,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=REST_POSITION_UNSUPPORTED message=only final rest parameters are supported; a trailing callable is not implemented yet origin_file=1 origin_path=main.tup origin_start=25 origin_end=66 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=REST_POSITION_UNSUPPORTED message=a rest parameter must be last or followed by one required callable origin_file=1 origin_path=main.tup origin_start=25 origin_end=66 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:2:1: error[REST_POSITION_UNSUPPORTED]: only final rest parameters are supported; a trailing callable is not implemented yet
+main.tup:2:1: error[REST_POSITION_UNSUPPORTED]: a rest parameter must be last or followed by one required callable
