@@ -1,0 +1,10 @@
+# Identical forward calls are two evaluations.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+choose[t] = fn(a: []t, b: []t) []t { a }
+sample = fn() _ { choose(make_list(), b: make_list()) }
+
+make_list = fn() _ { keep(Small[1, 2]) }

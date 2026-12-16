@@ -1,0 +1,13 @@
+# A mutable capture must not duplicate transfers during inference.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() _ {
+    source = make_list()
+    target = mut source
+    target = Small[3, 4]
+    target
+}
+make_list = fn() _ { keep(Small[1, 2]) }

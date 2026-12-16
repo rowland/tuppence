@@ -1,0 +1,15 @@
+# Read the prior version when a later producer replaces it.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() []Small {
+    values = mut make_list()
+    saved = values
+    values = replace(values)
+    saved
+}
+replace = fn(xs: []Small) _ { keep(xs) }
+
+make_list = fn() _ { keep(Small[1, 2]) }

@@ -1,0 +1,12 @@
+# Check the captured value against the declared result.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() []Int {
+    values = make_list()
+    values
+}
+
+make_list = fn() _ { keep(Small[1, 2]) }

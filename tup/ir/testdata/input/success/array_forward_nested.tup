@@ -1,0 +1,9 @@
+# A later producer supplies the nested argument before the outer call is checked.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() []Small { keep(make_list()) }
+
+make_list = fn() _ { keep(Small[1, 2]) }

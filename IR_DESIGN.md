@@ -675,9 +675,14 @@ IDs with the same length, fixed flag and element ID require no cast.
 its function. It is distinct from a constructor `BodyCall` and a named
 `return_local`. Check the outer call's exact span and scope, and reject a
 producer already consumed by a parent. Publish inferred results immediately.
-Retry direct edges to pending signatures after collection without replaying
-arguments. Stop when no edges resolve; this does not infer unanchored cycles
-or revisit arbitrary nested expressions.
+Before recording calls, collect installed bodies with their lexical scopes.
+Probe non-generic bodies whose results are pending. Each successful probe
+publishes only an array result type and any structural types it depends on.
+Retry pending bodies only while another signature resolves. This permits
+`keep(make_list())` and `xs = make_list()` before `make_list` is defined.
+The source-order walk alone records calls, constructors, locals, transfers
+and diagnostics. Retry any remaining direct return edges after collection.
+Neither pass infers unanchored cycles.
 
 ### Nested array calls
 

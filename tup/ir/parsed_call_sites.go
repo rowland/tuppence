@@ -6,39 +6,58 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
+// Call collection appends constructor functions but never reorders the
+// installed declarations. Both passes use the same owner and lexical scope.
+type parsedCallBody struct {
+	index                int
+	declScope, callScope ScopeID
+	declaration          *ast.FunctionDeclaration
+}
+
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
-	var returns []pendingArrayReturn
+	var bodies []parsedCallBody
+	var collect func(ScopeID, *ast.FunctionDeclaration)
+	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
+		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
+			return
+		}
+		index, ok := p.functionForParsedDeclaration(scope, decl)
+		if !ok {
+			return
+		}
+		inner, ok := p.functionBodyScope(p.Functions[index].ID)
+		if !ok {
+			inner = scope
+		}
+		bodies = append(bodies, parsedCallBody{index, scope, inner, decl})
+		for _, stmt := range decl.Body.Body.Statements {
+			if local, ok := stmt.(*ast.FunctionDeclaration); ok {
+				collect(inner, local)
+			}
+		}
+	}
 	for _, module := range p.Modules {
 		syntax := parsed[module.ID]
 		if syntax == nil {
 			continue
 		}
-		rootScope := ScopeID(module.ID)
 		for _, item := range syntax.TopLevelItems {
-			top, ok := parseModuleTopLevelFunction(item)
-			if !ok || top.declaration == nil {
-				continue
+			if top, ok := parseModuleTopLevelFunction(item); ok {
+				collect(ScopeID(module.ID), top.declaration)
 			}
-			p.collectParsedOverloadBracketCallsInParsedFunction(rootScope, top.declaration, &returns)
 		}
+	}
+	p.inferForwardArrayResults(bodies)
+	var returns []pendingArrayReturn
+	for _, body := range bodies {
+		p.collectBodyCalls(body, &returns)
 	}
 	p.resolveArrayReturns(returns)
 }
 
-// collectParsedOverloadBracketCallsInParsedFunction records call sites (plain and
-// overload-bracket) in one installed function body and nested local declarations.
-func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declScope ScopeID, declaration *ast.FunctionDeclaration, returns *[]pendingArrayReturn) {
-	if declaration == nil || declaration.LHS == nil || declaration.Body == nil || declaration.Body.Body == nil {
-		return
-	}
-	irFn, ok := p.functionForParsedDeclaration(declScope, declaration)
-	if !ok {
-		return
-	}
-	callScope := declScope
-	if bodyScope, bodyOK := p.functionBodyScope(irFn.ID); bodyOK {
-		callScope = bodyScope
-	}
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn) {
+	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
+	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
 	if !ownerOrigin.Valid() {
 		ownerOrigin = irFn.Origin
@@ -104,51 +123,45 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 		call := p.Calls[last]
 		if call.Scope == callScope && call.Origin.Primary == parsedFunctionOriginNode(node, p.SourceFiles).Primary {
 			item := pendingArrayReturn{irFn.ID, last}
-			if p.checkArrayReturnCall(item) {
+			if p.checkArrayReturnCall(item) && returns != nil {
 				*returns = append(*returns, item)
 			}
 		}
 	} else {
 		p.returnArrayCallLocal(irFn, locals, tail)
 	}
-	for _, stmt := range declaration.Body.Body.Statements {
-		local, ok := stmt.(*ast.FunctionDeclaration)
-		if !ok || local == nil || local.LHS == nil {
-			continue
-		}
-		p.collectParsedOverloadBracketCallsInParsedFunction(callScope, local, returns)
-	}
 }
 
-func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declaration *ast.FunctionDeclaration) (Function, bool) {
+func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declaration *ast.FunctionDeclaration) (int, bool) {
 	if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil || !declScope.Valid() {
-		return Function{}, false
+		return 0, false
 	}
 	name := declaration.LHS.Name.Name
 	wantOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
-	var matches []Function
-	for _, fn := range p.Functions {
+	var matches []int
+	for i, fn := range p.Functions {
 		decl, ok := p.Declarations.Find(fn.Declaration)
 		if !ok || decl.Kind != DeclFunction || decl.Scope != declScope || decl.Name != name {
 			continue
 		}
-		matches = append(matches, fn)
+		matches = append(matches, i)
 	}
 	switch len(matches) {
 	case 0:
-		return Function{}, false
+		return 0, false
 	case 1:
 		return matches[0], true
 	default:
 		if !wantOrigin.Valid() {
-			return Function{}, false
+			return 0, false
 		}
-		for _, fn := range matches {
+		for _, i := range matches {
+			fn := p.Functions[i]
 			if fn.Origin.Valid() && fn.Origin.Primary == wantOrigin.Primary {
-				return fn, true
+				return i, true
 			}
 		}
-		return Function{}, false
+		return 0, false
 	}
 }
 

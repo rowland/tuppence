@@ -18,6 +18,21 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Forward array inference
+
+Compare [consumer first](input/success/array_forward_chain.tup) with
+[producer first](input/success/array_forward_reverse.tup). Both infer `[]Small`.
+The [first dump](output/success/array_forward_chain.txt) records `relay` before
+its consumer `keep`, then the calls from the later function bodies.
+
+- [Nested](input/success/array_forward_nested.tup), [siblings](input/success/array_forward_siblings.tup),
+  [local](input/success/array_forward_local.tup), [fixed](input/success/array_forward_fixed.tup),
+  [mutable](input/success/array_forward_mutable.tup), [capture](input/success/array_forward_capture.tup),
+  [shadowed name](input/success/array_forward_scoped.tup), [mixed elements](input/success/array_forward_mixed.tup).
+- Errors: [consumer](input/error/array_forward_wrong.tup), [return](input/error/array_forward_return.tup),
+  [alias](input/error/array_forward_immutable.tup), [replacement](input/error/array_forward_replace.tup),
+  [range error reported once](input/error/array_forward_range.tup).
+
 ## Direct array call returns
 
 Compare [a fixed result](input/success/array_direct_fixed.tup) with

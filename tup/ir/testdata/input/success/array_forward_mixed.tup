@@ -1,0 +1,8 @@
+# The structural union and its tuple member must survive inference together.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() _ { keep(make_list()) }
+make_list = fn() _ { keep([1, (value: 2)]) }

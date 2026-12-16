@@ -1,0 +1,14 @@
+# An alias cannot rebind a forward-produced value.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() []Small {
+    values = mut make_list()
+    saved = values
+    saved = make_list()
+    values
+}
+
+make_list = fn() _ { keep(Small[1, 2]) }
