@@ -118,12 +118,15 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	tail := declaration.Body.Body.Expression
-	first := len(p.Calls)
-	beforeTail := len(p.Diagnostics)
-	walkParsedCallExpression(tail, visit)
 	if ret, ok := tail.(*ast.ReturnExpression); ok {
 		tail = ret.Expression
 	}
+	first := len(p.Calls)
+	beforeTail := len(p.Diagnostics)
+	walkParsedCallExpression(tail, func(site parsedCallSite) {
+		site.result = site.expr == tail
+		visit(site)
+	})
 	if node, ok := tail.(*ast.FunctionCall); ok && !irFn.Generic && len(p.Calls) > first {
 		last := len(p.Calls) - 1
 		call := p.Calls[last]
@@ -190,6 +193,7 @@ type parsedCallSite struct {
 	locals          arrayLocals
 	direct          bool
 	expr            ast.Expression
+	result          bool // final expression, including after local declarations
 	bracketOverload bool // overload selector brackets on any callable head (fn or type-ctor)
 }
 
@@ -230,7 +234,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				"overload-bracket call has unsupported callee expression"))
 			return
 		}
-		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, node, enclosing, site.locals, site.infer) {
+		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, site, enclosing) {
 			return
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
@@ -281,6 +285,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		p.recordCallExpr(call, node, nil)
 	case *ast.TypeConstructorCall:
+		if !genericBody && node.Arguments != nil && site.locals.hasArgument(node.Arguments) {
+			if call, _, ok := p.arrayCallHead(scope, node); ok && p.recordArrayCall(call, site, enclosing) {
+				return
+			}
+		}
 		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {
 			return
 		}

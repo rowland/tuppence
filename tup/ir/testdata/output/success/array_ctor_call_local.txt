@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+# => Bag: items: []Small
+keep[t] = fn(xs: []t) []t { xs }
+sample = fn(x: Small) Bag {
+    xs = keep(Small[x])
+    # => line 6: keep[Small]([]Small) -> []Small
+    Bag(xs)
+    # => Bag([]Small from line 6) -> Bag
+}

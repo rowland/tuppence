@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+Wide = type(items: []Int)
+sample = fn(x: Small) Wide {
+    xs = [x, 1]
+    first = Bag(xs)
+    Wide(xs)
+    # => main.tup:8:5: error[ARRAY_LOCAL_CONFLICT]: computed array already has a different array type
+}

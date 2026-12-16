@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+Two = [2]Small
+Pair = type(items: Two)
+sample = fn(x: Small) Pair { Pair([1, 2, 3]) }

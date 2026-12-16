@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+# => Bag: items: []Small
+Batch = type(tag: Int, items: []Small, step: 1)
+# => Batch: tag: Int, items: []Small, step: Int = 1
+sample = fn(x: Small) Batch { Batch(items: [1], tag: 7) }
+# => Batch(items: []Small, tag: literal) -> Batch; slots: items, tag; default: step

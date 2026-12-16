@@ -96,6 +96,14 @@ Compare [default](input/success/array_join_default.tup) with its
   [earlier consumer](input/error/array_join_consumer.tup), [later consumer](input/error/array_join_later.tup),
   [call fallback](input/error/array_join_call_consumer.tup), [wrapper](input/error/array_join_wrapper.tup).
 
+## Array constructor arguments
+
+Compare [one computed value](output/success/array_ctor_repeat.txt) with
+[two template adaptations](output/success/array_ctor_template.txt). Check
+[reordered fields and a default](output/success/array_ctor_named.txt),
+[a fixed count mismatch](output/error/array_ctor_length.txt) and
+[a rejected result after a local binding](output/error/array_ctor_local_wrong.txt).
+
 ## Guarded array returns
 
 Follow the source lines in [nested aliases](output/success/array_block_nested.txt),

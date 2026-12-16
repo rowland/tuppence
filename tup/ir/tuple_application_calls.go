@@ -26,7 +26,7 @@ func (p *IndexedProgram) recordDeclaredTupleCall(call CallExpr, typ Type, enclos
 		selected, _ := trial.Functions.Find(result.Functions[0])
 		owner, _ := trial.Functions.Find(enclosing)
 		expected, _ := trial.Types.Find(owner.Result)
-		if selected.GeneratedConstructor && owner.Result.Valid() && owner.Result != selected.Result && (expected.Kind == TypeNominal || expected.Kind == TypeTuple && expected.DefaultConstructor.Valid()) {
+		if selected.GeneratedConstructor && owner.Result.Valid() && owner.Result != selected.Result && (expected.Kind == TypeNominal || expected.Kind == TypeArray || owner.DeclaredArrayUnion || expected.Kind == TypeTuple && expected.DefaultConstructor.Valid()) {
 			p.Diagnostics = append(p.Diagnostics, *tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: constructor does not match result type", callLabel(call)))
 			return true
 		}

@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+# => Bag: items: []Small
+Box = Bag
+# => type: Bag
+sample = fn(x: Small) Bag { Box(items: [x, 1]) }
+# => Box(items: []Small) -> Bag

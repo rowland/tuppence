@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+# => Bag: items: []Small
+sample = fn(x: Small) Bag {
+    xs = [x, 1]
+    # => line 5: construct []Small
+    copy = xs
+    Bag(copy)
+    # => Bag([]Small from line 5) -> Bag
+}

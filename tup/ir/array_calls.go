@@ -219,8 +219,41 @@ func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(stri
 // ensureStorageConstructor appends declarations, functions and scope entries.
 func (p IndexedProgram) arrayProbe() IndexedProgram { return p.constructorProbe() }
 
-func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, infer func() arrayContexts) bool {
-	handled, ambiguous := p.tryArrayCall(call, node, owner, locals, nil, nil)
+// Use the same concrete argument probes for T(...) and T.new(...).
+// Brackets on a type head are generic arguments, not overload selectors.
+func (p IndexedProgram) arrayCallHead(scope ScopeID, expr ast.Expression) (CallExpr, *ast.FunctionArguments, bool) {
+	call := CallExpr{Scope: scope}
+	switch node := expr.(type) {
+	case *ast.FunctionCall:
+		call.Origin = parsedFunctionOriginNode(node, p.SourceFiles)
+		q, n, ok := parsedCallExpressionHead(node.Function)
+		call.Qualifier, call.Name = q, n
+		return call, node.Arguments, ok
+	case *ast.TypeConstructorCall:
+		q, n, ok := parsedTypeConstructorHead(node.TypeReference)
+		if !ok || q != "" || node.ParameterTypes != nil || node.FunctionBlock != nil {
+			break
+		}
+		call.Name = n
+		call.Origin = parsedFunctionOriginNode(node.TypeReference, p.SourceFiles)
+		if _, ok := p.arrayTupleTarget(call); ok {
+			return call, node.Arguments, true
+		}
+	}
+	return call, nil, false
+}
+
+func (p IndexedProgram) arrayTupleTarget(call CallExpr) (Type, bool) {
+	if call.Qualifier != "" && call.Name != "new" {
+		return Type{}, false
+	}
+	typ, ok := p.Types.Find(p.callConstructorType(call))
+	return typ, ok && typ.Kind == TypeTuple && typ.DefaultConstructor.Valid() && typ.Template == nil && typ.Application == nil
+}
+
+func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, owner FunctionID) bool {
+	locals, infer := site.locals, site.infer
+	handled, ambiguous := p.tryArrayCall(call, site, owner, locals, nil, nil)
 	if ambiguous && infer != nil {
 		hints := infer()
 		if report, conflict := hints.conflicts[call.Origin.Primary]; conflict {
@@ -230,7 +263,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 			return true
 		}
 		if len(hints.shapes) > 0 {
-			handled, ambiguous = p.tryArrayCall(call, node, owner, locals, hints.shapes, nil)
+			handled, ambiguous = p.tryArrayCall(call, site, owner, locals, hints.shapes, nil)
 		}
 	}
 	if ambiguous {
@@ -241,17 +274,24 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, 
 
 // Ambiguity publishes neither a candidate nor a diagnostic until the caller
 // has had a chance to propagate constraints from other uses of this binding.
-func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
-	if node.Arguments == nil {
+func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, locals arrayLocals, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
+	var arguments *ast.FunctionArguments
+	switch node := site.expr.(type) {
+	case *ast.FunctionCall:
+		arguments = node.Arguments
+	case *ast.TypeConstructorCall:
+		arguments = node.Arguments
+	}
+	if arguments == nil {
 		return false, false
 	}
 	// Do not recursively lower nested ordinary calls twice.
-	if !locals.hasArgument(node.Arguments) {
+	if !locals.hasArgument(arguments) {
 		return false, false
 	}
 	var literals []ast.Expression
 	var computed []bool
-	args, curry, ok := lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
+	args, curry, ok := lowerArguments(arguments, func(e ast.Expression) (CallArgument, bool) {
 		lit := locals.source(e)
 		literals = append(literals, lit)
 		computed = append(computed, lit != nil && parsedBareName(e) != "" && (locals[parsedBareName(e)].root != nil || !templateArray(lit)))
@@ -265,9 +305,11 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 	}
 	call.Arguments = args
 	call.Curry = curry
-	if d := applyASTCallSiteSelectors(*p, call.Scope, node, p.SourceFiles, &call); d != nil {
-		p.Diagnostics = append(p.Diagnostics, *d)
-		return true, false
+	if node, ok := site.expr.(*ast.FunctionCall); ok {
+		if d := applyASTCallSiteSelectors(*p, call.Scope, node, p.SourceFiles, &call); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			return true, false
+		}
 	}
 	fn, _ := p.Functions.Find(owner)
 	if p.recordTypedArrayCall(call, fn, literals, computed) {
@@ -395,13 +437,25 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 			failure = p.nestedArrayMismatch(call)
 		}
 		if failure == nil {
+			if _, ok := p.arrayTupleTarget(call); ok {
+				failure = tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: no matching constructor", callLabel(call))
+			}
+		}
+		if failure == nil {
 			return false, false
 		}
 		p.Diagnostics = append(p.Diagnostics, *failure)
 		return true, false
 	}
 	selected.ID = winner.nextCallExprID()
-	if !winner.recordCallExpr(selected, nil, nil) {
+	if typ, ok := winner.arrayTupleTarget(selected); ok {
+		before := len(winner.Diagnostics)
+		winner.recordDeclaredTupleCall(selected, typ, owner, site.direct || site.result)
+		if len(winner.Diagnostics) > before {
+			p.Diagnostics = winner.Diagnostics
+			return true, false
+		}
+	} else if !winner.recordCallExpr(selected, nil, nil) {
 		return false, false
 	}
 	*p = *winner

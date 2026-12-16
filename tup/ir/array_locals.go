@@ -114,25 +114,21 @@ type arrayContexts struct {
 func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.BlockBody) arrayContexts {
 	type use struct {
 		call    CallExpr
-		node    *ast.FunctionCall
+		site    parsedCallSite
 		locals  arrayLocals
 		choices arrayChoices
 	}
 	var pending []use
 	locals := arrayLocals{}
 	collect := func(site parsedCallSite) {
-		node, ok := site.expr.(*ast.FunctionCall)
-		if !ok || node.Arguments == nil {
-			return
-		}
-		qualifier, name, ok := parsedCallExpressionHead(node.Function)
-		if !ok {
+		call, args, ok := p.arrayCallHead(scope, site.expr)
+		if !ok || args == nil {
 			return
 		}
 		// Capture the bindings visible here, not later aliases or rebindings.
 		visible := arrayLocals{}
 		computed := false
-		locals.visitArguments(node.Arguments, func(name string, source ast.Expression) bool {
+		locals.visitArguments(args, func(name string, source ast.Expression) bool {
 			if name != "" {
 				visible[name] = locals[name]
 				computed = computed || locals[name].root != nil || !templateArray(source)
@@ -142,8 +138,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		if !computed {
 			return
 		}
-		call := CallExpr{Scope: scope, Origin: parsedFunctionOriginNode(node, p.SourceFiles), Qualifier: qualifier, Name: name}
-		pending = append(pending, use{call: call, node: node, locals: visible})
+		pending = append(pending, use{call: call, site: site, locals: visible})
 	}
 	for _, stmt := range body.Statements {
 		walkParsedCallSites(stmt, collect)
@@ -158,7 +153,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		for _, u := range pending {
 			n := len(p.Diagnostics)
 			u.choices = arrayChoices{site: u.call.Origin.Primary}
-			_, ambiguous := p.tryArrayCall(u.call, u.node, fn.ID, u.locals, nil, &u.choices)
+			_, ambiguous := p.tryArrayCall(u.call, u.site, fn.ID, u.locals, nil, &u.choices)
 			if ambiguous {
 				retry = append(retry, u)
 			}
@@ -250,9 +245,9 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		return false
 	}
 	visit := func(site parsedCallSite) {
-		if node, ok := site.expr.(*ast.FunctionCall); ok && node.Arguments != nil {
-			if !b.genericArrayUse(node) {
-				locals.visitArguments(node.Arguments, mark)
+		if _, args, ok := b.p.arrayCallHead(b.scope, site.expr); ok && args != nil {
+			if node, ordinary := site.expr.(*ast.FunctionCall); !ordinary || !b.genericArrayUse(node) {
+				locals.visitArguments(args, mark)
 			}
 		}
 	}

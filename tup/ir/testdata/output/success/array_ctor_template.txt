@@ -1,0 +1,13 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+# => Bag: items: []Small
+Wide = type(items: []Int)
+# => Wide: items: []Int
+sample = fn(x: Small) Wide {
+    xs = [1]
+    first = Bag(xs)
+    # => Bag([]Small) -> Bag
+    Wide(xs)
+    # => Wide([]Int) -> Wide
+}

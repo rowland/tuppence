@@ -139,8 +139,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   return (`array_block_*`, `TestArrayGuardBlocks`). Keep aliases, shadowing
   and call producers scoped. Mutable block locals and general control flow
   remain separate work.
-- [ ] A3x. Check contextual constructors. Address fixed conversions and
-  rest calls separately.
+- [x] A3x. Contextual array operands for concrete declared tuple constructors
+  `T(...)` and `T.new(...)` (`array_ctor_*`, `TestArrayConstructorOperands`).
+  Preserve typed locals and adapt literal templates per use. This does not
+  insert implicit wrapping of anonymous returns or specialize generic tuples.
+- [ ] A3y. Check fixed-array conversions. Address rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.

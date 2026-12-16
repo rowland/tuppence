@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+Row = []Small
+Grid = type(rows: []Row)
+sample = fn(x: Small) Grid { Grid([[1], []]) }

@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Bag = type(items: []Small)
+sample = fn(x: Small) Int { Bag.new([1]) }
+# => main.tup:4:29: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag.new: constructor does not match result type

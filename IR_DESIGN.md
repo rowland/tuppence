@@ -678,6 +678,17 @@ not by requiring every declared alternative to occur. For literals, try each
 shape in a private program and commit only the selected construction. A
 losing alternative must not publish types, constructors or local bindings.
 
+### Array arguments to declared constructors
+
+For a concrete tuple such as `Bag = type(items: []Small)`, both `Bag([])`
+and `Bag.new([])` use the array parameter of the visible `new` candidate.
+Map named arguments before checking the initializer. Keep the original call
+spelling and use the type reference for the shorthand source location.
+Resolve the completed call through the ordinary constructor overload set
+before publishing the candidate's operands. A computed binding has one
+producer even when used through both spellings; a literal template can be
+adapted independently by different constructors.
+
 ### Guarded array returns
 
 Keep the ordered truth-test tree and the guard and value spans. On a
