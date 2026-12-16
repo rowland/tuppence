@@ -1,0 +1,16 @@
+# Changing length does not change the declared dynamic array type.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+make_list = fn(xs: []Small) []Small { xs }
+
+sample = fn() []Small {
+    values = mut make_list([1, 2])
+    values = make_list([3, 4, 5])
+    saved = values
+    values = []
+    saved
+}

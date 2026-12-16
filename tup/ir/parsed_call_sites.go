@@ -84,10 +84,10 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 		site.direct = site.expr == direct
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
-	for _, stmt := range declaration.Body.Body.Statements {
+	for index, stmt := range declaration.Body.Body.Statements {
 		before := len(p.Diagnostics)
 		walkParsedCallSites(stmt, visit)
-		if !p.observeArrayCallLocal(stmt, irFn, callScope, locals, p.Diagnostics[before:]) {
+		if !p.observeArrayCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:]) {
 			locals.observe(stmt, irFn)
 		}
 	}

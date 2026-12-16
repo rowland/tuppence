@@ -1,6 +1,10 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // ArrayTransfer records capture of an existing value, not a construction.
 // Root == Site.Start introduces a new mutable binding (target = mut source).
@@ -79,7 +83,13 @@ func (b arrayBuilder) transferArray(def arrayBinding, root uint32, target TypeID
 	for i := range b.p.Functions {
 		fn := &b.p.Functions[i]
 		if fn.ID == b.owner.ID {
-			fn.ArrayTransfers = append(fn.ArrayTransfers, ArrayTransfer{Site: at.Primary, Root: root, Source: key})
+			// Call-dependent transfers arrive after declaration-time captures.
+			// Merge by source position, not by compiler pass.
+			j := len(fn.ArrayTransfers)
+			for j > 0 && fn.ArrayTransfers[j-1].Site.Start > at.Primary.Start {
+				j--
+			}
+			fn.ArrayTransfers = slices.Insert(fn.ArrayTransfers, j, ArrayTransfer{Site: at.Primary, Root: root, Source: key})
 			break
 		}
 	}

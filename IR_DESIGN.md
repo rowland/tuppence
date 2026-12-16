@@ -669,6 +669,13 @@ aliases reuse the local, not the producer expression. Validate the exact site,
 owner scope and result type. Resolve declared or inferred local returns after
 this walk; do not manufacture a second `ArrayInit` for the return.
 
+Mutable call results use the same producer representation. Defer dependent
+bindings until calls have been checked. In `values = transform(values)`, the
+argument references the previous initializer. Only after checking the new
+result against the original array type does the name refer to the new call.
+Saved aliases keep the prior identity. Merge transfers from the declaration
+and call passes by source position, not by the pass that discovered them.
+
 ### Computed array constraints across calls
 
 For straight-line concrete calls, identify a computed local by function and

@@ -25,6 +25,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   checked expression IDs (`array_nested_call_*`).
 - [x] Keep one concrete call ID on an immutable array local. Resolve later
   calls and returns through its binding (`array_call_local_*`).
+- [x] Check mutable array call versions after checking their arguments. A
+  replacement reads the preceding value and keeps its root (`array_call_mut_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

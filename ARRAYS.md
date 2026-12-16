@@ -111,7 +111,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3m. Bind a uniquely resolved concrete array call to a fresh immutable
   local. Check uses, aliases and returns against its one producer
   (`array_call_local_*`, TestArrayCallLocalIdentity).
-- [ ] A3n. Mutable initialization and reassignment from calls, generic formals,
+- [x] A3n. Initialize and reassign straight-line mutable arrays from concrete
+  calls. Test self-rebinding, snapshots, mixed literal/call sequences, captures
+  and fixed-type errors (`array_call_mut_*`, TestMutableArrayCallVersions).
+- [ ] A3o. Generic formals,
   early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.

@@ -1,0 +1,12 @@
+# A literal root accepts a compatible call result and returns the new version.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Pair {
+    values = mut Pair[1, 2]
+    values = transform(values)
+    values
+}

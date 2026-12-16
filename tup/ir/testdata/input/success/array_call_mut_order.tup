@@ -1,0 +1,15 @@
+# Interleave a captured call with a separately initialized mutable pair.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Pair {
+    source = transform([1, 2])
+    target = mut source
+    other = mut Pair[3, 4]
+    separate = mut other
+    target = separate
+    target
+}

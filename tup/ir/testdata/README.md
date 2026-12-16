@@ -18,6 +18,25 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Replacing a mutable array with a call result
+
+In [snapshot](input/success/array_call_mut_snapshot.tup) and its
+[dump](output/success/array_call_mut_snapshot.txt), two `from_call` locals have
+one `mutable_root@`. The second call and `inspect(saved)` read the first value;
+`inspect(values)` reads the second. The return refers to the saved value.
+Compare [nested calls](input/success/array_call_mut_chain.tup),
+[a literal root](input/success/array_call_mut_literal.tup),
+[a literal replacement](input/success/array_call_mut_replace.tup),
+[dynamic lengths](input/success/array_call_mut_dynamic.tup),
+[restoring a snapshot](input/success/array_call_mut_restore.tup),
+[a separate capture](input/success/array_call_mut_capture.tup) and
+[interleaved transfers](input/success/array_call_mut_order.tup).
+
+Errors: [shape](input/error/array_call_mut_shape.tup), [scalar](input/error/array_call_mut_scalar.tup),
+[range](input/error/array_call_mut_range.tup), [repeated mut](input/error/array_call_mut_redeclare.tup),
+[immutable alias](input/error/array_call_mut_alias.tup) and
+[wrong return](input/error/array_call_mut_wrong_return.tup).
+
 ## Binding the result of an array call
 
 Compare [reuse](input/success/array_call_local_reuse.tup) with its

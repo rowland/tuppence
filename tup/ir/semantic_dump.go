@@ -155,6 +155,9 @@ func (p IndexedProgram) Dump() string {
 		for _, local := range function.ArrayLocals {
 			if local.Producer.Valid() {
 				fmt.Fprintf(&out, " array_local@%d type=%d from_call=%d", local.site().Start, local.Type, local.Producer)
+				if local.MutableRoot != 0 {
+					fmt.Fprintf(&out, " mutable_root@%d", local.MutableRoot)
+				}
 				continue
 			}
 			fmt.Fprintf(&out, " array_local@%d type=%d length=%d fill=%t", local.site().Start, local.Type, local.Init.Length, local.Init.Fill)

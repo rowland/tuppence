@@ -45,10 +45,11 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 // A name points at the value visible now. Aliases copy that value, never
 // the right to rebind the original name.
 type arrayBinding struct {
-	failed  bool // The producer already reported an error.
-	source  ast.Expression
-	root    ast.Expression // first initializer of a mutable series, also on snapshots
-	mutable bool
+	callDependent bool // Resolve this series in the postorder call pass.
+	failed        bool // The producer already reported an error.
+	source        ast.Expression
+	root          ast.Expression // first initializer of a mutable series, also on snapshots
+	mutable       bool
 	// Only present on the transition returned by observe, never on aliases.
 	assignment ast.Expression
 	template   *ast.ArrayLiteral
@@ -104,8 +105,9 @@ func templateElement(e ast.Expression) bool {
 	}
 }
 
-// Observe after visiting the RHS. Only the declaration pass checks the
-// transition; the call passes replay the same source-order name mapping.
+// Observe after visiting the RHS. During declaration checking an ordinary
+// call has no recorded result yet. Defer its dependent names as well, so a
+// later statement cannot accidentally reuse the pre-call value.
 func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, string) {
 	bind, ok := stmt.(*ast.Assignment)
 	if !ok {
@@ -127,6 +129,16 @@ func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, strin
 	}
 	old, seen := l[name]
 	next := l[parsedBareName(bind.Right)]
+	_, call := bind.Right.(*ast.FunctionCall)
+	if (call || old.callDependent || next.callDependent) && (old.source == nil || old.mutable) {
+		l[name] = arrayBinding{callDependent: true}
+		return arrayBinding{}, ""
+	}
+	return l.transition(bind, name, old, next, seen)
+}
+
+func (l arrayLocals) transition(bind *ast.Assignment, name string, old, next arrayBinding, seen bool) (arrayBinding, string) {
+	next.callDependent = next.callDependent || old.callDependent
 	next.mutable = false
 	next.source = l.source(bind.Right)
 	direct := next.source != nil && next.source == bind.Right

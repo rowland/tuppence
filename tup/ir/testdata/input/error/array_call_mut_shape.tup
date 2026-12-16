@@ -1,0 +1,14 @@
+# An unused replacement must have the same fixed shape.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+resize = fn(values: Pair) []Small { Small[1] }
+
+sample = fn() Int {
+    values = mut transform([1, 2])
+    values = resize(values)
+    1
+}

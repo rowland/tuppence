@@ -579,3 +579,44 @@ func TestArrayCallLocalIdentity(t *testing.T) {
 		t.Fatal("restored producer is invalid")
 	}
 }
+func TestMutableArrayCallVersions(t *testing.T) {
+	data, err := os.ReadFile("../ir/testdata/input/success/array_call_mut_snapshot.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := graph.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 4 {
+		t.Fatal(err, d.Formatted)
+	}
+	old := p.Calls[1].Arguments[0].Array
+	saved := p.Calls[2].Arguments[0].Array
+	current := p.Calls[3].Arguments[0].Array
+	if old == nil || saved == nil || current == nil || *old != *saved || current.Owner != old.Owner || current.Local <= old.Local {
+		t.Fatal(old, saved, current)
+	}
+	owner, ok := p.Functions.Find(old.Owner)
+	if !ok || owner.ReturnedArray != old.Local || len(owner.ArrayLocals) != 2 {
+		t.Fatal(owner)
+	}
+	first, second := owner.ArrayLocals[0], &owner.ArrayLocals[1]
+	if first.Producer != p.Calls[0].ID || second.Producer != p.Calls[1].ID || first.MutableRoot != old.Local || second.MutableRoot != old.Local || current.Local != second.CallSite.Start {
+		t.Fatal(first, second)
+	}
+	old.Local = current.Local
+	if p.Valid() {
+		t.Fatal("accepted a producer consuming its own result")
+	}
+	old.Local = saved.Local
+	second.MutableRoot = old.Local + 1
+	if p.Valid() {
+		t.Fatal("accepted a replacement with a dangling root")
+	}
+	second.MutableRoot = old.Local
+	if !p.Valid() {
+		t.Fatal("failed to restore array versions")
+	}
+}

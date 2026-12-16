@@ -1,0 +1,12 @@
+# Check the actual returned version against the declared result.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() []Small {
+    values = mut transform([1, 2])
+    values = transform(values)
+    values
+}

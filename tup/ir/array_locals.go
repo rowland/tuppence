@@ -81,7 +81,7 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		}
 		if key := local.MutableRoot; key != 0 {
 			root := fn.arrayRoot(key)
-			if key > span.Start || root == nil || root.Type != local.Type {
+			if key > span.Start || root == nil || !p.sameArrayShape(root.Type, local.Type) {
 				return false
 			}
 		}
@@ -258,15 +258,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 			if !b.owner.Origin.Primary.contains(at.Primary) {
 				at = b.owner.Origin
 			}
-			msg := "expected an array initializer or a compatible local array"
-			switch code {
-			case "ARRAY_TYPE_MISMATCH":
-				msg = "cannot assign a scalar to an array binding"
-			case "ARRAY_IMMUTABLE":
-				msg = "cannot reassign an immutable array binding"
-			case "ARRAY_MUT_REDECLARED":
-				msg = "use mut only on the initial binding"
-			}
+			msg := arrayBindingMessage(code)
 			return nil, &Diagnostic{Severity: SeverityError, Code: code, Message: msg, Origin: at}
 		}
 		if def.assignment != nil {
@@ -328,4 +320,16 @@ func (b arrayBuilder) bindMutable(def arrayBinding, body *ast.BlockBody, index i
 	}
 	b.p.bindArray(b.owner.ID, ArrayLocal{Type: id, Init: *init, MutableRoot: root})
 	return nil
+}
+func arrayBindingMessage(code string) string {
+	msg := "expected an array initializer or a compatible local array"
+	switch code {
+	case "ARRAY_TYPE_MISMATCH":
+		msg = "cannot assign a scalar to an array binding"
+	case "ARRAY_IMMUTABLE":
+		msg = "cannot reassign an immutable array binding"
+	case "ARRAY_MUT_REDECLARED":
+		msg = "use mut only on the initial binding"
+	}
+	return msg
 }
