@@ -266,10 +266,14 @@ linked design/audit before choosing an answer.
       runtime identity; resolve swizzled-name encoding, collisions, emission and
       deduplication without conflating symbol names with specialization keys.
 - [ ] Decide callable compatibility for parameter names, defaults, rest members, and function references.
-- [ ] Define whether fixed and rest overloads may coexist and how selectors
-  distinguish them. Preserve rest in private and exported signatures before
-  matching calls. `rest_overlap_*` characterizes today's loss of the marker,
-  not a prohibition. Check zero, one and many arguments plus a trailing callable.
+- [ ] A3z: Preserve rest markers in private and exported signatures. Support
+  `...T` in declaration and call selectors, distinct from `T` and `[]T`.
+- [ ] Match zero, one and many rest arguments, reserving a trailing callable
+  when present. Prefer applicable fixed arity within the winning lookup
+  location and tier. Verify both declaration orders, ordinary calls, generated
+  and user-defined `new`, explicit selection and a higher-tier rest candidate.
+  Replace `rest_overlap_*` and `TestRestOverlapEvidence` expectations as each
+  case is implemented; assert actual candidate identity, not just diagnostics.
 - [ ] Decide overload ranking for union parameters, generic candidates, structural adaptation, and mixed specificity.
 - [ ] Decide expected-result selection, implicit conversion boundaries, and finite-union dispatch limits.
 - [ ] Decide initial effect/divergence/panic policy for optimization and cleanup eligibility.

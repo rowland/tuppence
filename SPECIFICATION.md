@@ -159,6 +159,16 @@ Within one lookup location, applicable candidates are considered in this order:
 2. generic matches whose requirements can be satisfied;
 3. `any` matches.
 
+Fixed-arity and rest overloads may coexist. Within the same lookup location
+and priority tier, prefer an applicable fixed-arity overload over one that
+packs rest arguments, even if the rest argument list would be empty. This
+rule applies equally to ordinary functions and constructors. It does not
+promote a lower-priority candidate or break ties among fixed-arity overloads.
+
+For example, given overloads taking `item: Int` and `args: ...Int`, and
+`x` of type `Int`, `pick(x)` selects the fixed-arity overload. `pick()` and
+`pick(x, x)` select the rest overload. Declaration order does not matter.
+
 For a literal or an immutable direct literal binding, the value initially has the
 superset of admissible storage types for its literal category. Integer and float
 literals may use the applicable signed, unsigned, or floating storage types, or an
@@ -1138,7 +1148,8 @@ However, `strconv.atoi` is not the entirety of the fully-qualified name. The ful
 selector types used to disambiguate overloads. Selector types are not a restatement of the full function
 signature. Include only as many overload selectors as needed to distinguish one overload from another.
 If there are overload selectors, the first selects the return type; subsequent selectors correspond
-to the formal parameters in declaration order. A bracket list can also declare generic type parameters:
+to the formal parameters in declaration order. A rest parameter's selector
+`...Int` is distinct from both `Int` and `[]Int`. A bracket list can also declare generic type parameters:
 `t` introduces an unconstrained parameter and `t: Addable` introduces a parameter constrained by
 `Addable`. Binder declarations do not occupy overload-selector positions.
 
