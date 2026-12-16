@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+Bag.empty = fn() Bag { Bag([]) }
+make_bag = fn() Bag { Bag([]) }
+bad = fn() Bag { Bag.new() }
+# => main.tup:5:18: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag.new: no matching constructor

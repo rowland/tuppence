@@ -678,12 +678,24 @@ not by requiring every declared alternative to occur. For literals, try each
 shape in a private program and commit only the selected construction. A
 losing alternative must not publish types, constructors or local bindings.
 
+### Concrete constructor calls
+
+Normalize `T(...)` to qualifier `T`, name `new` before checking arguments.
+Only `CallExpr.Shorthand` records the source spelling. The call span includes
+its arguments, so a nested call can identify its producer. Resolve against
+ordinary type-owned `new` overloads, not other functions returning `T`.
+Generated field constructors share that set with user declarations; generated
+functions never own parsed bodies. A shorter full selector list is not a
+duplicate of a longer signature with the same prefix.
+
+This applies to concrete declared tuples and storage wrappers. Generic type
+applications retain their distinct type-argument and specialization step.
+
 ### Array arguments to declared constructors
 
 For a concrete tuple such as `Bag = type(items: []Small)`, both `Bag([])`
 and `Bag.new([])` use the array parameter of the visible `new` candidate.
-Map named arguments before checking the initializer. Keep the original call
-spelling and use the type reference for the shorthand source location.
+Map named arguments before checking the initializer.
 Resolve the completed call through the ordinary constructor overload set
 before publishing the candidate's operands. A computed binding has one
 producer even when used through both spellings; a literal template can be

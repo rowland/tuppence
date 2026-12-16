@@ -45,7 +45,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Grid curry=false overload_selectors=[] arguments=[:1610614273:literal=0:template=false:array owner=3 length=2 fill=false [5 array_init length=1 fill=false [3 "1" ctor=4]] [5 array_init length=0 fill=false]]
+  1 scope=1 callee=0 qualifier=Grid name=new curry=false overload_selectors=[] arguments=[:1610614273:literal=0:template=false:array owner=3 length=2 fill=false [5 array_init length=1 fill=false [3 "1" ctor=4]] [5 array_init length=0 fill=false]] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

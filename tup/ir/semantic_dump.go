@@ -346,6 +346,9 @@ func (p IndexedProgram) Dump() string {
 			}
 		}
 		out.WriteString("]")
+		if call.Shorthand {
+			out.WriteString(" shorthand=true")
+		}
 		if p.visibleArrayGeneric(call) {
 			result := p.FindCallCandidatesWithResolution(call)
 			for _, binding := range result.GenericBindings {

@@ -32,7 +32,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Bag curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array owner=2 length=0 fill=false]
+  1 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array owner=2 length=0 fill=false] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

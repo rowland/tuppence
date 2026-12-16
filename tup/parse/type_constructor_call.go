@@ -43,7 +43,11 @@ func (ctx *parserContext) TypeConstructorCall(tokens []tok.Token) (expr *ast.Typ
 		return nil, remainder, err
 	}
 
-	return ast.NewTypeConstructorCall(typeReference, parameterTypes, arguments, functionBlock), remainder, nil
+	expr = ast.NewTypeConstructorCall(typeReference, parameterTypes, arguments, functionBlock)
+	first := ctx.skipTrivia(tokens)[0]
+	last := tokens[len(tokens)-len(remainder)-1]
+	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 func TypeConstructorCall(tokens []tok.Token) (expr *ast.TypeConstructorCall, remainder []tok.Token, err error) {

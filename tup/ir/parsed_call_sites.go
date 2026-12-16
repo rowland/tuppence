@@ -164,7 +164,7 @@ func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declarat
 	var matches []int
 	for i, fn := range p.Functions {
 		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok || decl.Kind != DeclFunction || decl.Scope != declScope || decl.Name != name {
+		if !ok || fn.GeneratedConstructor || decl.Kind != DeclFunction || decl.Scope != declScope || decl.Name != name {
 			continue
 		}
 		matches = append(matches, i)
@@ -198,6 +198,9 @@ type parsedCallSite struct {
 }
 
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
+	if p.recordConcreteConstructor(scope, site, enclosing, genericBody) {
+		return
+	}
 	switch node := site.expr.(type) {
 	case *ast.FunctionCall:
 		qualifier, name, ok := parsedCallExpressionHead(node.Function)
@@ -277,19 +280,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry,
 		}
-		if qualifier != "" && name == "new" && !site.bracketOverload && node.FunctionBlock == nil {
-			if typ, ok := p.Types.Find(p.callConstructorType(call)); ok && typ.Kind == TypeTuple && typ.DefaultConstructor.Valid() && typ.Application == nil {
-				p.recordDeclaredTupleCall(call, typ, enclosing, site.direct)
-				return
-			}
-		}
 		p.recordCallExpr(call, node, nil)
 	case *ast.TypeConstructorCall:
-		if !genericBody && node.Arguments != nil && site.locals.hasArgument(node.Arguments) {
-			if call, _, ok := p.arrayCallHead(scope, node); ok && p.recordArrayCall(call, site, enclosing) {
-				return
-			}
-		}
 		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {
 			return
 		}
@@ -432,6 +424,25 @@ func walkParsedBlockCallSites(block *ast.Block, visit func(parsedCallSite)) {
 	}
 }
 
+func walkParsedArguments(args *ast.FunctionArguments, visit func(parsedCallSite)) {
+	if args != nil {
+		if args.Args != nil {
+			for _, arg := range args.Args.Args {
+				if arg != nil {
+					walkParsedCallExpression(arg.Expr, visit)
+				}
+			}
+		}
+		if args.LabeledArgs != nil {
+			for _, arg := range args.LabeledArgs.Args {
+				if arg != nil && arg.Argument != nil {
+					walkParsedCallExpression(arg.Argument.Expr, visit)
+				}
+			}
+		}
+	}
+}
+
 func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 	if expr == nil {
 		return
@@ -439,25 +450,11 @@ func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 	switch node := expr.(type) {
 	case *ast.FunctionCall:
 		walkParsedCallExpression(node.Function, visit)
-		if node.Arguments != nil {
-			if node.Arguments.Args != nil {
-				for _, arg := range node.Arguments.Args.Args {
-					if arg != nil {
-						walkParsedCallExpression(arg.Expr, visit)
-					}
-				}
-			}
-			if node.Arguments.LabeledArgs != nil {
-				for _, arg := range node.Arguments.LabeledArgs.Args {
-					if arg != nil && arg.Argument != nil {
-						walkParsedCallExpression(arg.Argument.Expr, visit)
-					}
-				}
-			}
-		}
+		walkParsedArguments(node.Arguments, visit)
 		bracketed := node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0
 		visit(parsedCallSite{expr: node, bracketOverload: bracketed})
 	case *ast.TypeConstructorCall:
+		walkParsedArguments(node.Arguments, visit)
 		visit(parsedCallSite{expr: node, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0})
 	case *ast.IndexedAccess:
 		walkParsedCallExpression(node.Object, visit)

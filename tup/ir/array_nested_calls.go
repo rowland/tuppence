@@ -4,7 +4,7 @@ import "github.com/rowland/tuppence/tup/ast"
 
 // The parsed-call walk visits arguments before their consumer. Reuse the
 // exact published child, never a second lowering of its array expressions.
-func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node *ast.FunctionCall) (CallArgument, bool) {
+func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node ast.Expression) (CallArgument, bool) {
 	span := parsedFunctionOriginNode(node, p.SourceFiles).Primary
 	if !span.Valid() {
 		return CallArgument{}, false
@@ -15,6 +15,15 @@ func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node *ast.FunctionCal
 			continue
 		}
 		result, ok := p.arrayCallResult(child)
+		// Concrete constructors are recorded before their parent. Reuse the
+		// selected return type instead of rechecking shorthand arguments.
+		if !ok && !child.Curry && child.Name == "new" && child.Qualifier != "" {
+			if ids := p.FindCallCandidates(child); len(ids) == 1 {
+				if fn, found := p.Functions.Find(ids[0]); found && !fn.Generic && fn.Result.Valid() {
+					return CallArgument{Type: fn.Result}, true
+				}
+			}
+		}
 		if !ok {
 			return CallArgument{}, false
 		}

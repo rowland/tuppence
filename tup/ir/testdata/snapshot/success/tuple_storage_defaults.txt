@@ -43,7 +43,7 @@ defaults:
   2 expression=2 scope=1 origin_file=1 origin_start=74 origin_end=77
 calls:
   3 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[]
-  4 scope=1 callee=0 qualifier= name=Point curry=false overload_selectors=[] arguments=[]
+  4 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

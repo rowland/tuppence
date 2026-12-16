@@ -1,0 +1,59 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  1610613505 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=4 element=0 elements=[1610613505] error_placeholder=false fixed_length=false length=0 element_names=["items"] element_defaults=[0]
+type_references:
+  1358955265 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Bag type=3 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Bag type=3 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Bag type=3 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Bag type=3 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Bag:3,new:4,new:5,new:6,first:7,second:8,new:9]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Bag owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=49 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=35 declaration_origin_end=49 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=50 declaration_origin_end=85 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=86 declaration_origin_end=139 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=first owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=140 declaration_origin_end=174 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=second owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=175 declaration_origin_end=214 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=4 parameters=[{"items" 1610613505 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 1610613505] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=6 parameters=[{"item" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=7 parameters=[{"x" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=8 parameters=[{"x" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=9 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+aliases:
+  declaration=3 target=3
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613505:literal=0:template=false:array owner=2 length=0 fill=false] shorthand=true
+  2 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613505:literal=0:template=false:array owner=3 length=1 fill=false [2[ parameter:item:2]]] shorthand=true
+  3 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:0:literal=1:template=true] shorthand=true
+  4 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:0:literal=1:template=true]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

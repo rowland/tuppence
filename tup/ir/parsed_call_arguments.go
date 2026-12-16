@@ -150,29 +150,7 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		}
 		return CallArgument{Type: annotated}, true
 	case *ast.TypeConstructorCall:
-		// A nested constructor contributes its resolved result, not merely the
-		// spelling of the target type. Never accept a missing conversion.
-		if node == nil || node.FunctionBlock != nil || node.ParameterTypes != nil {
-			return CallArgument{}, false
-		}
-		qualifier, name, ok := parsedTypeConstructorHead(node.TypeReference)
-		if !ok {
-			return CallArgument{}, false
-		}
-		args, curry, ok := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
-		if !ok || curry {
-			return CallArgument{}, false
-		}
-		call := CallExpr{Scope: scope, Qualifier: qualifier, Name: name, Arguments: args, Origin: origin}
-		ids := p.FindCallCandidates(call)
-		if len(ids) != 1 {
-			return CallArgument{}, false
-		}
-		fn, found := p.Functions.Find(ids[0])
-		if !found || !fn.Result.Valid() || fn.Generic {
-			return CallArgument{}, false
-		}
-		return CallArgument{Type: fn.Result}, true
+		return p.nestedArrayArgument(scope, node)
 	case *ast.FunctionCall:
 		if arg, ok := p.nestedArrayArgument(scope, node); ok {
 			return arg, true

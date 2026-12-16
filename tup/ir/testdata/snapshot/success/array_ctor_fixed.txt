@@ -44,7 +44,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Pair curry=false overload_selectors=[] arguments=[:5:literal=0:template=false:array owner=3 length=2 fill=false [3 "1" ctor=4] [3 "2" ctor=4]]
+  1 scope=1 callee=0 qualifier=Pair name=new curry=false overload_selectors=[] arguments=[:5:literal=0:template=false:array owner=3 length=2 fill=false [3 "1" ctor=4] [3 "2" ctor=4]] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

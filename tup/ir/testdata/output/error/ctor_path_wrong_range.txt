@@ -1,0 +1,8 @@
+Int = type(internal.I8)
+Bag = type(items: []Int)
+Bag.new[Bag] = fn() Bag { Bag([]) }
+Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
+first = fn() Bag { Bag(128) }
+# => main.tup:5:20: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag: no matching constructor
+second = fn() Bag { Bag.new(128) }
+# => main.tup:6:21: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag.new: no matching constructor

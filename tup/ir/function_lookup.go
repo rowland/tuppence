@@ -781,6 +781,9 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 }
 
 func callLabel(call CallExpr) string {
+	if call.Shorthand {
+		return call.Qualifier
+	}
 	if call.Qualifier != "" {
 		return strings.TrimSpace(call.Qualifier) + "." + strings.TrimSpace(call.Name)
 	}

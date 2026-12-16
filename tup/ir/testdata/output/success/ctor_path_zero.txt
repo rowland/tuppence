@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+# => Bag: items: []Int
+Bag.new[Bag] = fn() Bag { Bag([]) }
+# => Bag([]Int) -> Bag
+Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
+# => Bag([]Int) -> Bag
+first = fn(x: Int) Bag { Bag() }
+# => Bag() -> Bag; overload on line 3
+second = fn(x: Int) Bag { Bag.new() }
+# => Bag.new() -> Bag; overload on line 3

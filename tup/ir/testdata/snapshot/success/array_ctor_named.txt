@@ -47,7 +47,7 @@ defaults:
   inserted_default=1
   1 expression=1 scope=1 origin_file=1 origin_start=123 origin_end=124
 calls:
-  2 scope=1 callee=0 qualifier= name=Batch curry=false overload_selectors=[] arguments=[items:1610614018:literal=0:template=false:array owner=4 length=1 fill=false [3 "1" ctor=5],tag:0:literal=1:template=true]
+  2 scope=1 callee=0 qualifier=Batch name=new curry=false overload_selectors=[] arguments=[items:1610614018:literal=0:template=false:array owner=4 length=1 fill=false [3 "1" ctor=5],tag:0:literal=1:template=true] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

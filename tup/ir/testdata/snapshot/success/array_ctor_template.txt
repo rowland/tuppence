@@ -43,8 +43,8 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Bag curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array owner=3 length=1 fill=false [3 "1" ctor=4]]
-  2 scope=1 callee=0 qualifier= name=Wide curry=false overload_selectors=[] arguments=[:1610614017:literal=0:template=false:array owner=3 length=1 fill=false [2 "1" ctor=5]]
+  1 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array owner=3 length=1 fill=false [3 "1" ctor=4]] shorthand=true
+  2 scope=1 callee=0 qualifier=Wide name=new curry=false overload_selectors=[] arguments=[:1610614017:literal=0:template=false:array owner=3 length=1 fill=false [2 "1" ctor=5]] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

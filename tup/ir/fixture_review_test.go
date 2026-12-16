@@ -531,10 +531,7 @@ func (r reviewFile) annotate() {
 			}
 			args = append(args, text)
 		}
-		name := c.Name
-		if c.Qualifier != "" {
-			name = c.Qualifier + "." + name
-		}
+		name := callLabel(c)
 		if idx := c.Indexed; idx != nil {
 			key := idx.Key
 			if idx.KeyArgument.Type.Valid() {
@@ -566,6 +563,11 @@ func (r reviewFile) annotate() {
 		}
 		if len(result.Functions) == 1 {
 			text += r.callSlots(c, result.Functions[0])
+			if c.Name == "new" && c.Qualifier != "" {
+				if fn, ok := r.Functions.Find(result.Functions[0]); ok && !fn.GeneratedConstructor && !fn.Storage.Valid() && fn.Origin.Primary.File == r.file {
+					text += fmt.Sprintf("; overload on line %d", r.line(fn.Origin.Primary.Start)+1)
+				}
+			}
 		}
 		if returns[c.ID] {
 			text = "return " + text

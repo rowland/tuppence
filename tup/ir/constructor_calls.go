@@ -1,0 +1,118 @@
+package ir
+
+import "github.com/rowland/tuppence/tup/ast"
+
+// Use the same concrete argument probes for T(...) and T.new(...).
+// Brackets on a type head are generic arguments, not overload selectors.
+func (p IndexedProgram) concreteCallHead(scope ScopeID, expr ast.Expression) (CallExpr, *ast.FunctionArguments, bool) {
+	call := CallExpr{Scope: scope}
+	switch node := expr.(type) {
+	case *ast.FunctionCall:
+		call.Origin = parsedFunctionOriginNode(node, p.SourceFiles)
+		q, n, ok := parsedCallExpressionHead(node.Function)
+		call.Qualifier, call.Name = q, n
+		return call, node.Arguments, ok
+	case *ast.TypeConstructorCall:
+		q, n, ok := parsedTypeConstructorHead(node.TypeReference)
+		if !ok || q != "" || node.ParameterTypes != nil || node.FunctionBlock != nil {
+			break
+		}
+		call.Qualifier, call.Name, call.Shorthand = n, "new", true
+		call.Origin = parsedFunctionOriginNode(node, p.SourceFiles)
+		if !call.Origin.Valid() {
+			call.Origin = parsedFunctionOriginNode(node.TypeReference, p.SourceFiles)
+		}
+		if _, ok := p.constructorTarget(call); ok {
+			return call, node.Arguments, true
+		}
+	}
+	return call, nil, false
+}
+
+func (p IndexedProgram) constructorTarget(call CallExpr) (Type, bool) {
+	if call.Qualifier == "" || call.Name != "new" {
+		return Type{}, false
+	}
+	typ, ok := p.Types.Find(p.callConstructorType(call))
+	return typ, ok && (typ.Representation.Valid() || typ.Kind == TypeTuple && typ.DefaultConstructor.Valid() && typ.Template == nil && typ.Application == nil)
+}
+
+func (p IndexedProgram) constructorDiagnostic(call CallExpr, reason string) Diagnostic {
+	code := "TUPLE_CONSTRUCTOR_ARGUMENTS"
+	if t, ok := p.constructorTarget(call); ok && t.Representation.Valid() {
+		code = "STORAGE_CONSTRUCTOR_ARGUMENTS"
+	}
+	return parsedCallDiagnostic(call.Origin, code, callLabel(call)+": "+reason)
+}
+
+// Normalize both concrete constructor spellings before lowering any arguments.
+// Type arguments stay on generic type heads; selectors stay on explicit new.
+func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCallSite, enclosing FunctionID, genericBody bool) bool {
+	if node, ok := site.expr.(*ast.FunctionCall); ok && node.FunctionBlock != nil {
+		return false
+	}
+	call, args, ok := p.concreteCallHead(scope, site.expr)
+	if !ok {
+		return false
+	}
+	if _, ok := p.constructorTarget(call); !ok {
+		return false
+	}
+	if !genericBody && p.recordArrayCall(call, site, enclosing) {
+		return true
+	}
+	if node, ok := site.expr.(*ast.FunctionCall); ok && site.bracketOverload {
+		if d := applyASTCallSiteSelectors(*p, scope, node, p.SourceFiles, &call); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			return true
+		}
+	}
+	call.ID = p.nextCallExprID()
+	call.Arguments, call.Curry, ok = p.parsedCallArgumentsFromAST(scope, call.Origin, args, enclosing)
+	if !ok {
+		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "expected complete constructor arguments"))
+		return true
+	}
+	return p.recordConstructorCall(call, enclosing, site.direct || site.result)
+}
+
+func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing FunctionID, direct bool) bool {
+	trial := p.constructorProbe()
+	if typ, ok := p.constructorTarget(call); ok && typ.Representation.Valid() && len(call.Arguments) == 1 && call.Arguments[0].Literal.Valid() {
+		trial.ensureStorageConstructor(typ.ID)
+	}
+	// Materialize literal providers for user-defined new overloads as well as
+	// the generated field constructor. Other factories are not candidates.
+	for _, fn := range p.Functions {
+		decl, ok := p.Declarations.Find(fn.Declaration)
+		if !ok || decl.Name != "new" || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
+			continue
+		}
+		if _, visible := p.callVisibilityDistance(call, decl); !visible {
+			continue
+		}
+		mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, i int) bool {
+			if arg.Literal.Valid() {
+				trial.ensureStorageConstructor(fn.Parameters[i].Type)
+			}
+			return true
+		})
+	}
+	result := trial.FindCallCandidatesWithResolution(call)
+	if len(result.Functions) == 0 && result.OverloadAmbiguity == nil && len(result.RequirementFailures) == 0 {
+		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "no matching constructor"))
+		return true
+	}
+	if direct && !call.Curry && len(result.Functions) == 1 {
+		selected, _ := trial.Functions.Find(result.Functions[0])
+		owner, _ := trial.Functions.Find(enclosing)
+		expected, _ := trial.Types.Find(owner.Result)
+		if !selected.Generic && selected.Result.Valid() && owner.Result.Valid() && owner.Result != selected.Result && (expected.Kind == TypeNominal || expected.Kind == TypeArray || owner.DeclaredArrayUnion || expected.Kind == TypeTuple && expected.DefaultConstructor.Valid()) {
+			p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "constructor does not match result type"))
+			return true
+		}
+	}
+	trial.recordCallExpr(call, nil, nil)
+	*p = trial
+	return true
+}

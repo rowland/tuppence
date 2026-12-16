@@ -41,8 +41,8 @@ defaults:
   inserted_default=1
   1 expression=1 scope=1 origin_file=1 origin_start=57 origin_end=58
 calls:
-  2 scope=1 callee=0 qualifier= name=Alias curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  3 scope=1 callee=0 qualifier= name=Pair curry=false overload_selectors=[] arguments=[second:2:literal=0:template=false,first:0:literal=1:template=true]
+  2 scope=1 callee=0 qualifier=Alias name=new curry=false overload_selectors=[] arguments=[:2:literal=0:template=false] shorthand=true
+  3 scope=1 callee=0 qualifier=Pair name=new curry=false overload_selectors=[] arguments=[second:2:literal=0:template=false,first:0:literal=1:template=true] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

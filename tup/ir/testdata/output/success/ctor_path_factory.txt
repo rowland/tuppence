@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+# => Bag: items: []Int
+Bag.empty = fn() Bag { Bag([]) }
+# => Bag([]Int) -> Bag
+make_bag = fn() Bag { Bag([]) }
+# => Bag([]Int) -> Bag
+first = fn() Bag { Bag.empty() }
+# => Bag.empty() -> Bag
+second = fn() Bag { make_bag() }
+# => make_bag() -> Bag

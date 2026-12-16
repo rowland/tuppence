@@ -36,7 +36,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Pair: no matching constructor origin_file=1 origin_path=main.tup origin_start=62 origin_end=66 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Pair: no matching constructor origin_file=1 origin_path=main.tup origin_start=62 origin_end=71 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
 main.tup:3:19: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair: no matching constructor

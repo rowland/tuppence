@@ -37,7 +37,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Box curry=false overload_selectors=[] arguments=[items:1610613761:literal=0:template=false:array owner=2 length=2 fill=false [3[ parameter:x:3]] [3 "1" ctor=3]]
+  1 scope=1 callee=0 qualifier=Box name=new curry=false overload_selectors=[] arguments=[items:1610613761:literal=0:template=false:array owner=2 length=2 fill=false [3[ parameter:x:3]] [3 "1" ctor=3]] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

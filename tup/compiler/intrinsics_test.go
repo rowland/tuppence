@@ -261,11 +261,11 @@ func TestNestedNumericConstructor(t *testing.T) {
 		t.Fatal(d.Formatted)
 	}
 	wide, _ := p.ResolveTypeName(ir.ScopeID(p.PrimaryModule), "Wide")
-	if len(p.Calls) != 1 || p.Calls[0].Name != "consume" || len(p.Calls[0].Arguments) != 1 || p.Calls[0].Arguments[0].Type != wide {
+	if len(p.Calls) != 2 || p.Calls[0].Qualifier != "Wide" || p.Calls[0].Name != "new" || len(p.FindCallCandidates(p.Calls[0])) != 1 || p.Calls[1].Name != "consume" || len(p.Calls[1].Arguments) != 1 || p.Calls[1].Arguments[0].Type != wide {
 		t.Fatal(p.Calls)
 	}
 	_, d = checkSource(t, declarations+`reject = fn(x: Wide) Wide { consume(Narrow(x)) }`)
-	if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" {
+	if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "STORAGE_CONSTRUCTOR_ARGUMENTS" {
 		t.Fatal(d.Formatted)
 	}
 }

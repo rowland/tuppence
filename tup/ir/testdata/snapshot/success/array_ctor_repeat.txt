@@ -34,7 +34,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Bag curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array_ref owner=2 local@115]
+  1 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array_ref owner=2 local@115] shorthand=true
   2 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array_ref owner=2 local@115]
 import_aliases:
 literal_defaults:

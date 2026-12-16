@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+Bag.new = fn() Bag { Bag([]) }
+# => main.tup:3:5: error[OVERLOAD_SELECTORS_REQUIRED]: overload "new" requires explicit selector types to distinguish it from other overloads

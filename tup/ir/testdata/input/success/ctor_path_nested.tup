@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+Bag.new[Bag] = fn() Bag { Bag([]) }
+Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
+consume = fn(b: Bag) Bag { b }
+first = fn() Bag { consume(Bag([1])) }
+second = fn() Bag { consume(Bag.new([1])) }

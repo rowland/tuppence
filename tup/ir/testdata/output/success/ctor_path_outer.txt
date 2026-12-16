@@ -1,0 +1,15 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+# => Bag: items: []Int
+Bag.new[Bag] = fn() Bag { Bag([]) }
+# => Bag([]Int) -> Bag
+Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
+# => Bag([]Int) -> Bag
+Wrap = type(bag: Bag)
+# => Wrap: bag: Bag
+first = fn() Wrap { Wrap(Bag([1])) }
+# => step 1: Bag([]Int) -> Bag
+# => Wrap(step 1) -> Wrap
+second = fn() Wrap { Wrap.new(Bag.new([1])) }
+# => step 2: Bag.new([]Int) -> Bag
+# => Wrap.new(step 2) -> Wrap

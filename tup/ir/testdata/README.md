@@ -96,6 +96,16 @@ Compare [default](input/success/array_join_default.tup) with its
   [earlier consumer](input/error/array_join_consumer.tup), [later consumer](input/error/array_join_later.tup),
   [call fallback](input/error/array_join_call_consumer.tup), [wrapper](input/error/array_join_wrapper.tup).
 
+## Constructor resolution
+
+Compare the [zero-argument overload](output/success/ctor_path_zero.txt),
+[integer overload](output/success/ctor_path_literal.txt) and
+[generated field constructor](output/success/ctor_path_field.txt).
+The line reference identifies the selected user declaration, not the call.
+[Named factories](output/success/ctor_path_factory.txt) work explicitly but
+[do not become overloads](output/error/ctor_path_short_excluded.txt).
+See also [nested construction](output/success/ctor_path_outer.txt).
+
 ## Array constructor arguments
 
 Compare [one computed value](output/success/array_ctor_repeat.txt) with

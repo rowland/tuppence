@@ -41,7 +41,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Bag: constructor does not match result type origin_file=1 origin_path=main.tup origin_start=110 origin_end=113 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Bag: constructor does not match result type origin_file=1 origin_path=main.tup origin_start=110 origin_end=118 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
 main.tup:4:33: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag: constructor does not match result type

@@ -41,7 +41,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=Bag curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array_ref owner=3 local@142]
+  1 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613761:literal=0:template=false:array_ref owner=3 local@142] shorthand=true
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0
@@ -50,7 +50,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=ARRAY_LOCAL_CONFLICT message=computed array already has a different array type origin_file=1 origin_path=main.tup origin_start=173 origin_end=177 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=ARRAY_LOCAL_CONFLICT message=computed array already has a different array type origin_file=1 origin_path=main.tup origin_start=173 origin_end=181 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
 main.tup:8:5: error[ARRAY_LOCAL_CONFLICT]: computed array already has a different array type

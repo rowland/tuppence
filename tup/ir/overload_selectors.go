@@ -78,7 +78,9 @@ func requiredOverloadSelectorPrefix(canonical []TypeID, group [][]TypeID, index 
 		if diff < 0 {
 			return len(canonical) + 1
 		}
-		if need := diff + 1; need > required {
+		// A shorter signature can end at the first difference. Its arity
+		// distinguishes it; it has no additional parameter to spell.
+		if need := min(diff+1, len(canonical)); need > required {
 			required = need
 		}
 	}

@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+# => Bag: items: []Int
+Point = type(x: 1)
+# => Point: x: Int = 1
+Point.new[Point] = fn() Point { Point(7) }
+# => Point(literal) -> Point
+first = fn() Point { Point() }
+# => Point() -> Point; overload on line 4
+second = fn() Point { Point.new() }
+# => Point.new() -> Point; overload on line 4

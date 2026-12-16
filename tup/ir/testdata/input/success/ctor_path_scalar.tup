@@ -1,0 +1,3 @@
+Small = type(internal.I8)
+first = fn() Small { Small(3) }
+second = fn() Small { Small.new(3) }

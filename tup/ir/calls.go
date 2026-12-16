@@ -60,6 +60,7 @@ func (a CallArgument) Valid() bool {
 
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
+	Shorthand     bool           // Source used T(...) for a resolved T.new invocation.
 	Constructed   TypeID         // Applied type head, distinct from function overload selectors.
 	Indexed       *IndexedCallee // invoke the function value at Name[Key], not Name
 	DeferredOwner FunctionID     // selector is a type parameter awaiting specialization
@@ -83,6 +84,9 @@ func (c CallExpr) Valid() bool {
 		return false
 	}
 	if strings.TrimSpace(c.Name) == "" && !c.Callee.Valid() {
+		return false
+	}
+	if c.Shorthand && (c.Name != "new" || c.Qualifier == "" || c.Constructed.Valid() || c.Callee.Valid() || c.Indexed != nil || len(c.SelectorTypes) > 0) {
 		return false
 	}
 	if c.Callee == c.ID {

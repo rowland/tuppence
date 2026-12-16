@@ -4,4 +4,5 @@ Wide.new[Wide, Narrow] = fn(x: Narrow) Wide { internal.widen(x.0) }
 # => internal.widen(x: F32) -> F64
 consume = fn(x: Wide) Wide { x }
 forward = fn(x: Narrow) Wide { consume(Wide(x)) }
+# => Wide(Narrow) -> Wide; overload on line 3
 # => consume(Wide) -> Wide

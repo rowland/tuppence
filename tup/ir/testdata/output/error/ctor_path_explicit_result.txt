@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+Bag.new[Bag] = fn() Bag { Bag([]) }
+Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
+bad = fn() Int { Bag.new() }
+# => main.tup:5:18: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag.new: constructor does not match result type

@@ -219,38 +219,6 @@ func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(stri
 // ensureStorageConstructor appends declarations, functions and scope entries.
 func (p IndexedProgram) arrayProbe() IndexedProgram { return p.constructorProbe() }
 
-// Use the same concrete argument probes for T(...) and T.new(...).
-// Brackets on a type head are generic arguments, not overload selectors.
-func (p IndexedProgram) arrayCallHead(scope ScopeID, expr ast.Expression) (CallExpr, *ast.FunctionArguments, bool) {
-	call := CallExpr{Scope: scope}
-	switch node := expr.(type) {
-	case *ast.FunctionCall:
-		call.Origin = parsedFunctionOriginNode(node, p.SourceFiles)
-		q, n, ok := parsedCallExpressionHead(node.Function)
-		call.Qualifier, call.Name = q, n
-		return call, node.Arguments, ok
-	case *ast.TypeConstructorCall:
-		q, n, ok := parsedTypeConstructorHead(node.TypeReference)
-		if !ok || q != "" || node.ParameterTypes != nil || node.FunctionBlock != nil {
-			break
-		}
-		call.Name = n
-		call.Origin = parsedFunctionOriginNode(node.TypeReference, p.SourceFiles)
-		if _, ok := p.arrayTupleTarget(call); ok {
-			return call, node.Arguments, true
-		}
-	}
-	return call, nil, false
-}
-
-func (p IndexedProgram) arrayTupleTarget(call CallExpr) (Type, bool) {
-	if call.Qualifier != "" && call.Name != "new" {
-		return Type{}, false
-	}
-	typ, ok := p.Types.Find(p.callConstructorType(call))
-	return typ, ok && typ.Kind == TypeTuple && typ.DefaultConstructor.Valid() && typ.Template == nil && typ.Application == nil
-}
-
 func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, owner FunctionID) bool {
 	locals, infer := site.locals, site.infer
 	handled, ambiguous := p.tryArrayCall(call, site, owner, locals, nil, nil)
@@ -437,8 +405,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			failure = p.nestedArrayMismatch(call)
 		}
 		if failure == nil {
-			if _, ok := p.arrayTupleTarget(call); ok {
-				failure = tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: no matching constructor", callLabel(call))
+			if _, ok := p.constructorTarget(call); ok {
+				d := p.constructorDiagnostic(call, "no matching constructor")
+				failure = &d
 			}
 		}
 		if failure == nil {
@@ -448,9 +417,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		return true, false
 	}
 	selected.ID = winner.nextCallExprID()
-	if typ, ok := winner.arrayTupleTarget(selected); ok {
+	if _, ok := winner.constructorTarget(selected); ok {
 		before := len(winner.Diagnostics)
-		winner.recordDeclaredTupleCall(selected, typ, owner, site.direct || site.result)
+		winner.recordConstructorCall(selected, owner, site.direct || site.result)
 		if len(winner.Diagnostics) > before {
 			p.Diagnostics = winner.Diagnostics
 			return true, false

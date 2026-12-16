@@ -121,7 +121,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 	var pending []use
 	locals := arrayLocals{}
 	collect := func(site parsedCallSite) {
-		call, args, ok := p.arrayCallHead(scope, site.expr)
+		call, args, ok := p.concreteCallHead(scope, site.expr)
 		if !ok || args == nil {
 			return
 		}
@@ -245,7 +245,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		return false
 	}
 	visit := func(site parsedCallSite) {
-		if _, args, ok := b.p.arrayCallHead(b.scope, site.expr); ok && args != nil {
+		if _, args, ok := b.p.concreteCallHead(b.scope, site.expr); ok && args != nil {
 			if node, ordinary := site.expr.(*ast.FunctionCall); !ordinary || !b.genericArrayUse(node) {
 				locals.visitArguments(args, mark)
 			}

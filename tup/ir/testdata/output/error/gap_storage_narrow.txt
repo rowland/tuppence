@@ -3,4 +3,4 @@ Narrow = type(internal.F32)
 Wide.new[Wide, Narrow] = fn(x: Narrow) Wide { internal.widen(x.0) }
 consume = fn(x: Wide) Wide { x }
 reject = fn(x: Wide) Wide { consume(Narrow(x)) }
-# => main.tup:5:29: error[PARSED_CALL_ARGS_UNSUPPORTED]: call to "consume" has unsupported call arguments
+# => main.tup:5:37: error[STORAGE_CONSTRUCTOR_ARGUMENTS]: Narrow: no matching constructor

@@ -711,6 +711,11 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, call.Origin) {
 			return false
 		}
+		if call.Shorthand {
+			if _, ok := p.constructorTarget(call); !ok {
+				return false
+			}
+		}
 		var genericOwner DeclID
 		if call.Constructed.Valid() {
 			v, ok := p.Types.Find(call.Constructed)

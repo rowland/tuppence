@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+Point = type(x: 1)
+Point.new[Point] = fn() Point { Point(7) }
+first = fn() Point { Point() }
+second = fn() Point { Point.new() }

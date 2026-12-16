@@ -1,40 +1,10 @@
 package ir
 
 import (
-	"github.com/rowland/tuppence/tup/ast"
 	"slices"
-)
 
-// Resolve T(...) through the same overload set as T.new(...). In particular,
-// a generated constructor that needs defaults must not hide an exact overload.
-func (p *IndexedProgram) recordDeclaredTupleCall(call CallExpr, typ Type, enclosing FunctionID, direct bool) bool {
-	trial := p.constructorProbe()
-	if fn, ok := trial.functionByDeclaration(typ.DefaultConstructor); ok {
-		mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, i int) bool {
-			if arg.Literal.Valid() {
-				trial.ensureStorageConstructor(fn.Parameters[i].Type)
-			}
-			return true
-		})
-	}
-	result := trial.FindCallCandidatesWithResolution(call)
-	if len(result.Functions) == 0 && result.OverloadAmbiguity == nil && len(result.RequirementFailures) == 0 {
-		p.Diagnostics = append(p.Diagnostics, *tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: no matching constructor", callLabel(call)))
-		return true
-	}
-	if direct && !call.Curry && len(result.Functions) == 1 {
-		selected, _ := trial.Functions.Find(result.Functions[0])
-		owner, _ := trial.Functions.Find(enclosing)
-		expected, _ := trial.Types.Find(owner.Result)
-		if selected.GeneratedConstructor && owner.Result.Valid() && owner.Result != selected.Result && (expected.Kind == TypeNominal || expected.Kind == TypeArray || owner.DeclaredArrayUnion || expected.Kind == TypeTuple && expected.DefaultConstructor.Valid()) {
-			p.Diagnostics = append(p.Diagnostics, *tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: constructor does not match result type", callLabel(call)))
-			return true
-		}
-	}
-	trial.recordCallExpr(call, nil, nil)
-	*p = trial
-	return true
-}
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 func (p IndexedProgram) tupleArgumentsMatch(call CallExpr, fn Function) bool {
 	return matchCallArguments(call, fn.Parameters, func(arg CallArgument, param FunctionParameter) bool {
@@ -55,7 +25,7 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 	}
 	base, _ := p.Types.Find(id)
 	t := base.Template
-	if t == nil && (base.Kind != TypeTuple || !base.DefaultConstructor.Valid() || node.ParameterTypes != nil) {
+	if t == nil {
 		return false
 	}
 	origin := parsedFunctionOriginNode(node.TypeReference, p.SourceFiles)
@@ -64,14 +34,11 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		return true
 	}
 	args, curry, ok := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
-	if !ok || t != nil && curry || node.FunctionBlock != nil {
+	if !ok || curry || node.FunctionBlock != nil {
 		return reject("expected complete constructor arguments")
 	}
 	call := CallExpr{ID: p.nextCallExprID(), Name: name, Scope: scope, Origin: origin, Arguments: args}
-	if t == nil {
-		call.Curry = curry
-		return p.recordDeclaredTupleCall(call, base, enclosing, direct)
-	}
+
 	slots := make([]TypeID, len(t.Parameters))
 	if node.ParameterTypes != nil {
 		if len(node.ParameterTypes.Parameters) != len(slots) {
