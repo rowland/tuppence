@@ -61,6 +61,18 @@ func (p IndexedProgram) validArrayJoin(fn Function) bool {
 			return false
 		}
 	}
+	if fn.DeclaredArrayUnion {
+		if !p.isArrayUnion(fn.Result) || fn.ResultPending || fn.Generic || !overloadSelectorsMatchCanonical(fn) {
+			return false
+		}
+		for _, g := range fn.ArrayGuards {
+			if !p.acceptsArrayExit(fn, g.Type) {
+				return false
+			}
+		}
+		hasTail := fn.ArrayTailParameter != "" || fn.ArrayReturn != nil || fn.ReturnedArray != 0 || fn.BodyArray != nil
+		return hasTail == fn.ArrayTail.Valid() && (!hasTail || p.acceptsArrayExit(fn, fn.ArrayTail))
+	}
 	if len(fn.ArrayGuards) == 0 {
 		return !fn.ArrayTail.Valid() && fn.ArrayTailParameter == ""
 	}

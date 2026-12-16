@@ -41,6 +41,9 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   of the conditional; use explicit `return [1, 2]` in the meantime.
 - [x] Infer the union of guarded array exits and publish the entire set to
   earlier and later consumers (`array_join_*`).
+- [x] Check whole initializers and typed exits against declared array unions.
+- [ ] Parse bare union results as shown in the specification; inline unions
+  currently require parentheses. Preserve the named union form.
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

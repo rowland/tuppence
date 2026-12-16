@@ -17,18 +17,29 @@ type pendingArrayReturn struct {
 func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending bool) {
 	call := p.Calls[item.index]
 	id, pending := p.resolvedArrayCall(call)
+	if pending {
+		return true
+	}
+	owner, _ := p.Functions.Find(item.owner)
 	if !id.Valid() {
-		return pending
+		if owner.DeclaredArrayUnion && len(p.FindCallCandidates(call)) == 1 {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "expected an array-valued call in the declared union"))
+		}
+		return false
 	}
 	typ, ok := p.Types.Find(id)
-	if p.isArrayUnion(id) {
-		owner, _ := p.Functions.Find(item.owner)
+	if owner.DeclaredArrayUnion {
+		if !p.acceptsArrayExit(owner, id) {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "call result is outside the declared array union"))
+			return false
+		}
+	} else if p.isArrayUnion(id) {
 		if t, ok := p.Types.Find(owner.arrayTailType()); ok && t.Kind == TypeArray {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "not all call results match the declared array type"))
 		}
 		return false
 	}
-	if !ok || typ.Kind != TypeArray {
+	if !ok || typ.Kind != TypeArray && !owner.DeclaredArrayUnion {
 		return false
 	}
 	for i := range p.Functions {
@@ -36,7 +47,9 @@ func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending 
 		if fn.ID != item.owner {
 			continue
 		}
-		if fn.ResultPending {
+		if fn.DeclaredArrayUnion {
+			fn.ArrayTail = id
+		} else if fn.ResultPending {
 			fn.Result = id
 			fn.ResultPending = false
 		} else if !p.sameArrayShape(fn.arrayTailType(), id) {
@@ -85,5 +98,5 @@ func (p IndexedProgram) validArrayCallReturn(fn Function, scope ScopeID, end uin
 		return false
 	}
 	id, ok := p.arrayCallResult(call)
-	return ok && p.sameArrayShape(id, fn.arrayTailType())
+	return ok && (id == fn.arrayTailType() || p.sameArrayShape(id, fn.arrayTailType()))
 }

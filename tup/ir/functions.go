@@ -111,6 +111,7 @@ type Function struct {
 	ArrayLocals        []ArrayLocal
 	ArrayTransfers     []ArrayTransfer
 	ArrayGuards        []ArrayGuard
+	DeclaredArrayUnion bool             // The signature permits a subset of its alternatives.
 	ArrayTailParameter string           // Bare formal on the normal path of a guarded body.
 	ArrayTail          TypeID           // Concrete normal exit when guards widen the inferred result.
 	ArrayReturn        *ArrayCallReturn // Direct call, not a named local or a constructor.

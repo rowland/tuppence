@@ -1665,6 +1665,15 @@ result is a union of those array types, not an array of their element union.
 Neither exit supplies literal context to the other. Repeated alternatives
 count once; distinct fixed lengths remain distinct alternatives.
 
+A declared union of array types permits a subset of its alternatives on any
+path. A single alternative must accept the **whole** initializer. For example,
+`fn() ([]Int8 | []Int16) { [1, 128] }` constructs `[]Int16`. If several
+alternatives with the same shape apply, prefer the independently inferred
+element type when present. Otherwise require an explicit array type. Neither
+variant order nor storage width breaks a tie. A value already typed as an
+array is not reconstructed, and every possible result of a forwarded call
+must be permitted by the declaration.
+
 Each top-level generic type parameter has at most one effective contract.
 Without an explicit bound, the effective contract comes from the function
 body. With an explicit bound, the declared contract is the effective contract:

@@ -215,12 +215,15 @@ func (p *IndexedProgram) returnBoundArray(fn Function, at Origin) *Diagnostic {
 			continue
 		}
 		local := f.arrayLocal(at.Primary.Start)
-		if local == nil || !fn.ResultPending && !p.sameArrayShape(fn.arrayTailType(), local.Type) {
+		if local == nil || !fn.ResultPending && !p.acceptsArrayExit(fn, local.Type) {
 			break
 		}
 		if fn.ResultPending {
 			f.Result = local.Type
 			f.ResultPending = false
+		}
+		if fn.DeclaredArrayUnion {
+			f.ArrayTail = local.Type
 		}
 		f.ReturnedArray = at.Primary.Start
 		return nil
@@ -256,7 +259,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		if len(definitions) > 0 {
 			walkParsedCallSites(stmt, visit)
 			if _, ret := arrayGuardReturn(stmt); ret != nil {
-				if t, ok := b.p.Types.Find(b.owner.Result); ok && t.Kind == TypeArray {
+				if t, ok := b.p.Types.Find(b.owner.Result); ok && (t.Kind == TypeArray || b.owner.DeclaredArrayUnion) {
 					mark("", locals.source(ret.Expression))
 					walkParsedCallExpression(ret.Expression, visit)
 				}

@@ -669,6 +669,15 @@ an array result, resolve the declaration-owned element binder from the unique
 non-deferred candidate. Reuse a matching concrete array ID; two signature
 IDs with the same length, fixed flag and element ID require no cast.
 
+### Declared array unions
+
+`DeclaredArrayUnion` keeps the full signature distinct from the subset
+returned by the body. `array_tail` records the actual final type, which can
+itself be a union for a forwarding call. Validate each exit by membership,
+not by requiring every declared alternative to occur. For literals, try each
+shape in a private program and commit only the selected construction. A
+losing alternative must not publish types, constructors or local bindings.
+
 ### Guarded array returns
 
 For a single-arm `if flag { return value }` statement, keep `flag` as a

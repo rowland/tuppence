@@ -175,6 +175,9 @@ func (p IndexedProgram) Dump() string {
 		for _, transfer := range function.ArrayTransfers {
 			fmt.Fprintf(&out, " array_transfer@%d root@%d source@%d", transfer.Site.Start, transfer.Root, transfer.Source)
 		}
+		if function.DeclaredArrayUnion {
+			out.WriteString(" declared_array_union")
+		}
 		if function.ArrayTailParameter != "" {
 			fmt.Fprintf(&out, " return_parameter=%s", function.ArrayTailParameter)
 		}

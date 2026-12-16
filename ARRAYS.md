@@ -130,7 +130,9 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   `array_guard_*` and TestArrayGuardReturns.
 - [x] A3t. Join distinct inferred array exits without retargeting literals
   (`array_join_*`, TestArrayGuardJoins). Retain the concrete fallback type.
-- [ ] A3u. Check explicitly declared unions of array results. Then extend
+- [x] A3u. Check explicitly declared unions of array results (`array_declared_*`,
+  TestDeclaredArrayResults). Preserve unused alternatives and reject ambiguous literals.
+- [ ] A3v. Align unparenthesized union return syntax with the spec. Then extend
   guard conditions and nested blocks, and address
   contextual constructors. Check fixed conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and

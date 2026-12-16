@@ -1051,6 +1051,9 @@ func (spec *pendingFunctionType) references() []*TypeReference {
 func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
 	if returnType, ok := node.(*ast.ReturnType); ok {
 		node = returnType.Type
+		if inline, ok := node.(*ast.InlineUnion); ok && inline != nil && inline.UnionType != nil {
+			node = inline.UnionType
+		}
 	}
 	if _, ok := node.(*ast.InferredErrorType); ok {
 		return pendingFunctionType{structured: &pendingFunctionStructured{kind: TypeUnion, errorPlaceholder: true, origin: parsedFunctionOriginNode(node, files)}}, true

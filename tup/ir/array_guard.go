@@ -26,7 +26,7 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 	if !known {
 		return false
 	}
-	if target.Kind != TypeArray {
+	if target.Kind != TypeArray && !fn.DeclaredArrayUnion {
 		if target.Kind != TypeUnion && target.Kind != TypeAny && locals.source(ret.Expression) != nil {
 			at := parsedFunctionOriginNode(ret.Expression, p.SourceFiles)
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "ARRAY_TYPE_MISMATCH", "array guard does not match the function result type"))
@@ -75,7 +75,7 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 			g.Type = local.Type
 		} else if _, call := source.(*ast.FunctionCall); !call {
 			builder := arrayBuilder{p: p, owner: fn, scope: body.callScope, add: p.callBodyAllocator(), cache: arrayConstructors{}}
-			id, init, d := builder.buildSource(source, expected)
+			id, init, d := builder.buildArrayExit(source, expected)
 			if d != nil {
 				p.Diagnostics = append(p.Diagnostics, *d)
 				return true
@@ -93,7 +93,7 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 		if t, ok := p.Types.Find(g.Type); !ok || t.Kind != TypeArray {
 			return fail("ARRAY_GUARD_UNSUPPORTED", "expected an array on each inferred exit")
 		}
-	} else if !p.sameArrayShape(g.Type, expected) {
+	} else if !p.acceptsArrayExit(fn, g.Type) {
 		return fail("ARRAY_TYPE_MISMATCH", "guard must return the declared array type")
 	}
 	owner := &p.Functions[body.index]

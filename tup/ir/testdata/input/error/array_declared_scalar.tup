@@ -1,0 +1,9 @@
+# A scalar is not an alternative.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Medium = type(internal.I16)
+Pair = [2]Small
+Triple = [3]Small
+sample = fn() (Pair | Triple) { 1 }

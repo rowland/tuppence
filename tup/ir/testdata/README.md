@@ -18,6 +18,23 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Declared unions of array returns
+
+Start with [subset](input/success/array_declared_subset.tup) and its
+[dump](output/success/array_declared_subset.txt). `result` retains both lengths;
+`array_tail` is just the pair. Compare [two exits](input/success/array_declared_guard.tup)
+and [forwarding a subset](input/success/array_declared_subset_call.tup).
+
+- Compare `array_declared_default` and `reverse` with `range`: ordinary Int
+  can break an element tie, but one alternative must fit the whole literal.
+- `empty`, `typed`, `alias`, `generator`, `computed`, `template`, `local`,
+  `parameter` and `call` show the difference between constructing and
+  returning an existing array.
+- [Shape tie](input/error/array_declared_shape_tie.tup), `ambiguous` and
+  `empty_tie` need an explicit type. `no_fit`, `length`, `wrong_guard`,
+  `wrong_local`, `wrong_call`, `scalar`, `scalar_call` and
+  [partial call](input/error/array_declared_partial_call.tup) show mismatches.
+
 ## Inferred unions of array returns
 
 Compare [default](input/success/array_join_default.tup) with its

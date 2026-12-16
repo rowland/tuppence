@@ -92,6 +92,15 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 	node, _, ok := statementFreeBodyExpression(c.parsed)
 	expr, _ := node.(ast.Expression)
 	fn := c.function
+	if !fn.ResultPending && p.isArrayUnion(fn.Result) {
+		fn.DeclaredArrayUnion = true
+		for i := range p.Functions {
+			if p.Functions[i].ID == fn.ID {
+				p.Functions[i].DeclaredArrayUnion = true
+				break
+			}
+		}
+	}
 	builder := arrayBuilder{owner: fn, p: p, scope: c.declaration.Scope, add: add, cache: arrayConstructors{}}
 	computed := false
 	if !ok && c.parsed.Body != nil && c.parsed.Body.Body != nil {
@@ -118,7 +127,7 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 	if !isArray && !isGenerator(expr) {
 		return nil
 	}
-	if !fn.ResultPending && !isGenerator(expr) {
+	if !fn.ResultPending && !fn.DeclaredArrayUnion && !isGenerator(expr) {
 		if t, ok := p.Types.Find(fn.Result); !ok || t.Kind != TypeArray {
 			return nil
 		}
@@ -131,7 +140,7 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 			return nil
 		} // The call pass reports the ambiguity.
 	}
-	id, a, d := builder.buildSource(expr, target)
+	id, a, d := builder.buildArrayExit(expr, target)
 	if d != nil {
 		return d
 	}
@@ -143,8 +152,12 @@ func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) Typ
 			} else {
 				p.Functions[i].BodyArray = a
 			}
-			p.Functions[i].Result = id
-			p.Functions[i].ResultPending = false
+			if fn.DeclaredArrayUnion {
+				p.Functions[i].ArrayTail = id
+			} else {
+				p.Functions[i].Result = id
+				p.Functions[i].ResultPending = false
+			}
 			break
 		}
 	}

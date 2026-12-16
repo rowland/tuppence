@@ -135,7 +135,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.returnArrayCallLocal(irFn, locals, tail)
 	}
 	if len(p.Diagnostics) == beforeTail {
-		p.checkGuardTail(p.Functions[body.index], tail, callScope)
+		if irFn.DeclaredArrayUnion {
+			p.checkDeclaredArrayTail(body.index, tail)
+		} else {
+			p.checkGuardTail(p.Functions[body.index], tail, callScope)
+		}
 		if !genericBody && declaration.Type.InferredReturn {
 			p.joinArrayGuards(body.index, parsedBareName(tail))
 		}
