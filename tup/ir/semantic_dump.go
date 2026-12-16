@@ -186,6 +186,9 @@ func (p IndexedProgram) Dump() string {
 		}
 		for _, g := range function.ArrayGuards {
 			fmt.Fprintf(&out, " guard@%d if=%s return@%d type=%d", g.Site.Start, g.Condition, g.Value.Start, g.Type)
+			if len(g.Blocks) > 0 {
+				fmt.Fprintf(&out, " blocks=%+v", g.Blocks)
+			}
 			switch {
 			case g.Init != nil:
 				fmt.Fprintf(&out, " length=%d fill=%t", g.Init.Length, g.Init.Fill)

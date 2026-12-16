@@ -1,0 +1,14 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, x: Small) []Int {
+    if a {
+        # => guard: a
+        xs = array(Int, 3) { it }
+        # => line 6: construct []Int; generate per index
+        return xs
+        # => return []Int; value from line 6
+    }
+    return []
+    # => return []Int
+}

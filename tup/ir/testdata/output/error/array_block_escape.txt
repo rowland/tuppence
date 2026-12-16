@@ -1,0 +1,11 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, x: Small) []Small {
+    if a {
+        xs = Small[x]
+        return xs
+    }
+    return xs
+    # => main.tup:9:12: error[ARRAY_BLOCK_SCOPE]: array binding is not visible outside its guard
+}

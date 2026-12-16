@@ -1,0 +1,16 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, x: Small) []Small {
+    if a {
+        # => guard: a
+        xs = [x, 127]
+        # => line 6: construct []Small
+        copy = xs
+        # => copy: value from line 6
+        return copy
+        # => return []Small; value from line 6
+    }
+    return []
+    # => return []Small
+}

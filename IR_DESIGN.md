@@ -680,8 +680,15 @@ losing alternative must not publish types, constructors or local bindings.
 
 ### Guarded array returns
 
-For a single-arm `if flag { return value }` statement, keep `flag` as a
-formal name and record the guard and value spans. `ArrayGuard` carries one
+Keep the ordered truth-test tree and the guard and value spans. On a
+nested single-arm path with immutable bindings, `ArrayGuard.Blocks` pairs
+one block with each path test. Test the outer condition, evaluate its
+bindings if taken, then test the next condition. Do not hoist bindings or
+wait for all tests to pass. Resolve each RHS before introducing its name;
+aliases retain their source even when an inner block shadows that name.
+Sibling guards and the fallback see the original environment.
+
+`ArrayGuard` carries one
 initializer, earlier local version, formal or completed call. A guard uses
 only bindings visible at that statement. Its initializer or call is on the
 taken path, not an unconditional initializer. The call table remains a list

@@ -33,9 +33,9 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	}
 	if a.Local != 0 {
 		local := fn.arrayLocal(a.Local)
-		return local != nil && local.site().End <= call.Origin.Primary.Start && p.sameArrayShape(local.Type, arg.Type) && a.Init == nil
+		return local != nil && local.site().End <= call.Origin.Primary.Start && fn.visibleGuardOperand(local.site(), call.Origin.Primary) && p.sameArrayShape(local.Type, arg.Type) && a.Init == nil
 	}
-	if a.Init == nil || !fn.Origin.Primary.contains(a.Init.Origin.Primary) {
+	if a.Init == nil || !fn.Origin.Primary.contains(a.Init.Origin.Primary) || !fn.visibleGuardOperand(a.Init.Origin.Primary, call.Origin.Primary) {
 		return false
 	}
 	t, ok := p.Types.Find(arg.Type)

@@ -90,7 +90,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		return contexts
 	}
 	visit := func(site parsedCallSite) {
-		site.locals = locals
+		if site.locals == nil {
+			site.locals = locals
+		}
 		site.infer = infer
 		// Already checked and retained on the generic owner. A concrete
 		// CallExpr cannot contain the caller's open type parameter.
@@ -132,6 +134,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			}
 		}
 	} else {
+		if name := parsedBareName(tail); name != "" && locals[name].source == nil && namedParameterIndex(irFn.Parameters, name) < 0 && p.Functions[body.index].guardName(name) {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(parsedFunctionOriginNode(tail, p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard"))
+			return
+		}
 		p.returnArrayCallLocal(irFn, locals, tail)
 	}
 	if len(p.Diagnostics) == beforeTail {
@@ -229,6 +235,20 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
 		if !argsOK {
+			if fn, found := p.Functions.Find(enclosing); found && len(fn.ArrayGuards) > 0 {
+				before := len(p.Diagnostics)
+				lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
+					name := parsedBareName(e)
+					if _, visible := site.locals[name]; !visible && namedParameterIndex(fn.Parameters, name) < 0 && fn.guardName(name) {
+						p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(parsedFunctionOriginNode(e, p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard"))
+						return CallArgument{}, false
+					}
+					return CallArgument{}, true
+				})
+				if len(p.Diagnostics) > before {
+					return
+				}
+			}
 			if site.locals.failedCallArgument(node.Arguments) {
 				return
 			}

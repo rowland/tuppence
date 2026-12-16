@@ -1,0 +1,12 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, x: Small) []Small {
+    if a {
+        xs = Small[1]
+        xs = Small[2]
+        # => main.tup:7:9: error[ARRAY_IMMUTABLE]: cannot reassign an immutable array binding
+        return xs
+    }
+    return []
+}

@@ -1,6 +1,11 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"maps"
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // ArrayGuard is a one-arm conditional returning directly from the function.
 // Condition preserves ordered short-circuit truth tests. Only one of
@@ -8,6 +13,7 @@ import "github.com/rowland/tuppence/tup/ast"
 type ArrayGuard struct {
 	Site      Span
 	Condition ArrayCondition
+	Blocks    []ArrayGuardBlock
 	Value     Span
 	Type      TypeID
 	Init      *ArrayInit
@@ -45,14 +51,54 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, code, message))
 		return true
 	}
+	var pending []ast.Expression
+	for _, branch := range path {
+		if len(branch.Blocks[0].Body.Statements) > 0 {
+			// A rejected path must not leave branch-local producers or constructors.
+			saved := *p
+			*p = p.guardProbe()
+			defer func() {
+				if len(p.Diagnostics) > len(saved.Diagnostics) {
+					saved.Diagnostics = p.Diagnostics
+					*p = saved
+				}
+			}()
+			locals = maps.Clone(locals)
+			g.Blocks = make([]ArrayGuardBlock, 0, len(path))
+			break
+		}
+	}
+	outerVisit := visit
+	visit = func(site parsedCallSite) {
+		// A generic-only consumer needs the computed binding first. A concrete
+		// consumer can instead supply its element context at the use site.
+		if node, ok := site.expr.(*ast.FunctionCall); ok && len(pending) > 0 && node.Arguments != nil {
+			builder := arrayBuilder{p: p, scope: body.callScope, owner: p.Functions[body.index]}
+			if builder.genericArrayUse(node) && locals.visitArguments(node.Arguments, func(_ string, source ast.Expression) bool {
+				return slices.Contains(pending, source) && !p.materializeGuardLocal(body, source)
+			}) {
+				return
+			}
+		}
+		site.locals = locals
+		outerVisit(site)
+	}
 	var tests []ArrayCondition
 	for _, branch := range path {
-		test, bad := arrayCondition(branch.Conditions[0], fn)
+		test, bad := arrayCondition(branch.Conditions[0], fn, locals)
 		if bad != nil {
 			at = parsedFunctionOriginNode(bad, p.SourceFiles)
 			return fail("ARRAY_GUARD_UNSUPPORTED", "expected a parameter, boolean literal or logical guard")
 		}
 		tests = append(tests, test)
+		if g.Blocks != nil {
+			block := ArrayGuardBlock{Site: parsedFunctionOriginNode(branch, p.SourceFiles).Primary}
+			if !p.guardBindings(body, branch.Blocks[0].Body, locals, visit, &block, &pending) {
+				return true
+			}
+			g.Blocks = append(g.Blocks, block)
+			fn = p.Functions[body.index]
+		}
 	}
 	g.Condition = tests[0]
 	if len(tests) > 1 {
@@ -74,12 +120,15 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 			g.Type = arg.Type
 			g.Call = arg.FromCall
 		}
-	} else if name := parsedBareName(expr); name != "" && namedParameterIndex(fn.Parameters, name) >= 0 {
+	} else if name := parsedBareName(expr); name != "" && locals.source(expr) == nil && namedParameterIndex(fn.Parameters, name) >= 0 {
 		g.Parameter = name
 		g.Type = fn.Parameters[namedParameterIndex(fn.Parameters, name)].Type
 	} else if source := locals.source(expr); source != nil {
 		key := parsedFunctionOriginNode(source, p.SourceFiles).Primary.Start
-		if local := fn.arrayLocal(key); local != nil {
+		if param := parsedBareName(source); param != "" && namedParameterIndex(fn.Parameters, param) >= 0 {
+			g.Parameter = param
+			g.Type = fn.Parameters[namedParameterIndex(fn.Parameters, param)].Type
+		} else if local := fn.arrayLocal(key); local != nil {
 			g.Local = key
 			g.Type = local.Type
 		} else if _, call := source.(*ast.FunctionCall); !call {
@@ -98,12 +147,20 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 			}
 		}
 	}
+	if name := parsedBareName(expr); name != "" && !g.Type.Valid() && fn.guardName(name) {
+		return fail("ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard")
+	}
 	if !expected.Valid() {
 		if t, ok := p.Types.Find(g.Type); !ok || t.Kind != TypeArray {
 			return fail("ARRAY_GUARD_UNSUPPORTED", "expected an array on each inferred exit")
 		}
 	} else if !p.acceptsArrayExit(fn, g.Type) {
 		return fail("ARRAY_TYPE_MISMATCH", "guard must return the declared array type")
+	}
+	for _, source := range pending {
+		if !p.materializeGuardLocal(body, source) {
+			return true
+		}
 	}
 	owner := &p.Functions[body.index]
 	owner.ArrayGuards = append(owner.ArrayGuards, g)
@@ -128,20 +185,23 @@ func (p IndexedProgram) validArrayGuards(fn Function, scope ScopeID) bool {
 		if !g.Site.Valid() || g.Site.Start < end || !fn.Origin.Primary.contains(g.Site) || !g.Value.Valid() || !g.Site.contains(g.Value) || !g.Condition.valid(fn, g.Site.End-g.Site.Start) {
 			return false
 		}
+		if !g.validBlocks() {
+			return false
+		}
 		end = g.Site.End
 		count := 0
 		if g.Init != nil {
 			count++
 			typ, _ := p.Types.Find(g.Type)
 			at := g.Init.Origin.Primary
-			if !fn.Origin.Primary.contains(at) || at != g.Value && at.End > g.Site.Start || !p.validArraySource(fn, g.Init, typ, scope) {
+			if !fn.Origin.Primary.contains(at) || at != g.Value && !fn.guardSourceVisible(g, at) || !p.validArraySource(fn, g.Init, typ, scope) {
 				return false
 			}
 		}
 		if g.Local != 0 {
 			count++
 			local := fn.arrayLocal(g.Local)
-			if local == nil || local.site().End > g.Site.Start || local.Type != g.Type {
+			if local == nil || !fn.guardSourceVisible(g, local.site()) || local.Type != g.Type {
 				return false
 			}
 		}
@@ -170,14 +230,13 @@ func (p IndexedProgram) validArrayGuards(fn Function, scope ScopeID) bool {
 	return true
 }
 
-// A chain of single-arm guards with no intervening statements is a
-// short-circuit conjunction. Keep the original return and outer extent.
+// Keep each branch so bindings execute only after its test succeeds.
 func arrayGuardReturn(stmt ast.Statement) ([]*ast.IfExpression, *ast.ReturnExpression) {
 	n, _ := stmt.(*ast.IfExpression)
 	var path []*ast.IfExpression
 	for n != nil && !n.HasElse && len(n.Conditions) == 1 && len(n.Blocks) == 1 && n.Blocks[0] != nil {
 		block := n.Blocks[0].Body
-		if block == nil || len(block.Statements) != 0 {
+		if block == nil {
 			break
 		}
 		path = append(path, n)

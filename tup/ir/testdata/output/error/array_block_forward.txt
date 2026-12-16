@@ -1,0 +1,13 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+accept = fn(xs: []Int) Int { 1 }
+use = fn(a: Bool, x: Small) Int { accept(sample(a, a, x)) }
+# => main.tup:5:35: error[ARRAY_TYPE_MISMATCH]: no applicable overload accepts the nested array result
+sample = fn(a: Bool, b: Bool, x: Small) _ {
+    if a {
+        xs = Small[x]
+        return xs
+    }
+    return [2]
+}

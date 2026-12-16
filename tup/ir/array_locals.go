@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"maps"
 	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -97,7 +98,7 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		return true
 	}
 	a := fn.arrayLocal(fn.ReturnedArray)
-	return a != nil && p.sameArrayShape(a.Type, fn.arrayTailType()) && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
+	return a != nil && !fn.inGuard(a.site()) && p.sameArrayShape(a.Type, fn.arrayTailType()) && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
 }
 
 // Resolve computed bindings on a disposable snapshot. Only shape IDs escape:
@@ -255,15 +256,31 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 			}
 		}
 	}
+	hidden := map[string]bool{}
 	for index, stmt := range body.Statements {
-		if len(definitions) > 0 {
-			walkParsedCallSites(stmt, visit)
-			if _, ret := arrayGuardReturn(stmt); ret != nil {
-				if t, ok := b.p.Types.Find(b.owner.Result); ok && (t.Kind == TypeArray || b.owner.DeclaredArrayUnion) {
-					mark("", locals.source(ret.Expression))
-					walkParsedCallExpression(ret.Expression, visit)
+		if path, ret := arrayGuardReturn(stmt); ret != nil {
+			// Resolve aliases before deciding which outer initializers are unused.
+			// Shadowing alone is not a use; an RHS still sees the previous name.
+			outer := locals
+			locals = maps.Clone(outer)
+			for _, branch := range path {
+				for _, statement := range branch.Blocks[0].Body.Statements {
+					bind, name := guardAssignment(statement)
+					if bind == nil {
+						continue
+					}
+					walkParsedCallExpression(bind.Right, visit)
+					locals[name] = arrayBinding{source: locals.source(bind.Right)}
+					hidden[name] = true
 				}
 			}
+			if t, ok := b.p.Types.Find(b.owner.Result); ok && (t.Kind == TypeArray || b.owner.DeclaredArrayUnion) {
+				mark("", locals.source(ret.Expression))
+				walkParsedCallExpression(ret.Expression, visit)
+			}
+			locals = outer
+		} else if len(definitions) > 0 {
+			walkParsedCallSites(stmt, visit)
 		}
 		def, code := locals.observe(stmt, b.owner)
 		if code != "" {
@@ -280,6 +297,12 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 		}
 		if def.source != nil {
 			definitions = append(definitions, definition{def, index})
+		}
+	}
+	if name := parsedBareName(result); hidden[name] && namedParameterIndex(b.owner.Parameters, name) < 0 {
+		if _, exists := locals[name]; !exists {
+			d := parsedCallDiagnostic(parsedFunctionOriginNode(result, b.p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard")
+			return nil, &d
 		}
 	}
 	returned := locals.source(result)

@@ -63,6 +63,9 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [x] Infer the union of guarded array exits and publish the entire set to
   earlier and later consumers (`array_join_*`).
 - [x] Check whole initializers and typed exits against declared array unions.
+- [x] Check immutable guard-local arrays and nested shadowing, rejecting
+  references across sibling guards or into the fallback. Verify rollback
+  of failed guarded producers with `TestArrayGuardBlocks`.
 - [x] Preserve `!`, `&&`, `||` and nested single-arm conditions in ordered
   array guards. Include inner exits in forward result inference. Keep the
   existing parenthesized inline union grammar during array work.

@@ -14,7 +14,7 @@ type ArrayCondition struct {
 	Operands []ArrayCondition
 }
 
-func arrayCondition(node ast.Node, fn Function) (ArrayCondition, ast.Node) {
+func arrayCondition(node ast.Node, fn Function, locals arrayLocals) (ArrayCondition, ast.Node) {
 	var test ArrayCondition
 	var args []ast.Expression
 	switch v := node.(type) {
@@ -34,12 +34,12 @@ func arrayCondition(node ast.Node, fn Function) (ArrayCondition, ast.Node) {
 		args = v.Operands
 	default:
 		test.Op = parsedBareName(node)
-		if test.Op == "" || namedParameterIndex(fn.Parameters, test.Op) < 0 {
+		if test.Op == "" || locals[test.Op].source != nil || namedParameterIndex(fn.Parameters, test.Op) < 0 {
 			return test, node
 		}
 	}
 	for _, arg := range args {
-		child, bad := arrayCondition(arg, fn)
+		child, bad := arrayCondition(arg, fn, locals)
 		if bad != nil {
 			return test, bad
 		}

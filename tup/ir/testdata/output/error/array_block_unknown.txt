@@ -1,0 +1,11 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+sample = fn(a: Bool, b: Bool, x: Small) []Small {
+    if a {
+        xs = missing
+        # => main.tup:6:14: error[ARRAY_BLOCK_SCOPE]: expected an array initializer or a visible array binding
+        return xs
+    }
+    return []
+}

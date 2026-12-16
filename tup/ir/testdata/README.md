@@ -98,6 +98,12 @@ Compare [default](input/success/array_join_default.tup) with its
 
 ## Guarded array returns
 
+Follow the source lines in [nested aliases](output/success/array_block_nested.txt),
+[shadowing](output/success/array_block_shadow.txt) and
+[sibling calls](output/success/array_block_call_siblings.txt). Compare the
+[escaped argument](output/error/array_block_call_escape.txt) and
+[invalid unused binding](output/error/array_block_rollback.txt).
+
 Compare [precedence](output/success/array_condition_mixed.txt) with
 [explicit grouping](output/success/array_condition_grouped.txt). The
 [nested guard](output/success/array_condition_nested.txt) combines two

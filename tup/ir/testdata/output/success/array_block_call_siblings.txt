@@ -1,0 +1,26 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+sample = fn(a: Bool, b: Bool, x: Small) []Small {
+    if a {
+        # => guard: a
+        xs = Small[x]
+        # => line 7: construct []Small
+        ys = keep(xs)
+        # => line 8: keep[Small]([]Small from line 7) -> []Small
+        return ys
+        # => return []Small; value from line 8
+    }
+    if b {
+        # => guard: b
+        xs = Small[x, 2]
+        # => line 12: construct []Small
+        ys = keep(xs)
+        # => line 13: keep[Small]([]Small from line 12) -> []Small
+        return ys
+        # => return []Small; value from line 13
+    }
+    return []
+    # => return []Small
+}

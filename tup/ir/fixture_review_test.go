@@ -458,7 +458,20 @@ func (r reviewFile) annotate() {
 			r.note(x.Site, "capture "+r.ref(x.Source))
 		}
 		for _, g := range fn.ArrayGuards {
-			if len(g.Condition.Operands) > 0 || g.Condition.Op == "true" || g.Condition.Op == "false" {
+			if len(g.Blocks) > 0 {
+				for i, block := range g.Blocks {
+					test := g.Condition
+					if len(g.Blocks) > 1 {
+						test = g.Condition.Operands[i]
+					}
+					r.note(block.Site, "guard: "+test.String())
+					for _, b := range block.Bindings {
+						if b.Source != b.RHS {
+							r.note(b.RHS, b.Name+": "+r.ref(b.Source.Start))
+						}
+					}
+				}
+			} else if len(g.Condition.Operands) > 0 || g.Condition.Op == "true" || g.Condition.Op == "false" {
 				r.note(g.Site, "guard: "+g.Condition.String())
 			}
 			if g.Call.Valid() {
@@ -466,6 +479,9 @@ func (r reviewFile) annotate() {
 				continue
 			}
 			extra := r.init(g.Init, g.Type)
+			if len(g.Blocks) > 0 && g.Parameter != "" {
+				extra += "; parameter " + g.Parameter
+			}
 			if g.Local != 0 {
 				extra = "; " + r.ref(g.Local)
 			}

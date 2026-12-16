@@ -1,0 +1,13 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+sample = fn(a: Bool, b: Bool, x: Small) []Small {
+    if a {
+        xs = keep(Small[x])
+        bad = Small[x, 128]
+        # => main.tup:8:24: error[ARRAY_ELEMENT_TYPE]: cannot construct array element 1
+        return xs
+    }
+    return []
+}

@@ -135,8 +135,12 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3v. Retain short-circuit guards over parameters and boolean literals,
   including nested single-arm guards leading straight to a return. Test
   `array_condition_*` and `TestArrayGuardConditions`. Keep union syntax unchanged.
-- [ ] A3w. Check guard-local bindings and nested block scope. Then address
-  contextual constructors, fixed conversions and rest calls separately.
+- [x] A3w. Check immutable array bindings on nested single-arm paths to a
+  return (`array_block_*`, `TestArrayGuardBlocks`). Keep aliases, shadowing
+  and call producers scoped. Mutable block locals and general control flow
+  remain separate work.
+- [ ] A3x. Check contextual constructors. Address fixed conversions and
+  rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
