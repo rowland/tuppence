@@ -77,18 +77,8 @@ func TestIRFixtures(t *testing.T) {
 					got += fmt.Sprintln(diagnostic)
 				}
 				output := filepath.Join("testdata", "output", category.name, name+".txt")
-				if os.Getenv("UPDATE_IR_GOLDEN") == "1" {
-					if err := os.WriteFile(output, []byte(got), 0644); err != nil {
-						t.Fatal(err)
-					}
-				}
-				want, err := os.ReadFile(output)
-				if err != nil {
-					t.Fatal(err)
-				}
-				if got != string(want) {
-					t.Fatalf("golden mismatch %s (update with UPDATE_IR_GOLDEN=1 go test ./ir -run '^TestIRFixtures$')\n--- got ---\n%s\n--- want ---\n%s", output, got, strings.TrimSuffix(string(want), "\n"))
-				}
+				checkFixtureText(t, output, fixtureReview(program, map[FileID]*source.Source{1: src}, report))
+				checkFixtureText(t, filepath.Join("testdata", "snapshot", category.name, name+".txt"), got)
 			})
 		}
 		if count == 0 {

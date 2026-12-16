@@ -1,76 +1,20 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  3 kind=1 name=Small declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  4 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[3 2] error_placeholder=false fixed_length=false length=0
-  5 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=true length=2
-  6 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
-  7 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
-  8 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=true length=2
-type_references:
-  536871937 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
-  536871938 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  2147483653 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  2147483654 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  2147483655 scope=1 name=Number type=4 origin_file=1 generic_declaration=0
-  2147483656 scope=1 name=Number type=4 origin_file=1 generic_declaration=0
-  1610612736 scope=1 name=Pair type=5 origin_file=1 generic_declaration=0
-  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612738 scope=1 name=List type=6 origin_file=1 generic_declaration=0
-  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612740 scope=1 name=Numbers type=7 origin_file=1 generic_declaration=0
-  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612742 scope=1 name=MixedPair type=8 origin_file=1 generic_declaration=0
-  1610612743 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612745 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Small:3,Number:4,Pair:5,List:6,Numbers:7,MixedPair:8,pick:9,pick:10,send:11,send:12,sample:13]
-declarations:
-  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=67 declaration_origin_end=91 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=92 declaration_origin_end=117 declaration_origin_derived_from=[]
-  4 scope=1 kind=3 name=Number owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=118 declaration_origin_end=138 declaration_origin_derived_from=[]
-  5 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=139 declaration_origin_end=152 declaration_origin_derived_from=[]
-  6 scope=1 kind=3 name=List owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=153 declaration_origin_end=165 declaration_origin_derived_from=[]
-  7 scope=1 kind=3 name=Numbers owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=166 declaration_origin_end=184 declaration_origin_derived_from=[]
-  8 scope=1 kind=3 name=MixedPair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=185 declaration_origin_end=206 declaration_origin_derived_from=[]
-  9 scope=1 kind=2 name=pick owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=208 declaration_origin_end=252 declaration_origin_derived_from=[]
-  10 scope=1 kind=2 name=pick owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=253 declaration_origin_end=297 declaration_origin_derived_from=[]
-  11 scope=1 kind=2 name=send owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=298 declaration_origin_end=348 declaration_origin_derived_from=[]
-  12 scope=1 kind=2 name=send owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=349 declaration_origin_end=403 declaration_origin_derived_from=[]
-  13 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=405 declaration_origin_end=494 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=9 parameters=[{"values" 5 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 5] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=10 parameters=[{"values" 6 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 6] generic_parameters=[] any=false cast=false storage=0
-  3 declaration=11 parameters=[{"values" 7 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 7] generic_parameters=[] any=false cast=false storage=0
-  4 declaration=12 parameters=[{"values" 8 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 8] generic_parameters=[] any=false cast=false storage=0
-  5 declaration=13 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
-aliases:
-  declaration=4 target=4
-  declaration=5 target=5
-  declaration=6 target=6
-  declaration=7 target=7
-  declaration=8 target=8
-expressions:
-defaults:
-calls:
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-  severity=3 code=ARRAY_LOCAL_CONFLICT message=no common array type satisfies these calls origin_file=1 origin_path=main.tup origin_start=480 origin_end=492 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+# Both calls are individually viable but there is no shared shape.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Number = Small | Int
+Pair = [2]Int
+List = []Int
+Numbers = []Number
+MixedPair = [2]Number
 
-formatted_diagnostics:
-main.tup:18:5: error[ARRAY_LOCAL_CONFLICT]: no common array type satisfies these calls
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+send[Int, Numbers] = fn(values: Numbers) Int { 3 }
+send[Int, MixedPair] = fn(values: MixedPair) Int { 4 }
+
+sample = fn(x: Int) Int {
+    values = [x, 1]
+    first = pick(values)
+    send(values)
+    # => main.tup:18:5: error[ARRAY_LOCAL_CONFLICT]: no common array type satisfies these calls
+}

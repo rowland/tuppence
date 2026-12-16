@@ -1,67 +1,24 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  3 kind=1 name=Word declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I16
-  1929379840 kind=7 name=t declaration=4 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=7 name=u declaration=5 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=4
-  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612738 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=4
-  1610612739 scope=1 name=u type=1929379841 origin_file=1 generic_declaration=5
-  1610612740 scope=1 name=u type=1929379841 origin_file=1 generic_declaration=5
-  1610612741 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-  1610612742 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-  1610612743 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-  1610612744 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-  1610612745 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612746 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-  1610612747 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-  1610612748 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612749 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Word:3,digit:4,twice:5,add:6,mod:7,use:8]
-declarations:
-  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=77 declaration_origin_end=101 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=102 declaration_origin_end=127 declaration_origin_derived_from=[]
-  4 scope=1 kind=2 name=digit owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=245 declaration_origin_end=333 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=twice owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=334 declaration_origin_end=376 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=add owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=377 declaration_origin_end=435 declaration_origin_derived_from=[]
-  7 scope=1 kind=2 name=mod owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=436 declaration_origin_end=499 declaration_origin_derived_from=[]
-  8 scope=1 kind=2 name=use owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=500 declaration_origin_end=552 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=4 parameters=[{"x" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-    open_call name=mod callee=0 ufcs=true index_fallback=false type_argument=1929379840 arguments=[1929379840 2] result=1929379840 origin_file=1 origin_start=301 origin_end=312
-    open_call name=twice callee=2 ufcs=true index_fallback=false type_argument=1929379840 arguments=[1929379840] result=1929379840 origin_file=1 origin_start=301 origin_end=320
-    requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=157 origin_end=160
-    requirement name=mod parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=220 origin_end=223 ufcs=true
-  2 declaration=5 parameters=[{"y" 1929379841 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[u] any=false cast=false storage=0
-    requirement name=add parameters=[1929379841 1929379841] result=1929379841 effect=1 origin_file=1 origin_start=157 origin_end=160
-  3 declaration=6 parameters=[{"x" 3 storage=0 default=0} {"y" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 3] generic_parameters=[] any=false cast=false storage=0
-  4 declaration=7 parameters=[{"x" 3 storage=0 default=0} {"base" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 2] generic_parameters=[] any=false cast=false storage=0
-  5 declaration=8 parameters=[{"x" 3 storage=0 default=0} {"base" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 2] generic_parameters=[] any=false cast=false storage=0
-aliases:
-expressions:
-defaults:
-intrinsic owner=3 internal.add inputs=I16,I16, operands=[0 1 0] result=I16 checked=false file=1 start=411
-intrinsic owner=4 internal.mod inputs=I16,I64, operands=[0 1 0] result=I16 checked=false file=1 start=472
-calls:
-  1 scope=1 callee=0 qualifier= name=digit curry=false overload_selectors=[] arguments=[:3:literal=0:template=false,:2:literal=0:template=false]
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
+# The receiver operation comes from the contract; twice is a lexical helper.
+Int = type(internal.I64)
+Word = type(internal.I16)
+Magnitude[a] = contract(
+    add[a] = fn(a, a) a
+)
+Digits[a] = Magnitude[a] | contract(
+    mod[a] = fn(a, Int) a
+)
 
-formatted_diagnostics:
+digit[t: Digits] = fn(x: t, base: Int) t {
+    # => requires add(t, t) t
+    # => requires mod(t, Int) t
+    result = x.mod(base).twice()
+    # => requires mod(t, Int) -> t
+    # => helper twice(t) -> t
+    result
+}
+twice[u: Magnitude] = fn(y: u) u { y + y }
+# => requires add(u, u) u
+add = fn(x: Word, y: Word) Word { internal.add(x.0, y.0) }
+mod = fn(x: Word, base: Int) Word { internal.mod(x.0, base.0) }
+use = fn(x: Word, base: Int) Word { digit(x, base) }
+# => digit[Word](Word, Int)

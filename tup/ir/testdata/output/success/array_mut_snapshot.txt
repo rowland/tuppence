@@ -1,47 +1,19 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  3 kind=1 name=Small declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Small:3,inspect:4,sample:5,new:6]
-declarations:
-  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=92 declaration_origin_end=116 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=117 declaration_origin_end=142 declaration_origin_derived_from=[]
-  4 scope=1 kind=2 name=inspect owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=144 declaration_origin_end=181 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=183 declaration_origin_end=343 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=92 declaration_origin_end=116 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=4 parameters=[{"values" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379840] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=5 parameters=[{"n" 2 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 2] generic_parameters=[] any=false cast=false storage=0 array_local@228 type=1929379840 length=2 fill=false mutable_root@228 [2[ parameter:n:2]] [2 "1" ctor=3] array_local@267 type=1929379840 length=3 fill=false mutable_root@228 [2 "2" ctor=3] [2 "3" ctor=3] [2 "4" ctor=3] return_local@228
-  3 declaration=6 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
-aliases:
-expressions:
-defaults:
-calls:
-  1 scope=1 callee=0 qualifier= name=inspect curry=false overload_selectors=[] arguments=[:1929379840:literal=0:template=false:array_ref owner=2 local@228]
-  2 scope=1 callee=0 qualifier= name=inspect curry=false overload_selectors=[] arguments=[:1929379840:literal=0:template=false:array_ref owner=2 local@267]
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
+# Aliases keep the old value. Both calls after rebinding must not see the same initializer.
+Int = type(internal.I64)
+Small = type(internal.I8)
 
-formatted_diagnostics:
+inspect = fn(values: []Int) Int { 1 }
+
+sample = fn(n: Int) []Int {
+    values = mut [n, 1]
+    # => line 8: construct []Int
+    saved = values
+    values = [2, 3, 4]
+    # => line 10: construct []Int
+    old = inspect(saved)
+    # => inspect([]Int from line 8) -> Int
+    current = inspect(values)
+    # => inspect([]Int from line 10) -> Int
+    saved
+    # => return []Int; value from line 8
+}

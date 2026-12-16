@@ -1,0 +1,4 @@
+snapshot/**/*.txt linguist-generated=true
+multi/**/snapshot.txt linguist-generated=true
+output/**/*.txt linguist-generated=false
+multi/**/golden.txt linguist-generated=false

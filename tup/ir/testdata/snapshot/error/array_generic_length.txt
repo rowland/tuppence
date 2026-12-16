@@ -1,0 +1,51 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Small declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
+  4 kind=1 name=Other declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
+  1929379840 kind=7 name=t declaration=5 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=true length=2
+  1929379842 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=true length=2
+  1929379843 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=true length=3
+  1929379844 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=true length=2
+type_references:
+  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
+  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
+  1610612738 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Small:3,Other:4,keep:5,sample:6]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=49 declaration_origin_end=73 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=74 declaration_origin_end=99 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Other owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=100 declaration_origin_end=125 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=keep owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=126 declaration_origin_end=160 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=162 declaration_origin_end=209 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=5 parameters=[{"xs" 1929379841 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
+  2 declaration=6 parameters=[{"xs" 1929379843 storage=0 default=0}] result=1929379844 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379844 1929379843] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=keep curry=false overload_selectors=[] arguments=[:1929379843:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=GENERIC_ARRAY_MISMATCH message=arguments do not match the generic array shape or element bindings origin_file=1 origin_path=main.tup origin_start=199 origin_end=207 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:7:38: error[GENERIC_ARRAY_MISMATCH]: arguments do not match the generic array shape or element bindings

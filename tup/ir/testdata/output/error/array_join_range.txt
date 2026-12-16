@@ -1,59 +1,13 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Bool declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
-  3 kind=1 name=Int declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  4 kind=1 name=Small declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  5 kind=1 name=Other declaration=5 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  7 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=true length=2
-  8 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=true length=3
-  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  6 scope=1 name=Small type=4 origin_file=1 generic_declaration=0
-  2147483655 scope=1 name=Small type=4 origin_file=1 generic_declaration=0
-  2147483656 scope=1 name=Small type=4 origin_file=1 generic_declaration=0
-  1610612736 scope=1 name=Bool type=2 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Bool:2,Int:3,Small:4,Other:5,Alias:6,Pair:7,Triple:8,sample:9,new:10,new:11]
-declarations:
-  2 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=54 declaration_origin_end=78 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=79 declaration_origin_end=103 declaration_origin_derived_from=[]
-  4 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=104 declaration_origin_end=129 declaration_origin_derived_from=[]
-  5 scope=1 kind=3 name=Other owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=130 declaration_origin_end=155 declaration_origin_derived_from=[]
-  6 scope=1 kind=3 name=Alias owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=156 declaration_origin_end=169 declaration_origin_derived_from=[]
-  7 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=170 declaration_origin_end=185 declaration_origin_derived_from=[]
-  8 scope=1 kind=3 name=Triple owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=186 declaration_origin_end=203 declaration_origin_derived_from=[]
-  9 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=204 declaration_origin_end=278 declaration_origin_derived_from=[]
-  10 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=79 declaration_origin_end=103 declaration_origin_derived_from=[]
-  11 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=104 declaration_origin_end=129 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=9 parameters=[{"stop" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 array_init length=1 fill=false [3 "2" ctor=2]
-  2 declaration=10 parameters=[{"" 0 storage=4 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
-  3 declaration=11 parameters=[{"" 0 storage=1 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=1
-aliases:
-  declaration=6 target=4
-  declaration=7 target=7
-  declaration=8 target=8
-expressions:
-defaults:
-calls:
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-  severity=3 code=ARRAY_ELEMENT_TYPE message=cannot construct array element 0 origin_file=1 origin_path=main.tup origin_start=259 origin_end=262 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
-
-formatted_diagnostics:
-main.tup:10:28: error[ARRAY_ELEMENT_TYPE]: cannot construct array element 0
+# An explicit Small guard still checks its own range.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+sample = fn(stop: Bool) _ {
+    if stop { return Small[128] }
+    # => main.tup:10:28: error[ARRAY_ELEMENT_TYPE]: cannot construct array element 0
+    Int[2]
+}

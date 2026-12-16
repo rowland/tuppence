@@ -1,49 +1,8 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  3 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
-  6 kind=3 name= declaration=0 home_module=0 default_constructor=8 element=0 elements=[3] error_placeholder=false fixed_length=false length=0 element_names=["value"] element_defaults=[0]
-type_references:
-  2 scope=1 name=Later type=6 origin_file=1 generic_declaration=0
-  4 scope=1 name=Base type=3 origin_file=1 generic_declaration=0
-  5 scope=1 name=Alias type=3 origin_file=1 generic_declaration=0
-  1073743361 scope=1 name=Base type=3 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Forward:2,Base:3,Alias:4,AliasAgain:5,Later:6,new:7,new:8]
-declarations:
-  2 scope=1 kind=3 name=Forward owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=15 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Base owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=16 declaration_origin_end=29 declaration_origin_derived_from=[]
-  4 scope=1 kind=3 name=Alias owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=30 declaration_origin_end=42 declaration_origin_derived_from=[]
-  5 scope=1 kind=3 name=AliasAgain owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=43 declaration_origin_end=61 declaration_origin_derived_from=[]
-  6 scope=1 kind=3 name=Later owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=62 declaration_origin_end=87 declaration_origin_derived_from=[]
-  7 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=27 declaration_origin_end=29 declaration_origin_derived_from=[]
-  8 scope=1 kind=2 name=new owner_type=6 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=74 declaration_origin_end=87 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=7 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=8 parameters=[{"value" 3 storage=0 default=0}] result=6 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[6 3] generic_parameters=[] any=false cast=false storage=0
-aliases:
-  declaration=2 target=6
-  declaration=4 target=3
-  declaration=5 target=3
-  declaration=3 target=3
-  declaration=6 target=6
-expressions:
-defaults:
-calls:
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-
-formatted_diagnostics:
+Forward = Later
+# => type: Later
+Base = type()
+Alias = Base
+# => type: Base
+AliasAgain = Alias
+# => type: Base
+Later = type(value: Base)

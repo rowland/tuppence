@@ -79,7 +79,7 @@ func TestFixtureUpdateDiagnosticCodes(t *testing.T) {
 			if tc.failure != "" && string(got) != "unchanged\n" {
 				t.Fatal("golden changed despite invalid expectations")
 			}
-			if tc.failure == "" && (string(got) == "unchanged\n" || !strings.Contains(string(got), "formatted_diagnostics:\n")) {
+			if tc.failure == "" && (string(got) == "unchanged\n" || !strings.Contains(string(got), "error[IMPORT_SELF]")) {
 				t.Fatal("golden not created or updated")
 			}
 		})

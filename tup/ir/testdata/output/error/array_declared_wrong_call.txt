@@ -1,67 +1,11 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Bool declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
-  3 kind=1 name=Int declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  4 kind=1 name=Small declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  5 kind=1 name=Other declaration=5 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  6 kind=1 name=Medium declaration=6 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I16
-  7 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=true length=2
-  8 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=true length=3
-  1929379840 kind=7 name=t declaration=9 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379842 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379843 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379844 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=5 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379845 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[1929379843 1929379844] error_placeholder=false fixed_length=false length=0
-  1929379846 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  2147483655 scope=1 name=Small type=4 origin_file=1 generic_declaration=0
-  2147483656 scope=1 name=Small type=4 origin_file=1 generic_declaration=0
-  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=9
-  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=9
-  1610612738 scope=1 name=Small type=4 origin_file=1 generic_declaration=0
-  1610612739 scope=1 name=Other type=5 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Bool:2,Int:3,Small:4,Other:5,Medium:6,Pair:7,Triple:8,keep:9,sample:10,new:11]
-declarations:
-  2 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=67 declaration_origin_end=91 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=92 declaration_origin_end=116 declaration_origin_derived_from=[]
-  4 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=117 declaration_origin_end=142 declaration_origin_derived_from=[]
-  5 scope=1 kind=3 name=Other owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=143 declaration_origin_end=168 declaration_origin_derived_from=[]
-  6 scope=1 kind=3 name=Medium owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=169 declaration_origin_end=196 declaration_origin_derived_from=[]
-  7 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=197 declaration_origin_end=212 declaration_origin_derived_from=[]
-  8 scope=1 kind=3 name=Triple owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=213 declaration_origin_end=230 declaration_origin_derived_from=[]
-  9 scope=1 kind=2 name=keep owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=231 declaration_origin_end=263 declaration_origin_derived_from=[]
-  10 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=264 declaration_origin_end=311 declaration_origin_derived_from=[]
-  11 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=92 declaration_origin_end=116 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=9 parameters=[{"xs" 1929379841 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-  2 declaration=10 parameters=[] result=1929379845 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379845] generic_parameters=[] any=false cast=false storage=0 declared_array_union
-  3 declaration=11 parameters=[{"" 0 storage=4 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
-aliases:
-  declaration=7 target=7
-  declaration=8 target=8
-expressions:
-defaults:
-calls:
-  1 scope=1 callee=0 qualifier= name=keep curry=false overload_selectors=[] arguments=[:1929379846:literal=0:template=false:array owner=2 length=1 fill=false [3 "1" ctor=3]] array_generic=1 types=[3] deferred=false
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-  severity=3 code=ARRAY_TYPE_MISMATCH message=call result is outside the declared array union origin_file=1 origin_path=main.tup origin_start=300 origin_end=309 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
-
-formatted_diagnostics:
-main.tup:10:37: error[ARRAY_TYPE_MISMATCH]: call result is outside the declared array union
+# The concrete result of a generic call is not a literal template.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Medium = type(internal.I16)
+Pair = [2]Small
+Triple = [3]Small
+keep[t] = fn(xs: []t) []t { xs }
+sample = fn() ([]Small | []Other) { keep([1]) }
+# => main.tup:10:37: error[ARRAY_TYPE_MISMATCH]: call result is outside the declared array union

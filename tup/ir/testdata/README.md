@@ -1,27 +1,36 @@
 # Reviewing semantic changes
 
-Run `make test-ir-goldens` at the repository root. The single-module suite parses
-`input/{success,error}/*.tup`, checks the resulting semantic snapshot and compares
-its dump and formatted diagnostics with `output/{success,error}/*.txt`. Negative
-cases also pin the diagnostic codes beside the source. `multi/` exercises module
-boundaries. These are **not** execution tests.
+Read **`output/`** first. Each golden shows the original Tuppence with
+`# =>` annotations from the checked program. Comments without the arrow are
+part of the input, not compiler evidence. Line numbers refer to the original
+`.tup` file. A step names the result of a nested call. These tests check
+semantics, not execution, allocation or lifetime.
 
-## Start with these two programs
+| Question | Annotated golden |
+| --- | --- |
+| Which exit constructs which length? | [Declared alternatives](output/success/array_declared_guard.txt) |
+| Did the fallback change the literal's type? | [Inferred union](output/success/array_join_default.txt) |
+| Is the same literal constructed in two contexts? | [Template](output/success/array_literal_templates.txt) |
+| Do the alias and original share one evaluation? | [Computed array](output/success/array_computed_alias.txt) |
+| Which version did each call consume? | [Mutable snapshot](output/success/array_call_mut_snapshot.txt) |
+| What did the inner call pass on? | [Nested calls](output/success/array_apply_chain.txt) |
+| Where did checking fail? | [Ambiguous literal](output/error/array_declared_ambiguous.txt) |
 
-- [Literal template](input/success/array_literal_templates.tup): the two calls
-  construct different arrays from the same literal. In the [dump](output/success/array_literal_templates.txt),
-  each argument has its own `:array` with its own element constructors.
-- [Computed value](input/success/array_computed_alias.tup): look for **one**
-  `array_local@` containing `mul`, **two** `array_ref` uses and a `return_local@`
-  with the same offset in the [dump](output/success/array_computed_alias.txt).
-  The offset identifies the initializer within its owning function, not a memory
-  address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
-  the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
+Run `make test-ir-goldens` at the repository root. The same tests compare the
+full debug dump and formatted diagnostics under `snapshot/`. Multi-file cases
+keep `golden.txt` and `snapshot.txt` together in `multi/`. Negative cases
+also pin diagnostic codes beside the source. Update mode writes both views
+only after checking the program, diagnostic status and expected codes.
+
+## Detailed fixture index
+
+The links to raw dumps below are for investigating internal representations.
+Use the same filename under `output/` for the annotated source.
 
 ## Declared unions of array returns
 
 Start with [subset](input/success/array_declared_subset.tup) and its
-[dump](output/success/array_declared_subset.txt). `result` retains both lengths;
+[dump](snapshot/success/array_declared_subset.txt). `result` retains both lengths;
 `array_tail` is just the pair. Compare [two exits](input/success/array_declared_guard.tup)
 and [forwarding a subset](input/success/array_declared_subset_call.tup).
 
@@ -38,7 +47,7 @@ and [forwarding a subset](input/success/array_declared_subset_call.tup).
 ## Inferred unions of array returns
 
 Compare [default](input/success/array_join_default.tup) with its
-[dump](output/success/array_join_default.txt): the guard constructs `[]Int`,
+[dump](snapshot/success/array_join_default.txt): the guard constructs `[]Int`,
 `array_tail` identifies `[]Small`, and `result` names their union.
 [Reversed exits](input/success/array_join_reverse.tup) have the same alternatives;
 [opposite orders together](input/success/array_join_order.tup) share a union ID.
@@ -55,7 +64,7 @@ Compare [default](input/success/array_join_default.tup) with its
 ## Guarded array returns
 
 Start with [two guards](input/success/array_guard_multiple.tup) and its
-[dump](output/success/array_guard_multiple.txt). Each `guard@` identifies the
+[dump](snapshot/success/array_guard_multiple.txt). Each `guard@` identifies the
 condition and its own return value; the final `array_init` is the fallback.
 Use explicit `return` before a bare fallback literal: after `}` the parser
 can treat `[` as indexing the preceding expression.
@@ -76,7 +85,7 @@ can treat `[` as indexing the preceding expression.
 
 Compare [consumer first](input/success/array_forward_chain.tup) with
 [producer first](input/success/array_forward_reverse.tup). Both infer `[]Small`.
-The [first dump](output/success/array_forward_chain.txt) records `relay` before
+The [first dump](snapshot/success/array_forward_chain.txt) records `relay` before
 its consumer `keep`, then the calls from the later function bodies.
 
 - [Nested](input/success/array_forward_nested.tup), [siblings](input/success/array_forward_siblings.tup),
@@ -91,7 +100,7 @@ its consumer `keep`, then the calls from the later function bodies.
 
 Compare [a fixed result](input/success/array_direct_fixed.tup) with
 [explicit return](input/success/array_direct_explicit.tup). In the
-[nested dump](output/success/array_direct_generic.txt), the inner call feeds
+[nested dump](snapshot/success/array_direct_generic.txt), the inner call feeds
 `from_call=1`; only the outer call is `return_call=2`. No local is needed.
 See [named arguments](input/success/array_direct_named.tup),
 [saved versions](input/success/array_direct_version.tup),
@@ -106,7 +115,7 @@ Errors: [element](input/error/array_direct_element.tup), [length](input/error/ar
 ## Generic literals and concrete results
 
 Follow [the nested call](input/success/array_apply_nested.tup) into its
-[dump](output/success/array_apply_nested.txt): `keep` constructs one array,
+[dump](snapshot/success/array_apply_nested.txt): `keep` constructs one array,
 then `inspect` reads `from_call=1`. Compare [two generic calls](input/success/array_apply_chain.tup),
 [a local](input/success/array_apply_local.tup) and [a saved version](input/success/array_apply_mutable.tup).
 
@@ -122,7 +131,7 @@ then `inspect` reads `from_call=1`. Compare [two generic calls](input/success/ar
 ## Generic array parameters
 
 Start with [two nominal elements](input/success/array_generic_dynamic.tup).
-The [dump](output/success/array_generic_dynamic.txt) shows `types=[3]` and
+The [dump](snapshot/success/array_generic_dynamic.txt) shows `types=[3]` and
 `types=[4]` even though both use `I8`. Compare [a fixed array](input/success/array_generic_fixed.tup),
 [an alias and scalar](input/success/array_generic_alias.tup), [a computed local](input/success/array_generic_computed.tup),
 [a mutable local](input/success/array_generic_local.tup), [a generator](input/success/array_generic_provider.tup)
@@ -137,7 +146,7 @@ Negative cases: [length](input/error/array_generic_length.tup), [shape](input/er
 ## Replacing a mutable array with a call result
 
 In [snapshot](input/success/array_call_mut_snapshot.tup) and its
-[dump](output/success/array_call_mut_snapshot.txt), two `from_call` locals have
+[dump](snapshot/success/array_call_mut_snapshot.txt), two `from_call` locals have
 one `mutable_root@`. The second call and `inspect(saved)` read the first value;
 `inspect(values)` reads the second. The return refers to the saved value.
 Compare [nested calls](input/success/array_call_mut_chain.tup),
@@ -156,7 +165,7 @@ Errors: [shape](input/error/array_call_mut_shape.tup), [scalar](input/error/arra
 ## Binding the result of an array call
 
 Compare [reuse](input/success/array_call_local_reuse.tup) with its
-[dump](output/success/array_call_local_reuse.txt). One `array_local@` points
+[dump](snapshot/success/array_call_local_reuse.txt). One `array_local@` points
 to the producer via `from_call`. Both `inspect` arguments and `return_local@`
 refer to that one binding. Compare [an inferred alias](input/success/array_call_local_alias.tup),
 [chained locals](input/success/array_call_local_chain.tup), [distinct sites](input/success/array_call_local_distinct.tup),
@@ -173,7 +182,7 @@ Errors: [invalid initializer](input/error/array_call_local_range.tup),
 ## Nested calls with arrays
 
 Read the [chain](input/success/array_nested_call_chain.tup) alongside its
-[dump](output/success/array_nested_call_chain.txt). Only the innermost call
+[dump](snapshot/success/array_nested_call_chain.txt). Only the innermost call
 constructs the literal. `from_call=1` and `from_call=2` carry the two results.
 Compare [identical siblings](input/success/array_nested_call_siblings.tup),
 [a shared local](input/success/array_nested_call_local.tup), [mixed arguments](input/success/array_nested_call_mixed.tup),
@@ -187,7 +196,7 @@ Errors: [inner range](input/error/array_nested_call_range.tup), [ambiguity](inpu
 ## Starting a mutable binding from a local
 
 In [generator](input/success/array_capture_generator.tup), `first = mut indices`
-and `second = mut first` create independent bindings. In the [dump](output/success/array_capture_generator.txt),
+and `second = mut first` create independent bindings. In the [dump](snapshot/success/array_capture_generator.txt),
 the two `array_transfer@` entries have distinct roots but the same `source@`.
 Only one generator exists. Compare [later changes](input/success/array_capture_snapshot.tup),
 [computed source](input/success/array_capture_computed.tup), [fixed alias](input/success/array_capture_alias.tup),
@@ -201,7 +210,7 @@ Negative cases: [immutable source](input/error/array_capture_immutable.tup),
 ## Assigning one local array to another
 
 In [snapshot](input/success/array_transfer_snapshot.tup), `target = source`
-captures the old value of `source`. In the [dump](output/success/array_transfer_snapshot.txt),
+captures the old value of `source`. In the [dump](snapshot/success/array_transfer_snapshot.txt),
 `array_transfer@` connects the receiving `root@` to the captured `source@`;
 there is no new initializer for the assignment. Compare the [chain](input/success/array_transfer_chain.tup),
 [generator](input/success/array_transfer_generator.tup) and [fixed context](input/success/array_transfer_context.tup).
@@ -215,7 +224,7 @@ and [incompatible destinations](input/error/array_transfer_conflict.tup).
 ## Mutable array bindings
 
 Start with [snapshot](input/success/array_mut_snapshot.tup) and its
-[dump](output/success/array_mut_snapshot.txt). Each `array_local@` is a distinct
+[dump](snapshot/success/array_mut_snapshot.txt). Each `array_local@` is a distinct
 initializer. The shared `mutable_root@` identifies the initial binding that fixes
 the type. The two calls see different values; the return sees the saved one.
 [Restore](input/success/array_mut_restore.tup) swaps the call order without
@@ -232,7 +241,7 @@ creating a third initializer. Compare [contextual reassignment](input/success/ar
 ## When neither call decides alone
 
 [Shared shape](input/success/array_joint_shared.tup) accepts `Pair` or `List`
-at `pick`, and `Numbers` or `List` at `send`. In the [dump](output/success/array_joint_shared.txt)
+at `pick`, and `Numbers` or `List` at `send`. In the [dump](snapshot/success/array_joint_shared.txt)
 both calls refer to one `List` initializer. Compare [reversed order and inferred
 return](input/success/array_joint_reversed.tup), a [chain](input/success/array_joint_chain.tup)
 and [correlated arguments](input/success/array_joint_correlated.tup), where
@@ -260,7 +269,7 @@ A [different binding](input/error/array_multiuse_isolated.tup) or a
 ## Unused computed arrays
 
 Compare the identical initializers in [later use](input/success/array_unused_later.tup).
-In the [dump](output/success/array_unused_later.txt), only the second local is
+In the [dump](snapshot/success/array_unused_later.txt), only the second local is
 passed to `inspect`: its `1` is `Small`, while the unused local's `1` defaults to
 `Int`. [A returned alias](input/success/array_unused_return.tup) needs no `Int`
 declaration. [An alias without a consumer](input/success/array_unused_defaults.tup)
@@ -273,7 +282,7 @@ Unused bindings still report [an unknown element](input/error/array_unused_unkno
 ## Generator locals
 
 In the [dynamic example](input/success/array_generator_dynamic.tup), `n * 2`
-sets the count once, while `i * 2` computes each element. The [dump](output/success/array_generator_dynamic.txt)
+sets the count once, while `i * 2` computes each element. The [dump](snapshot/success/array_generator_dynamic.txt)
 keeps `capacity` and `generator` on the same local, even through an alias.
 Compare [fixed length](input/success/array_generator_fixed.tup), [reservation only](input/success/array_generator_reserve.tup)
 and an [inline call argument](input/success/array_generator_argument.tup).

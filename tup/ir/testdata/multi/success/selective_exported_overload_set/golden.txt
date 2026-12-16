@@ -1,43 +1,11 @@
-modules:
-  1 name=lib path=lib files=[1] imports=[]
-  2 name=main path=main files=[2] imports=[]
-source_files:
-  1 path=lib.tup module=lib constraints=[]
-  2 path=main.tup module=main constraints=[]
-primary_module:
-  id=2
-types:
-  1929379840 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379842 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[take:1,take:2,take:3]
-  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
-  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[]
-declarations:
-  1 scope=1 kind=2 name=take owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=0 declaration_origin_end=18 declaration_origin_derived_from=[]
-  2 scope=1 kind=2 name=take owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=19 declaration_origin_end=43 declaration_origin_derived_from=[]
-  3 scope=1 kind=2 name=take owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=44 declaration_origin_end=77 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=1 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=2 parameters=[{"x" 1929379840 storage=0 default=0}] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=true cast=false storage=0
-  3 declaration=3 parameters=[{"x" 1929379841 storage=0 default=0} {"y" 1929379842 storage=0 default=0}] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=true cast=false storage=0
-aliases:
-expressions:
-defaults:
-calls:
-import_aliases:
-  scope=2 name=pick module=1 declaration=0 source=2 overloads=[1 2] import_path="lib" export="take" origin_file=2 origin_start=1 origin_end=11
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
+# lib.tup
+take: fn() _ { 1 }
+# => result pending
+take: fn(x: any) _ { x }
+# => result pending
+take = fn(x: any, y: any) _ { x }
+# => result pending
 
-formatted_diagnostics:
+# main.tup
+(pick: take) = import("lib")
+# => pick refers to lib.take (2 overloads)

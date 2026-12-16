@@ -1,45 +1,11 @@
-modules:
-  1 name=lib path=lib files=[1] imports=[]
-  2 name=main path=main files=[2] imports=[]
-  3 name=other path=other files=[3] imports=[]
-source_files:
-  1 path=lib.tup module=lib constraints=[]
-  2 path=main.tup module=main constraints=[]
-  3 path=other.tup module=other constraints=[]
-primary_module:
-  id=2
-types:
-type_references:
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[first:1]
-  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
-  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[]
-  2147483651 module=3 parent=0 kind=5 initial=false origin_file=3 entries=[]
-  3 module=3 parent=2147483651 kind=1 initial=true origin_file=3 entries=[second:2]
-declarations:
-  1 scope=1 kind=2 name=first owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=0 declaration_origin_end=19 declaration_origin_derived_from=[]
-  2 scope=3 kind=2 name=second owner_type=0 exported=true declaration_origin_file=3 declaration_origin_path="other.tup" declaration_origin_start=0 declaration_origin_end=20 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=1 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=2 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
-aliases:
-expressions:
-defaults:
-calls:
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-  severity=3 code=IMPORT_NAME_DUPLICATE message=selective import name "local" already bound in this module origin_file=2 origin_path=main.tup origin_start=1 origin_end=13 canonical_module=0 canonical_declaration=0 import_path=lib import_candidates=[] import_search_roots=[] import_resolved_path=
-  severity=3 code=IMPORT_NAME_DUPLICATE message=selective import name "local" already bound in this module origin_file=2 origin_path=main.tup origin_start=32 origin_end=45 canonical_module=0 canonical_declaration=0 import_path=other import_candidates=[] import_search_roots=[] import_resolved_path=
+# lib.tup
+first: fn() _ { 1 }
 
-formatted_diagnostics:
-main.tup:1:2: error[IMPORT_NAME_DUPLICATE]: selective import name "local" already bound in this module
-main.tup:2:2: error[IMPORT_NAME_DUPLICATE]: selective import name "local" already bound in this module
+# main.tup
+(local: first) = import("lib")
+# => main.tup:1:2: error[IMPORT_NAME_DUPLICATE]: selective import name "local" already bound in this module
+(local: second) = import("other")
+# => main.tup:2:2: error[IMPORT_NAME_DUPLICATE]: selective import name "local" already bound in this module
+
+# other.tup
+second: fn() _ { 2 }

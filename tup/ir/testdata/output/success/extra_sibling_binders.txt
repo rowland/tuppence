@@ -1,47 +1,6 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  1929379840 kind=7 name=t declaration=1 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=7 name=t declaration=2 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379842 kind=7 name=t declaration=3 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379843 kind=7 name=u declaration=3 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
-  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
-  1610612738 scope=1 name=t type=1929379841 origin_file=1 generic_declaration=2
-  1610612739 scope=1 name=t type=1929379841 origin_file=1 generic_declaration=2
-  1610612740 scope=1 name=t type=1929379842 origin_file=1 generic_declaration=3
-  1610612741 scope=1 name=t type=1929379842 origin_file=1 generic_declaration=3
-  1610612742 scope=1 name=u type=1929379843 origin_file=1 generic_declaration=3
-  1610612743 scope=1 name=t type=1929379842 origin_file=1 generic_declaration=3
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[first:1,second:2,pick:3]
-declarations:
-  1 scope=1 kind=2 name=first owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=35 declaration_origin_derived_from=[]
-  2 scope=1 kind=2 name=second owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=36 declaration_origin_end=72 declaration_origin_derived_from=[]
-  3 scope=1 kind=2 name=pick owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=73 declaration_origin_end=126 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=1 parameters=[{"value" 1929379840 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-  2 declaration=2 parameters=[{"value" 1929379841 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-  3 declaration=3 parameters=[{"left" 1929379842 storage=0 default=0} {"right" 1929379842 storage=0 default=0} {"tag" 1929379843 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t u] any=false cast=false storage=0
-aliases:
-expressions:
-defaults:
-calls:
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-
-formatted_diagnostics:
+first[t] = fn(value: t) t { value }
+# => [t] (t) -> t
+second[t] = fn(value: t) t { value }
+# => [t] (t) -> t
+pick[t, u] = fn(left: t, right: t, tag: u) t { left }
+# => [t, u] (t, t, u) -> t

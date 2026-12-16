@@ -1,54 +1,15 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  3 kind=1 name=Small declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
-  4 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=true length=2
-  1929379840 kind=7 name=t declaration=5 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379842 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379843 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  2147483652 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
-  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
-  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Small:3,Pair:4,keep:5,sample:6,relay:7,make_list:8]
-declarations:
-  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=70 declaration_origin_end=94 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=95 declaration_origin_end=120 declaration_origin_derived_from=[]
-  4 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=121 declaration_origin_end=136 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=keep owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=137 declaration_origin_end=169 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=171 declaration_origin_end=198 declaration_origin_derived_from=[]
-  7 scope=1 kind=2 name=relay owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=199 declaration_origin_end=229 declaration_origin_derived_from=[]
-  8 scope=1 kind=2 name=make_list owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=230 declaration_origin_end=268 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=5 parameters=[{"xs" 1929379841 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-  2 declaration=6 parameters=[] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 return_call=1@189
-  3 declaration=7 parameters=[] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 return_call=2@216
-  4 declaration=8 parameters=[] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 return_call=3@251
-aliases:
-  declaration=4 target=4
-expressions:
-defaults:
-calls:
-  1 scope=1 callee=0 qualifier= name=relay curry=false overload_selectors=[] arguments=[]
-  2 scope=1 callee=0 qualifier= name=make_list curry=false overload_selectors=[] arguments=[]
-  3 scope=1 callee=0 qualifier= name=keep curry=false overload_selectors=[3] arguments=[:1929379843:literal=0:template=false:array owner=4 length=0 fill=false] array_generic=1 types=[3] deferred=false
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
+# Infer through direct calls even when the producer is declared last.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
 
-formatted_diagnostics:
+sample = fn() _ { relay() }
+# => result: []Small
+# => return relay() -> []Small
+relay = fn() _ { make_list() }
+# => result: []Small
+# => return make_list() -> []Small
+make_list = fn() _ { keep[Small]([]) }
+# => result: []Small
+# => return keep[Small]([]Small) -> []Small

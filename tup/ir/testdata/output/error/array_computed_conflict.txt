@@ -1,50 +1,11 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=true length=2
-  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612740 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,pair:3,list:4,sample:5,new:6]
-declarations:
-  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=72 declaration_origin_end=96 declaration_origin_derived_from=[]
-  3 scope=1 kind=2 name=pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=97 declaration_origin_end=132 declaration_origin_derived_from=[]
-  4 scope=1 kind=2 name=list owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=133 declaration_origin_end=167 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=169 declaration_origin_end=258 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=72 declaration_origin_end=96 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=3 parameters=[{"values" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379840] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=4 parameters=[{"values" 1929379841 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379841] generic_parameters=[] any=false cast=false storage=0
-  3 declaration=5 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0 array_local@208 type=1929379840 length=2 fill=false [2[ parameter:x:2]] [2 "1" ctor=4]
-  4 declaration=6 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
-aliases:
-expressions:
-defaults:
-calls:
-  1 scope=1 callee=0 qualifier= name=pair curry=false overload_selectors=[] arguments=[:1929379840:literal=0:template=false:array_ref owner=3 local@208]
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
-  severity=3 code=ARRAY_LOCAL_CONFLICT message=computed array already has a different array type origin_file=1 origin_path=main.tup origin_start=244 origin_end=256 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+# Either shape would work alone. One computed binding cannot have both.
+Int = type(internal.I64)
+pair = fn(values: [2]Int) Int { 1 }
+list = fn(values: []Int) Int { 2 }
 
-formatted_diagnostics:
-main.tup:9:5: error[ARRAY_LOCAL_CONFLICT]: computed array already has a different array type
+sample = fn(x: Int) Int {
+    values = [x, 1]
+    first = pair(values)
+    list(values)
+    # => main.tup:9:5: error[ARRAY_LOCAL_CONFLICT]: computed array already has a different array type
+}

@@ -1,45 +1,18 @@
-modules:
-  1 name=main path=main files=[1] imports=[]
-source_files:
-  1 path=main.tup module=main constraints=[]
-primary_module:
-  id=1
-types:
-  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
-  3 kind=1 name=Bool declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=BOOL
-  4 kind=1 name=Byte declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
-  1929379840 kind=7 name=t declaration=5 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
-type_references:
-  1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
-  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
-  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612739 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=5
-constructors:
-scopes:
-  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Bool:3,Byte:4,reduce:5]
-declarations:
-  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=74 declaration_origin_end=98 declaration_origin_derived_from=[]
-  3 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=99 declaration_origin_end=125 declaration_origin_derived_from=[]
-  4 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=126 declaration_origin_end=150 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=229 declaration_origin_end=409 declaration_origin_derived_from=[]
-bindings:
-functions:
-  1 declaration=5 parameters=[{"x" 1929379840 storage=0 default=0} {"zero" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-    requirement name=eq? parameters=[1929379840 1929379840] result=3 effect=1 origin_file=1 origin_start=177 origin_end=180
-    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=204 origin_end=207
-aliases:
-expressions:
-defaults:
-calls:
-import_aliases:
-literal_defaults:
-  int=0 int_constructor=0 float=0 float_constructor=0
-module_resolution:
-  program_root= search_paths=[]
-prolog:
-  enabled=false modules=[] architecture=
-diagnostics:
+# The tuple step preserves both carried types. Discard the scratch array.
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+Byte = type(internal.U8)
+Digits[a] = contract(
+    eq?[a] = fn(a, a) Bool
+    div[a] = fn(a, Int) a
+)
 
-formatted_diagnostics:
+reduce[t: Digits] = fn(x: t, zero: t, base: Int) t {
+    # => requires eq?(t, t) Bool
+    # => requires div(t, Int) t
+    _, result = for acc, n = (array(Byte, base), x); n != zero {
+        next = n / base
+        (acc, next)
+    }
+    result
+}
