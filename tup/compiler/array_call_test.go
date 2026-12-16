@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"os"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -459,5 +460,65 @@ func TestArrayCaptureRoots(t *testing.T) {
 	first.Site.End = replacement.Init.Origin.Primary.End
 	if p.Valid() {
 		t.Fatal("accepted a capture overlapping its own reassignment")
+	}
+}
+func TestNestedArrayResultEdges(t *testing.T) {
+	for _, name := range []string{"siblings", "chain", "overload", "local", "mixed", "scalar"} {
+		t.Run(name, func(t *testing.T) {
+			data, err := os.ReadFile("../ir/testdata/input/success/array_nested_call_" + name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := graph.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			expected := map[string][]int{"siblings": {1, 2}, "chain": {1, 2}, "overload": {1}, "local": {1, 3}, "mixed": {1}, "scalar": {1}}[name]
+			var edges []int
+			for _, call := range p.Calls {
+				if len(p.FindCallCandidates(call)) != 1 {
+					t.Fatal("unresolved call", call)
+				}
+				for _, arg := range call.Arguments {
+					if arg.FromCall.Valid() {
+						edges = append(edges, int(arg.FromCall))
+					}
+				}
+			}
+			if !slices.Equal(edges, expected) {
+				t.Fatal(edges, expected)
+			}
+			if name != "siblings" {
+				return
+			}
+			if len(p.Calls) != 3 {
+				t.Fatal(p.Calls)
+			}
+			args := p.Calls[2].Arguments
+			args[0].FromCall, args[1].FromCall = args[1].FromCall, args[0].FromCall
+			if p.Valid() {
+				t.Fatal("accepted swapped siblings")
+			}
+			args[0].FromCall = args[1].FromCall
+			if p.Valid() {
+				t.Fatal("accepted duplicate child")
+			}
+			args[1].FromCall = p.Calls[2].ID
+			if p.Valid() {
+				t.Fatal("accepted self reference")
+			}
+			args[1].FromCall = p.Calls[1].ID
+			if !p.Valid() {
+				t.Fatal("failed to restore call edges")
+			}
+			args[1].Type = p.Functions[1].Result
+			if p.Valid() {
+				t.Fatal("accepted wrong result type")
+			}
+		})
 	}
 }

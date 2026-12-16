@@ -1,0 +1,10 @@
+# Report the failing inner literal without an unsupported-argument cascade.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Int {
+    inspect(transform([1, 128]))
+}

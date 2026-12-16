@@ -174,6 +174,9 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		}
 		return CallArgument{Type: fn.Result}, true
 	case *ast.FunctionCall:
+		if arg, ok := p.nestedArrayArgument(scope, node); ok {
+			return arg, true
+		}
 		return p.parsedCallArgumentFromFunctionCall(scope, origin, node, enclosing)
 	default:
 		return CallArgument{}, false

@@ -135,6 +135,11 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 			}
 			continue
 		}
+		if len(result.Functions) == 0 && len(call.SelectorTypes) == 0 {
+			if d := p.nestedArrayMismatch(call); d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
+			}
+		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{
 				Severity: SeverityError,

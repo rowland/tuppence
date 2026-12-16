@@ -180,6 +180,12 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
 		if !argsOK {
+			// Do not report an unsupported parent for an already diagnosed argument.
+			for _, d := range p.Diagnostics {
+				if d.Severity == SeverityError && origin.Primary != d.Origin.Primary && origin.Primary.contains(d.Origin.Primary) {
+					return
+				}
+			}
 			if !site.bracketOverload && genericBody {
 				return
 			}

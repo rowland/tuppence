@@ -374,6 +374,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 	}
 	if winner == nil {
 		if failure == nil {
+			failure = p.nestedArrayMismatch(call)
+		}
+		if failure == nil {
 			return false, false
 		}
 		p.Diagnostics = append(p.Diagnostics, *failure)

@@ -652,6 +652,16 @@ recursive component cannot determine a result unambiguously, report the cycle an
 an annotation location. An annotation on one function may suffice to resolve the
 others. Do not infer an arbitrary union simply to terminate a cycle.
 
+### Nested array calls
+
+Visit arguments before their consumer. For a uniquely resolved concrete call
+that returns an array or consumes array evidence, `CallArgument.FromCall`
+identifies its already recorded result. Keep the child’s construction or local
+reference on the child alone. Equal source text at two different positions
+means two calls. Validate a preceding, single-use child in the same scope,
+contained in the parent, in argument order, with its actual result type.
+This does not use an outer formal to guess an ambiguous inner overload.
+
 ### Computed array constraints across calls
 
 For straight-line concrete calls, identify a computed local by function and

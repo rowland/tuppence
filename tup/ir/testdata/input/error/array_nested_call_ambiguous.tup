@@ -1,0 +1,14 @@
+# Both overloads return Pair. The consumer cannot settle the input shape.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+List = []Small
+choose[Pair, List] = fn(values: List) Pair { [1, 2] }
+choose[Pair, Pair] = fn(values: Pair) Pair { values }
+
+sample = fn() Int {
+    inspect(choose([1, 2]))
+}

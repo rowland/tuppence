@@ -1,0 +1,71 @@
+package ir
+
+import "github.com/rowland/tuppence/tup/ast"
+
+// The parsed-call walk visits arguments before their consumer. Reuse the
+// exact published child, never a second lowering of its array expressions.
+func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node *ast.FunctionCall) (CallArgument, bool) {
+	span := parsedFunctionOriginNode(node, p.SourceFiles).Primary
+	if !span.Valid() {
+		return CallArgument{}, false
+	}
+	for i := len(p.Calls) - 1; i >= 0; i-- {
+		child := p.Calls[i]
+		if child.Scope != scope || child.Origin.Primary != span {
+			continue
+		}
+		result, ok := p.arrayCallResult(child)
+		if !ok {
+			return CallArgument{}, false
+		}
+		return CallArgument{Type: result, FromCall: child.ID}, true
+	}
+	return CallArgument{}, false
+}
+
+// Only concrete completed calls are values here. A scalar result still
+// needs an edge when the child consumes an array, e.g. next(size([x])).
+func (p IndexedProgram) arrayCallResult(child CallExpr) (TypeID, bool) {
+	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
+		return 0, false
+	}
+	candidates := p.FindCallCandidatesWithResolution(child)
+	if candidates.OverloadAmbiguity != nil || len(candidates.Functions) != 1 {
+		return 0, false
+	}
+	fn, ok := p.Functions.Find(candidates.Functions[0])
+	if !ok || fn.Generic || fn.ResultPending || !fn.Result.Valid() {
+		return 0, false
+	}
+	if t, ok := p.Types.Find(fn.Result); ok && t.Kind == TypeArray {
+		return fn.Result, true
+	}
+	for _, arg := range child.Arguments {
+		if arg.Array != nil || arg.FromCall.Valid() {
+			return fn.Result, true
+		}
+	}
+	return 0, false
+}
+
+func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgument, after uint32) bool {
+	span := child.Origin.Primary
+	if span.Start < after || child.Scope != parent.Scope || span == parent.Origin.Primary || !parent.Origin.Primary.contains(span) {
+		return false
+	}
+	result, ok := p.arrayCallResult(child)
+	return ok && result == arg.Type
+}
+
+func (p IndexedProgram) nestedArrayMismatch(call CallExpr) *Diagnostic {
+	for _, arg := range call.Arguments {
+		if !arg.FromCall.Valid() {
+			continue
+		}
+		if typ, ok := p.Types.Find(arg.Type); ok && typ.Kind == TypeArray {
+			d := parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the nested array result")
+			return &d
+		}
+	}
+	return nil
+}

@@ -1,0 +1,12 @@
+# A sibling literal cannot hide an incompatible nested result.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+compare = fn(left: []Small, right: Pair) Int { 1 }
+
+sample = fn() Int {
+    compare(transform([1, 2]), [3, 4])
+}

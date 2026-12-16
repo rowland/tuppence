@@ -290,6 +290,9 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
+			if argument.FromCall.Valid() {
+				fmt.Fprintf(&out, ":from_call=%d", argument.FromCall)
+			}
 			if a := argument.Array; a != nil && a.Local != 0 {
 				fmt.Fprintf(&out, ":array_ref owner=%d local@%d", a.Owner, a.Local)
 			} else if a != nil && a.Init != nil {

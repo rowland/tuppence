@@ -18,6 +18,20 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Nested calls with arrays
+
+Read the [chain](input/success/array_nested_call_chain.tup) alongside its
+[dump](output/success/array_nested_call_chain.txt). Only the innermost call
+constructs the literal. `from_call=1` and `from_call=2` carry the two results.
+Compare [identical siblings](input/success/array_nested_call_siblings.tup),
+[a shared local](input/success/array_nested_call_local.tup), [mixed arguments](input/success/array_nested_call_mixed.tup),
+[outer overload selection](input/success/array_nested_call_overload.tup) and
+[a scalar result](input/success/array_nested_call_scalar.tup).
+
+Errors: [inner range](input/error/array_nested_call_range.tup), [ambiguity](input/error/array_nested_call_ambiguous.tup),
+[wrong outer shape](input/error/array_nested_call_shape.tup) and
+[wrong shape beside a literal](input/error/array_nested_call_mixed_shape.tup).
+
 ## Starting a mutable binding from a local
 
 In [generator](input/success/array_capture_generator.tup), `first = mut indices`

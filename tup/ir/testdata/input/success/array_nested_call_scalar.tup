@@ -1,0 +1,12 @@
+# The scalar result of a call taking an array can feed another call.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+next = fn(n: Int) Int { n }
+
+sample = fn() Int {
+    next(inspect([1, 2]))
+}

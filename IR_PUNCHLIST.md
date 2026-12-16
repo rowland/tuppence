@@ -21,6 +21,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   separately from the destination's mutable root (`array_transfer_*`).
 - [x] Introduce a mutable array from another local. A transfer whose root is
   its own site captures the existing initializer (`array_capture_*`).
+- [x] Connect concrete nested array calls to their argument consumers with
+  checked expression IDs (`array_nested_call_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

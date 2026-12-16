@@ -4,6 +4,7 @@ import "strings"
 
 // CallArgument describes one positional or named argument in source order.
 type CallArgument struct {
+	FromCall                 ExprID // Already evaluated nested call, distinct from array construction.
 	Array                    *ArrayOperand
 	Name                     string
 	Ordinal                  *int
@@ -23,6 +24,9 @@ type CallArgument struct {
 // Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if a.FromCall.Valid() && (!a.Type.Valid() || a.Array != nil) {
+		return false
+	}
 	if v := a.Array; v != nil && (!v.Owner.Valid() || !a.Type.Valid() || (v.Local != 0) == (v.Init != nil)) {
 		return false
 	}

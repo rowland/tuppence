@@ -1,0 +1,14 @@
+# The fixed child result selects the matching outer overload.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+List = []Small
+pick[Int, List] = fn(values: List) Int { 2 }
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+
+sample = fn() Int {
+    pick(transform([1, 2]))
+}

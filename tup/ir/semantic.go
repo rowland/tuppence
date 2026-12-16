@@ -704,7 +704,9 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
-	for _, call := range p.Calls {
+	availableResults := map[ExprID]int{}
+	for index, call := range p.Calls {
+		availableResults[call.ID] = index
 		scope, ok := p.Scopes.Find(call.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, call.Origin) {
 			return false
@@ -742,7 +744,20 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		seenTypes := make(map[TypeID]bool)
+		var childEnd uint32
 		for _, argument := range call.Arguments {
+			if id := argument.FromCall; id.Valid() {
+				childIndex, ok := availableResults[id]
+				if !ok || childIndex >= index {
+					return false
+				}
+				child := p.Calls[childIndex]
+				if !p.validNestedResult(call, child, argument, childEnd) {
+					return false
+				}
+				delete(availableResults, id)
+				childEnd = child.Origin.Primary.End
+			}
 			if argument.Array != nil && !p.validArrayOperand(call, argument) {
 				return false
 			}

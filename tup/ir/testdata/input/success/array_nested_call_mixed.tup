@@ -1,0 +1,12 @@
+# One outer argument is a nested result, the other a contextual literal.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+compare = fn(left: Pair, right: Pair) Int { 1 }
+
+sample = fn() Int {
+    compare(transform([1, 2]), [3, 4])
+}
