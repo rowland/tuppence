@@ -1,0 +1,10 @@
+# A shared template is checked independently at each exit.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool) []Small {
+    seed = [1, 127]
+    if stop { return seed }
+    seed
+}

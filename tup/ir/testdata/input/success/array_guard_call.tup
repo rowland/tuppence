@@ -1,0 +1,10 @@
+# Only the taken branch invokes the nested producer.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+sample = fn(stop: Bool) []Small {
+    if stop { return keep(keep(Small[1])) }
+    keep[Small]([])
+}

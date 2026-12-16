@@ -18,6 +18,26 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Guarded array returns
+
+Start with [two guards](input/success/array_guard_multiple.tup) and its
+[dump](output/success/array_guard_multiple.txt). Each `guard@` identifies the
+condition and its own return value; the final `array_init` is the fallback.
+Use explicit `return` before a bare fallback literal: after `}` the parser
+can treat `[` as indexing the preceding expression.
+
+- Construction: [empty](input/success/array_guard_empty.tup), [fixed fill](input/success/array_guard_fixed.tup),
+  [generator](input/success/array_guard_generator.tup), [template](input/success/array_guard_template.tup),
+  [inference](input/success/array_guard_inferred.tup).
+- Identity: [parameter](input/success/array_guard_parameter.tup), [computed](input/success/array_guard_computed.tup),
+  [snapshot](input/success/array_guard_snapshot.tup), [nested call](input/success/array_guard_call.tup),
+  [prior producer](input/success/array_guard_call_local.tup), [forward call](input/success/array_guard_forward.tup).
+- Errors: [condition](input/error/array_guard_condition.tup), [bare return](input/error/array_guard_bare.tup),
+  [range](input/error/array_guard_range.tup), [length](input/error/array_guard_length.tup),
+  [prefix](input/error/array_guard_prefix.tup), [call](input/error/array_guard_wrong.tup),
+  [scalar](input/error/array_guard_scalar.tup), [nonarray result](input/error/array_guard_nonarray.tup),
+  [fallback literal](input/error/array_guard_tail.tup), [fallback call](input/error/array_guard_tail_call.tup).
+
 ## Forward array inference
 
 Compare [consumer first](input/success/array_forward_chain.tup) with

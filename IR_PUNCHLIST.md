@@ -35,6 +35,10 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   the enclosing result without a synthetic local (`array_direct_*`).
 - [x] Infer array results across forward dependencies in nested call arguments
   and local versions without publishing speculative calls (`array_forward_*`).
+- [x] Retain ordered single-parameter guard exits with direct array values,
+  local versions, parameters or call results (`array_guard_*`).
+- [ ] Distinguish a bare final array literal after a guard from postfix indexing
+  of the conditional; use explicit `return [1, 2]` in the meantime.
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

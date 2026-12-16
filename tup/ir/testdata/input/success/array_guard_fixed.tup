@@ -1,0 +1,9 @@
+# Both exits construct the declared pair; only the prefixed seed fills.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool) Pair {
+    if stop { return Pair[0] }
+    return [1, 2]
+}

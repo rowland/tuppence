@@ -175,6 +175,23 @@ func (p IndexedProgram) Dump() string {
 		for _, transfer := range function.ArrayTransfers {
 			fmt.Fprintf(&out, " array_transfer@%d root@%d source@%d", transfer.Site.Start, transfer.Root, transfer.Source)
 		}
+		for _, g := range function.ArrayGuards {
+			fmt.Fprintf(&out, " guard@%d if=%s return@%d type=%d", g.Site.Start, g.Condition, g.Value.Start, g.Type)
+			switch {
+			case g.Init != nil:
+				fmt.Fprintf(&out, " length=%d fill=%t", g.Init.Length, g.Init.Fill)
+				dumpGenerator(&out, g.Init)
+				for _, e := range g.Init.Elements {
+					dumpArrayElement(&out, e)
+				}
+			case g.Call.Valid():
+				fmt.Fprintf(&out, " from_call=%d", g.Call)
+			case g.Local != 0:
+				fmt.Fprintf(&out, " local@%d", g.Local)
+			default:
+				fmt.Fprintf(&out, " parameter=%s", g.Parameter)
+			}
+		}
 		if ret := function.ArrayReturn; ret != nil {
 			fmt.Fprintf(&out, " return_call=%d@%d", ret.Call, ret.Site.Start)
 		}

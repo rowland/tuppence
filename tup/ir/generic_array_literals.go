@@ -65,22 +65,7 @@ func (p *IndexedProgram) lowerGenericArrays(call *CallExpr, fn, owner Function, 
 	}) {
 		return mismatch()
 	}
-	allocate := signatureTypeAllocator(p.Types)
-	add := func(t Type) TypeID {
-		if id := p.Types.bodyShape(t); id.Valid() {
-			return id
-		}
-		if t.Kind == TypeTuple {
-			for _, old := range p.Types {
-				if old.Kind == TypeTuple && !old.Declaration.Valid() && old.Application == nil && slices.Equal(old.Elements, t.Elements) && slices.Equal(old.ElementNames, t.ElementNames) && slices.Equal(old.ElementDefaults, t.ElementDefaults) {
-					return old.ID
-				}
-			}
-		}
-		t.ID = allocate()
-		p.Types = append(p.Types, t)
-		return t.ID
-	}
+	add := p.callBodyAllocator()
 	b := arrayBuilder{p: p, owner: owner, scope: call.Scope, add: add, cache: arrayConstructors{}}
 	bindings := genericArgumentMatch{TypeArguments: make([]TypeID, len(fn.GenericParameters))}
 	if len(call.SelectorTypes) > 0 && len(call.SelectorTypes) != len(bindings.TypeArguments) {
@@ -206,4 +191,22 @@ func (p IndexedProgram) genericArrayResult(call CallExpr, fn Function, result Ca
 	}
 	id := p.Types.bodyShape(shape)
 	return id, id.Valid()
+}
+func (p *IndexedProgram) callBodyAllocator() func(Type) TypeID {
+	allocate := signatureTypeAllocator(p.Types)
+	return func(t Type) TypeID {
+		if id := p.Types.bodyShape(t); id.Valid() {
+			return id
+		}
+		if t.Kind == TypeTuple {
+			for _, old := range p.Types {
+				if old.Kind == TypeTuple && !old.Declaration.Valid() && old.Application == nil && slices.Equal(old.Elements, t.Elements) && slices.Equal(old.ElementNames, t.ElementNames) && slices.Equal(old.ElementDefaults, t.ElementDefaults) {
+					return old.ID
+				}
+			}
+		}
+		t.ID = allocate()
+		p.Types = append(p.Types, t)
+		return t.ID
+	}
 }

@@ -669,6 +669,17 @@ an array result, resolve the declaration-owned element binder from the unique
 non-deferred candidate. Reuse a matching concrete array ID; two signature
 IDs with the same length, fixed flag and element ID require no cast.
 
+### Guarded array returns
+
+For a single-arm `if flag { return value }` statement, keep `flag` as a
+formal name and record the guard and value spans. `ArrayGuard` carries one
+initializer, earlier local version, formal or completed call. A guard uses
+only bindings visible at that statement. Its initializer or call is on the
+taken path, not an unconditional initializer. The call table remains a list
+of semantic sites, not an execution schedule. Declared array results supply
+literal context. Matching inferred exits are checked independently; joining
+different inferred types, general conditions and runtime cleanup remain open.
+
 ### Direct array call returns
 
 `return_call=ID@offset` links a final call (with or without `return`) to

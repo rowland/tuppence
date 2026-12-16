@@ -1,0 +1,11 @@
+# The guard returns a prior producer; the fallback makes another call.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+sample = fn(stop: Bool) []Small {
+    values = keep(Small[1])
+    if stop { return values }
+    keep(values)
+}

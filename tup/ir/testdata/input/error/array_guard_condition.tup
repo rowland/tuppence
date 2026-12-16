@@ -1,0 +1,9 @@
+# An unresolved condition is not a checked guard.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn() []Small {
+    if absent { return [1] }
+    return []
+}

@@ -110,6 +110,7 @@ type Function struct {
 	BodyTuple      *TupleBody
 	ArrayLocals    []ArrayLocal
 	ArrayTransfers []ArrayTransfer
+	ArrayGuards    []ArrayGuard
 	ArrayReturn    *ArrayCallReturn // Direct call, not a named local or a constructor.
 	ReturnedArray  uint32           // Initializer offset within this function, zero for non-local results.
 	BodyArray      *ArrayInit       // Direct array construction, not a sequence of appends.

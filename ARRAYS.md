@@ -125,7 +125,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   (`array_direct_*`, TestDirectArrayCallReturns).
 - [x] A3r. Infer later array producers before checking nested consumers,
   aliases and mutable assignments (`array_forward_*`, TestForwardArrayConsumers).
-- [ ] A3s. Check array-valued early returns in guards, then nested blocks and
+- [x] A3s. Check direct array returns in single-arm parameter guards,
+  including declared array context and matching inferred shapes. Review
+  `array_guard_*` and TestArrayGuardReturns.
+- [ ] A3t. Join distinct inferred exit types without retargeting literals.
+  Extend guard conditions and nested blocks, then address
   contextual constructors. Check fixed conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.

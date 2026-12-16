@@ -542,7 +542,7 @@ func (p IndexedProgram) Valid() bool {
 		validOperationTerm := func(id TypeID) bool {
 			return id == function.Result && produced[id] || p.validTypeForGenericOwner(id, function.Declaration, seenTypes, false)
 		}
-		if !p.validArrayLocals(function, declaration.Scope) {
+		if !p.validArrayLocals(function, declaration.Scope) || !p.validArrayGuards(function, declaration.Scope) {
 			return false
 		}
 		if function.BodyArray != nil && !p.validArrayReturn(function, declaration.Scope) {
@@ -771,6 +771,14 @@ func (p IndexedProgram) Valid() bool {
 	}
 	// Nested arguments already consumed their child results.
 	for _, fn := range p.Functions {
+		for _, guard := range fn.ArrayGuards {
+			if guard.Call.Valid() {
+				if _, ok := availableResults[guard.Call]; !ok {
+					return false
+				}
+				delete(availableResults, guard.Call)
+			}
+		}
 		if ret := fn.ArrayReturn; ret != nil {
 			if _, ok := availableResults[ret.Call]; !ok {
 				return false

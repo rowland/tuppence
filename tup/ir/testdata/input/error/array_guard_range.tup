@@ -1,0 +1,10 @@
+# The second guard cannot construct an out-of-range Small.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(a: Bool, b: Bool) []Small {
+    if a { return [] }
+    if b { return [128] }
+    return [1]
+}

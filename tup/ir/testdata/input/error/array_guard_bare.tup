@@ -1,0 +1,9 @@
+# A bare return cannot satisfy an array result.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool) []Small {
+    if stop { return }
+    return []
+}

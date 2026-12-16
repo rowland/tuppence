@@ -1,0 +1,11 @@
+# The guard sees the current version, not its later replacement.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool) []Small {
+    values = mut Small[1]
+    if stop { return values }
+    values = [2]
+    values
+}

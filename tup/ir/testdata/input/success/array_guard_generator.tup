@@ -1,0 +1,9 @@
+# The generator belongs to the guard, not the unconditional path.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool, n: Int) []Int {
+    if stop { return array(Int, n) { it } }
+    return []
+}

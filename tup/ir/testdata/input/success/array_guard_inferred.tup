@@ -1,0 +1,9 @@
+# Matching inferred exits use a single dynamic array type.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool) _ {
+    if stop { return Small[1] }
+    Small[2, 3]
+}

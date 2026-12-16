@@ -1,0 +1,10 @@
+# A guard provides the element context for a computed local.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool, x: Small) []Small {
+    xs = [x, 127]
+    if stop { return xs }
+    return []
+}

@@ -1,0 +1,9 @@
+# A typed prefix fixes the wrong nominal element.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(stop: Bool) []Small {
+    if stop { return Int[1] }
+    return []
+}

@@ -255,6 +255,12 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	for index, stmt := range body.Statements {
 		if len(definitions) > 0 {
 			walkParsedCallSites(stmt, visit)
+			if _, ret := arrayGuardReturn(stmt); ret != nil {
+				if t, ok := b.p.Types.Find(b.owner.Result); ok && t.Kind == TypeArray {
+					mark("", locals.source(ret.Expression))
+					walkParsedCallExpression(ret.Expression, visit)
+				}
+			}
 		}
 		def, code := locals.observe(stmt, b.owner)
 		if code != "" {

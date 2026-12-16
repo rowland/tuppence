@@ -107,6 +107,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	for index, stmt := range declaration.Body.Body.Statements {
 		before := len(p.Diagnostics)
+		if !genericBody && p.collectArrayGuard(body, stmt, locals, visit) {
+			continue
+		}
 		walkParsedCallSites(stmt, visit)
 		if !p.observeArrayCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:]) {
 			locals.observe(stmt, irFn)
@@ -114,6 +117,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	tail := declaration.Body.Body.Expression
 	first := len(p.Calls)
+	beforeTail := len(p.Diagnostics)
 	walkParsedCallExpression(tail, visit)
 	if ret, ok := tail.(*ast.ReturnExpression); ok {
 		tail = ret.Expression
@@ -129,6 +133,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	} else {
 		p.returnArrayCallLocal(irFn, locals, tail)
+	}
+	if len(p.Diagnostics) == beforeTail {
+		p.checkGuardTail(p.Functions[body.index], tail, callScope)
 	}
 }
 

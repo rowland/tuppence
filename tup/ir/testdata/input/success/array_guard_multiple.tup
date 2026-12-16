@@ -1,0 +1,10 @@
+# Check each exit in source order; the last return is unconditional.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+sample = fn(first: Bool, second: Bool) []Small {
+    if first { return [1] }
+    if second { return [2] }
+    return [3]
+}
