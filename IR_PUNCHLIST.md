@@ -20,9 +20,11 @@ implementation, focused tests, and readable dumps or diagnostics are present.
 - [x] Resolve declared tuple shorthand and explicit `new` against the same
   overloads. `tuple_storage_defaults` shows both plans; `tuple_short_*`
   covers aliases, labels, missing fields, range and direct result errors.
-- [ ] Anchor `TYPE_EXPANSION` and missing composed contract targets on the
-  offending reference rather than 1:1. Use nominal names for missing tuple
-  providers. Audit remaining source paths in call resolution and lookup.
+- [x] Locate generic expansion and missing contract targets on the type
+  reference, duplicate fields on the repeated label, and name declared tuple
+  types in operation errors. Distinguish out-of-range integer defaults from
+  missing numeric constructors (`tuple_no_numeric_constructor`).
+- [ ] Audit remaining source paths in call resolution and lookup.
 
 ## Array integration coverage
 

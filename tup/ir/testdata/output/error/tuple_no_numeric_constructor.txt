@@ -1,0 +1,3 @@
+Int = type(internal.BOOL)
+Row = type(value: 1)
+# => main.tup:2:19: error[TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE]: configured integer field default constructor is unavailable

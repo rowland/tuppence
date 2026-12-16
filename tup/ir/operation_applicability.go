@@ -26,6 +26,9 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 		if typ.Name != "" {
 			return typ.Name
 		}
+		if decl, ok := p.typeDeclaration(typ); ok {
+			return decl.Name
+		}
 		return fmt.Sprintf("type #%d", typ.ID)
 	}
 	result, ok := concrete(requirement.Result)

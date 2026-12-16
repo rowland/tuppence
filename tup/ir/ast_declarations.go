@@ -395,6 +395,14 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		defaultView.ensureStorageConstructorFrom(defaultType, collected.constructorFloor)
 		constructor, ok := defaultView.defaultLiteralConstructor(call, argument, defaultType)
 		if !ok {
+			if argument.Literal == LiteralInteger {
+				typ, _ := defaultView.Types.Find(defaultType)
+				storage := typ.Representation
+				if _, numeric := SelectLiteralStorage(LiteralInteger, []StorageKind{storage}); numeric && !argument.LiteralApplicability.Allows(false, storage) {
+					p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_OUT_OF_RANGE", Message: fmt.Sprintf("field default %s does not fit %s (%s)", literalText, typ.Name, storage.ScalarName()), Origin: pending.Origin})
+					return false
+				}
+			}
 			message := "configured integer field default constructor is unavailable"
 			if argument.Literal == LiteralFloat {
 				message = "configured float field default constructor is unavailable"

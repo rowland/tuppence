@@ -1,0 +1,2 @@
+Int = type(internal.BOOL)
+Row = type(value: 1)

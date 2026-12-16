@@ -66,7 +66,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=GENERIC_OPERATION_MISSING message=missing required operation int(type #3) -> Int origin_file=1 origin_path=main.tup origin_start=388 origin_end=401 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=GENERIC_OPERATION_MISSING message=missing required operation int(Word) -> Int origin_file=1 origin_path=main.tup origin_start=388 origin_end=401 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:14:46: error[GENERIC_OPERATION_MISSING]: missing required operation int(type #3) -> Int
+main.tup:14:46: error[GENERIC_OPERATION_MISSING]: missing required operation int(Word) -> Int

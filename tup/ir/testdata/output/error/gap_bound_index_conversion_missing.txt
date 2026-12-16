@@ -12,4 +12,4 @@ read[t: Convertible] = fn(s: String, i: t, fallback: Byte) Byte {
 }
 index = fn(s: String, n: Int) !Byte { internal.index(s.0, n.0) }
 use = fn(s: String, i: Word, b: Byte) Byte { read(s, i, b) }
-# => main.tup:14:46: error[GENERIC_OPERATION_MISSING]: missing required operation int(type #3) -> Int
+# => main.tup:14:46: error[GENERIC_OPERATION_MISSING]: missing required operation int(Word) -> Int

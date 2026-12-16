@@ -1289,6 +1289,11 @@ func nextFunctionID(functions FunctionTable) FunctionID {
 }
 
 func parsedFunctionOriginNode(node ast.Node, files SourceFileTable) Origin {
+	// GenericType can be a spanless wrapper. Its base names the application
+	// in the correct source file, even for a nested or imported declaration.
+	if g, ok := node.(*ast.GenericType); ok && g != nil && g.BaseType != nil && g.Pos().Filename == "" {
+		node = g.BaseType
+	}
 	if node == nil {
 		return Origin{}
 	}

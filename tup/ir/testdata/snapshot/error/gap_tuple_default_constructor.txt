@@ -25,7 +25,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE message=configured integer field default constructor is unavailable origin_file=1 origin_path=main.tup origin_start=46 origin_end=49 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TYPE_DEFAULT_OUT_OF_RANGE message=field default 128 does not fit Int (I8) origin_file=1 origin_path=main.tup origin_start=46 origin_end=49 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:2:23: error[TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE]: configured integer field default constructor is unavailable
+main.tup:2:23: error[TYPE_DEFAULT_OUT_OF_RANGE]: field default 128 does not fit Int (I8)

@@ -25,7 +25,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=TUPLE_FIELD_NAMES_INVALID message=tuple field names must be unique origin_file=1 origin_path=main.tup origin_start=0 origin_end=26 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TUPLE_FIELD_NAMES_INVALID message=tuple field names must be unique origin_file=1 origin_path=main.tup origin_start=21 origin_end=22 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:1:1: error[TUPLE_FIELD_NAMES_INVALID]: tuple field names must be unique
+main.tup:1:22: error[TUPLE_FIELD_NAMES_INVALID]: tuple field names must be unique

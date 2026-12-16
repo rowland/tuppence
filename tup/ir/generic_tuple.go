@@ -88,8 +88,12 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 	for _, pending := range batch.templates {
 		typ, _ := p.Types.Find(pending.id)
 		tuple := pending.declaration.RHS.(*ast.TypeTuple).TupleType
-		if invalidTupleElementName(parsedTupleElementNames(tuple)) >= 0 {
-			return tupleError(typ.Origin, "TUPLE_FIELD_NAMES_INVALID", "tuple field names must be unique")
+		if i := invalidTupleElementName(parsedTupleElementNames(tuple)); i >= 0 {
+			origin := typ.Origin
+			if field, ok := tuple.Members[i].(*ast.LabeledTupleTypeMember); ok && field.Identifier != nil {
+				origin = parsedFunctionOriginNode(field.Identifier, p.SourceFiles)
+			}
+			return tupleError(origin, "TUPLE_FIELD_NAMES_INVALID", "tuple field names must be unique")
 		}
 		for _, m := range tuple.Members {
 			var name string
