@@ -1,0 +1,9 @@
+# A later named argument binds the shared element before the empty literal.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+choose[t] = fn(a: []t, b: []t) []t { a }
+
+sample = fn(xs: []Small) Int { inspect(choose([], b: xs)) }

@@ -1651,6 +1651,13 @@ parameters must agree with the inferred element type. An alias for `Small`
 agrees; a distinct type with identical storage does not. A bound on `t` is
 checked against the element type.
 
+`keep[Small]([])` constructs an empty `[]Small`. An established argument type
+can supply the same context: given `choose[t] = fn(a: []t, b: []t) []t { a }`
+and `xs: []Small`, `choose([], b: xs)` also constructs an empty `[]Small`.
+Without an element constraint, `keep([1, 2])` uses the ordinary integer
+default and `keep([])` has insufficient information. The result of
+`keep(Small[1, 2])` is a concrete `[]Small`, not another literal template.
+
 Each top-level generic type parameter has at most one effective contract.
 Without an explicit bound, the effective contract comes from the function
 body. With an explicit bound, the declared contract is the effective contract:

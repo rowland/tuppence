@@ -13,7 +13,11 @@ type arrayBuilder struct {
 }
 
 func (b arrayBuilder) infer(lit *ast.ArrayLiteral, a *ArrayInit) TypeID {
-	t := Type{Kind: TypeArray, Origin: a.Origin}
+	return b.inferShape(lit, a, Type{})
+}
+
+func (b arrayBuilder) inferShape(lit *ast.ArrayLiteral, a *ArrayInit, shape Type) TypeID {
+	t := Type{Kind: TypeArray, Origin: a.Origin, FixedLength: shape.FixedLength, Length: shape.Length}
 	if lit.ArrayType != nil {
 		var ref *ast.TypeReference
 		switch prefix := lit.ArrayType.(type) {

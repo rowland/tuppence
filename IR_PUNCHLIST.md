@@ -29,6 +29,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   replacement reads the preceding value and keeps its root (`array_call_mut_*`).
 - [x] Bind generic array elements from typed actuals and check operation
   requirements on the nominal element (`array_generic_*`).
+- [x] Contextualize generic array literals and carry concrete results through
+  nested calls and named versions (`array_apply_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

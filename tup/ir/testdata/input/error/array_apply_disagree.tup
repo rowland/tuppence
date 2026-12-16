@@ -1,0 +1,7 @@
+# A prefix cannot override an explicit binder.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() Int { inspect(keep[Small](Int[1, 2])) }

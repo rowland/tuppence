@@ -34,8 +34,11 @@ func (p IndexedProgram) arrayCallResult(child CallExpr) (TypeID, bool) {
 		return 0, false
 	}
 	fn, ok := p.Functions.Find(candidates.Functions[0])
-	if !ok || fn.Generic || fn.ResultPending || !fn.Result.Valid() {
+	if !ok || fn.ResultPending || !fn.Result.Valid() {
 		return 0, false
+	}
+	if fn.Generic {
+		return p.genericArrayResult(child, fn, candidates)
 	}
 	if t, ok := p.Types.Find(fn.Result); ok && t.Kind == TypeArray {
 		return fn.Result, true

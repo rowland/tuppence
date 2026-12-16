@@ -159,6 +159,11 @@ func (b arrayBuilder) buildSource(expr ast.Expression, target TypeID) (TypeID, *
 }
 
 func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *ArrayInit, *Diagnostic) {
+	return builder.buildShape(lit, id, Type{})
+}
+
+// A generic formal can fix the outer shape without fixing the element.
+func (builder arrayBuilder) buildShape(lit *ast.ArrayLiteral, id TypeID, shape Type) (TypeID, *ArrayInit, *Diagnostic) {
 	p, scope := builder.p, builder.scope
 	a := &ArrayInit{Origin: parsedFunctionOriginNode(lit, p.SourceFiles), Length: uint64(len(lit.Elements))}
 	fail := func(code, msg string, at Origin) *Diagnostic {
@@ -169,7 +174,7 @@ func (builder arrayBuilder) build(lit *ast.ArrayLiteral, id TypeID) (TypeID, *Ar
 		if lit.ArrayType == nil && len(lit.Elements) == 0 {
 			return 0, nil, fail("ARRAY_ELEMENT_UNKNOWN", "empty array needs an element type", a.Origin)
 		}
-		id = builder.infer(lit, a)
+		id = builder.inferShape(lit, a, shape)
 		if !id.Valid() {
 			// Inference retains the successful prefix, so its length identifies
 			// the failing element. Prefix/type lookup failures have no such list.

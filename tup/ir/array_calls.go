@@ -396,6 +396,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 		return true, true
 	}
 	if winner == nil {
+		if p.recordGenericArrayLiterals(call, fn, literals, computed) {
+			return true, false
+		}
 		if failure == nil {
 			failure = p.nestedArrayMismatch(call)
 		}

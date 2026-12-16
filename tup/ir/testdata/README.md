@@ -18,6 +18,22 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Generic literals and concrete results
+
+Follow [the nested call](input/success/array_apply_nested.tup) into its
+[dump](output/success/array_apply_nested.txt): `keep` constructs one array,
+then `inspect` reads `from_call=1`. Compare [two generic calls](input/success/array_apply_chain.tup),
+[a local](input/success/array_apply_local.tup) and [a saved version](input/success/array_apply_mutable.tup).
+
+- Context: [explicit](input/success/array_apply_explicit.tup), [later argument](input/success/array_apply_later.tup),
+  [scalar](input/success/array_apply_scalar.tup), [default](input/success/array_apply_default.tup),
+  [template](input/success/array_apply_template.tup), [bounded](input/success/array_apply_bound.tup),
+  [fixed](input/success/array_apply_fixed.tup), [inferred pair](input/success/array_apply_inferred_pair.tup).
+- Diagnostics: [empty](input/error/array_apply_empty.tup), [range](input/error/array_apply_range.tup),
+  [length](input/error/array_apply_length.tup), [selector conflict](input/error/array_apply_disagree.tup),
+  [missing operation](input/error/array_apply_missing.tup), [consumer](input/error/array_apply_wrong.tup)
+  and [return](input/error/array_apply_return.tup).
+
 ## Generic array parameters
 
 Start with [two nominal elements](input/success/array_generic_dynamic.tup).

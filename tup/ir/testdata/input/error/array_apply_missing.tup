@@ -1,0 +1,11 @@
+# Identical storage does not provide Addable.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Addable[t] = contract(
+    add[t] = fn(t, t) t
+)
+add = fn(x: Small, y: Small) Small { internal.add(x.0, y.0) }
+keep[t: Addable] = fn(xs: []t) []t { xs }
+
+sample = fn() []Other { keep(Other[1, 2]) }

@@ -95,7 +95,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		if parameter.Storage.Valid() && argument.Literal.Valid() && literalStorageAllowed(argument, parameter.Storage) {
 			resolved.Adaptation = AdaptLiteral
 			resolved.Storage = parameter.Storage
-		} else if argument.Type.Valid() && argument.Type == parameter.Type {
+		} else if argument.Type.Valid() && (argument.Type == parameter.Type || p.sameArrayShape(argument.Type, parameter.Type)) {
 			resolved.Adaptation = AdaptExact
 		} else if argument.Type.Valid() {
 			casts := p.FindCastFunctions(call.Scope, argument.Type, parameter.Type)

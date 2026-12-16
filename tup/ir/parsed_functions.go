@@ -604,14 +604,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	if len(pending) == 0 {
 		return true, nil
 	}
-	usedTypes := make(map[TypeID]bool, len(program.Types))
-	for _, typ := range program.Types {
-		usedTypes[typ.ID] = true
-	}
+	allocate := signatureTypeAllocator(program.Types)
 	var stagedTypes TypeTable
 	invalidBodyTypes := make(map[TypeID]bool)
-	// Keep signature-generated IDs separate from declaration-derived IDs.
-	var nextType TypeID = 0x73000000
 	addType := func(typ Type) TypeID {
 		// Anonymous tuple identity is the ordered member types and field names.
 		// A declared tuple with the same shape stays a different type.
@@ -625,11 +620,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				}
 			}
 		}
-		for usedTypes[nextType] {
-			nextType++
-		}
-		typ.ID = nextType
-		nextType++
+		typ.ID = allocate()
 		stagedTypes = append(stagedTypes, typ)
 		return typ.ID
 	}
@@ -898,16 +889,8 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// Body-created structural types share the signature allocator. It can
 	// return an existing ID for an anonymous tuple already staged.
 	bodyType := func(t Type) TypeID {
-		for _, old := range staged.Types {
-			if old.Kind != t.Kind {
-				continue
-			}
-			if t.Kind == TypeArray && old.FixedLength == t.FixedLength && old.Length == t.Length && old.Element == t.Element {
-				return old.ID
-			}
-			if t.Kind == TypeUnion && !old.ErrorPlaceholder && slices.Equal(t.Elements, old.Elements) {
-				return old.ID
-			}
+		if id := staged.Types.bodyShape(t); id.Valid() {
+			return id
 		}
 		t.ID = addType(t)
 		if _, exists := staged.Types.Find(t.ID); !exists {
@@ -1324,4 +1307,37 @@ func parsedFunctionOriginNode(node ast.Node, files SourceFileTable) Origin {
 		}
 	}
 	return Origin{Primary: Span{File: file, Start: start, End: end}}
+}
+
+// Signature and call-time structural types share one collision-free ID range.
+func signatureTypeAllocator(types TypeTable) func() TypeID {
+	usedTypes := make(map[TypeID]bool, len(types))
+	for _, typ := range types {
+		usedTypes[typ.ID] = true
+	}
+
+	var next TypeID = 0x73000000
+	return func() TypeID {
+		for usedTypes[next] {
+			next++
+		}
+		id := next
+		next++
+		return id
+	}
+}
+
+func (types TypeTable) bodyShape(t Type) TypeID {
+	for _, old := range types {
+		if old.Kind != t.Kind {
+			continue
+		}
+		if t.Kind == TypeArray && old.FixedLength == t.FixedLength && old.Length == t.Length && old.Element == t.Element {
+			return old.ID
+		}
+		if t.Kind == TypeUnion && !old.ErrorPlaceholder && slices.Equal(t.Elements, old.Elements) {
+			return old.ID
+		}
+	}
+	return 0
 }

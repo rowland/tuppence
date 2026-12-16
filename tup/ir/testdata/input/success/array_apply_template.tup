@@ -1,0 +1,12 @@
+# Two instantiations of the same template have independent element types.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() []Small {
+    seed = [1, 2]
+    wide = keep[Int](seed)
+    narrow = keep[Small](seed)
+    narrow
+}

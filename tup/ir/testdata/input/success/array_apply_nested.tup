@@ -1,0 +1,7 @@
+# The inner result is []Small, with just one construction.
+Int = type(internal.I64)
+Small = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+
+sample = fn() Int { inspect(keep(Small[1, 2])) }

@@ -661,6 +661,14 @@ requirements on that element. A successful match passes the original array
 as an exact argument, not a cast. The `array_generic` dump shows provisional
 candidate bindings, not an emitted specialization.
 
+For a generic array literal, map arguments to formal slots before collecting
+selectors and established types, including typed prefixes. Check remaining
+literals independently with that context. A fixed pattern supplies the outer
+length only. Trial types and constructors stay private until selection. For
+an array result, resolve the declaration-owned element binder from the unique
+non-deferred candidate. Reuse a matching concrete array ID; two signature
+IDs with the same length, fixed flag and element ID require no cast.
+
 ### Nested array calls
 
 Visit arguments before their consumer. For a uniquely resolved concrete call
