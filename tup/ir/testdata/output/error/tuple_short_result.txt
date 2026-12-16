@@ -1,0 +1,4 @@
+Int = type(internal.I8)
+Pair = type(n: Int)
+bad = fn() Int { Pair(1) }
+# => main.tup:3:18: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair: constructor does not match result type

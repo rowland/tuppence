@@ -4,3 +4,5 @@ Point = type(x: 1, y: 2.5)
 # => Point: x: Int = 1, y: Float = 2.5
 origin = fn() Point { Point.new() }
 # => Point.new() -> Point; default: x, y
+short = fn() Point { Point() }
+# => Point() -> Point; default: x, y

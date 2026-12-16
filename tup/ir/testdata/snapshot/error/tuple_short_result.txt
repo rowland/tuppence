@@ -1,0 +1,42 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=4 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 element_names=["n"] element_defaults=[0]
+type_references:
+  1073742593 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Pair:3,new:4,bad:5]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=23 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=24 declaration_origin_end=43 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=35 declaration_origin_end=43 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=bad owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=44 declaration_origin_end=70 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=4 parameters=[{"n" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=5 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=3 target=3
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Pair: constructor does not match result type origin_file=1 origin_path=main.tup origin_start=61 origin_end=65 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:3:18: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair: constructor does not match result type

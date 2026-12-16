@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Pair = type(first: Int, second: 2)
+bad = fn() Pair { Pair(absent: 1) }
+# => main.tup:3:19: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair: no matching constructor

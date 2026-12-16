@@ -253,6 +253,12 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry,
 		}
+		if qualifier != "" && name == "new" && !site.bracketOverload && node.FunctionBlock == nil {
+			if typ, ok := p.Types.Find(p.callConstructorType(call)); ok && typ.Kind == TypeTuple && typ.DefaultConstructor.Valid() && typ.Application == nil {
+				p.recordDeclaredTupleCall(call, typ, enclosing, site.direct)
+				return
+			}
+		}
 		p.recordCallExpr(call, node, nil)
 	case *ast.TypeConstructorCall:
 		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {

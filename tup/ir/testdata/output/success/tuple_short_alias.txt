@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Pair = type(first: Int, second: 2)
+# => Pair: first: Int, second: Int = 2
+Alias = Pair
+# => type: Pair
+make = fn(n: Int) Pair { Alias(n) }
+# => Alias(Int) -> Pair; default: second
+swap = fn(n: Int) Pair { Pair(second: n, first: 1) }
+# => Pair(second: Int, first: literal) -> Pair; slots: second, first

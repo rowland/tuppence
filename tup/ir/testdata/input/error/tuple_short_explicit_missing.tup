@@ -1,0 +1,3 @@
+Int = type(internal.I8)
+Pair = type(n: Int)
+bad = fn() Pair { Pair.new() }

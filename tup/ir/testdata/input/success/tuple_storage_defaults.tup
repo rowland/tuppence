@@ -2,3 +2,4 @@ Int = type(internal.I64)
 Float = type(internal.F64)
 Point = type(x: 1, y: 2.5)
 origin = fn() Point { Point.new() }
+short = fn() Point { Point() }

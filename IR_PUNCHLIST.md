@@ -17,8 +17,9 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   field defaults. `gap_tuple_nested_result` needs no helper, and
   `tuple_storage_defaults` shows both defaults applied by `Point.new()`.
   `gap_tuple_default_constructor` checks rollback on an out-of-range field.
-- [ ] Check shorthand `Point()` separately: the observed signature succeeds
-  but the snapshot lacks the call evidence retained by `Point.new()`.
+- [x] Resolve declared tuple shorthand and explicit `new` against the same
+  overloads. `tuple_storage_defaults` shows both plans; `tuple_short_*`
+  covers aliases, labels, missing fields, range and direct result errors.
 - [ ] Anchor `TYPE_EXPANSION` and missing composed contract targets on the
   offending reference rather than 1:1. Use nominal names for missing tuple
   providers. Audit remaining source paths in call resolution and lookup.

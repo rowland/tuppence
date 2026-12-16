@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Pair = type(first: Int, second: 2)
+Alias = Pair
+make = fn(n: Int) Pair { Alias(n) }
+swap = fn(n: Int) Pair { Pair(second: n, first: 1) }

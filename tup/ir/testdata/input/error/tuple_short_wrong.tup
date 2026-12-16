@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+Pair = type(first: Int, second: 2)
+bad = fn() Pair { Pair(absent: 1) }
