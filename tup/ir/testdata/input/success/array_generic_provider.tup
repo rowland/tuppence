@@ -1,0 +1,10 @@
+# Use a generated array without rebuilding the reservation.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn(n: Int) []Int {
+    values = array(Int, n) { it }
+    keep(values)
+}

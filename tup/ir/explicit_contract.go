@@ -332,7 +332,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 			if !ok || term.Kind != TypeGenericParameter || term.Declaration != f.Declaration || term.Name != binder.Name.Name {
 				continue
 			}
-			if !returnsMatchingFormal(candidate) {
+			if !returnsMatchingFormal(candidate, types) {
 				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "expected a pure body directly returning a named formal of the explicit result type", f.Origin)
 			}
 			declared, diagnostic := p.lowerExplicitOperations(contractScope, candidate.bound, term.ID, files)
@@ -378,6 +378,9 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 		}
 		for _, input := range f.Parameters {
 			v, ok := types.Find(input.Type)
+			if elem, pattern := types.arrayBinder(v, *f); pattern {
+				v = elem
+			}
 			if ok && v.Kind == TypeGenericParameter && v.Declaration == f.Declaration && v.Name == binder.Name.Name {
 				term = v.ID
 				break
@@ -410,7 +413,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 				return nil
 			}
 		}
-		if returnsMatchingFormal(candidate) {
+		if returnsMatchingFormal(candidate, types) {
 			f.Requirements = declared
 			return nil
 		}
@@ -430,7 +433,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 	return nil
 }
 
-func returnsMatchingFormal(candidate *pendingFunction) bool {
+func returnsMatchingFormal(candidate *pendingFunction, types TypeTable) bool {
 	f := candidate.function
 	expr, _, ok := statementFreeBodyExpression(candidate.parsed)
 	if !ok || f.Effect != EffectPure {
@@ -438,7 +441,15 @@ func returnsMatchingFormal(candidate *pendingFunction) bool {
 	}
 	name := parsedBareName(expr)
 	index := namedParameterIndex(f.Parameters, name)
-	return name != "" && name != "_" && index >= 0 && f.Parameters[index].Type == f.Result
+	if name == "" || name == "_" || index < 0 {
+		return false
+	}
+	input := f.Parameters[index].Type
+	if input == f.Result {
+		return true
+	}
+	// Anonymous array signatures can have distinct IDs for the same shape.
+	return IndexedProgram{Types: types}.sameArrayShape(input, f.Result)
 }
 
 // A direct operator on named formals must match the complete signature.

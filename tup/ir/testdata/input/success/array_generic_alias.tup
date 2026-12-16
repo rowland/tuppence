@@ -1,0 +1,8 @@
+# An alias for the same nominal element satisfies both occurrences of t.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+keep[t] = fn(xs: []t, fallback: t) []t { xs }
+
+sample = fn(xs: []Small, x: Alias) []Small { keep(xs, fallback: x) }

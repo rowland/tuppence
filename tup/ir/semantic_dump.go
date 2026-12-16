@@ -313,7 +313,16 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, ":bool=%d", argument.BooleanValue)
 			}
 		}
-		out.WriteString("]\n")
+		out.WriteString("]")
+		if p.visibleArrayGeneric(call) {
+			result := p.FindCallCandidatesWithResolution(call)
+			for _, binding := range result.GenericBindings {
+				if fn, ok := p.Functions.Find(binding.Candidate); ok && p.hasArrayBinder(fn) {
+					fmt.Fprintf(&out, " array_generic=%d types=%v deferred=%t", binding.Candidate, binding.TypeArguments, binding.Deferred)
+				}
+			}
+		}
+		out.WriteString("\n")
 	}
 
 	out.WriteString("import_aliases:\n")

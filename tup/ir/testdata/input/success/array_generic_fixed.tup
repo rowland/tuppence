@@ -1,0 +1,7 @@
+# A fixed pair supplies both the length check and the element binding.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: [2]t) [2]t { xs }
+
+sample = fn(xs: [2]Small) [2]Small { keep(xs) }

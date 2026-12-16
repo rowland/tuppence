@@ -1,0 +1,11 @@
+# An already computed immutable array binds t through an alias.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn(x: Small) []Small {
+    values = [x, x]
+    alias = values
+    keep(alias)
+}

@@ -64,6 +64,20 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		// known any record cannot supply a concrete type.
 		actual, _ := p.Types.Find(argument.Type)
 		hasConcreteActual := argument.Type.Valid() && actual.Kind != TypeAny
+		if elem, pattern := p.Types.arrayBinder(formal, function); pattern {
+			if argument.Literal.Valid() {
+				return false
+			}
+			if !hasConcreteActual {
+				bindings.ArgumentsDeferred = true
+				return true
+			}
+			if actual.Kind != TypeArray || formal.FixedLength != actual.FixedLength || formal.Length != actual.Length {
+				return false
+			}
+			value, found := p.Types.Find(actual.Element)
+			return found && value.Kind != TypeAny && p.bindTuplePattern(elem, value, function, &bindings)
+		}
 		if formal.Application != nil && hasConcreteActual {
 			return p.bindTuplePattern(formal, actual, function, &bindings)
 		}

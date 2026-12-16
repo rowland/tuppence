@@ -27,6 +27,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   calls and returns through its binding (`array_call_local_*`).
 - [x] Check mutable array call versions after checking their arguments. A
   replacement reads the preceding value and keeps its root (`array_call_mut_*`).
+- [x] Bind generic array elements from typed actuals and check operation
+  requirements on the nominal element (`array_generic_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

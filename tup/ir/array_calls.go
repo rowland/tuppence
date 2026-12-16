@@ -278,6 +278,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 		return true, false
 	}
 	fn, _ := p.Functions.Find(owner)
+	if p.recordTypedArrayCall(call, fn, literals, computed) {
+		return true, false
+	}
 	var winner *IndexedProgram
 	var selected CallExpr
 	var failure *Diagnostic

@@ -1,0 +1,7 @@
+# The scalar and array occurrences of t must agree.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: []t, fallback: t) []t { xs }
+
+sample = fn(xs: []Small, x: Other) []Small { keep(xs, fallback: x) }

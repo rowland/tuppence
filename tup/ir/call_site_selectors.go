@@ -129,14 +129,16 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 				}
 			}
 		}
-		if len(result.Functions) == 0 && len(result.RequirementFailures) > 0 && len(call.SelectorTypes) == 0 {
+		if len(result.Functions) == 0 && len(result.RequirementFailures) > 0 && (len(call.SelectorTypes) == 0 || p.visibleArrayGeneric(call)) {
 			for _, failure := range result.RequirementFailures {
 				p.Diagnostics = append(p.Diagnostics, failure.Diagnostic)
 			}
 			continue
 		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) == 0 {
-			if d := p.nestedArrayMismatch(call); d != nil {
+			if p.visibleArrayGeneric(call) {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "GENERIC_ARRAY_MISMATCH", "arguments do not match the generic array shape or element bindings"))
+			} else if d := p.nestedArrayMismatch(call); d != nil {
 				p.Diagnostics = append(p.Diagnostics, *d)
 			}
 		}

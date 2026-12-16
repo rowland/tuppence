@@ -80,6 +80,17 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 				}
 			}
 		}
+		// A matched array needs no cast, even when a different slot is deferred.
+		if function.Generic && len(function.GenericParameters) > 0 {
+			formal, _ := p.Types.Find(function.Parameters[index].Type)
+			if _, pattern := p.Types.arrayBinder(formal, function); pattern {
+				actual, ok := p.Types.Find(argument.Type)
+				if !ok || actual.Kind != TypeArray {
+					return false
+				}
+				parameter.Type = actual.ID
+			}
+		}
 		resolved := ResolvedCallArgument{Parameter: index, Source: argument}
 		if parameter.Storage.Valid() && argument.Literal.Valid() && literalStorageAllowed(argument, parameter.Storage) {
 			resolved.Adaptation = AdaptLiteral

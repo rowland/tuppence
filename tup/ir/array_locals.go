@@ -244,7 +244,9 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	}
 	visit := func(site parsedCallSite) {
 		if node, ok := site.expr.(*ast.FunctionCall); ok && node.Arguments != nil {
-			locals.visitArguments(node.Arguments, mark)
+			if !b.genericArrayUse(node) {
+				locals.visitArguments(node.Arguments, mark)
+			}
 		}
 	}
 	for index, stmt := range body.Statements {

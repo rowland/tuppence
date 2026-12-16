@@ -114,7 +114,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3n. Initialize and reassign straight-line mutable arrays from concrete
   calls. Test self-rebinding, snapshots, mixed literal/call sequences, captures
   and fixed-type errors (`array_call_mut_*`, TestMutableArrayCallVersions).
-- [ ] A3o. Generic formals,
+- [x] A3o. Infer direct element binders in `[]t` and `[N]t` from concrete
+  array arguments; check repeated terms, length, shape and operation contracts.
+  Review `array_generic_*` and TestGenericArrayArguments.
+- [ ] A3p. Contextualize literal arguments for array patterns, substitute
+  generic array results for subsequent uses, then address
   early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.

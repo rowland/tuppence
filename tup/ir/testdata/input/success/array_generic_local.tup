@@ -1,0 +1,10 @@
+# Use a typed array local without reconstructing its literal.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn() []Small {
+    values = mut Small[1, 2]
+    keep(values)
+}

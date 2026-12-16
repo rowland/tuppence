@@ -18,6 +18,21 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Generic array parameters
+
+Start with [two nominal elements](input/success/array_generic_dynamic.tup).
+The [dump](output/success/array_generic_dynamic.txt) shows `types=[3]` and
+`types=[4]` even though both use `I8`. Compare [a fixed array](input/success/array_generic_fixed.tup),
+[an alias and scalar](input/success/array_generic_alias.tup), [a computed local](input/success/array_generic_computed.tup),
+[a mutable local](input/success/array_generic_local.tup), [a generator](input/success/array_generic_provider.tup)
+and [a bounded element](input/success/array_generic_contract.tup).
+
+Negative cases: [length](input/error/array_generic_length.tup), [shape](input/error/array_generic_shape.tup),
+[scalar literal](input/error/array_generic_literal.tup), [different arrays](input/error/array_generic_conflict.tup),
+[scalar disagreement](input/error/array_generic_scalar.tup), [explicit type disagreement](input/error/array_generic_explicit.tup),
+[missing operation](input/error/array_generic_missing.tup) and
+[explicit selection with a missing operation](input/error/array_generic_selected.tup).
+
 ## Replacing a mutable array with a call result
 
 In [snapshot](input/success/array_call_mut_snapshot.tup) and its

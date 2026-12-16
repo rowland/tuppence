@@ -1,0 +1,7 @@
+# Explicit type arguments must agree with the element type.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn(xs: []Small) []Small { keep[Other](xs) }

@@ -1,0 +1,7 @@
+# A fixed length is part of the generic pattern.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+keep[t] = fn(xs: [2]t) [2]t { xs }
+
+sample = fn(xs: [3]Small) [2]Small { keep(xs) }

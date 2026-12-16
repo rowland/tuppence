@@ -1644,6 +1644,13 @@ signature share a single concrete type, not merely a common contract. No overloa
 selector is needed to introduce `t`. Required operations are functions, not methods;
 operator syntax and UFCS do not change that distinction.
 
+In `keep[t] = fn(xs: []t) []t { xs }`, passing a value of type `[]Small`
+binds `t` to `Small`, not to the array or its storage representation. A
+parameter `[2]t` requires a fixed array of length two. The same `t` in other
+parameters must agree with the inferred element type. An alias for `Small`
+agrees; a distinct type with identical storage does not. A bound on `t` is
+checked against the element type.
+
 Each top-level generic type parameter has at most one effective contract.
 Without an explicit bound, the effective contract comes from the function
 body. With an explicit bound, the declared contract is the effective contract:

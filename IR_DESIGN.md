@@ -652,6 +652,15 @@ recursive component cannot determine a result unambiguously, report the cycle an
 an annotation location. An annotation on one function may suffice to resolve the
 others. Do not infer an arbitrary union simply to terminate a cycle.
 
+### Generic array arguments
+
+For `[]t` and `[N]t`, first check the actual array kind and fixed length,
+then match its element against the declaration-owned binder in the same
+substitution as scalar arguments and explicit selectors. Check operation
+requirements on that element. A successful match passes the original array
+as an exact argument, not a cast. The `array_generic` dump shows provisional
+candidate bindings, not an emitted specialization.
+
 ### Nested array calls
 
 Visit arguments before their consumer. For a uniquely resolved concrete call

@@ -1,0 +1,7 @@
+# Two uses of t require one nominal element identity.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+choose[t] = fn(a: []t, b: []t) []t { a }
+
+sample = fn(a: []Small, b: []Other) []Small { choose(a, b) }
