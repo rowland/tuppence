@@ -1,0 +1,5 @@
+Word = type(internal.I64)
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+make = fn(x: Word) Range[Small] { Range[Word](x, x) }
+# => main.tup:4:35: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Range: type arguments conflict with result type

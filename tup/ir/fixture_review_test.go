@@ -3,7 +3,6 @@ package ir
 import (
 	"bytes"
 	"fmt"
-
 	"os"
 	"path/filepath"
 	"strings"
@@ -20,6 +19,38 @@ func TestReviewShowsExitTypesAtSource(t *testing.T) {
 	for _, want := range []string{"if stop { return [1, 2, 3] }\n    # => return [3]Small", "return [4, 5]\n    # => return [2]Small"} {
 		if !strings.Contains(string(data), want) {
 			t.Errorf("missing %q", want)
+		}
+	}
+}
+
+func TestFixtureSemanticEvidence(t *testing.T) {
+	for name, parts := range map[string][]string{
+		"bound_helper_default":   {"helper width(t) -> Int; default: radix"},
+		"bound_projection":       {"requires field t.item.id -> u"},
+		"tuple_integer_template": {"logical order: (7, 0b1_001, 0xFF)"},
+		"tuple_nested_result":    {"return ((1, 2), 3) -> ((Int, Int), Int)"},
+		"tuple_recursive":        {"Tree[Word]: item: Box[Word], children: []Tree[Word]"},
+		"tuple_nested_type":      {"Frame: point: (Word, Word), size: Word"},
+		"call_order":             {"pick(1: Tag, 0: Count) -> Count; slots: y, x"},
+		"call_defaults":          {"select(Int) -> Int; default: step"},
+		"call_curry":             {"partial pick(Count, *)"},
+		"literal_float":          {"return [](Half | Float); elements: Float"},
+		"literal_rows":           {"return [][]Int; row lengths: 0, 2, 1"},
+		"truth_dispatch":         {"Ready: always true", "Alias: always false", "Failure: always false", "Maybe: test active member", "Always: always true", "Never: always false"},
+		"truth_predicate":        {"Conditional: true?(Conditional)"},
+		"index_keys":             {"f[t: Key](Word) -> Word", "f[0](Word) -> Word"},
+		"selector_specialize":    {"deferred selector pick[t](t)", "use[Word](Word)"},
+		"storage_order":          {"internal.eq?(b: F16, a: F16) -> BOOL", "internal.eq?(a: F16, b: F16) -> BOOL"},
+		"export_forward":         {"Alias() -> Unit"},
+	} {
+		data, err := os.ReadFile("testdata/output/success/gap_" + name + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, p := range parts {
+			if !strings.Contains(string(data), "# => "+p) {
+				t.Errorf("%s: missing %q", name, p)
+			}
 		}
 	}
 }
@@ -133,10 +164,18 @@ func (r reviewFile) typeName(id TypeID, seen map[TypeID]bool) string {
 	if !ok {
 		return "_"
 	}
+	if a := t.Application; a != nil {
+		return r.typ(a.Base) + "[" + r.types(a.Arguments) + "]"
+	}
 	if t.Kind == TypeTuple && t.DefaultConstructor.Valid() {
 		for _, a := range r.Aliases {
 			if a.Target == id {
 				if d, ok := r.Declarations.Find(a.Declaration); ok && d.Origin.Primary.contains(t.Origin.Primary) {
+					if d.Origin.Primary.File != r.file {
+						if src, ok := r.SourceFiles.Find(d.Origin.Primary.File); ok {
+							return strings.TrimSuffix(src.Path, ".tup") + "." + d.Name
+						}
+					}
 					return d.Name
 				}
 			}
@@ -203,7 +242,7 @@ func (r reviewFile) types(ids []TypeID) string {
 
 func (r reviewFile) ref(pos uint32) string { return fmt.Sprintf("value from line %d", r.line(pos)+1) }
 
-func (r reviewFile) init(a *ArrayInit) string {
+func (r reviewFile) init(a *ArrayInit, id TypeID) string {
 	if a == nil {
 		return ""
 	}
@@ -215,6 +254,15 @@ func (r reviewFile) init(a *ArrayInit) string {
 			return "; reserve only, length 0"
 		}
 		return "; generate per index"
+	}
+	var rows []string
+	for _, e := range a.Elements {
+		if e.Nested != nil {
+			rows = append(rows, fmt.Sprint(e.Nested.Length))
+		}
+	}
+	if len(rows) > 0 && len(rows) == len(a.Elements) {
+		return "; row lengths: " + strings.Join(rows, ", ")
 	}
 	var ops []string
 	for _, e := range a.Elements {
@@ -230,6 +278,11 @@ func (r reviewFile) init(a *ArrayInit) string {
 	var kinds []string
 	for _, e := range a.Elements {
 		kinds = append(kinds, r.typ(e.Type))
+	}
+	array, _ := r.Types.Find(id)
+	element, _ := r.Types.Find(array.Element)
+	if element.Kind == TypeUnion && len(kinds) > 0 {
+		return "; elements: " + strings.Join(kinds, ", ")
 	}
 	if len(kinds) > 1 {
 		for _, k := range kinds[1:] {
@@ -250,8 +303,20 @@ func (r reviewFile) requirement(at Span, req OperationRequirement) {
 }
 
 func (r reviewFile) annotate() {
+	r.reviewTruth()
+	r.reviewIntrinsics()
 	for _, d := range r.Declarations {
+		if v := d.IntegerTuple; v != nil {
+			var values []string
+			for _, src := range v.LogicalSlots {
+				values = append(values, v.SourceMembers[src].Literal.Text)
+			}
+			r.note(d.Origin.Primary, "logical order: ("+strings.Join(values, ", ")+")")
+		}
 		if d.Exported {
+			if c := d.EmptyConstructor; c != nil {
+				r.note(d.Origin.Primary, c.Name+"() -> "+r.typ(c.Result))
+			}
 			if d.IntegerLiteral != nil {
 				r.note(d.Origin.Primary, "exported integer literal")
 			}
@@ -263,13 +328,24 @@ func (r reviewFile) annotate() {
 	for _, a := range r.ImportAliases {
 		if a.Source == ImportAliasSourceSelective {
 			text := a.LocalName + " refers to " + a.ImportPath + "." + a.ExportName
-			if len(a.Overloads) > 0 {
+			if len(a.Overloads) > 1 {
 				text += fmt.Sprintf(" (%d overloads)", len(a.Overloads))
 			}
 			r.note(a.Origin.Primary, text)
 		}
 	}
 	for _, t := range r.Types {
+		if t.Kind == TypeTuple && len(t.Elements) > 0 && (t.Application != nil || t.DefaultConstructor.Valid() && !strings.HasPrefix(r.typ(t.ID), "(")) {
+			var fields []string
+			for i, id := range t.Elements {
+				field := r.typ(id)
+				if i < len(t.ElementNames) && t.ElementNames[i] != "" {
+					field = t.ElementNames[i] + ": " + field
+				}
+				fields = append(fields, field)
+			}
+			r.note(t.Origin.Primary, r.typ(t.ID)+": "+strings.Join(fields, ", "))
+		}
 		if t.Template != nil {
 			for _, req := range t.Template.Requirements {
 				r.requirement(t.Origin.Primary, req)
@@ -306,6 +382,28 @@ func (r reviewFile) annotate() {
 		}
 		header, _, _ := strings.Cut(string(r.data[at.Start:at.End]), "{")
 		resultType, _ := r.Types.Find(fn.Result)
+		if ref, ok := r.Expressions.Find(fn.BodyReference); ok {
+			if decl, ok := r.Declarations.Find(ref.Declaration); ok {
+				if src, ok := r.SourceFiles.Find(decl.Origin.Primary.File); ok {
+					r.note(ref.Origin.Primary, "refers to "+decl.Name+" in "+src.Path)
+				}
+			}
+		}
+		if fn.BodyTuple != nil {
+			r.note(at, "return "+r.logicalTuple(fn.BodyTuple)+" -> "+r.typ(fn.Result))
+		}
+		for _, contract := range r.EffectiveGenericContracts(fn.ID) {
+			for _, term := range contract.Terms {
+				for _, i := range term.Fields {
+					field := fn.FieldRequirements[i]
+					path := r.typ(field.Receiver) + "." + field.Name
+					if result := r.typ(field.Result); result != path {
+						path += " -> " + result
+					}
+					r.note(at, "requires field "+path)
+				}
+			}
+		}
 		if fn.Generic && len(fn.Requirements) == 0 && len(r.Calls) == 0 {
 			var args []TypeID
 			for _, arg := range fn.Parameters {
@@ -325,11 +423,26 @@ func (r reviewFile) annotate() {
 			if edge.Callee.Valid() {
 				kind = "helper "
 			}
-			r.note(edge.Origin.Primary, kind+edge.Name+"("+r.types(edge.Arguments)+") -> "+r.typ(edge.Result))
+			text := kind + edge.Name + "(" + r.types(edge.Arguments) + ") -> " + r.typ(edge.Result)
+			if edge.IndexFallback {
+				text += "; fallback on failed index"
+			}
+			if helper, ok := r.Functions.Find(edge.Callee); ok && len(edge.Arguments) < len(helper.Parameters) {
+				var omitted []string
+				for _, param := range helper.Parameters[len(edge.Arguments):] {
+					if param.Default.Valid() {
+						omitted = append(omitted, param.Name)
+					}
+				}
+				if len(omitted) > 0 {
+					text += "; default: " + strings.Join(omitted, ", ")
+				}
+			}
+			r.note(edge.Origin.Primary, text)
 		}
 		for _, v := range fn.ArrayLocals {
 			if !v.Producer.Valid() {
-				r.note(v.site(), fmt.Sprintf("line %d: construct %s%s", r.line(v.site().Start)+1, r.typ(v.Type), r.init(&v.Init)))
+				r.note(v.site(), fmt.Sprintf("line %d: construct %s%s", r.line(v.site().Start)+1, r.typ(v.Type), r.init(&v.Init, v.Type)))
 			} else {
 				producers[v.Producer] = v.site().Start
 			}
@@ -342,7 +455,7 @@ func (r reviewFile) annotate() {
 				returns[g.Call] = true
 				continue
 			}
-			extra := r.init(g.Init)
+			extra := r.init(g.Init, g.Type)
 			if g.Local != 0 {
 				extra = "; " + r.ref(g.Local)
 			}
@@ -355,7 +468,7 @@ func (r reviewFile) annotate() {
 			if site.Start < at.Start || r.line(site.Start) < r.endLine(at) {
 				site.Start = r.tailPos(at)
 			}
-			r.note(site, tail+r.init(fn.BodyArray))
+			r.note(site, tail+r.init(fn.BodyArray, fn.arrayTailType()))
 		case fn.ReturnedArray != 0, fn.ArrayTailParameter != "":
 			site := at
 			site.Start = r.tailPos(at)
@@ -371,15 +484,23 @@ func (r reviewFile) annotate() {
 		if c.Origin.Primary.File != r.file {
 			continue
 		}
+		if strings.HasPrefix(c.Qualifier, "$tuple_") {
+			continue
+		}
 		var args []string
 		for _, a := range c.Arguments {
 			text := r.typ(a.Type)
+			if a.Literal.Valid() {
+				text = "literal"
+			}
 			if a.FromCall.Valid() {
 				text = nested[a.FromCall]
 			} else if a.Array != nil && a.Array.Local != 0 {
 				text += " from line " + fmt.Sprint(r.line(a.Array.Local)+1)
 			}
-			if a.Name != "" {
+			if a.Ordinal != nil {
+				text = fmt.Sprintf("%d: %s", *a.Ordinal, text)
+			} else if a.Name != "" {
 				text = a.Name + ": " + text
 			}
 			args = append(args, text)
@@ -388,19 +509,37 @@ func (r reviewFile) annotate() {
 		if c.Qualifier != "" {
 			name = c.Qualifier + "." + name
 		}
+		if idx := c.Indexed; idx != nil {
+			key := idx.Key
+			if idx.KeyArgument.Type.Valid() {
+				key += ": " + r.typ(idx.KeyArgument.Type)
+			}
+			r.note(c.Origin.Primary, name+"["+key+"]("+strings.Join(args, ", ")+") -> "+r.typ(idx.Result))
+			continue
+		}
+		if c.DeferredOwner.Valid() {
+			name = "deferred selector " + name + "[" + r.types(c.SelectorTypes) + "]"
+		}
 		result := r.FindCallCandidatesWithResolution(c)
 		for _, b := range result.GenericBindings {
 			if !b.Deferred && len(b.TypeArguments) > 0 {
 				name += "[" + r.types(b.TypeArguments) + "]"
 			}
 		}
+		if c.Curry {
+			args = append(args, "*")
+			name = "partial " + name
+		}
 		text := name + "(" + strings.Join(args, ", ") + ")"
-		if id, ok := r.arrayCallResult(c); ok {
+		if id, ok := r.arrayCallResult(c); ok && !c.Curry {
 			text += " -> " + r.typ(id)
-		} else if len(result.Functions) == 1 {
+		} else if !c.Curry && len(result.Functions) == 1 {
 			if fn, ok := r.Functions.Find(result.Functions[0]); ok && fn.Result.Valid() && !fn.Generic {
 				text += " -> " + r.typ(fn.Result)
 			}
+		}
+		if len(result.Functions) == 1 {
+			text += r.callSlots(c, result.Functions[0])
 		}
 		if returns[c.ID] {
 			text = "return " + text
@@ -412,6 +551,119 @@ func (r reviewFile) annotate() {
 			text = fmt.Sprintf("line %d: %s", r.line(pos)+1, text)
 		}
 		r.note(c.Origin.Primary, text)
+	}
+}
+
+// Show the whole truth comparison only in programs with an explicit truth
+// policy, including ordinary types and aliases alongside annotated ones.
+func (r reviewFile) reviewTruth() {
+	enabled := false
+	for _, t := range r.Types {
+		if t.Origin.Primary.File == r.file && t.Truth != TruthDefault {
+			enabled = true
+			break
+		}
+	}
+	if !enabled {
+		return
+	}
+	for _, a := range r.Aliases {
+		d, ok := r.Declarations.Find(a.Declaration)
+		if !ok {
+			continue
+		}
+		plan, ok := r.PlanTruthTest(a.Target)
+		if !ok {
+			continue
+		}
+		text := ""
+		switch plan.Mode {
+		case TruthTrue:
+			text = "always true"
+		case TruthFalse:
+			text = "always false"
+		case TruthPredicate:
+			text = "true?(" + r.typ(a.Target) + ")"
+		case TruthRuntime:
+			text = "test active member"
+		}
+		if text != "" {
+			r.note(d.Origin.Primary, d.Name+": "+text)
+		}
+	}
+}
+
+// Members retain evaluation order. LogicalSlots maps result positions back
+// to source members, independently at each nesting level.
+func (r reviewFile) logicalTuple(body *TupleBody) string {
+	values := make([]string, len(body.Members))
+	for slot := range values {
+		i := slot
+		if body.LogicalSlots != nil {
+			i = int(body.LogicalSlots[slot])
+		}
+		if i < len(body.Nested) && body.Nested[i] != nil {
+			values[slot] = r.logicalTuple(body.Nested[i])
+			continue
+		}
+		if e, ok := r.Expressions.Find(body.Members[i]); ok {
+			values[slot] = e.Name
+			if e.Literal.Valid() {
+				values[slot] = e.LiteralText
+			}
+		}
+	}
+	return "(" + strings.Join(values, ", ") + ")"
+}
+
+func (r reviewFile) callSlots(c CallExpr, id FunctionID) string {
+	fn, ok := r.Functions.Find(id)
+	if !ok {
+		return ""
+	}
+	plan, ok := r.ResolveCallPlan(c, id)
+	if !ok {
+		return ""
+	}
+	slot := func(i int) string {
+		if name := fn.Parameters[i].Name; name != "" {
+			return name
+		}
+		return fmt.Sprint(i)
+	}
+	var slots, defaults []string
+	reordered := false
+	for i, a := range plan.Arguments {
+		reordered = reordered || a.Parameter != i
+		slots = append(slots, slot(a.Parameter))
+	}
+	for _, d := range plan.Defaults {
+		defaults = append(defaults, slot(d.Parameter))
+	}
+	text := ""
+	if reordered {
+		text = "; slots: " + strings.Join(slots, ", ")
+	}
+	if len(defaults) > 0 {
+		text += "; default: " + strings.Join(defaults, ", ")
+	}
+	return text
+}
+
+func (r reviewFile) reviewIntrinsics() {
+	for _, call := range r.Intrinsics {
+		fn, ok := r.Functions.Find(call.Owner)
+		if !ok {
+			continue
+		}
+		var args []string
+		for i, k := range call.Signature.Inputs {
+			if k.Valid() {
+				arg := fn.Parameters[call.Operands[i]]
+				args = append(args, arg.Name+": "+k.StorageName())
+			}
+		}
+		r.note(call.Origin.Primary, "internal."+call.Signature.Name+"("+strings.Join(args, ", ")+") -> "+call.Signature.Result.StorageName())
 	}
 }
 

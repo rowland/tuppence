@@ -1,0 +1,2 @@
+src = import("main")
+Second: src.First

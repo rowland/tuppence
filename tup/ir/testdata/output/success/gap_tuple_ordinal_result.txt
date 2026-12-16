@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+count: 1
+# => exported integer literal
+weight: 2.5
+
+ordered = fn() (Int, Float) { (count, weight) }
+# => return (count, weight) -> (Int, Float)
+reversed = fn() (Int, Float) { (1: weight, 0: count) }
+# => return (count, weight) -> (Int, Float)

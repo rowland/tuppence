@@ -1,0 +1,37 @@
+modules:
+  1 name=lib path=lib files=[1] imports=[src:main:2]
+  2 name=main path=main files=[2] imports=[src:lib:1]
+source_files:
+  1 path=lib.tup module=lib constraints=[]
+  2 path=main.tup module=main constraints=[]
+primary_module:
+  id=2
+types:
+type_references:
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[]
+  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
+  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[]
+declarations:
+bindings:
+functions:
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=MODULE_TYPE_ALIAS_DEPENDENCY_CYCLE message=module type batch has a cyclic dependency through src.Second origin_file=2 origin_path=main.tup origin_start=27 origin_end=37 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=MODULE_TYPE_ALIAS_DEPENDENCY_FAILED message=provider type batch for src.First was not installed origin_file=1 origin_path=lib.tup origin_start=29 origin_end=38 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:2:8: error[MODULE_TYPE_ALIAS_DEPENDENCY_CYCLE]: module type batch has a cyclic dependency through src.Second
+lib.tup:2:9: error[MODULE_TYPE_ALIAS_DEPENDENCY_FAILED]: provider type batch for src.First was not installed

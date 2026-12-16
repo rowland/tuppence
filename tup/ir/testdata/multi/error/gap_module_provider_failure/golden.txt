@@ -1,0 +1,12 @@
+# main.tup
+First = import("zlib").Unit
+# => main.tup:1:9: error[MODULE_TYPE_ALIAS_DEPENDENCY_FAILED]: provider type batch for import("zlib").Unit was not installed
+Second = import("zlib").Missing
+# => main.tup:2:10: error[TYPE_NOT_FOUND]: type "import(\"zlib\").Missing" was not found
+consumer = fn() _ { 1 }
+
+# zlib.tup
+Unit: type ()
+Bad = [size]Unit
+# => zlib.tup:2:7: error[TYPE_BODY_INVALID]: fixed array requires a non-negative integer size
+provider = fn() _ { 1 }

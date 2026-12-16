@@ -1,0 +1,3 @@
+answer: 42
+ready: fn() _ { 0 }
+hidden = 1

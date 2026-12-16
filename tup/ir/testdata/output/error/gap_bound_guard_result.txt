@@ -1,0 +1,11 @@
+Word = type(internal.I64)
+Bool = type(internal.BOOL)
+Ordered[a] = contract(
+    lt?[a] = fn(a, a) Bool
+)
+smaller[t: Ordered] = fn(x: t, y: t) t {
+    before = x < y
+    if before { return before }
+    # => main.tup:8:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: guard must return the declared result type
+    y
+}

@@ -1,0 +1,8 @@
+Word = type(internal.I64)
+HasID = contract(
+    id: Word
+)
+get[HasID] = fn(v: HasID) Word { return v.id }
+Row = type(key: Word)
+use = fn(row: Row) Word { get(row) }
+# => main.tup:7:27: error[GENERIC_FIELD_MISSING]: tuple argument is missing required field "id"

@@ -1,0 +1,6 @@
+Word = type(internal.I64)
+Op = fn(Word) Word
+consume = fn(x: Word) Word { x }
+apply = fn(f: []Op, t: Word, x: Word) Word { consume(f[t](x)) }
+# => f[t: Word](Word) -> Word
+# => consume(Word) -> Word

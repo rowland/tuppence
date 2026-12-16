@@ -1,0 +1,3 @@
+Word = type(internal.I64)
+read = fn(x: Word[Word]) Word { x }
+# => main.tup:2:14: error[TYPE_ARGUMENTS]: wrong type arguments for Word

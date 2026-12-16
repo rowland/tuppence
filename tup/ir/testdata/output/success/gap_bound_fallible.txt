@@ -1,0 +1,17 @@
+Word = type(internal.I64)
+Try[a] = contract(
+    attempt[a] = fn(a, a) !a
+)
+Add[a] = Try[a] | contract(
+    add[a] = fn(a, a) a
+)
+twice[t: Add] = fn(x: t) t { x + x }
+# => requires attempt(t, t) !t
+# => requires add(t, t) t
+add = fn(x: Word, y: Word) Word { internal.add(x.0, y.0) }
+# => internal.add(x: I64, y: I64) -> I64
+attempt = fn(x: Word, y: Word) !Word { internal.checked_add(x.0, y.0) }
+# => internal.checked_add(x: I64, y: I64) -> I64
+# => result: Word | error
+use = fn(x: Word) Word { twice(x) }
+# => twice[Word](Word)

@@ -1,0 +1,5 @@
+Small = type(internal.I8)
+Other = type(internal.I8)
+Either = Small | Other
+bad = fn() []Either { [1] }
+# => main.tup:4:24: error[ARRAY_ELEMENT_AMBIGUOUS]: array element 0 fits several union members; specify its type explicitly

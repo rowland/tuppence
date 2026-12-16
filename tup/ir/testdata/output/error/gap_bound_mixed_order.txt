@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Scale[a] = contract(
+    div[a] = fn(a, Int) a
+)
+scale[t: Scale] = fn(x: t, n: Int) t { n / x }
+# => main.tup:5:40: error[GENERIC_CONTRACT_UNCOVERED]: explicit contract does not cover operation "div"

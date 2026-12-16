@@ -1,0 +1,5 @@
+Half = type(internal.F16)
+Word = type(internal.I64)
+Op = fx(Word) Word
+apply = fn(f: []Op, t: Word, x: Word) Word { f[t](x) }
+# => main.tup:4:48: error[INDEXED_CALL_EFFECT]: pure function cannot invoke an effectful array element

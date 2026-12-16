@@ -1,0 +1,2 @@
+src = import("other")
+Local = src.Unit

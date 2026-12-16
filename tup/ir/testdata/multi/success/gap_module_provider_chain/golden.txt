@@ -1,0 +1,13 @@
+# main.tup
+(Local: Public) = import("relay")
+# => Local refers to relay.Public
+keep = fn(x: Local) Local { x }
+
+# relay.tup
+Internal = import("zlib").Unit
+# => type: zlib.Unit
+Public: type (value: Internal)
+# => Public: value: zlib.Unit
+
+# zlib.tup
+Unit: type ()

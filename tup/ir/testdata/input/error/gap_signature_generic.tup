@@ -1,0 +1,1 @@
+bad[t] = fn(x: t, x: t) t { x }

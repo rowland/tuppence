@@ -1,0 +1,13 @@
+# lib.tup
+Unit: type ()
+take: fn(x: Unit) Unit { x }
+
+# main.tup
+api = import("lib")
+(Local: Unit) = import("lib")
+# => Local refers to lib.Unit
+(pick: take) = import("lib")
+# => pick refers to lib.take
+use = fn(x: Local) Local { pick[Local](api.take[Local](x)) }
+# => api.take(lib.Unit) -> lib.Unit
+# => pick(lib.Unit) -> lib.Unit

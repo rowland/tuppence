@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+Point = type(x: 1, y: 2.5)
+# => main.tup:3:17: error[TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE]: configured integer field default constructor is unavailable

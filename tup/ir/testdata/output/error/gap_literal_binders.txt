@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+bad = fn() []Int { array(Int, 8) { |i, j| i } }
+# => main.tup:2:20: error[ARRAY_INITIALIZER_BINDER]: expected one index parameter

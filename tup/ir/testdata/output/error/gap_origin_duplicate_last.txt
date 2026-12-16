@@ -1,0 +1,4 @@
+f: fn() _ { 1 }
+f: fn() _ { (0: 1) }
+# => main.tup:2:14: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+# => main.tup:2:1: error[DUPLICATE_FUNCTION_SIGNATURE]: function "f" is already declared with these parameter types in this scope

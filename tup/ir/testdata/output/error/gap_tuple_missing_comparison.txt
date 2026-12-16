@@ -1,0 +1,11 @@
+Word = type(internal.I64)
+Bool = type(internal.U8)
+Range[a] = type(lo: a, hi: a)
+
+include?[a] = fn(r: Range[a], v: a) Bool {
+    v >= r.lo && v <= r.hi
+}
+
+use = fn(r: Range[Word], x: Word) Bool { include?(r, x) }
+# => main.tup:9:42: error[GENERIC_OPERATION_MISSING]: missing required operation lte?(Word, Word) -> Bool
+gte? = fn(x: Word, y: Word) Bool { true }

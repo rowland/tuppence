@@ -1,0 +1,3 @@
+Unit: type ()
+Bad = [size]Unit
+provider = fn() _ { 1 }

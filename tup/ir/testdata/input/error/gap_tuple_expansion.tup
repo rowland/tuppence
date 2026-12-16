@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+Nest[a] = type(next: Nest[Box[a]])
+Box[b] = type(value: b)
+read = fn(n: Nest[Word]) Word { n.next }

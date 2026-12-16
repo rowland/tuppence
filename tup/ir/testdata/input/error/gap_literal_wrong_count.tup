@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+bad = fn(n: Small) []Int { array(Int, n) }

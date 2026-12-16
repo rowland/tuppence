@@ -1,0 +1,3 @@
+Word = type(internal.I64)
+Frame = type(point: (Word, Word), size: Word)
+# => Frame: point: (Word, Word), size: Word

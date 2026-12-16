@@ -1,0 +1,7 @@
+Byte = type(internal.U8)
+Word = type(internal.I64)
+HasID = contract(
+    id: Word
+)
+get[HasID] = fn(v: HasID) !Byte { return v.id }
+# => main.tup:6:42: error[GENERIC_CONTRACT_RETURN_TYPE_MISMATCH]: field "id" cannot be returned with the declared result type

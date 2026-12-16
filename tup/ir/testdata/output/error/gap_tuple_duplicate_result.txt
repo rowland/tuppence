@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+point = fn() (x: Int, x: Int) { (1, 2) }
+# => main.tup:2:23: error[TUPLE_FIELD_NAMES_INVALID]: tuple field names must be valid and unique

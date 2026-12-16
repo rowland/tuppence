@@ -1,0 +1,6 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+pick = fn(x: Count, y: Tag) Count { x }
+partial = fn(n: Count) _ { pick(n, *) }
+# => result pending
+# => partial pick(Count, *)

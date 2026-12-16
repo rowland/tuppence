@@ -1,0 +1,5 @@
+Good = type()
+Frame = type(origin: (0: (0: 1, 1: 2), 1: 3))
+# => main.tup:2:22: error[TYPE_DEFAULT_PENDING]: field default expression lowering is not yet supported
+# => main.tup:2:23: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+# => main.tup:2:27: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported

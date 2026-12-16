@@ -1,0 +1,5 @@
+Add[a] = contract(
+    add[a] = fn(a, a) !a
+)
+twice[t: Add] = fn(x: t) t { x + x }
+# => main.tup:4:30: error[GENERIC_CONTRACT_UNCOVERED]: explicit contract does not cover operation "add"

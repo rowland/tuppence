@@ -1,0 +1,6 @@
+Item = type()
+outer = fn() Item {
+    bad = fn(x: Item, x: Item) Item { x }
+    # => main.tup:3:23: error[DUPLICATE_FUNCTION_PARAMETER]: duplicate function parameter "x"
+    Item()
+}

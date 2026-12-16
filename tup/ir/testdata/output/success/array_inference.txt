@@ -4,6 +4,7 @@ Int = type(internal.I64)
 Float = type(internal.F64)
 Byte = type(internal.U8)
 String = type([]Byte)
+# => String: []Byte
 
 inferred = fn(x: Small) _ { [x, 1, 2] }
 # => result: [](Small | Int)

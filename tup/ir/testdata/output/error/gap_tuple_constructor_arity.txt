@@ -1,0 +1,4 @@
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+make = fn(x: Small) Range[Small] { Range[Small](x) }
+# => main.tup:3:36: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Range: wrong field names, count or conflicting types

@@ -1,0 +1,40 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Byte declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=false storage=U8
+  1610613505 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=4 element=0 elements=[1610613505] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+type_references:
+  1358955265 scope=1 name=Byte type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Byte:2,String:3,new:4]
+declarations:
+  2 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=7 declaration_origin_end=31 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=32 declaration_origin_end=53 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=45 declaration_origin_end=53 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=4 parameters=[{"" 1610613505 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 1610613505] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=3 target=3
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=GENERIC_CONTRACT_BODY_UNSUPPORTED message=cannot type-check initializer of "b" origin_file=1 origin_path=main.tup origin_start=178 origin_end=179 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:8:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: cannot type-check initializer of "b"

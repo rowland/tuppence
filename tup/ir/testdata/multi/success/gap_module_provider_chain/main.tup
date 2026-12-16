@@ -1,0 +1,2 @@
+(Local: Public) = import("relay")
+keep = fn(x: Local) Local { x }

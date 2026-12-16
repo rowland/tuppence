@@ -1,0 +1,2 @@
+one = fn(x: 1) _ { x }
+# => main.tup:1:13: error[FUNCTION_DEFAULT_UNAVAILABLE]: integer parameter default requires a visible default type

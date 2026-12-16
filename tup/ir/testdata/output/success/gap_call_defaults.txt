@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+select = fn(x: Int, step: 2) Int { x }
+use = fn(n: Int) Int { select(n) }
+# => select(Int) -> Int; default: step

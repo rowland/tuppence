@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+empty = fn() []Int { array(Int) }
+negative = fn() []Int { array(Int, -2) }
+indices = fn() _ { array(Int, 8) { it } }

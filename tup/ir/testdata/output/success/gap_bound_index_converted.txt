@@ -1,0 +1,23 @@
+Int = type(internal.I64)
+Word = type(value: Int)
+# => Word: value: Int
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+Convertible[a] = contract(
+    int[a] = fn(a) Int
+)
+read[t: Convertible] = fn(s: String, i: t, fallback: Byte) Byte {
+    # => requires int(t) Int
+    key = i.int()
+    # => requires int(t) -> Int
+    b = s[key] || { return fallback }
+    # => helper index(String, Int) -> Byte; fallback on failed index
+    b
+}
+index = fn(s: String, n: Int) !Byte { internal.index(s.0, n.0) }
+# => internal.index(s: BYTES, n: I64) -> U8
+# => result: Byte | error
+int = fn(x: Word) Int { x.value }
+use = fn(s: String, i: Word, b: Byte) Byte { read(s, i, b) }
+# => read[Word](String, Word, Byte)

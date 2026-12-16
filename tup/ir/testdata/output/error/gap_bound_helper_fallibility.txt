@@ -1,0 +1,19 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+Scale[a] = contract(
+    div[a] = fn(a, Int) a
+    checked_div[a] = fn(a, Int) !a
+)
+Extended[b] = contract(
+    div[b] = fn(b, Int) b
+    checked_div[b] = fn(b, Int) b
+    lt?[b] = fn(b, b) Bool
+)
+size[t: Extended] = fn(x: t) Int {
+    neg = x < x
+    result = width(x) + if neg { 1 } else { 0 }
+    # => main.tup:14:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: cannot type-check initializer of "result"
+    result
+}
+width[u: Scale] = fn(value: u, radix: 10) Int { radix }
+add = fn(x: Int, y: Int) Int { internal.add(x.0, y.0) }

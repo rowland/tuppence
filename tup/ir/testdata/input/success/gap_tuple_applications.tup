@@ -1,0 +1,9 @@
+Word = type(internal.I64)
+Alias = Word
+Range[a] = type(lo: a, hi: a)
+Pair[a] = type(lo: a, hi: a)
+
+low[b] = fn(r: Range[b]) b { r.0 }
+high = fn(r: Range[Word]) Word { r.hi }
+same = fn(r: Range[Alias]) Range[Word] { r }
+other = fn(p: Pair[Word]) Word { p.lo }

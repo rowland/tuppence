@@ -1,0 +1,6 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+pick[Count] = fn(x: Count) Count { x }
+pick[t] = fn(x: t) t { x }
+exact = fn(n: Count) Count { pick(n) }
+generic = fn(tag: Tag) Tag { pick(tag) }

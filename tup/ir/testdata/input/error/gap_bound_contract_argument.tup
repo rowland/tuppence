@@ -1,0 +1,4 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Alias[t] = Add[u]

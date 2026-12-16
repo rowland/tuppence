@@ -1,0 +1,5 @@
+Item = type()
+outer = fn() Item {
+    bad = fn(x: Item, x: Item) Item { x }
+    Item()
+}

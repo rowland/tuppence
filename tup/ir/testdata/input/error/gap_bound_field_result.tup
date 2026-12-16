@@ -1,0 +1,6 @@
+Byte = type(internal.U8)
+Word = type(internal.I64)
+HasID = contract(
+    id: Word
+)
+get[HasID] = fn(v: HasID) !Byte { return v.id }

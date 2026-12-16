@@ -1,0 +1,2 @@
+pick = import("lib")
+pick: fn() _ { 1 }

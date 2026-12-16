@@ -1,5 +1,6 @@
 # lib.extra.tup
 Row: type (item: Seed)
+# => Row: item: lib.Seed
 
 # lib.tup
 Seed: type ()
@@ -10,4 +11,4 @@ lib = import("lib")
 # => LocalSeed refers to lib.Seed
 # => LocalRow refers to lib.Row
 use = fn(seed: LocalSeed, row: LocalRow) LocalSeed { LocalSeed.new() }
-# => LocalSeed.new() -> Seed
+# => LocalSeed.new() -> lib.Seed

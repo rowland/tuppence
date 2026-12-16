@@ -531,12 +531,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			genericParameters = []*ast.Identifier{ast.NewIdentifier(selector.Name, selector.Source, selector.StartOffset, selector.Length)}
 		}
-		if scoped.exported || declaration.LHS.BoundedTypeParameter != nil {
-			if duplicate := duplicateParsedFormalName(declaration.Type); duplicate != nil {
-				diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_PARAMETER",
-					Message: fmt.Sprintf("duplicate function parameter %q", duplicate.Name), Origin: parsedFunctionOriginNode(duplicate, files)})
-				continue
-			}
+		if duplicate := duplicateParsedFormalName(declaration.Type); duplicate != nil {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_PARAMETER",
+				Message: fmt.Sprintf("duplicate function parameter %q", duplicate.Name), Origin: parsedFunctionOriginNode(duplicate, files)})
+			continue
 		}
 		if len(genericParameters) != 0 {
 			name := declaration.LHS.Name

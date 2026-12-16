@@ -1,0 +1,18 @@
+# v2/api.tup
+Nearby = import("lib").Unit
+# => type: v2/lib.Unit
+Public: type (item: Nearby)
+# => Public: item: v2/lib.Unit
+
+# lib.tup
+Unit: type ()
+
+# v2/lib.tup
+Unit: type ()
+
+# main.tup
+Old = import("lib").Unit
+# => type: lib.Unit
+New = import("v2/api").Public
+# => type: v2/api.Public
+use = fn(x: Old, y: New) New { y }

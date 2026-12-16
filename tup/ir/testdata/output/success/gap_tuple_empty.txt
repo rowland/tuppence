@@ -1,0 +1,4 @@
+empty = fn() () { () }
+# => return () -> ()
+again = fn() () { return () }
+# => return () -> ()

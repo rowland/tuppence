@@ -1,0 +1,7 @@
+# main.tup
+First = import("zlib").Unit
+Second = import("absent").Unit
+# => main.tup:2:10: error[IMPORT_NOT_FOUND]: module import not found: absent
+
+# zlib.tup
+Unit: type ()

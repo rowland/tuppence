@@ -1,0 +1,1 @@
+twice[t: Missing] = fn(x: t) t { x + x }

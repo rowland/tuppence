@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+@false
+Bad = Word
+# => main.tup:3:1: error[INVALID_TRUTH_ANNOTATION]: alias Bad inherits truthiness from its target

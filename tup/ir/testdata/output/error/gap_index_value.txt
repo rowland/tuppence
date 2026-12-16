@@ -1,0 +1,5 @@
+Half = type(internal.F16)
+Word = type(internal.I64)
+Op = fn(Word) Word
+apply = fn(f: []Word, t: Word, x: Word) Word { f[t](x) }
+# => main.tup:4:50: error[INDEXED_CALL_NOT_CALLABLE]: array element is not a function

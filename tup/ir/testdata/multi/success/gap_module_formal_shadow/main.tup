@@ -1,0 +1,6 @@
+api = import("lib")
+(pick: answer) = import("lib")
+selected = fn() _ { pick }
+shadow = fn(pick: any) _ { pick }
+qualified = fn() _ { api.answer }
+direct = fn(api: any) _ { import("lib").answer }

@@ -5,6 +5,21 @@ This is the implementation checklist for the intermediate representation describ
 dependencies rather than by document section. A box should be checked only when the
 implementation, focused tests, and readable dumps or diagnostics are present.
 
+### Semantic fixture follow-up
+
+- [x] Compare unit and source coverage and add 162 annotated regression cases
+  (see `tup/ir/testdata/README.md`). Reject duplicate private and nested
+  formals before IR installation and preserve nested array diagnostics.
+- [ ] Investigate provider inventory order in `gap_module_inline_private`:
+  compare `zlib` with `alib` for the same inaccessible type.
+- [ ] Check why `gap_tuple_nested_result` needs an unrelated defaulted
+  formal to retain its literal body, and why `gap_tuple_default_constructor`
+  rejects storage-backed defaults. Require positive body evidence, not just
+  a valid signature.
+- [ ] Anchor `TYPE_EXPANSION` and missing composed contract targets on the
+  offending reference rather than 1:1. Use nominal names for missing tuple
+  providers. Audit remaining source paths in call resolution and lookup.
+
 ## Array integration coverage
 
 - [x] Review array inference, templates, computed-local identity and failures in

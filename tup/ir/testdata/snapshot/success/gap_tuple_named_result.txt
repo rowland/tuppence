@@ -1,0 +1,61 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Float declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=F64
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=5 element=0 elements=[2 3] error_placeholder=false fixed_length=false length=0 element_names=["x" "y"] element_defaults=[0 0]
+  1929379840 kind=3 name= declaration=0 home_module=0 default_constructor=10 element=0 elements=[2 3] error_placeholder=false fixed_length=false length=0 element_names=["x" "y"]
+type_references:
+  1073742849 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1073742850 scope=1 name=Float type=3 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Point type=4 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Float type=3 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Float:3,Point:4,new:5,named:6,anonymous:7,count:8,weight:9,new:10]
+  2 module=1 parent=1 kind=2 initial=false origin_file=1 entries=[] function=2
+  3 module=1 parent=1 kind=2 initial=false origin_file=1 entries=[] function=3
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Float owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=51 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Point owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=73 declaration_origin_end=103 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=85 declaration_origin_end=103 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=named owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=105 declaration_origin_end=149 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=anonymous owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=150 declaration_origin_end=211 declaration_origin_derived_from=[]
+  8 scope=1 kind=1 name=count owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=60 declaration_origin_derived_from=[] integer_literal="1" sign=1 base=10 magnitude=01 origin_file=1 origin_start=59 origin_end=60
+  9 scope=1 kind=1 name=weight owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=61 declaration_origin_end=72 declaration_origin_derived_from=[]
+  1929379840 scope=1 kind=3 name=$tuple_73000000 owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=167 declaration_origin_end=185 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=new owner_type=1929379840 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=167 declaration_origin_end=185 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 3 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4 2 3] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=6 parameters=[] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4] generic_parameters=[] any=false cast=false storage=0 body_constructor=1 body_call=5 body_tuple=[2 1] logical=[1 0]
+  3 declaration=7 parameters=[] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379840] generic_parameters=[] any=false cast=false storage=0 body_constructor=4 body_call=6 body_tuple=[4 3] logical=[1 0]
+  4 declaration=10 parameters=[{"x" 2 storage=0 default=0} {"y" 3 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[1929379840 2 3] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=4 target=4
+expressions:
+  1 scope=2 declaration=8 function=0 value=0 name="count" origin_file=1 origin_start=141 origin_end=146
+  2 scope=2 declaration=9 function=0 value=0 name="weight" origin_file=1 origin_start=130 origin_end=136
+  3 scope=3 declaration=8 function=0 value=0 name="count" origin_file=1 origin_start=203 origin_end=208
+  4 scope=3 declaration=9 function=0 value=0 name="weight" origin_file=1 origin_start=192 origin_end=198
+defaults:
+calls:
+  5 scope=2 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[x:2:literal=0:template=false,y:3:literal=0:template=false]
+  6 scope=3 callee=0 qualifier=$tuple_73000000 name=new curry=false overload_selectors=[] arguments=[x:2:literal=0:template=false,y:3:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

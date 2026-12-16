@@ -1,0 +1,2 @@
+bad[t] = fn(x: t, x: t) t { x }
+# => main.tup:1:19: error[DUPLICATE_FUNCTION_PARAMETER]: duplicate function parameter "x"

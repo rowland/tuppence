@@ -1,0 +1,3 @@
+(valid: answer, run: ready, hidden) = import("lib")
+(safe: answer, call: ready) = import("lib")
+use = fn() _ { safe }

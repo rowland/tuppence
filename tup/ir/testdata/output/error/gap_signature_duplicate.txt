@@ -1,0 +1,4 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+one = fn(x: Count, x: Tag) Count { x }
+# => main.tup:3:20: error[DUPLICATE_FUNCTION_PARAMETER]: duplicate function parameter "x"

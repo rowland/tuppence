@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Range[a] = type(lo: a, hi: a)
+
+interval = fn(lo: 0, hi: 10) Range[Int] { Range(lo, hi) }
+standard = fn() Range[Int] { interval() }

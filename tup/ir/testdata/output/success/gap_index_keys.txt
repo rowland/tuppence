@@ -1,0 +1,9 @@
+Word = type(internal.I64)
+Op = fn(Word) Word
+Key = type(internal.U64)
+apply = fn(f: []Op, t: Word, x: Word) Word { f[t](x) }
+# => f[t: Word](Word) -> Word
+unsigned = fn(f: []Op, t: Key, x: Word) Word { (f[t])(x) }
+# => f[t: Key](Word) -> Word
+first = fn(f: []Op, x: Word) Word { f[0](x) }
+# => f[0](Word) -> Word

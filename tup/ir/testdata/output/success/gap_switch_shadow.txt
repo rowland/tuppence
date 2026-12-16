@@ -1,0 +1,18 @@
+Flag = type(internal.BOOL)
+Int = type(internal.I64)
+Bool = Flag
+# => type: Flag
+Addable[a] = contract(
+    add[a] = fn(a, a) a
+)
+choose[t: Addable] = fn(x: t, n: Int) Int {
+    # => requires add(t, t) t
+    switch sizeof(n) + 1 { 1 { n + 1 } else { n - 1 } }
+}
+sizeof = fn(x: Int) Int { x }
+add = fn(x: Int, y: Int) Int { internal.add(x.0, y.0) }
+# => internal.add(x: I64, y: I64) -> I64
+sub = fn(x: Int, y: Int) Int { internal.sub(x.0, y.0) }
+# => internal.sub(x: I64, y: I64) -> I64
+eq? = fn(x: Int, y: Int) Bool { internal.eq?(x.0, y.0) }
+# => internal.eq?(x: I64, y: I64) -> BOOL

@@ -1,0 +1,5 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Alias[t] = Add[u]
+# => main.tup:4:12: error[CONTRACT_ARGUMENT]: expected Add applied to the enclosing contract binder

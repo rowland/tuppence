@@ -1,0 +1,8 @@
+api = import("lib")
+(Local: Unit) = import("lib")
+use = fn(x: Local) Local {
+    api.take[Local](x)
+    take[Local](x)
+    api.hidden[Local](x)
+    x
+}

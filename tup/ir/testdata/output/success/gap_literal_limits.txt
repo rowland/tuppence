@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+Flag = type(internal.BOOL)
+signed = fn() []Int { [-9223372036854775808, 9223372036854775807] }
+# => return []Int
+unsigned = fn() []Byte { [0, 255] }
+# => return []Byte
+flags = fn() []Flag { [true, false] }
+# => return []Flag

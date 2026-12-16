@@ -1,0 +1,13 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+Alias = Count
+# => type: Count
+Addable[a] = contract(
+    add[a] = fn(a, a) a
+)
+pick[Alias, t: Addable, Tag, Count] = fn(tag: Tag, n: Count, value: t) Count { n }
+# => requires add(t, t) t
+add = fn(x: Tag, y: Tag) Tag { internal.add(x.0, y.0) }
+# => internal.add(x: U8, y: U8) -> U8
+use = fn(tag: Tag, n: Count) Count { pick(tag, n, tag) }
+# => pick[Tag](Tag, Count, Tag)

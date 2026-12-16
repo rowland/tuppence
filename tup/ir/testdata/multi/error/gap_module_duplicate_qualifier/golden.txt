@@ -1,0 +1,15 @@
+# lib.tup
+Unit: type ()
+
+# main.tup
+src = import("lib")
+keep = import("other")
+
+# main.z.tup
+src = import("other")
+# => main.z.tup:1:1: error[IMPORT_NAME_DUPLICATE]: duplicate module import name "src"
+Local = src.Unit
+# => main.z.tup:2:9: error[TYPE_NOT_FOUND]: type "src.Unit" was not found
+
+# other.tup
+Other: type ()

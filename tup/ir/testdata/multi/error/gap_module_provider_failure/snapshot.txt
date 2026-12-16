@@ -1,0 +1,41 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+  2 name=zlib path=zlib files=[2] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+  2 path=zlib.tup module=zlib constraints=[]
+primary_module:
+  id=1
+types:
+type_references:
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[]
+  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
+  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[provider:1]
+declarations:
+  1 scope=2 kind=2 name=provider owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="zlib.tup" declaration_origin_start=31 declaration_origin_end=54 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=1 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=TYPE_BODY_INVALID message=fixed array requires a non-negative integer size origin_file=2 origin_path=zlib.tup origin_start=20 origin_end=30 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=MODULE_TYPE_ALIAS_DEPENDENCY_FAILED message=provider type batch for import("zlib").Unit was not installed origin_file=1 origin_path=main.tup origin_start=8 origin_end=27 canonical_module=0 canonical_declaration=0 import_path=zlib import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TYPE_NOT_FOUND message=type "import(\"zlib\").Missing" was not found origin_file=1 origin_path=main.tup origin_start=37 origin_end=59 canonical_module=0 canonical_declaration=0 import_path=zlib import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+zlib.tup:2:7: error[TYPE_BODY_INVALID]: fixed array requires a non-negative integer size
+main.tup:1:9: error[MODULE_TYPE_ALIAS_DEPENDENCY_FAILED]: provider type batch for import("zlib").Unit was not installed
+main.tup:2:10: error[TYPE_NOT_FOUND]: type "import(\"zlib\").Missing" was not found

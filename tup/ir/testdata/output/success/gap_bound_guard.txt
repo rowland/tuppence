@@ -1,0 +1,15 @@
+Word = type(internal.I64)
+Bool = type(internal.BOOL)
+Ordered[a] = contract(
+    lt?[a] = fn(a, a) Bool
+)
+smaller[t: Ordered] = fn(x: t, y: t) t {
+    # => requires lt?(t, t) Bool
+    before = x < y
+    if before { return x }
+    y
+}
+lt? = fn(x: Word, y: Word) Bool { internal.lt?(x.0, y.0) }
+# => internal.lt?(x: I64, y: I64) -> BOOL
+use = fn(x: Word, y: Word) Word { smaller(x, y) }
+# => smaller[Word](Word, Word)

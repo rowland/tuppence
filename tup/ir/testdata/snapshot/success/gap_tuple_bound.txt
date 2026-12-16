@@ -1,0 +1,55 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Box declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 template={Parameters:[1946157056] Fields:[{Name:value Type:1946157056 Arguments:[] Array:false Origin:{Primary:{File:1 Start:97 End:98} DerivedFrom:[]}}] Requirements:[{Fallible:false Name:add Parameters:[1946157056 1946157056] Result:1946157056 Effect:1 Origin:{Primary:{File:1 Start:49 End:52} DerivedFrom:[]} UFCS:false}]}
+  1946157056 kind=7 name=a declaration=3 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379840 kind=7 name=b declaration=5 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=3 name= declaration=3 home_module=1 default_constructor=0 element=0 elements=[1929379840] error_placeholder=false fixed_length=false length=0 application=3[1929379840] element_names=["value"]
+  1929379842 kind=3 name= declaration=3 home_module=1 default_constructor=7 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 application=3[2] element_names=["value"]
+type_references:
+  1610612736 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Box type=3 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=b type=1929379840 origin_file=1 generic_declaration=5
+  1610612741 scope=1 name=b type=1929379840 origin_file=1 generic_declaration=5
+  1610612742 scope=1 name=Box type=3 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,Box:3,add:4,unbox:5,get:6,new:7]
+declarations:
+  2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Box owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=71 declaration_origin_end=99 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=add owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=101 declaration_origin_end=138 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=unbox owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=139 declaration_origin_end=181 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=get owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=182 declaration_origin_end=225 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=71 declaration_origin_end=99 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=4 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=5 parameters=[{"box" 1929379841 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[b] any=false cast=false storage=0
+    requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=49 origin_end=52
+  3 declaration=6 parameters=[{"box" 1929379842 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379842] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=7 parameters=[{"value" 2 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[1929379842 2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

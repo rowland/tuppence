@@ -1,0 +1,6 @@
+Word = type(internal.I64)
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Both[t] = Add[t] | Word
+# => main.tup:5:20: error[CONTRACT_TARGET]: expected one local contract in Both

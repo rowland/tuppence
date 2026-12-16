@@ -1,0 +1,9 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Sum[b] = contract(
+    add[b] = fn(b, b) b
+)
+Both[t] = Add[t] | Sum[t]
+twice[t: Both] = fn(v: t) t { v + v }
+# => requires add(t, t) t

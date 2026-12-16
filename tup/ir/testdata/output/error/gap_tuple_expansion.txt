@@ -1,0 +1,5 @@
+Word = type(internal.I64)
+# => main.tup:1:1: error[TYPE_EXPANSION]: type application expands too deeply
+Nest[a] = type(next: Nest[Box[a]])
+Box[b] = type(value: b)
+read = fn(n: Nest[Word]) Word { n.next }

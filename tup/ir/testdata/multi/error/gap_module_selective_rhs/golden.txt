@@ -1,0 +1,10 @@
+# lib.tup
+Unit: type ()
+
+# main.tup
+(Local: Unit) = import("lib")
+Alias = Local
+# => main.tup:2:9: error[SELECTIVE_IMPORT_TYPE_RHS_UNSUPPORTED]: selective imports cannot yet be used in a module type RHS (type "Local" was not found)
+Rows = []Local
+# => main.tup:3:10: error[SELECTIVE_IMPORT_TYPE_RHS_UNSUPPORTED]: selective imports cannot yet be used in a module type RHS (type "Local" was not found)
+keep = fn(x: Local) Local { x }

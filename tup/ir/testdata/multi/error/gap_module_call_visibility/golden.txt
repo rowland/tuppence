@@ -1,0 +1,16 @@
+# lib.tup
+Unit: type ()
+take: fn(x: Unit) Unit { x }
+hidden = fn(x: Unit) Unit { x }
+
+# main.tup
+api = import("lib")
+(Local: Unit) = import("lib")
+use = fn(x: Local) Local {
+    api.take[Local](x)
+    take[Local](x)
+    # => main.tup:5:5: error[OVERLOAD_CALL_UNRESOLVED]: no overload of "take" matches call-site selectors
+    api.hidden[Local](x)
+    # => main.tup:6:5: error[OVERLOAD_CALL_UNRESOLVED]: no overload of "api.hidden" matches call-site selectors
+    x
+}

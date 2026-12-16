@@ -1,4 +1,5 @@
 Item = type()
 Pair = type(left: Item, right: Item)
+# => Pair: left: Item, right: Item
 make = fn(left: Item, right: Item) Pair { Pair.new(left, right) }
 # => Pair.new(Item, Item) -> Pair

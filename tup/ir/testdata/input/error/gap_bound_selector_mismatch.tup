@@ -1,0 +1,7 @@
+Word = type(internal.I64)
+Byte = type(internal.U8)
+Count = Word
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+pick[Count, t: Add, Word, Word] = fn(tag: Byte, n: Word, value: t) Word { n }

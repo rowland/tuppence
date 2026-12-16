@@ -1,0 +1,4 @@
+@true
+@false
+Bad = type()
+# => main.tup:3:1: error[INVALID_TRUTH_ANNOTATION]: conflicting truth annotations on Bad

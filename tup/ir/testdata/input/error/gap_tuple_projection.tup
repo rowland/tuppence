@@ -1,0 +1,2 @@
+Range[a] = type(lo: a, hi: a)
+outside[b] = fn(r: Range[b]) b { r.2 }

@@ -1,0 +1,3 @@
+Word = type(internal.I64)
+Box[a] = type(a)
+read = fn(box: Box) Word { box.0 }

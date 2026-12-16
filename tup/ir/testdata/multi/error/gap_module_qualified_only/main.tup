@@ -1,0 +1,5 @@
+api = import("lib")
+First = Unit
+Second = lib.Unit
+Third = api.Missing
+Fourth = Absent

@@ -6,6 +6,7 @@ Addable[t] = contract(
     add[t] = fn(t, t) t
 )
 add = fn(x: Small, y: Small) Small { internal.add(x.0, y.0) }
+# => internal.add(x: I8, y: I8) -> I8
 keep[t: Addable] = fn(xs: []t) []t { xs }
 # => requires add(t, t) t
 

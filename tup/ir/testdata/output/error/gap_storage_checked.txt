@@ -1,0 +1,3 @@
+Half = type(internal.F16)
+bad = fn(a: Half, b: Half) Half { internal.checked_add(a.0, b.0) }
+# => main.tup:2:35: error[INVALID_INTRINSIC]: internal.checked_add: no matching storage signature for operands and declared result

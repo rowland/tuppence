@@ -1,0 +1,6 @@
+Word = type(internal.I64)
+Add[t] = contract(
+    add[t] = fn(t, t) t
+)
+Box[a: Add] = type(value: a)
+get = fn(box: Box[Word]) Word { box.value }

@@ -1,0 +1,67 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=10 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=11 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 truth=false element_defaults=[0]
+  6 kind=3 name= declaration=0 home_module=0 default_constructor=12 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 truth=false error_type=true element_names=["code"] element_defaults=[0]
+  7 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[3 6] error_placeholder=false fixed_length=false length=0
+  8 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[3 6] error_placeholder=false fixed_length=false length=0 truth=true
+  9 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[3 6] error_placeholder=false fixed_length=false length=0 truth=false
+type_references:
+  1073742593 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1073742849 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  5 scope=1 name=Empty type=4 origin_file=1 generic_declaration=0
+  1073743361 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  536872705 scope=1 name=Ready type=3 origin_file=1 generic_declaration=0
+  536872706 scope=1 name=Failure type=6 origin_file=1 generic_declaration=0
+  536872961 scope=1 name=Ready type=3 origin_file=1 generic_declaration=0
+  536872962 scope=1 name=Failure type=6 origin_file=1 generic_declaration=0
+  536873217 scope=1 name=Ready type=3 origin_file=1 generic_declaration=0
+  536873218 scope=1 name=Failure type=6 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,Ready:3,Empty:4,Alias:5,Failure:6,Maybe:7,Always:8,Never:9,new:10,new:11,new:12]
+declarations:
+  2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Ready owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=44 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Empty owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=70 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=Alias owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=71 declaration_origin_end=84 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=Failure owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=85 declaration_origin_end=112 declaration_origin_derived_from=[]
+  7 scope=1 kind=3 name=Maybe owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=113 declaration_origin_end=136 declaration_origin_derived_from=[]
+  8 scope=1 kind=3 name=Always owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=143 declaration_origin_end=167 declaration_origin_derived_from=[]
+  9 scope=1 kind=3 name=Never owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=175 declaration_origin_end=198 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=38 declaration_origin_end=44 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=64 declaration_origin_end=70 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=new owner_type=6 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=100 declaration_origin_end=112 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=10 parameters=[{"" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=11 parameters=[{"" 2 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4 2] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=12 parameters=[{"code" 2 storage=0 default=0}] result=6 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[6 2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=5 target=4
+  declaration=3 target=3
+  declaration=4 target=4
+  declaration=6 target=6
+  declaration=7 target=7
+  declaration=8 target=8
+  declaration=9 target=9
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

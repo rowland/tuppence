@@ -1,0 +1,3 @@
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+make = fn(x: Small) Range[Small] { Range[Small](x) }

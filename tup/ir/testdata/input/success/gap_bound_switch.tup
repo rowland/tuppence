@@ -1,0 +1,13 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+width[t: Add] = fn(x: t, base: 10) Int {
+    switch sizeof(x) * 8 {
+        8 { switch base { 2 {8} 10 {3} else {8} } }
+        else { 64 }
+    }
+}
+mul = fn(x: Int, y: Int) Int { internal.mul(x.0, y.0) }
+eq? = fn(x: Int, y: Int) Bool { internal.eq?(x.0, y.0) }

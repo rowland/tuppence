@@ -1,0 +1,74 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  4 kind=1 name=Byte declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=6 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 element_names=["value"] element_defaults=[0]
+  1610614017 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  5 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[1610614017] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+  1929379840 kind=7 name=t declaration=8 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[4] error_placeholder=true fixed_length=false length=0
+type_references:
+  1073742593 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1358955777 scope=1 name=Byte type=4 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=String type=5 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=8
+  1610612738 scope=1 name=Byte type=4 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Byte type=4 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=String type=5 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Byte type=4 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=String type=5 origin_file=1 generic_declaration=0
+  1610612746 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
+  1610612747 scope=1 name=Byte type=4 origin_file=1 generic_declaration=0
+  1610612748 scope=1 name=Byte type=4 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Word:3,Byte:4,String:5,new:6,new:7,read:8,index:9,int:10,use:11]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=48 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=49 declaration_origin_end=73 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=74 declaration_origin_end=95 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=36 declaration_origin_end=48 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=5 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=87 declaration_origin_end=95 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=read owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=148 declaration_origin_end=277 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=index owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=278 declaration_origin_end=342 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=343 declaration_origin_end=376 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=use owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=377 declaration_origin_end=437 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=6 parameters=[{"value" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=7 parameters=[{"" 1610614017 storage=0 default=0}] result=5 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[5 1610614017] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=8 parameters=[{"s" 5 storage=0 default=0} {"i" 1929379840 storage=0 default=0} {"fallback" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
+    open_call name=int callee=0 ufcs=true index_fallback=false type_argument=1929379840 arguments=[1929379840] result=2 origin_file=1 origin_start=224 origin_end=231
+    open_call name=index callee=4 ufcs=false index_fallback=true type_argument=1929379840 arguments=[5 2] result=4 origin_file=1 origin_start=240 origin_end=246
+    requirement name=int parameters=[1929379840] result=2 effect=1 origin_file=1 origin_start=127 origin_end=130 ufcs=true
+  4 declaration=9 parameters=[{"s" 5 storage=0 default=0} {"n" 2 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 5 2] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=10 parameters=[{"x" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 3] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=11 parameters=[{"s" 5 storage=0 default=0} {"i" 3 storage=0 default=0} {"b" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4 5 3 4] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=3 target=3
+  declaration=5 target=5
+expressions:
+defaults:
+intrinsic owner=4 internal.index inputs=BYTES,I64, operands=[0 1 0] result=U8 checked=true file=1 start=316
+calls:
+  1 scope=1 callee=0 qualifier= name=read curry=false overload_selectors=[] arguments=[:5:literal=0:template=false,:3:literal=0:template=false,:4:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

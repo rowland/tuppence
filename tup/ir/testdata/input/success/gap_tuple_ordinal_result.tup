@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+count: 1
+weight: 2.5
+
+ordered = fn() (Int, Float) { (count, weight) }
+reversed = fn() (Int, Float) { (1: weight, 0: count) }

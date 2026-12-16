@@ -1,0 +1,5 @@
+Word = type(internal.I64)
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+make = fn(x: Small, y: Word) Range[Small] { Range(x, y) }
+# => main.tup:4:45: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Range: wrong field names, count or conflicting types

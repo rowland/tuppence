@@ -1,0 +1,51 @@
+modules:
+  1 name=lib path=lib files=[1] imports=[]
+  2 name=main path=main files=[2] imports=[api:lib:1]
+source_files:
+  1 path=lib.tup module=lib constraints=[]
+  2 path=main.tup module=main constraints=[]
+primary_module:
+  id=2
+types:
+  1929379840 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=6 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[answer:5]
+  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
+  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[selected:1,shadow:2,qualified:3,direct:4]
+  3 module=2 parent=2 kind=2 initial=false origin_file=2 entries=[] function=1
+  5 module=2 parent=2 kind=2 initial=false origin_file=2 entries=[] function=3
+  6 module=2 parent=2 kind=2 initial=false origin_file=2 entries=[] function=4
+declarations:
+  1 scope=2 kind=2 name=selected owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=51 declaration_origin_end=77 declaration_origin_derived_from=[]
+  2 scope=2 kind=2 name=shadow owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=78 declaration_origin_end=111 declaration_origin_derived_from=[]
+  3 scope=2 kind=2 name=qualified owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=112 declaration_origin_end=145 declaration_origin_derived_from=[]
+  4 scope=2 kind=2 name=direct owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=146 declaration_origin_end=194 declaration_origin_derived_from=[]
+  5 scope=1 kind=1 name=answer owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=0 declaration_origin_end=10 declaration_origin_derived_from=[] integer_literal="42" sign=1 base=10 magnitude=2a origin_file=1 origin_start=8 origin_end=10
+bindings:
+functions:
+  1 declaration=1 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 body_reference=1
+  2 declaration=2 parameters=[{"pick" 1929379840 storage=0 default=0}] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=true cast=false storage=0
+  3 declaration=3 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0 body_reference=2
+  4 declaration=4 parameters=[{"api" 1929379841 storage=0 default=0}] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=true cast=false storage=0 body_reference=3
+aliases:
+expressions:
+  1 scope=3 declaration=5 function=0 value=0 name="pick" origin_file=2 origin_start=71 origin_end=75
+  2 scope=5 declaration=5 function=0 value=0 name="answer" qualifier=api origin_file=2 origin_start=137 origin_end=143
+  3 scope=6 declaration=5 function=0 value=0 name="answer" import_path="lib" import_module=1 origin_file=2 origin_start=186 origin_end=192
+defaults:
+calls:
+import_aliases:
+  scope=2 name=pick module=1 declaration=5 source=2 import_path="lib" export="answer" origin_file=2 origin_start=21 origin_end=33
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

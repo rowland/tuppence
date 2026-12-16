@@ -1,0 +1,44 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Half declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=F16
+  3 kind=1 name=Word declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  4 kind=1 name=Op declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=Op type=4 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Word type=3 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Half type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Half:2,Word:3,Op:4,apply:5]
+declarations:
+  2 scope=1 kind=3 name=Half owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=51 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Op owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=54 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=apply owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=71 declaration_origin_end=125 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=5 parameters=[{"f" 1929379840 storage=0 default=0} {"t" 3 storage=0 default=0} {"x" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379840 3 3] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=INDEXED_CALL_RESULT message=indexed function result does not match the declared return type origin_file=1 origin_path=main.tup origin_start=118 origin_end=119 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:4:48: error[INDEXED_CALL_RESULT]: indexed function result does not match the declared return type

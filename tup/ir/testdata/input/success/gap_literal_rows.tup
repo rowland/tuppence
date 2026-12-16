@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+matrix = fn() [2][3]Int { [[1, 2, 3], [4, 5, 6]] }
+fixed_rows = fn() [][2]Int { [[1, 2], [3, 4]] }
+ragged = fn() [][]Int { [[], [1, 2], [3]] }

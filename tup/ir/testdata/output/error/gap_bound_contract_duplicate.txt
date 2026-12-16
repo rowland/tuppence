@@ -1,0 +1,6 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Alias[t] = Add[t]
+Alias[t] = Add[t]
+# => main.tup:5:1: error[CONTRACT_DUPLICATE]: multiple declarations for contract Alias

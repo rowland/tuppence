@@ -1,6 +1,7 @@
 # One capacity expression and one indexed body, shared by both uses and return.
 Int = type(internal.I64)
 mul = fn(x: Int, y: Int) Int { internal.mul(x.0, y.0) }
+# => internal.mul(x: I64, y: I64) -> I64
 inspect = fn(values: []Int) Int { 1 }
 
 evens = fn(n: Int) _ {

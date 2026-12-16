@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+count: 1
+# => exported integer literal
+weight: 2.5
+total: 3
+# => exported integer literal
+
+wrap = fn() (pair: (x: Int, y: Float), total: Int) {
+    # => return ((count, weight), total) -> (pair: (x: Int, y: Float), total: Int)
+    (1: total, 0: (1: weight, 0: count))
+}

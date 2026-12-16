@@ -1,0 +1,2 @@
+(Unit, take) = import("lib")
+(run: take, Local: Unit) = import("lib")

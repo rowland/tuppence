@@ -1,0 +1,4 @@
+api = import("lib")
+(Local: Unit) = import("lib")
+(pick: take) = import("lib")
+use = fn(x: Local) Local { pick[Local](api.take[Local](x)) }

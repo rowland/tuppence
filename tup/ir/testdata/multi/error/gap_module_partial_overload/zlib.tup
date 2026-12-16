@@ -1,0 +1,3 @@
+take: fn() _ { 1 }
+take[t]: fn(x: t, y: t | Missing) t { x }
+ready: fn() _ { 1 }

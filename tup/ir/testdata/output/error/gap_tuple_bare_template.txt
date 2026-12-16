@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+Box[a] = type(a)
+read = fn(box: Box) Word { box.0 }
+# => main.tup:3:16: error[TYPE_ARGUMENTS]: wrong type arguments for Box

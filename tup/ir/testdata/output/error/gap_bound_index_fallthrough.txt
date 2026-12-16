@@ -1,0 +1,10 @@
+Byte = type(internal.U8)
+String = type([]Byte)
+Lookup[a] = contract(
+    index[a] = fn(String, a) !Byte
+)
+read[t: Lookup] = fn(s: String, i: t, fallback: Byte) Byte {
+    b = s[i] || { fallback }
+    # => main.tup:7:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: cannot type-check initializer of "b"
+    b
+}

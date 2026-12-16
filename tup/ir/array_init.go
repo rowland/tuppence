@@ -236,6 +236,16 @@ func (builder arrayBuilder) buildShape(lit *ast.ArrayLiteral, id TypeID, shape T
 					expected = selected
 				}
 			}
+			// A typed row has its own length and element diagnostics. Do not
+			// replace those with a generic error at the outer element.
+			if row, ok := node.(*ast.ArrayLiteral); ok && element.Kind == TypeArray {
+				id, init, d := builder.build(row, expected)
+				if d != nil {
+					return 0, nil, d
+				}
+				a.Elements = append(a.Elements, ArrayElement{Origin: init.Origin, Type: id, Nested: init})
+				continue
+			}
 			e, ok := builder.element(node, expected, a.Origin)
 			if !ok {
 				return 0, nil, fail("ARRAY_ELEMENT_TYPE", fmt.Sprintf("cannot construct array element %d", i), e.Origin)

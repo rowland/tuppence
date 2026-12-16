@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Range[a] = type(lo: a, hi: a)
+# => Range[Int]: lo: Int, hi: Int
+
+use = fn(x: Int) Int {
+    interval = Range(10, x)
+    # => Range(literal, Int) -> Range[Int]
+    x
+}

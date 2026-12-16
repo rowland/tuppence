@@ -1,0 +1,2 @@
+Box[a] = type(value: b)
+# => main.tup:1:22: error[TUPLE_FIELD_TYPE]: unknown or invalid field type b

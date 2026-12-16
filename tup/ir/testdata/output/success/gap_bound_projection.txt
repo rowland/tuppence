@@ -1,0 +1,4 @@
+combine[t, u] = fn(row: t) u { row.item.id + (row.item).id }
+# => requires field t.item
+# => requires field t.item.id -> u
+# => requires add(u, u) u

@@ -1,0 +1,3 @@
+Word = type(internal.I64)
+Box = type(Word)
+value: Box()

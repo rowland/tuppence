@@ -1,0 +1,2 @@
+Int = type(internal.I64)
+bad = fn() [][]Int { [[1, 2], ["x"]] }

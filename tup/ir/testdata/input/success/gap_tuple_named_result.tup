@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+count: 1
+weight: 2.5
+Point = type(x: Int, y: Float)
+
+named = fn() Point { (y: weight, x: count) }
+anonymous = fn() (x: Int, y: Float) { (y: weight, x: count) }

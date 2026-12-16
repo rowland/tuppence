@@ -1,0 +1,4 @@
+Flag = type(internal.BOOL)
+Half = type(internal.F16)
+bad = fn(a: Half, b: Half) Flag { internal.eq?(a.0) }
+# => main.tup:3:35: error[INVALID_INTRINSIC]: internal.eq?: no matching storage signature for operands and declared result

@@ -1,0 +1,10 @@
+Word = type(internal.I64)
+HasID = contract(
+    id: Word
+)
+get[HasID] = fn(v: HasID) Word { return v.id }
+# => requires field HasID.id -> Word
+Row = type(id: Word)
+# => Row: id: Word
+use = fn(row: Row) Word { get(row) }
+# => get[Row](Row)

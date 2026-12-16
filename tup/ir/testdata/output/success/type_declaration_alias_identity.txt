@@ -6,3 +6,4 @@ Alias = Base
 AliasAgain = Alias
 # => type: Base
 Later = type(value: Base)
+# => Later: value: Base

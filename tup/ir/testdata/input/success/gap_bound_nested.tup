@@ -1,0 +1,10 @@
+HasID = contract(
+    id[a]: Signed[a]
+)
+get[HasID] = fn(v: HasID) _ { v.id + v.id }
+Signed[x] = Add[x] | contract(
+    neg[x] = fn(x) x
+)
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)

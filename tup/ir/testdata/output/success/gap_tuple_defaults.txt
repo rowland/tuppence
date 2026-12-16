@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Range[a] = type(lo: a, hi: a)
+# => Range[Int]: lo: Int, hi: Int
+
+interval = fn(lo: 0, hi: 10) Range[Int] { Range(lo, hi) }
+# => Range(Int, Int) -> Range[Int]
+standard = fn() Range[Int] { interval() }
+# => interval() -> Range[Int]; default: lo, hi

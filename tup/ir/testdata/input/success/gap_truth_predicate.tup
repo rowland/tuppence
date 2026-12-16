@@ -1,0 +1,6 @@
+@bool
+Bool = type(internal.BOOL)
+@bool
+Conditional = type()
+true?[Bool, Bool] = fn(b: Bool) Bool { b }
+true?[Bool, Conditional] = fn(c: Conditional) Bool { false }

@@ -1,0 +1,5 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+pick[Tag] = fn(n: Count) Tag { 1 }
+pick[Count] = fn(n: Count) Count { n }
+use = fn(n: Count) _ { pick(n) }

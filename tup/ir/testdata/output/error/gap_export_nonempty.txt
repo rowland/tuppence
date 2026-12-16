@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+Box = type(Word)
+value: Box()
+# => main.tup:3:8: error[EXPORTED_VALUE_INITIALIZER_UNSUPPORTED]: expected an integer, float, string, integer tuple literal or local zero-field default constructor

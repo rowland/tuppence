@@ -1,0 +1,5 @@
+Half = type(internal.F16)
+Word = type(internal.I64)
+Op = fn(Word) Word
+apply = fn(f: []Op, t: Word, x: Word) Word { f[t]() }
+# => main.tup:4:48: error[INDEXED_CALL_ARGUMENTS]: arguments do not match the indexed function signature

@@ -1,0 +1,4 @@
+Private = type ()
+First = import("zlib").Unit
+Broken = import("zlib").Private
+consumer = fn() _ { 1 }

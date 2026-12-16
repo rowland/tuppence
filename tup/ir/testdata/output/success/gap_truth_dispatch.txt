@@ -1,0 +1,25 @@
+Word = type(internal.I64)
+Ready = type(Word)
+# => Ready: always true
+# => Ready: Word
+@false
+Empty = type(Word)
+# => Empty: always false
+# => Empty: Word
+Alias = Empty
+# => Alias: always false
+# => type: Empty
+Failure = error(code: Word)
+# => Failure: always false
+# => Failure: code: Word
+Maybe = Ready | Failure
+# => Maybe: test active member
+# => alternatives: Ready | Failure
+@true
+Always = Ready | Failure
+# => Always: always true
+# => alternatives: Ready | Failure
+@false
+Never = Ready | Failure
+# => Never: always false
+# => alternatives: Ready | Failure

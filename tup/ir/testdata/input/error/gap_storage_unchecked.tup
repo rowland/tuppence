@@ -1,0 +1,2 @@
+Half = type(internal.F16)
+bad = fn(a: Half, b: Half) !Half { internal.add(a.0, b.0) }

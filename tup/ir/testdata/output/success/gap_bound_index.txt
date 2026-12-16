@@ -1,0 +1,12 @@
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+Lookup[a] = contract(
+    index[a] = fn(String, a) !Byte
+)
+read[t: Lookup] = fn(s: String, i: t, fallback: Byte) Byte {
+    # => requires index(String, t) !Byte
+    b = s[i] || { return fallback }
+    # => requires index(String, t) -> Byte; fallback on failed index
+    b
+}

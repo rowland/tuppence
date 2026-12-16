@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+bad = fn(n: Small) []Int { array(Int, n) }
+# => main.tup:3:28: error[ARRAY_CAPACITY_TYPE]: expected an Int capacity

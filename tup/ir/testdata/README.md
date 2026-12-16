@@ -6,6 +6,41 @@ part of the input, not compiler evidence. Line numbers refer to the original
 `.tup` file. A step names the result of a nested call. These tests check
 semantics, not execution, allocation or lifetime.
 
+## Unit-to-fixture audit
+
+The `gap_` cases add 57 accepted programs and 105 diagnostic programs to
+the original 291. Start with these comparisons in `output/` or `multi/`:
+
+| Fixture family | What to verify | Earlier Go tests |
+| --- | --- | --- |
+| `gap_tuple_` | Recursive applications, bounds, constructor inference, omitted defaults, ordinal and named results in logical order | `compiler/generic_tuple`, `ir/nested_literal_tuple_body`, `ir/numeric_tuple_body` |
+| `gap_bound_` | Field chains, composition, open helpers, method providers, guards, loop-carried types, fallibility and index fallback | `compiler/contracts`, `bounded_calls`, `bounded_method`, `carried_loop`, `bounded_index` |
+| `gap_call_`, `gap_signature_`, `gap_selector_`, `gap_index_` | Actual argument slots, currying, overload tiers, deferred bracket interpretation and private/local duplicate formals | `ir/omitted_default_call`, `bounded_selector`, `compiler/indexed_call` |
+| `gap_truth_`, `gap_storage_`, `gap_switch_`, `gap_export_` | Truth dispatch, intrinsic operand and result types, shadowing and exported constructors | `compiler/truth`, `intrinsics`, `numeric_switch`, `empty_export` |
+| `gap_literal_` | Signed and unsigned limits, union element choices, row lengths, capacity and generator scope | `compiler/array_context`, `array_init` |
+| `gap_module_`, `gap_origin_` | Relative imports, visibility, alias collisions, rollback, diagnostic order and source positions in interpolations and processor headers | `ir/parsed_selective_*`, `parsed_module_inline_import`, `*_provenance` |
+
+Measured on the same compiler and review formatter, the original fixtures
+reach 58.6% of IR statements and the expanded suite reaches 78.4%. Of 9,391
+statements hit by non-fixture compiler and IR tests, 3,266 were absent from
+the original suite and 1,179 remain absent. This counts instrumented blocks
+weighted by statement count, not distinct behaviors. It includes semantic
+queries used to annotate the output. Reproduce from `tup/` with a scratch `$D`:
+
+```sh
+go test -count=1 -coverpkg=./ir -coverprofile="$D/unit" ./compiler ./ir -skip '^TestIR(Multi)?Fixtures$'
+go test -count=1 -coverprofile="$D/before" ./ir -run '^TestIR(Multi)?Fixtures$' -skip '^TestIR(Multi)?Fixtures$/.*/^gap_'
+go test -count=1 -coverprofile="$D/after" ./ir -run '^TestIR(Multi)?Fixtures$'
+```
+
+Compare hit blocks by file and source range, counting repeated hits once.
+The largest remaining differences are snapshot validation, call plans,
+lookup and explicit contracts. Keep deliberately corrupted IR, synthetic
+lookup environments, prolog configuration and API-only binding plans in Go.
+Do not assume every remaining branch is synthetic. In particular, guard and
+loop acceptance does not provide a trace of the control flow. Negative cases
+pin the current diagnostic rather than endorsing an implementation limit.
+
 | Question | Annotated golden |
 | --- | --- |
 | Which exit constructs which length? | [Declared alternatives](output/success/array_declared_guard.txt) |

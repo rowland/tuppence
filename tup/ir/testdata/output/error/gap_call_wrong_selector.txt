@@ -1,0 +1,5 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+pick[Count] = fn(x: Count) Count { x }
+use = fn(n: Count) Count { pick[Tag](n) }
+# => main.tup:4:28: error[OVERLOAD_CALL_UNRESOLVED]: no overload of "pick" matches call-site selectors

@@ -1,0 +1,1 @@
+combine[t, u] = fn(row: t) u { row.item.id + (row.item).id }

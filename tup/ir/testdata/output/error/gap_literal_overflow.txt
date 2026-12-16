@@ -1,0 +1,3 @@
+Byte = type(internal.U8)
+bad = fn() []Byte { [255, 256] }
+# => main.tup:2:27: error[ARRAY_ELEMENT_TYPE]: cannot construct array element 1

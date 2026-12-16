@@ -1,0 +1,2 @@
+Nearby = import("lib").Unit
+Public: type (item: Nearby)

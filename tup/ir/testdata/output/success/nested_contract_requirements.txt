@@ -5,5 +5,6 @@ HasID = contract(
   id[a]: Addable[a]
 )
 get[HasID] = fn(v: HasID) _ { add(v.id, v.id) }
+# => requires field HasID.id
 # => result: HasID.id
 # => requires add(HasID.id, HasID.id) HasID.id

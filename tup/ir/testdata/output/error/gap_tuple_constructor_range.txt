@@ -1,0 +1,4 @@
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+limits = fn() Range[Small] { Range(10, 128) }
+# => main.tup:3:30: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Range: arguments do not match specialized fields

@@ -1,0 +1,4 @@
+Half = type(internal.F16)
+Word = type(internal.I64)
+Op = fn(Word) Word
+apply = fn(f: []Op, t: Word, x: Word) Half { f[t](x) }

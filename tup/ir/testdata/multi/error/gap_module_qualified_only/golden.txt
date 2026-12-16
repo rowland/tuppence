@@ -1,0 +1,13 @@
+# lib.tup
+Unit: type ()
+
+# main.tup
+api = import("lib")
+First = Unit
+# => main.tup:2:9: error[TYPE_NOT_FOUND]: type "Unit" was not found
+Second = lib.Unit
+# => main.tup:3:10: error[TYPE_NOT_FOUND]: type "lib.Unit" was not found
+Third = api.Missing
+# => main.tup:4:9: error[TYPE_NOT_FOUND]: type "api.Missing" was not found
+Fourth = Absent
+# => main.tup:5:10: error[TYPE_NOT_FOUND]: type "Absent" was not found

@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+count: 1
+weight: 2.5
+
+swapped = fn() (Float, Int) { (1: weight, 0: count) }
+# => main.tup:6:32: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported

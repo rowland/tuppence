@@ -1,0 +1,5 @@
+Word = type(internal.I64)
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+pick[Word, Word, t: Add, Word] = fn(n: Word) Word { n }

@@ -1,0 +1,19 @@
+# lib.tup
+answer: 42
+# => exported integer literal
+
+# main.tup
+api = import("lib")
+(pick: answer) = import("lib")
+# => pick refers to lib.answer
+selected = fn() _ { pick }
+# => refers to answer in lib.tup
+# => result pending
+shadow = fn(pick: any) _ { pick }
+# => result pending
+qualified = fn() _ { api.answer }
+# => refers to answer in lib.tup
+# => result pending
+direct = fn(api: any) _ { import("lib").answer }
+# => refers to answer in lib.tup
+# => result pending

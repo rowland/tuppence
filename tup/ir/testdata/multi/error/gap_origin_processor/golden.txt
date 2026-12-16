@@ -1,0 +1,13 @@
+# main-next.tup
+# λ
+b = ```render(wrap((1: 23, 0: 42)))
+# => main-next.tup:2:21: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+  body
+  ```
+
+# main.tup
+# café
+a = ```render((0: 1))
+# => main.tup:2:16: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+  body
+  ```

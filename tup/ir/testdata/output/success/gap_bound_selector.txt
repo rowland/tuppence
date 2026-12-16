@@ -1,0 +1,13 @@
+Word = type(internal.I64)
+Byte = type(internal.U8)
+Count = Word
+# => type: Word
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+pick[Count, t: Add, Byte, Word] = fn(tag: Byte, n: Word, value: t) Word { n }
+# => requires add(t, t) t
+add = fn(x: Word, y: Word) Word { internal.add(x.0, y.0) }
+# => internal.add(x: I64, y: I64) -> I64
+use = fn(tag: Byte, n: Word) Word { pick(tag, n, n) }
+# => pick[Word](Byte, Word, Word)

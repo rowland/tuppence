@@ -1,0 +1,6 @@
+Half = type(internal.F16)
+Word = type(internal.I64)
+pick[Word] = fn(x: Word) Word { x }
+use[t] = fn(x: t) t { pick[t](x) }
+# => main.tup:4:28: error[OVERLOAD_CALL_UNRESOLVED]: no overload matches the specialized selector
+check = fn(x: Half) Half { use(x) }

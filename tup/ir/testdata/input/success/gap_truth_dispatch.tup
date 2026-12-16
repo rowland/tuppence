@@ -1,0 +1,11 @@
+Word = type(internal.I64)
+Ready = type(Word)
+@false
+Empty = type(Word)
+Alias = Empty
+Failure = error(code: Word)
+Maybe = Ready | Failure
+@true
+Always = Ready | Failure
+@false
+Never = Ready | Failure

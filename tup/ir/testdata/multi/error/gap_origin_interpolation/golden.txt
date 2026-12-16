@@ -1,0 +1,7 @@
+# main-next.tup
+b = "nested \("inner \((0: 5))")"
+# => main-next.tup:1:25: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+
+# main.tup
+a = "é\n \(1) then \((0: 3))"
+# => main.tup:1:24: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported

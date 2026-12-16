@@ -1,0 +1,10 @@
+@false
+Byte = type(internal.U8)
+String = type([]Byte)
+Lookup[a] = contract(
+    index[a] = fn(String, a) !Byte
+)
+read[t: Lookup] = fn(s: String, i: t, fallback: Byte) Byte {
+    b = s[i] || { return fallback }
+    b
+}

@@ -1,0 +1,3 @@
+@bool
+Bad = type()
+# => main.tup:2:11: error[TRUTH_PREDICATE_REQUIRED]: @bool requires one pure true? overload taking this type and returning Bool

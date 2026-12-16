@@ -1,0 +1,43 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+  2 name=zlib path=zlib files=[2] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+  2 path=zlib.tup module=zlib constraints=[]
+primary_module:
+  id=1
+types:
+type_references:
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[]
+  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
+  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[take:1,take:2,ready:3]
+declarations:
+  1 scope=2 kind=2 name=take owner_type=0 exported=true declaration_origin_file=2 declaration_origin_path="zlib.tup" declaration_origin_start=0 declaration_origin_end=18 declaration_origin_derived_from=[]
+  2 scope=2 kind=2 name=take owner_type=0 exported=true declaration_origin_file=2 declaration_origin_path="zlib.tup" declaration_origin_start=19 declaration_origin_end=60 declaration_origin_derived_from=[]
+  3 scope=2 kind=2 name=ready owner_type=0 exported=true declaration_origin_file=2 declaration_origin_path="zlib.tup" declaration_origin_start=61 declaration_origin_end=80 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=1 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=3 parameters=[] result=0 result_pending=true effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+  scope=1 name=ready module=2 declaration=0 source=2 overloads=[3] import_path="zlib" export="ready" origin_file=1 origin_start=31 origin_end=36
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=TYPE_NOT_FOUND message=type "Missing" was not found origin_file=2 origin_path=zlib.tup origin_start=44 origin_end=51 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=SELECTIVE_IMPORT_FUNCTION_UNSUPPORTED message=cannot select "take" in module "zlib": not all exported overload signatures are representable origin_file=1 origin_path=main.tup origin_start=1 origin_end=11 canonical_module=0 canonical_declaration=0 import_path=zlib import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+zlib.tup:2:26: error[TYPE_NOT_FOUND]: type "Missing" was not found
+main.tup:1:2: error[SELECTIVE_IMPORT_FUNCTION_UNSUPPORTED]: cannot select "take" in module "zlib": not all exported overload signatures are representable

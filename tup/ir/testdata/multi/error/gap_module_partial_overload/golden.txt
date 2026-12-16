@@ -1,0 +1,10 @@
+# main.tup
+(pick: take) = import("zlib")
+# => main.tup:1:2: error[SELECTIVE_IMPORT_FUNCTION_UNSUPPORTED]: cannot select "take" in module "zlib": not all exported overload signatures are representable
+(ready) = import("zlib")
+
+# zlib.tup
+take: fn() _ { 1 }
+take[t]: fn(x: t, y: t | Missing) t { x }
+# => zlib.tup:2:26: error[TYPE_NOT_FOUND]: type "Missing" was not found
+ready: fn() _ { 1 }

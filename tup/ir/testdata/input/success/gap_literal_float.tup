@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+Half = type(internal.F16)
+Real = Half | Float
+large = fn() _ { [18446744073709551616] }
+real = fn() []Real { [1.25] }

@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+Range[a] = type(lo: a, hi: a)
+low[b] = fn(r: Range[b]) Word { r.lo }
+# => main.tup:3:33: error[TUPLE_FIELD_RESULT]: field does not match function result

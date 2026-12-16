@@ -1,0 +1,61 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Op declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  4 kind=1 name=Key declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U64
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=Op type=3 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Op type=3 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Key type=4 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Op type=3 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612746 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,Op:3,Key:4,apply:5,unsigned:6,first:7]
+declarations:
+  2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Op owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=28 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Key owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=45 declaration_origin_end=69 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=apply owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=70 declaration_origin_end=124 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=unsigned owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=125 declaration_origin_end=183 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=first owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=184 declaration_origin_end=229 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=5 parameters=[{"f" 1929379840 storage=0 default=0} {"t" 2 storage=0 default=0} {"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379840 2 2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=6 parameters=[{"f" 1929379841 storage=0 default=0} {"t" 4 storage=0 default=0} {"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379841 4 2] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=7 parameters=[{"f" 1929379842 storage=0 default=0} {"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379842 2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+  indexed_call owner=1 array=1929379840 key=t element=3 result=2
+  1 scope=1 callee=0 qualifier= name=f curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  indexed_call owner=2 array=1929379841 key=t element=3 result=2
+  2 scope=1 callee=0 qualifier= name=f curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  indexed_call owner=3 array=1929379842 key=0 element=3 result=2
+  3 scope=1 callee=0 qualifier= name=f curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

@@ -1,0 +1,8 @@
+# lib.tup
+Unit: type ()
+
+# main.tup
+same = import("main")
+# => main.tup:1:1: error[IMPORT_SELF]: module cannot import itself: "main"
+other = import("lib")
+identity[t] = fn(x: t) t { x }

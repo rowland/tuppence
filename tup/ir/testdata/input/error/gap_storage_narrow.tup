@@ -1,0 +1,5 @@
+Wide = type(internal.F64)
+Narrow = type(internal.F32)
+Wide.new[Wide, Narrow] = fn(x: Narrow) Wide { internal.widen(x.0) }
+consume = fn(x: Wide) Wide { x }
+reject = fn(x: Wide) Wide { consume(Narrow(x)) }

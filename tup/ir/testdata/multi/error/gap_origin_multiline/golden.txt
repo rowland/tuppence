@@ -1,0 +1,15 @@
+# main-next.tup
+b = ```
+	first \((0: 23))
+	# => main-next.tup:2:11: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+	second \("nested \((0: 31))")
+	# => main-next.tup:3:22: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+	```
+
+# main.tup
+a = ```
+    é \n \(1)
+      \((
+        0: 17))
+        # => main.tup:4:9: error[NUMERIC_TUPLE_UNSUPPORTED]: numeric tuple literal lowering is not supported
+    ```

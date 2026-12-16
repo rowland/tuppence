@@ -1,0 +1,47 @@
+modules:
+  1 name=lib path=lib files=[1] imports=[]
+  2 name=main path=main files=[2] imports=[]
+source_files:
+  1 path=lib.tup module=lib constraints=[]
+  2 path=main.tup module=main constraints=[]
+primary_module:
+  id=2
+types:
+  2 kind=3 name= declaration=0 home_module=0 default_constructor=3 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
+type_references:
+  1610612736 scope=2 name=Local type=2 origin_file=2 generic_declaration=0
+  1610612737 scope=2 name=Local type=2 origin_file=2 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Unit:2,new:3]
+  2147483650 module=2 parent=0 kind=5 initial=false origin_file=2 entries=[]
+  2 module=2 parent=2147483650 kind=1 initial=true origin_file=2 entries=[keep:4]
+declarations:
+  2 scope=1 kind=3 name=Unit owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=0 declaration_origin_end=13 declaration_origin_derived_from=[]
+  3 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="lib.tup" declaration_origin_start=11 declaration_origin_end=13 declaration_origin_derived_from=[]
+  4 scope=2 kind=2 name=keep owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=59 declaration_origin_end=90 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=4 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=2 target=2
+expressions:
+defaults:
+calls:
+import_aliases:
+  scope=2 name=Local module=1 declaration=2 source=2 import_path="lib" export="Unit" origin_file=2 origin_start=1 origin_end=12
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=SELECTIVE_IMPORT_TYPE_RHS_UNSUPPORTED message=selective imports cannot yet be used in a module type RHS (type "Local" was not found) origin_file=2 origin_path=main.tup origin_start=38 origin_end=43 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=SELECTIVE_IMPORT_TYPE_RHS_UNSUPPORTED message=selective imports cannot yet be used in a module type RHS (type "Local" was not found) origin_file=2 origin_path=main.tup origin_start=53 origin_end=58 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:2:9: error[SELECTIVE_IMPORT_TYPE_RHS_UNSUPPORTED]: selective imports cannot yet be used in a module type RHS (type "Local" was not found)
+main.tup:3:10: error[SELECTIVE_IMPORT_TYPE_RHS_UNSUPPORTED]: selective imports cannot yet be used in a module type RHS (type "Local" was not found)

@@ -1,0 +1,4 @@
+Small = type(internal.I8)
+Other = type(internal.I8)
+Either = Small | Other
+bad = fn() []Either { [1] }

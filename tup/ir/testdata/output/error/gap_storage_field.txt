@@ -1,0 +1,4 @@
+Flag = type(internal.BOOL)
+Half = type(internal.F16)
+bad = fn(a: Half, b: Half) Flag { internal.eq?(a.1, b.0) }
+# => main.tup:3:35: error[INVALID_INTRINSIC]: internal.eq?: expected storage field .0

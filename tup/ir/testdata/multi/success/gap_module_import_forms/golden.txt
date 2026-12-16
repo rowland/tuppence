@@ -1,0 +1,15 @@
+# main.tup
+api = import("zlib")
+(Selected: Unit) = import("zlib")
+# => Selected refers to zlib.Unit
+Inline = import("zlib").Unit
+# => type: zlib.Unit
+keep = fn(x: Selected) Inline { x }
+read = fn() _ { api.answer }
+# => refers to answer in zlib.tup
+# => result pending
+
+# zlib.tup
+Unit: type ()
+answer: 42
+# => exported integer literal

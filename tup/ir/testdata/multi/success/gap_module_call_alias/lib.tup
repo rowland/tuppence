@@ -1,0 +1,2 @@
+Unit: type ()
+take: fn(x: Unit) Unit { x }

@@ -1,0 +1,7 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+outer = fn(n: Count) Count {
+    Local = Count
+    inner = fn(x: Local) Local { x }
+    inner(n)
+}

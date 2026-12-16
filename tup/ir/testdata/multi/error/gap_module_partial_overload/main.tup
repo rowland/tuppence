@@ -1,0 +1,2 @@
+(pick: take) = import("zlib")
+(ready) = import("zlib")

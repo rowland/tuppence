@@ -1,0 +1,2 @@
+Int = type(internal.I64)
+bad = fn() []Int { array(Int, 8) { |i| j * 2 } }

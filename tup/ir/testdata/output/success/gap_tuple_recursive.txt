@@ -1,0 +1,7 @@
+Word = type(internal.I64)
+Tree[a] = type(item: Box[a], children: []Tree[a])
+# => Tree[Word]: item: Box[Word], children: []Tree[Word]
+Box[b] = type(value: b)
+# => Box[Word]: value: Word
+
+read = fn(tree: Tree[Word]) Word { tree.item.value }

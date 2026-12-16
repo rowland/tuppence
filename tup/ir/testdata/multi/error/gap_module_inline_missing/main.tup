@@ -1,0 +1,2 @@
+First = import("zlib").Unit
+Second = import("absent").Unit

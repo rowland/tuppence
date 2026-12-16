@@ -1,0 +1,16 @@
+Word = type(internal.I64)
+Bool = type(internal.U8)
+Range[a] = type(lo: a, hi: a)
+# => Range[a]: lo: a, hi: a
+# => Range[Word]: lo: Word, hi: Word
+
+include?[a] = fn(r: Range[a], v: a) Bool {
+    # => requires gte?(a, a) Bool
+    # => requires lte?(a, a) Bool
+    v >= r.lo && v <= r.hi
+}
+
+use = fn(r: Range[Word], x: Word) Bool { include?(r, x) }
+# => include?[Word](Range[Word], Word)
+gte? = fn(x: Word, y: Word) Bool { true }
+lte? = fn(x: Word, y: Word) Bool { false }

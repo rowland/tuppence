@@ -1,0 +1,2 @@
+Byte = type(internal.U8)
+bad = fn() []Byte { [255, 256] }

@@ -1,0 +1,38 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=4 element=0 elements=[] error_placeholder=false fixed_length=false length=0 element_defaults=[]
+type_references:
+  2 scope=1 name=Unit type=3 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Alias:2,Unit:3,new:4,unit:5]
+declarations:
+  2 scope=1 kind=3 name=Alias owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=14 declaration_origin_end=26 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Unit owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=27 declaration_origin_end=40 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=38 declaration_origin_end=40 declaration_origin_derived_from=[]
+  5 scope=1 kind=1 name=unit owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=11 declaration_origin_derived_from=[] empty_constructor=4 result=3 type_name="Alias" origin_start=6 origin_end=11
+bindings:
+functions:
+  1 declaration=4 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=2 target=3
+  declaration=3 target=3
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

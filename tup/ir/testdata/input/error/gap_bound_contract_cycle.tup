@@ -1,0 +1,5 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+A[t] = B[t] | Add[t]
+B[t] = A[t]

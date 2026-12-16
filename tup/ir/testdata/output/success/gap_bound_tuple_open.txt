@@ -1,0 +1,8 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Box[a: Add] = type(value: a)
+# => requires add(a, a) a
+# => Box[x]: value: x
+get[x] = fn(b: Box[x]) x { b.value }
+# => requires add(x, x) x

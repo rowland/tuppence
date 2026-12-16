@@ -1,0 +1,5 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+identity[Count] = fn(n: Count) Count { n }
+use = fn(n: Count) Count { identity[Count](n is Count) }
+# => identity(Count) -> Count

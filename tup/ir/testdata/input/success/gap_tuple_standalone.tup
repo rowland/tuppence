@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Range[a] = type(lo: a, hi: a)
+
+use = fn(x: Int) Int {
+    interval = Range(10, x)
+    x
+}

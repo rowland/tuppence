@@ -1,0 +1,3 @@
+Old = import("lib").Unit
+New = import("v2/api").Public
+use = fn(x: Old, y: New) New { y }

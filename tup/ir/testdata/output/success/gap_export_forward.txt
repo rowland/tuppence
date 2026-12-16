@@ -1,0 +1,5 @@
+unit: Alias()
+# => Alias() -> Unit
+Alias = Unit
+# => type: Unit
+Unit = type()

@@ -1,0 +1,7 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+pick = fn(x: Count, y: Tag) Count { x }
+named = fn(a: Count, b: Tag) Count { pick(y: b, x: a) }
+# => pick(y: Tag, x: Count) -> Count; slots: y, x
+ordinal = fn(a: Count, b: Tag) Count { pick(1: b, 0: a) }
+# => pick(1: Tag, 0: Count) -> Count; slots: y, x

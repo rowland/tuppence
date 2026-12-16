@@ -1,0 +1,6 @@
+Flag = type(internal.BOOL)
+Half = type(internal.F16)
+implicit = fn(a: Half, b: Half) Flag { internal.eq?(b.0, a.0) }
+# => internal.eq?(b: F16, a: F16) -> BOOL
+explicit = fn(a: Half, b: Half) Flag { internal.eq?[internal.BOOL, internal.F16, internal.F16](a.0, b.0) }
+# => internal.eq?(a: F16, b: F16) -> BOOL

@@ -11,5 +11,5 @@ sample = fn(n: Int) Int {
     values = [n, 0]
     # => line 11: construct []Int
     pick(values, 256)
-    # => pick([]Int from line 11, _) -> Int
+    # => pick([]Int from line 11, literal) -> Int
 }

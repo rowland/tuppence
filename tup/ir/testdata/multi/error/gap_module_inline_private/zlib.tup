@@ -1,0 +1,3 @@
+Unit: type ()
+Private = type ()
+provide = fn() _ { 1 }

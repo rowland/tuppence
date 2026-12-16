@@ -1,0 +1,7 @@
+# lib.tup
+take: fn() _ { 1 }
+
+# main.tup
+pick: fn() _ { 1 }
+pick = import("lib")
+# => main.tup:2:1: error[IMPORT_NAME_DUPLICATE]: module import name "pick" conflicts with an exported function

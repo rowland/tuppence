@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+bad = fn() [][2]Int { [[1, 2], 3] }
+# => main.tup:2:32: error[ARRAY_ELEMENT_TYPE]: cannot construct array element 1

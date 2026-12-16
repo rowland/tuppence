@@ -1,0 +1,2 @@
+Int = type(internal.I64)
+point = fn() (x: Int, x: Int) { (1, 2) }

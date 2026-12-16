@@ -1,0 +1,6 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+pick[Tag] = fn(n: Count) Tag { 1 }
+pick[Count] = fn(n: Count) Count { n }
+use = fn(n: Count) _ { pick(n) }
+# => main.tup:5:24: error[OVERLOAD_CALL_AMBIGUOUS]: call to "pick" is ambiguous between 2 overloads

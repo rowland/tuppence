@@ -1,0 +1,7 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+Alias = Count
+one = fn(x: Count) Count { x }
+# => main.tup:4:1: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "one" has the same selector signature as another overload in this scope
+one = fn(y: Alias) Count { y }
+# => main.tup:5:1: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "one" has the same selector signature as another overload in this scope

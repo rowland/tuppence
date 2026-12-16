@@ -1,0 +1,4 @@
+(Local: Unit) = import("lib")
+Alias = Local
+Rows = []Local
+keep = fn(x: Local) Local { x }

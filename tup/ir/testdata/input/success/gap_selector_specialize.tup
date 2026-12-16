@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+pick[Word] = fn(x: Word) Word { x }
+use[t] = fn(x: t) t { pick[t](x) }
+check = fn(x: Word) Word { use(x) }

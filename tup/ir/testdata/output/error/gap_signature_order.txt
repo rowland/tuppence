@@ -1,0 +1,8 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+Alias = Count
+Addable[a] = contract(
+    add[a] = fn(a, a) a
+)
+pick[Tag, t: Addable, Tag] = fn(tag: Tag, n: Count, value: t) Count { n }
+# => main.tup:7:6: error[BOUNDED_SELECTOR_MISMATCH]: overload selector "Tag" does not match the explicit result type

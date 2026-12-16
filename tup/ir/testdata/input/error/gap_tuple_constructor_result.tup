@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+make = fn(x: Word) Range[Small] { Range[Word](x, x) }

@@ -1,0 +1,7 @@
+Word = type(internal.I64)
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+Box[a: Add] = type(value: a)
+get = fn(b: Box[Word]) Word { b.value }
+# => main.tup:6:13: error[GENERIC_OPERATION_MISSING]: Box: missing required operation add(Word, Word) -> Word

@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+matrix = fn() [2][3]Int { [[1, 2, 3], [4, 5, 6]] }
+# => return [2][3]Int; row lengths: 3, 3
+fixed_rows = fn() [][2]Int { [[1, 2], [3, 4]] }
+# => return [][2]Int; row lengths: 2, 2
+ragged = fn() [][]Int { [[], [1, 2], [3]] }
+# => return [][]Int; row lengths: 0, 2, 1

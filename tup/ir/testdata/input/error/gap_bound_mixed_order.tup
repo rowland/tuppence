@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Scale[a] = contract(
+    div[a] = fn(a, Int) a
+)
+scale[t: Scale] = fn(x: t, n: Int) t { n / x }

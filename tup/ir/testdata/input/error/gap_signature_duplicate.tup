@@ -1,0 +1,3 @@
+Count = type(internal.I64)
+Tag = type(internal.U8)
+one = fn(x: Count, x: Tag) Count { x }

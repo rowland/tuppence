@@ -1,0 +1,30 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+type_references:
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[levels:1]
+declarations:
+  1 scope=1 kind=1 name=levels owner_type=0 exported=true declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=53 declaration_origin_end=86 declaration_origin_derived_from=[] integer_tuple origin_file=1 origin_start=62 origin_end=86 source=[{slot=0 label="" member_origin_file=1 member_origin_start=62 member_origin_end=63 literal="7" sign=1 base=10 magnitude=07 literal_origin_file=1 literal_origin_start=62 literal_origin_end=63},{slot=2 label="2" member_origin_file=1 member_origin_start=65 member_origin_end=66 literal="0xFF" sign=1 base=16 magnitude=ff literal_origin_file=1 literal_origin_start=68 literal_origin_end=72},{slot=1 label="0_1" member_origin_file=1 member_origin_start=74 member_origin_end=77 literal="0b1_001" sign=1 base=2 magnitude=09 literal_origin_file=1 literal_origin_start=79 literal_origin_end=86}] logical=[0:0,1:2,2:1]
+bindings:
+functions:
+aliases:
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

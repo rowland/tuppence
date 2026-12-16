@@ -1,0 +1,2 @@
+Int = type(internal.I64)
+rows = fn() _ { [(x: 1, y: 2), (x: 3, y: 4), (y: 5, x: 6)] }

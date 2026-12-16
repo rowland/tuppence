@@ -1,0 +1,9 @@
+# lib.tup
+Unit: type ()
+take: fn() _ { 1 }
+
+# main.tup
+(Unit, take) = import("lib")
+# => main.tup:1:23: error[SELECTIVE_IMPORT_UNSUPPORTED]: selective imports require an immutable list; mixing types with functions or values is not supported
+(run: take, Local: Unit) = import("lib")
+# => main.tup:2:35: error[SELECTIVE_IMPORT_UNSUPPORTED]: selective imports require an immutable list; mixing types with functions or values is not supported

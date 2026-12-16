@@ -1,0 +1,6 @@
+Small = type(internal.I8)
+Range[a] = type(lo: a, hi: a)
+
+explicit = fn(x: Small, y: Small) Range[Small] { Range[Small](x, y) }
+reversed = fn(x: Small, y: Small) Range[Small] { Range(hi: y, lo: x) }
+limits = fn() Range[Small] { Range(10, 127) }

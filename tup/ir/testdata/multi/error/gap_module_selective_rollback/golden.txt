@@ -1,0 +1,10 @@
+# lib.tup
+answer: 42
+ready: fn() _ { 0 }
+hidden = 1
+
+# main.tup
+(valid: answer, run: ready, hidden) = import("lib")
+# => main.tup:1:29: error[SELECTIVE_IMPORT_FUNCTION_NOT_FOUND]: expected an exported function or value "hidden" in module "lib"
+(safe: answer, call: ready) = import("lib")
+use = fn() _ { safe }

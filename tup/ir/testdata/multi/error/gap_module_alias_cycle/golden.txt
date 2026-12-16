@@ -1,0 +1,9 @@
+# lib.tup
+src = import("main")
+Second: src.First
+# => lib.tup:2:9: error[MODULE_TYPE_ALIAS_DEPENDENCY_FAILED]: provider type batch for src.First was not installed
+
+# main.tup
+src = import("lib")
+First: src.Second
+# => main.tup:2:8: error[MODULE_TYPE_ALIAS_DEPENDENCY_CYCLE]: module type batch has a cyclic dependency through src.Second

@@ -1,0 +1,3 @@
+same = import("main")
+other = import("lib")
+identity[t] = fn(x: t) t { x }

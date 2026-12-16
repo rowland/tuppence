@@ -1,0 +1,5 @@
+api = import("zlib")
+(Selected: Unit) = import("zlib")
+Inline = import("zlib").Unit
+keep = fn(x: Selected) Inline { x }
+read = fn() _ { api.answer }

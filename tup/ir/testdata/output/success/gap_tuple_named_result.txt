@@ -1,0 +1,13 @@
+Int = type(internal.I64)
+Float = type(internal.F64)
+count: 1
+# => exported integer literal
+weight: 2.5
+Point = type(x: Int, y: Float)
+# => Point: x: Int, y: Float
+
+named = fn() Point { (y: weight, x: count) }
+# => return (count, weight) -> Point
+# => Point.new(x: Int, y: Float) -> Point
+anonymous = fn() (x: Int, y: Float) { (y: weight, x: count) }
+# => return (count, weight) -> (x: Int, y: Float)

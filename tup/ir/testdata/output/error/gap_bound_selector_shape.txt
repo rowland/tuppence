@@ -1,0 +1,8 @@
+Word = type(internal.I64)
+Byte = type(internal.U8)
+Count = Word
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+pick[Count, t: Add, []Byte, Word] = fn(tag: Byte, n: Word, value: t) Word { n }
+# => main.tup:7:21: error[BOUNDED_SELECTOR_UNSUPPORTED]: expected a named overload selector with at most one module qualifier

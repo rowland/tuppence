@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+empty = fn() []Int { array(Int) }
+# => return []Int; reserve only, length 0
+negative = fn() []Int { array(Int, -2) }
+# => return []Int; reserve only, length 0
+indices = fn() _ { array(Int, 8) { it } }
+# => result: []Int
+# => return []Int; generate per index

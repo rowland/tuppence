@@ -1,0 +1,6 @@
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+A[t] = B[t] | Add[t]
+B[t] = A[t]
+# => main.tup:5:8: error[CONTRACT_CYCLE]: cyclic contract reference to A
