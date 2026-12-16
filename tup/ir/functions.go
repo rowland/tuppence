@@ -110,8 +110,9 @@ type Function struct {
 	BodyTuple      *TupleBody
 	ArrayLocals    []ArrayLocal
 	ArrayTransfers []ArrayTransfer
-	ReturnedArray  uint32     // Initializer offset within this function, zero for non-local results.
-	BodyArray      *ArrayInit // Direct array construction, not a sequence of appends.
+	ArrayReturn    *ArrayCallReturn // Direct call, not a named local or a constructor.
+	ReturnedArray  uint32           // Initializer offset within this function, zero for non-local results.
+	BodyArray      *ArrayInit       // Direct array construction, not a sequence of appends.
 	// BodyConstructor is the generated or default constructor that semantically
 	// wraps BodyTuple members into the declared result type.
 	BodyConstructor FunctionID

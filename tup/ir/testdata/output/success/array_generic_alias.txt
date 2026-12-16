@@ -35,7 +35,7 @@ declarations:
 bindings:
 functions:
   1 declaration=6 parameters=[{"xs" 1929379841 storage=0 default=0} {"fallback" 1929379840 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-  2 declaration=7 parameters=[{"xs" 1929379843 storage=0 default=0} {"x" 3 storage=0 default=0}] result=1929379844 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379844 1929379843 3] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=7 parameters=[{"xs" 1929379843 storage=0 default=0} {"x" 3 storage=0 default=0}] result=1929379844 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379844 1929379843 3] generic_parameters=[] any=false cast=false storage=0 return_call=1@256
 aliases:
   declaration=5 target=3
 expressions:

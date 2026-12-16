@@ -1,0 +1,8 @@
+# A later consumer sees the inferred result without repeating the producer.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+make_list = fn() _ { keep(Small[1, 2]) }
+sample = fn() []Small { keep(make_list()) }

@@ -1,0 +1,7 @@
+# Fixed lengths must agree.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+copy_pair = fn(xs: Pair) Pair { xs }
+
+sample = fn() [3]Small { copy_pair([1, 2]) }

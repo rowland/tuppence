@@ -175,6 +175,9 @@ func (p IndexedProgram) Dump() string {
 		for _, transfer := range function.ArrayTransfers {
 			fmt.Fprintf(&out, " array_transfer@%d root@%d source@%d", transfer.Site.Start, transfer.Root, transfer.Source)
 		}
+		if ret := function.ArrayReturn; ret != nil {
+			fmt.Fprintf(&out, " return_call=%d@%d", ret.Call, ret.Site.Start)
+		}
 		if function.ReturnedArray != 0 {
 			fmt.Fprintf(&out, " return_local@%d", function.ReturnedArray)
 		}

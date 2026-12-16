@@ -120,8 +120,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3p. Check literal/template arguments for direct generic array patterns
   and substitute matching array results in nested calls and local bindings.
   Review `array_apply_*` and TestGenericArrayLiteralResults.
-- [ ] A3q. Check direct array-valued call returns against the enclosing result,
-  including inferred returns. Then address early exits, nested blocks and
+- [x] A3q. Check direct array-valued calls in final expressions and final
+  explicit returns, including forward chains of inferred direct returns
+  (`array_direct_*`, TestDirectArrayCallReturns).
+- [ ] A3r. Revisit nested consumers and local assignments when a later
+  producer's inferred signature becomes concrete. Then address early exits, nested blocks and
   contextual constructors. Check fixed conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.

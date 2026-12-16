@@ -1,0 +1,7 @@
+# The enclosing result cannot reinterpret the default Int elements.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn() []Small { return keep([1, 2]) }

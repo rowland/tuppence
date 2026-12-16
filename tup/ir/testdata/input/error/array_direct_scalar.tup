@@ -1,0 +1,7 @@
+# An array result cannot be returned as a scalar.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn() Int { keep(Small[1]) }

@@ -7,6 +7,7 @@ import (
 )
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
+	var returns []pendingArrayReturn
 	for _, module := range p.Modules {
 		syntax := parsed[module.ID]
 		if syntax == nil {
@@ -18,14 +19,15 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			if !ok || top.declaration == nil {
 				continue
 			}
-			p.collectParsedOverloadBracketCallsInParsedFunction(rootScope, top.declaration)
+			p.collectParsedOverloadBracketCallsInParsedFunction(rootScope, top.declaration, &returns)
 		}
 	}
+	p.resolveArrayReturns(returns)
 }
 
 // collectParsedOverloadBracketCallsInParsedFunction records call sites (plain and
 // overload-bracket) in one installed function body and nested local declarations.
-func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declScope ScopeID, declaration *ast.FunctionDeclaration) {
+func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declScope ScopeID, declaration *ast.FunctionDeclaration, returns *[]pendingArrayReturn) {
 	if declaration == nil || declaration.LHS == nil || declaration.Body == nil || declaration.Body.Body == nil {
 		return
 	}
@@ -91,14 +93,30 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 			locals.observe(stmt, irFn)
 		}
 	}
-	walkParsedCallExpression(declaration.Body.Body.Expression, visit)
-	p.returnArrayCallLocal(irFn, locals, declaration.Body.Body.Expression)
+	tail := declaration.Body.Body.Expression
+	first := len(p.Calls)
+	walkParsedCallExpression(tail, visit)
+	if ret, ok := tail.(*ast.ReturnExpression); ok {
+		tail = ret.Expression
+	}
+	if node, ok := tail.(*ast.FunctionCall); ok && !irFn.Generic && len(p.Calls) > first {
+		last := len(p.Calls) - 1
+		call := p.Calls[last]
+		if call.Scope == callScope && call.Origin.Primary == parsedFunctionOriginNode(node, p.SourceFiles).Primary {
+			item := pendingArrayReturn{irFn.ID, last}
+			if p.checkArrayReturnCall(item) {
+				*returns = append(*returns, item)
+			}
+		}
+	} else {
+		p.returnArrayCallLocal(irFn, locals, tail)
+	}
 	for _, stmt := range declaration.Body.Body.Statements {
 		local, ok := stmt.(*ast.FunctionDeclaration)
 		if !ok || local == nil || local.LHS == nil {
 			continue
 		}
-		p.collectParsedOverloadBracketCallsInParsedFunction(callScope, local)
+		p.collectParsedOverloadBracketCallsInParsedFunction(callScope, local, returns)
 	}
 }
 

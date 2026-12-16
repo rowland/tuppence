@@ -121,3 +121,65 @@ func TestGenericArrayLiteralResults(t *testing.T) {
 		})
 	}
 }
+func TestDirectArrayCallReturns(t *testing.T) {
+	for name, want := range map[string][]int{"explicit": {1}, "fixed": {1}, "generic": {2}, "named": {1}, "version": {3}, "forward": {1, 2, 3}, "consumer": {1, 3}} {
+		t.Run(name, func(t *testing.T) {
+			data, err := os.ReadFile("../ir/testdata/input/success/array_direct_" + name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := graph.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			if len(p.Calls) != want[len(want)-1] {
+				t.Fatal("missing or repeated call", p.Calls)
+			}
+			for i := range p.Functions {
+				fn := &p.Functions[i]
+				ret := fn.ArrayReturn
+				if ret == nil {
+					continue
+				}
+				if len(want) == 0 || int(ret.Call) != want[0] || fn.ResultPending || fn.ReturnedArray != 0 || fn.BodyArray != nil {
+					t.Fatal(fn, ret)
+				}
+				want = want[1:]
+				typ, ok := p.Types.Find(fn.Result)
+				if !ok || typ.Kind != ir.TypeArray {
+					t.Fatal(typ)
+				}
+				if name != "version" && len(fn.ArrayLocals) != 0 {
+					t.Fatal("invented local", fn.ArrayLocals)
+				}
+				if name == "generic" {
+					saved := *ret
+					ret.Call = p.Calls[0].ID
+					if p.Valid() {
+						t.Fatal("accepted inner producer")
+					}
+					ret.Site = p.Calls[0].Origin.Primary
+					if p.Valid() {
+						t.Fatal("accepted consumed inner producer")
+					}
+					*ret = saved
+					fn.ResultPending = true
+					if p.Valid() {
+						t.Fatal("accepted pending return")
+					}
+					fn.ResultPending = false
+					if !p.Valid() {
+						t.Fatal("failed to restore return")
+					}
+				}
+			}
+			if len(want) != 0 {
+				t.Fatal("missing direct returns", want)
+			}
+		})
+	}
+}

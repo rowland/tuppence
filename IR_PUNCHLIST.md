@@ -31,6 +31,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   requirements on the nominal element (`array_generic_*`).
 - [x] Contextualize generic array literals and carry concrete results through
   nested calls and named versions (`array_apply_*`).
+- [x] Preserve the final array call as a direct return and check or infer
+  the enclosing result without a synthetic local (`array_direct_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

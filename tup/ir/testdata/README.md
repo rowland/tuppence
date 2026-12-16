@@ -18,6 +18,22 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Direct array call returns
+
+Compare [a fixed result](input/success/array_direct_fixed.tup) with
+[explicit return](input/success/array_direct_explicit.tup). In the
+[nested dump](output/success/array_direct_generic.txt), the inner call feeds
+`from_call=1`; only the outer call is `return_call=2`. No local is needed.
+See [named arguments](input/success/array_direct_named.tup),
+[saved versions](input/success/array_direct_version.tup),
+[forward inference](input/success/array_direct_forward.tup) and
+[a later consumer](input/success/array_direct_consumer.tup).
+
+Errors: [element](input/error/array_direct_element.tup), [length](input/error/array_direct_length.tup),
+[shape](input/error/array_direct_shape.tup), [scalar result](input/error/array_direct_scalar.tup),
+[forward mismatch](input/error/array_direct_forward_shape.tup) and
+[inner range error](input/error/array_direct_range.tup).
+
 ## Generic literals and concrete results
 
 Follow [the nested call](input/success/array_apply_nested.tup) into its

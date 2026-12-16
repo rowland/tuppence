@@ -1,0 +1,12 @@
+# Only the final call is returned; it reads the saved version.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+copy_pair = fn(xs: Pair) Pair { xs }
+
+sample = fn() Pair {
+    values = mut copy_pair([1, 2])
+    saved = values
+    values = copy_pair([3, 4])
+    copy_pair(saved)
+}

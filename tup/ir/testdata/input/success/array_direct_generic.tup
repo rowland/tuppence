@@ -1,0 +1,7 @@
+# Infer the concrete result of a nested generic call.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn() _ { keep(keep(Small[1, 2])) }

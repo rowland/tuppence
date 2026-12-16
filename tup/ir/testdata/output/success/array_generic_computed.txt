@@ -30,7 +30,7 @@ declarations:
 bindings:
 functions:
   1 declaration=5 parameters=[{"xs" 1929379841 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-  2 declaration=6 parameters=[{"x" 3 storage=0 default=0}] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379843 3] generic_parameters=[] any=false cast=false storage=0 array_local@220 type=1929379843 length=2 fill=false [3[ parameter:x:3]] [3[ parameter:x:3]]
+  2 declaration=6 parameters=[{"x" 3 storage=0 default=0}] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379843 3] generic_parameters=[] any=false cast=false storage=0 array_local@220 type=1929379843 length=2 fill=false [3[ parameter:x:3]] [3[ parameter:x:3]] return_call=1@250
 aliases:
 expressions:
 defaults:

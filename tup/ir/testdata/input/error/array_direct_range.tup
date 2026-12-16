@@ -1,0 +1,7 @@
+# Preserve the inner error without a second return mismatch.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn() []Small { keep[Small]([128]) }

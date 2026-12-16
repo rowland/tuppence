@@ -87,9 +87,6 @@ func (p *IndexedProgram) observeArrayCallLocal(body *ast.BlockBody, index int, f
 }
 
 func (p *IndexedProgram) returnArrayCallLocal(fn Function, locals arrayLocals, expr ast.Expression) {
-	if ret, ok := expr.(*ast.ReturnExpression); ok {
-		expr = ret.Expression
-	}
 	binding := locals[parsedBareName(expr)]
 	if !binding.callDependent || binding.source == nil {
 		return

@@ -769,6 +769,15 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
+	// Nested arguments already consumed their child results.
+	for _, fn := range p.Functions {
+		if ret := fn.ArrayReturn; ret != nil {
+			if _, ok := availableResults[ret.Call]; !ok {
+				return false
+			}
+			delete(availableResults, ret.Call)
+		}
+	}
 	for _, declaration := range p.Declarations {
 		scope, ok := p.Scopes.Find(declaration.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, declaration.Origin) {

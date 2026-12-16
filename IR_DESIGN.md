@@ -669,6 +669,16 @@ an array result, resolve the declaration-owned element binder from the unique
 non-deferred candidate. Reuse a matching concrete array ID; two signature
 IDs with the same length, fixed flag and element ID require no cast.
 
+### Direct array call returns
+
+`return_call=ID@offset` links a final call (with or without `return`) to
+its function. It is distinct from a constructor `BodyCall` and a named
+`return_local`. Check the outer call's exact span and scope, and reject a
+producer already consumed by a parent. Publish inferred results immediately.
+Retry direct edges to pending signatures after collection without replaying
+arguments. Stop when no edges resolve; this does not infer unanchored cycles
+or revisit arbitrary nested expressions.
+
 ### Nested array calls
 
 Visit arguments before their consumer. For a uniquely resolved concrete call

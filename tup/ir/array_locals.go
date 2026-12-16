@@ -90,6 +90,9 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 	if !p.validArrayTransfers(fn) {
 		return false
 	}
+	if fn.ArrayReturn != nil {
+		return p.validArrayCallReturn(fn, scope, end)
+	}
 	if fn.ReturnedArray == 0 {
 		return true
 	}

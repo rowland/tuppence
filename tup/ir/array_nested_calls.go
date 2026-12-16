@@ -26,6 +26,13 @@ func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node *ast.FunctionCal
 // Only concrete completed calls are values here. A scalar result still
 // needs an edge when the child consumes an array, e.g. next(size([x])).
 func (p IndexedProgram) arrayCallResult(child CallExpr) (TypeID, bool) {
+	id, _ := p.resolvedArrayCall(child)
+	return id, id.Valid()
+}
+
+// The second result indicates an unresolved signature worth revisiting,
+// not an ambiguous, curried or otherwise unsupported expression.
+func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bool) {
 	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
 		return 0, false
 	}
@@ -34,18 +41,25 @@ func (p IndexedProgram) arrayCallResult(child CallExpr) (TypeID, bool) {
 		return 0, false
 	}
 	fn, ok := p.Functions.Find(candidates.Functions[0])
-	if !ok || fn.ResultPending || !fn.Result.Valid() {
+	if ok && fn.ResultPending {
+		return 0, true
+	}
+	if !ok || !fn.Result.Valid() {
 		return 0, false
 	}
 	if fn.Generic {
-		return p.genericArrayResult(child, fn, candidates)
+		result, found := p.genericArrayResult(child, fn, candidates)
+		if !found {
+			return 0, false
+		}
+		return result, false
 	}
 	if t, ok := p.Types.Find(fn.Result); ok && t.Kind == TypeArray {
-		return fn.Result, true
+		return fn.Result, false
 	}
 	for _, arg := range child.Arguments {
 		if arg.Array != nil || arg.FromCall.Valid() {
-			return fn.Result, true
+			return fn.Result, false
 		}
 	}
 	return 0, false

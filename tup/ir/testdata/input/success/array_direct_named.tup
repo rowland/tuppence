@@ -1,0 +1,7 @@
+# A named argument supplies the element type.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn(xs: []Small) []Small { return keep(xs: xs) }
