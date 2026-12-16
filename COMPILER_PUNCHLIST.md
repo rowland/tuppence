@@ -81,12 +81,15 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   single-binder operation contracts and the current single-field bound.
 - [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
   Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
-- [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the
-  graph and configures IDs only. Even `Int: type()` in a test provider does not
-  resolve `ident = fn(x: Int) Int { x }`. Install selected AddPrologAliases
-  before consumer type resolution, not after Check. Test provider sorting both
-  ways, shadowing and disabled mode. No blanket imports. Enable core by default
-  only after those gates and a bootstrap escape hatch work.
+- [ ] E5. Finish default prolog selection and lookup ordering. The first narrow
+  slice is in place: `lib/coremin.tup` supplies the I64-backed `Int` and a
+  `debug(Int) -> Nil` declaration; `-prolog` loads it, compiler checks install
+  its unique exports in eligible modules' synthetic prolog scopes, and
+  `-no-prolog <module-path>` is the bootstrap exclusion list. This installation
+  currently happens after `Graph.Check`, so do not claim it types consumer
+  signatures yet. Overloaded/ambiguous prolog names fail closed. Next: install
+  aliases before dependent consumer type resolution, decide default prolog
+  selection, and test shadowing/disabled mode. No blanket imports.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

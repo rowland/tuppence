@@ -126,6 +126,42 @@ exits and function `return` before implementing them. Multi-error accumulation,
 complex control flow, general generics, ownership optimization and broad runtime
 coverage are not prerequisites unless this minimal path demonstrably needs them.
 
+## C backend: primary-module entry point (approved direction)
+
+The first backend milestone is whole-program C generation and execution for the
+primary module's Tuppence `main`. The compiler-supplied debug operation is named
+`debug(value)` and initially accepts/prints integers. Generated source files may
+be separate, but they are unified through headers/includes; use include guards or
+an equivalent once-only policy so repeated transitive includes do not cause
+redefinition. `-c` means code generation only. `-s` means syntax checking only,
+`-t` means type checking only, and no stage switch means complete all available
+stages by default. These switches are mutually exclusive. Keep integration tests
+limited to the currently implemented code-generation subset; compile/run emitted
+C and assert exact output when the test toolchain is available.
+
+- [ ] Verify the checked IR path for locating the exact `main` owned by
+      `PrimaryModule`, and the representation of its supported body/calls.
+- [x] Add an explicitly selectable minimal integer prolog (`lib/coremin.tup`)
+      exposing `Int` as the existing I64 wrapper and a `debug(Int) -> Nil`
+      declaration. Install its unique exports in each included module's
+      synthetic prolog scope; `-no-prolog <module-path>` excludes modules while
+      bootstrapping the prolog. `TestCheckExposesPrologIntegerDebug` verifies
+      `Int` lookup, typed `debug` candidate lookup, snapshot validity, and that
+      the excluded core module receives no aliases. This is name/candidate
+      availability only; it does not claim C emission or integer output yet.
+- [ ] Specify/implement the compiler-supplied integer `debug(value)` binding
+      without pretending it is the eventual IO library; test source resolution
+      and exact printed output.
+- [ ] Add C generation for the supported `main` and `debug(integer)` subset;
+      reject unsupported bodies with a source-located diagnostic.
+- [ ] Wire `-s`, `-t`, and code-generation-only `-c`; retain full compilation
+      through execution as the default and test every stopping boundary.
+- [ ] Emit multiple C source/header files with one-time include behavior; cover
+      declarations/prototypes before implementations, including mutual recursion
+      across headers, only as soon as those forms are supported by the backend.
+- [ ] Add narrowly scoped integration tests for generated output and execution,
+      then run the Go test/vet and repository gates.
+
 ## IR fixture coverage and follow-ups
 
 The data-driven fixture suites under `tup/ir/testdata/` cover indexed semantic

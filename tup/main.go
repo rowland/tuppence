@@ -50,6 +50,16 @@ func run(args []string, stderr io.Writer) int {
 		}
 		return nil
 	})
+	flags.Func("no-prolog", "compile this module path without the core prolog", func(arg string) error {
+		p, err := modulePath(arg)
+		if err != nil {
+			return err
+		}
+		if !slices.Contains(target.PrologExclusions, p) {
+			target.PrologExclusions = append(target.PrologExclusions, p)
+		}
+		return nil
+	})
 	if err := flags.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			return 0

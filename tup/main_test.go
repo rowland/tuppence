@@ -27,6 +27,7 @@ func TestDriver(t *testing.T) {
 		{[]string{"-I", d, app}, 1, "Missing"},
 		{[]string{"-syntax-check-only", d + "/bad"}, 1, "bad.tup"},
 		{[]string{"-prolog", d + "/core", d + "/ok"}, 0, ""},
+		{[]string{"-prolog", d + "/core", "-no-prolog", d + "/core", "-type-check-only", d + "/ok"}, 0, ""},
 		{[]string{"-type-check-only", d + "/ok"}, 0, ""},
 	} {
 		var out bytes.Buffer

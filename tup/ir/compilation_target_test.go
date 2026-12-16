@@ -13,6 +13,27 @@ func TestCompilationTargetSharesSelectionConfiguration(t *testing.T) {
 	}
 }
 
+func TestCompilationTargetValidatesPrologExclusions(t *testing.T) {
+	base := CompilationTarget{OS: "linux", Architecture: "amd64", ModuleRoots: ModuleResolutionConfig{}}
+	for _, tc := range []struct {
+		name  string
+		paths []string
+		valid bool
+	}{
+		{"none", nil, true},
+		{"one path", []string{"/repo/core"}, true},
+		{"empty path", []string{""}, false},
+		{"duplicate path", []string{"/repo/core", "/repo/core"}, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			base.PrologExclusions = tc.paths
+			if got := base.Valid(); got != tc.valid {
+				t.Fatalf("Valid()=%v, want %v", got, tc.valid)
+			}
+		})
+	}
+}
+
 func TestBuildModuleIndexForTargetRejectsIncompleteTarget(t *testing.T) {
 	files, modules, invalid := BuildModuleIndexForTarget([]string{"app/main.tup"}, CompilationTarget{OS: "linux"})
 	if files != nil || modules != nil || len(invalid) != 1 || invalid[0] != "app/main.tup" {

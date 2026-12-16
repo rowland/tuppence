@@ -1,9 +1,12 @@
 package compiler
 
 import (
+	"os"
 	"slices"
 	"strings"
 	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
 )
 
 func TestCheck(t *testing.T) {
@@ -60,5 +63,60 @@ func TestCheckDiagnostic(t *testing.T) {
 	_, report, err := g.Check()
 	if err != nil || len(report.Formatted) != 1 || !strings.Contains(report.Formatted[0], "aaa.z.tup:1:") || !strings.Contains(report.Formatted[0], "Missing") {
 		t.Fatal(err, report.Formatted)
+	}
+}
+
+func TestCheckExposesPrologIntegerDebug(t *testing.T) {
+	coreSource, err := os.ReadFile("../../lib/coremin.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	target := fixture(t, map[string]string{
+		"app.tup":     `main = fn() _ { debug(42) }`,
+		"coremin.tup": string(coreSource),
+	})
+	target.PrologPaths = []string{target.ModuleRoots.ProgramRoot + "/coremin"}
+	target.PrologExclusions = []string{target.ModuleRoots.ProgramRoot + "/coremin"}
+	graph, err := Load(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	program, report, err := graph.Check()
+	if err != nil || len(report.Diagnostics) != 0 || !program.Valid() {
+		t.Fatalf("check error=%v diagnostics=%v valid=%v", err, report.Formatted, program.Valid())
+	}
+	if len(program.Prolog.Modules) != 1 {
+		t.Fatalf("prolog modules = %v, want one", program.Prolog.Modules)
+	}
+	appScope, _ := program.Scopes.Find(ir.ScopeID(program.PrimaryModule))
+	core, ok := program.Modules.Find(program.Prolog.Modules[0])
+	if !ok {
+		t.Fatal("missing core prolog module")
+	}
+	coreScope, _ := program.Scopes.Find(ir.ScopeID(core.ID))
+	for _, alias := range program.ImportAliases {
+		if alias.Scope == coreScope.Parent {
+			t.Fatalf("excluded core module received prolog alias: %+v", alias)
+		}
+		if alias.Scope == appScope.Parent && alias.LocalName == "debug" && (alias.Module != core.ID || alias.Source != ir.ImportAliasSourceProlog) {
+			t.Fatalf("unexpected debug alias: %+v", alias)
+		}
+	}
+	if !slices.ContainsFunc(program.ImportAliases, func(alias ir.ImportAlias) bool {
+		return alias.Scope == appScope.Parent && alias.LocalName == "debug" && alias.Module == core.ID && alias.Source == ir.ImportAliasSourceProlog
+	}) {
+		t.Fatal("missing prolog debug alias")
+	}
+	intTypes := program.FindTypeCandidates(ir.ScopeID(program.PrimaryModule), "Int")
+	if len(intTypes) != 1 {
+		t.Fatalf("prolog Int candidates = %v, want one", intTypes)
+	}
+	if len(program.Calls) != 1 {
+		t.Fatalf("calls = %+v, want debug call", program.Calls)
+	}
+	call := program.Calls[0]
+	call.Arguments[0] = ir.CallArgument{Type: intTypes[0]}
+	if got := program.FindCallCandidates(call); len(got) != 1 {
+		t.Fatalf("debug candidates = %v, want one", got)
 	}
 }

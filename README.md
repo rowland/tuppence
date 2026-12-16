@@ -34,11 +34,14 @@ The stop flags are mutually exclusive. Without one, all implemented stages run.
 Currently that ends at semantic IR construction, just like `-type-check-only`.
 Checks are incomplete: success does not establish that every expression or
 function body is well typed. No executable is emitted, no initializer runs,
-and libraries need not define `main`. Use `-prolog path/to/core` to opt into a
-core module for loading and IR indexing only. Automatic selection of its
-exports is not implemented, so names such as `Int` can still be unresolved.
-The bundled core also does not yet parse. Exit codes: 0 for
-success, 1 for compilation failure, 2 for usage errors.
+and libraries need not define `main`. Use `-prolog path/to/module` to load a
+prolog module. Its unique exported names are currently installed in eligible
+modules' synthetic prolog scopes after semantic collection; consumer signatures
+cannot yet rely on those names during type lowering. Use repeatable
+`-no-prolog path/to/module` exclusions when compiling a prolog module itself.
+`lib/coremin.tup` is the minimal current prolog declaration for I64-backed
+`Int` and integer `debug`; it does not yet emit C or print output. Exit codes: 0
+for success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.
 
