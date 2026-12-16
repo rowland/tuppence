@@ -128,8 +128,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3s. Check direct array returns in single-arm parameter guards,
   including declared array context and matching inferred shapes. Review
   `array_guard_*` and TestArrayGuardReturns.
-- [ ] A3t. Join distinct inferred exit types without retargeting literals.
-  Extend guard conditions and nested blocks, then address
+- [x] A3t. Join distinct inferred array exits without retargeting literals
+  (`array_join_*`, TestArrayGuardJoins). Retain the concrete fallback type.
+- [ ] A3u. Check explicitly declared unions of array results. Then extend
+  guard conditions and nested blocks, and address
   contextual constructors. Check fixed conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.

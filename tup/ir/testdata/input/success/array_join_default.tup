@@ -1,0 +1,12 @@
+# The bare integer defaults to Int independently of the Small fallback.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+sample = fn(stop: Bool) _ {
+    if stop { return [1] }
+    Small[2]
+}

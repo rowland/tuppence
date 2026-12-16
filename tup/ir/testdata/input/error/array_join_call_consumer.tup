@@ -1,0 +1,15 @@
+# Do not publish just the normal call result during forward inference.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+keep[t] = fn(xs: []t) []t { xs }
+inspect = fn(xs: []Small) Int { 1 }
+use = fn(stop: Bool) Int { inspect(sample(stop)) }
+sample = fn(stop: Bool) _ {
+    if stop { return Int[1] }
+    keep(Small[2])
+}

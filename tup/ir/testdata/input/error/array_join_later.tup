@@ -1,0 +1,14 @@
+# A later consumer also cannot assume that only the fallback is taken.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+inspect = fn(xs: []Small) Int { 1 }
+sample = fn(stop: Bool) _ {
+    if stop { return Int[1] }
+    Small[2]
+}
+use = fn(stop: Bool) Int { inspect(sample(stop)) }

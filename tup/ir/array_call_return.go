@@ -21,6 +21,13 @@ func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending 
 		return pending
 	}
 	typ, ok := p.Types.Find(id)
+	if p.isArrayUnion(id) {
+		owner, _ := p.Functions.Find(item.owner)
+		if t, ok := p.Types.Find(owner.arrayTailType()); ok && t.Kind == TypeArray {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "not all call results match the declared array type"))
+		}
+		return false
+	}
 	if !ok || typ.Kind != TypeArray {
 		return false
 	}
@@ -32,7 +39,7 @@ func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending 
 		if fn.ResultPending {
 			fn.Result = id
 			fn.ResultPending = false
-		} else if !p.sameArrayShape(fn.Result, id) {
+		} else if !p.sameArrayShape(fn.arrayTailType(), id) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "array call does not match the function result type"))
 			break
 		}
@@ -78,5 +85,5 @@ func (p IndexedProgram) validArrayCallReturn(fn Function, scope ScopeID, end uin
 		return false
 	}
 	id, ok := p.arrayCallResult(call)
-	return ok && p.sameArrayShape(id, fn.Result)
+	return ok && p.sameArrayShape(id, fn.arrayTailType())
 }

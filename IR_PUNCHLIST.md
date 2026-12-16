@@ -39,6 +39,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   local versions, parameters or call results (`array_guard_*`).
 - [ ] Distinguish a bare final array literal after a guard from postfix indexing
   of the conditional; use explicit `return [1, 2]` in the meantime.
+- [x] Infer the union of guarded array exits and publish the entire set to
+  earlier and later consumers (`array_join_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

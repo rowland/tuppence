@@ -54,7 +54,7 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bo
 		}
 		return result, false
 	}
-	if t, ok := p.Types.Find(fn.Result); ok && t.Kind == TypeArray {
+	if t, ok := p.Types.Find(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
 		return fn.Result, false
 	}
 	for _, arg := range child.Arguments {
@@ -79,7 +79,7 @@ func (p IndexedProgram) nestedArrayMismatch(call CallExpr) *Diagnostic {
 		if !arg.FromCall.Valid() {
 			continue
 		}
-		if typ, ok := p.Types.Find(arg.Type); ok && typ.Kind == TypeArray {
+		if typ, ok := p.Types.Find(arg.Type); ok && (typ.Kind == TypeArray || p.isArrayUnion(arg.Type)) {
 			d := parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the nested array result")
 			return &d
 		}

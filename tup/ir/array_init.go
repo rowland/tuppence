@@ -235,7 +235,7 @@ func (builder arrayBuilder) buildShape(lit *ast.ArrayLiteral, id TypeID, shape T
 
 func (p IndexedProgram) validArrayReturn(fn Function, scope ScopeID) bool {
 	a := fn.BodyArray
-	t, ok := p.Types.Find(fn.Result)
+	t, ok := p.Types.Find(fn.arrayTailType())
 	if !ok || t.Kind != TypeArray || fn.Generic || fn.BodyTuple != nil || fn.BodyReference.Valid() || fn.BodyCall.Valid() || fn.BodyConstructor.Valid() || !a.Origin.Valid() || !fn.Origin.Primary.contains(a.Origin.Primary) {
 		return false
 	}

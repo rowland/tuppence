@@ -1,0 +1,13 @@
+# An array-only wrapper cannot hide the other return alternative.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+use = fn(stop: Bool) []Small { sample(stop) }
+sample = fn(stop: Bool) _ {
+    if stop { return Int[1] }
+    Small[2]
+}

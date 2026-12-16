@@ -18,6 +18,23 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Inferred unions of array returns
+
+Compare [default](input/success/array_join_default.tup) with its
+[dump](output/success/array_join_default.txt): the guard constructs `[]Int`,
+`array_tail` identifies `[]Small`, and `result` names their union.
+[Reversed exits](input/success/array_join_reverse.tup) have the same alternatives;
+[opposite orders together](input/success/array_join_order.tup) share a union ID.
+
+- Shapes: [fixed lengths](input/success/array_join_shapes.tup), [aliases](input/success/array_join_alias.tup),
+  [same shape](input/success/array_join_same.tup), [union elements](input/success/array_join_mixed.tup).
+- Values: [parameter guards](input/success/array_join_parameter.tup), [parameter fallback](input/success/array_join_fallback.tup),
+  [local](input/success/array_join_local.tup), [calls](input/success/array_join_calls.tup), [forward](input/success/array_join_forward.tup).
+- Errors: [empty](input/error/array_join_empty.tup), [range](input/error/array_join_range.tup),
+  [parameter fallback](input/error/array_join_param_range.tup), [declared](input/error/array_join_declared.tup),
+  [earlier consumer](input/error/array_join_consumer.tup), [later consumer](input/error/array_join_later.tup),
+  [call fallback](input/error/array_join_call_consumer.tup), [wrapper](input/error/array_join_wrapper.tup).
+
 ## Guarded array returns
 
 Start with [two guards](input/success/array_guard_multiple.tup) and its

@@ -97,7 +97,7 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		return true
 	}
 	a := fn.arrayLocal(fn.ReturnedArray)
-	return a != nil && p.sameArrayShape(a.Type, fn.Result) && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
+	return a != nil && p.sameArrayShape(a.Type, fn.arrayTailType()) && !fn.ResultPending && fn.BodyArray == nil && fn.BodyTuple == nil && !fn.BodyReference.Valid() && !fn.BodyCall.Valid() && !fn.BodyConstructor.Valid()
 }
 
 // Resolve computed bindings on a disposable snapshot. Only shape IDs escape:
@@ -215,7 +215,7 @@ func (p *IndexedProgram) returnBoundArray(fn Function, at Origin) *Diagnostic {
 			continue
 		}
 		local := f.arrayLocal(at.Primary.Start)
-		if local == nil || !fn.ResultPending && !p.sameArrayShape(fn.Result, local.Type) {
+		if local == nil || !fn.ResultPending && !p.sameArrayShape(fn.arrayTailType(), local.Type) {
 			break
 		}
 		if fn.ResultPending {

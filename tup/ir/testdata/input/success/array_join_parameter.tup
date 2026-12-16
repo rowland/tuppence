@@ -1,0 +1,13 @@
+# Equal anonymous parameter shapes contribute only one member.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+sample = fn(a: Bool, b: Bool, xs: []Small, ys: []Small) _ {
+    if a { return xs }
+    if b { return ys }
+    Int[4]
+}

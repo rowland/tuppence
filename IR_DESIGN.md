@@ -677,8 +677,17 @@ initializer, earlier local version, formal or completed call. A guard uses
 only bindings visible at that statement. Its initializer or call is on the
 taken path, not an unconditional initializer. The call table remains a list
 of semantic sites, not an execution schedule. Declared array results supply
-literal context. Matching inferred exits are checked independently; joining
-different inferred types, general conditions and runtime cleanup remain open.
+literal context. For inferred results, check each exit independently. Join
+whole array shapes by element identity, fixed flag and length. Keep an
+array with union elements intact. Deduplicate equivalent shapes and compare
+alternative sets without regard to order. A single shape stays an array.
+
+For multiple shapes `array_tail` preserves the normal exit type while
+`Function.Result` names the union. Validate each initializer, reference or
+call against its own exit type and validate the complete set against the
+union. A signature probe keeps the fallback private until it has checked
+the guards, so an earlier caller cannot accidentally select one alternative.
+General conditions and runtime cleanup remain open.
 
 ### Direct array call returns
 

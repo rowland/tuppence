@@ -1,0 +1,13 @@
+# Alias and Small agree; Other is nominally distinct despite matching storage.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+sample = fn(a: Bool, b: Bool) _ {
+    if a { return Alias[1] }
+    if b { return Other[2] }
+    Small[3]
+}

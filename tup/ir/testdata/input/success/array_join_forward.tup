@@ -1,0 +1,16 @@
+# A forward-produced local is one member, not the entire result.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn(stop: Bool) _ {
+    values = make_list()
+    if stop { return values }
+    keep([1])
+}
+make_list = fn() _ { keep(Small[2]) }

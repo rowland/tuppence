@@ -1,0 +1,14 @@
+# Guard and fallback retain independent concrete call results.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+keep[t] = fn(xs: []t) []t { xs }
+
+sample = fn(stop: Bool) _ {
+    if stop { return keep(Other[1]) }
+    keep(Small[2])
+}

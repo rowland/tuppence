@@ -1658,6 +1658,13 @@ Without an element constraint, `keep([1, 2])` uses the ordinary integer
 default and `keep([])` has insufficient information. The result of
 `keep(Small[1, 2])` is a concrete `[]Small`, not another literal template.
 
+When the function result is inferred, each return path determines its own
+array type. For example, `if stop { return [1] }` followed by `Small[2]`
+contributes `[]Int` and `[]Small` if `Small` is distinct from `Int`. The
+result is a union of those array types, not an array of their element union.
+Neither exit supplies literal context to the other. Repeated alternatives
+count once; distinct fixed lengths remain distinct alternatives.
+
 Each top-level generic type parameter has at most one effective contract.
 Without an explicit bound, the effective contract comes from the function
 body. With an explicit bound, the declared contract is the effective contract:

@@ -1,0 +1,13 @@
+# Fixed lengths and a dynamic array remain separate alternatives.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+sample = fn(a: Bool, b: Bool) _ {
+    if a { return Pair[1, 2] }
+    if b { return Triple[3] }
+    Small[4, 5]
+}

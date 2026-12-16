@@ -136,6 +136,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	if len(p.Diagnostics) == beforeTail {
 		p.checkGuardTail(p.Functions[body.index], tail, callScope)
+		if !genericBody && declaration.Type.InferredReturn {
+			p.joinArrayGuards(body.index, parsedBareName(tail))
+		}
 	}
 }
 

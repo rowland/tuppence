@@ -107,13 +107,15 @@ type Function struct {
 	BodyReference     ExprID      // Direct imported value use; not a lowered return or result type.
 	// BodyTuple is a positional tuple of direct references, in source order.
 	// A non-nil value with no members is the empty tuple. It is not a result type.
-	BodyTuple      *TupleBody
-	ArrayLocals    []ArrayLocal
-	ArrayTransfers []ArrayTransfer
-	ArrayGuards    []ArrayGuard
-	ArrayReturn    *ArrayCallReturn // Direct call, not a named local or a constructor.
-	ReturnedArray  uint32           // Initializer offset within this function, zero for non-local results.
-	BodyArray      *ArrayInit       // Direct array construction, not a sequence of appends.
+	BodyTuple          *TupleBody
+	ArrayLocals        []ArrayLocal
+	ArrayTransfers     []ArrayTransfer
+	ArrayGuards        []ArrayGuard
+	ArrayTailParameter string           // Bare formal on the normal path of a guarded body.
+	ArrayTail          TypeID           // Concrete normal exit when guards widen the inferred result.
+	ArrayReturn        *ArrayCallReturn // Direct call, not a named local or a constructor.
+	ReturnedArray      uint32           // Initializer offset within this function, zero for non-local results.
+	BodyArray          *ArrayInit       // Direct array construction, not a sequence of appends.
 	// BodyConstructor is the generated or default constructor that semantically
 	// wraps BodyTuple members into the declared result type.
 	BodyConstructor FunctionID

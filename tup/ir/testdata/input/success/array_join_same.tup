@@ -1,0 +1,12 @@
+# A single array shape does not need a union.
+Bool = type(internal.U8)
+Int = type(internal.I64)
+Small = type(internal.I8)
+Other = type(internal.I8)
+Alias = Small
+Pair = [2]Small
+Triple = [3]Small
+sample = fn(stop: Bool, xs: []Alias) _ {
+    if stop { return xs }
+    Small[1, 2]
+}

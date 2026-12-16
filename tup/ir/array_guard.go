@@ -22,7 +22,7 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 		return false
 	}
 	fn := p.Functions[body.index]
-	target, known := p.Types.Find(fn.Result)
+	target, known := p.Types.Find(fn.arrayTailType())
 	if !known {
 		return false
 	}
@@ -89,10 +89,11 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 			}
 		}
 	}
-	if !p.sameArrayShape(g.Type, fn.Result) {
-		if !expected.Valid() {
-			return fail("ARRAY_GUARD_UNSUPPORTED", "inference across different guard and final result types is not supported yet")
+	if !expected.Valid() {
+		if t, ok := p.Types.Find(g.Type); !ok || t.Kind != TypeArray {
+			return fail("ARRAY_GUARD_UNSUPPORTED", "expected an array on each inferred exit")
 		}
+	} else if !p.sameArrayShape(g.Type, expected) {
 		return fail("ARRAY_TYPE_MISMATCH", "guard must return the declared array type")
 	}
 	owner := &p.Functions[body.index]
@@ -101,6 +102,9 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 }
 
 func (p IndexedProgram) validArrayGuards(fn Function, scope ScopeID) bool {
+	if !p.validArrayJoin(fn) {
+		return false
+	}
 	if len(fn.ArrayGuards) == 0 {
 		return true
 	}
@@ -112,7 +116,7 @@ func (p IndexedProgram) validArrayGuards(fn Function, scope ScopeID) bool {
 	}
 	var end uint32
 	for _, g := range fn.ArrayGuards {
-		if !g.Site.Valid() || g.Site.Start < end || !fn.Origin.Primary.contains(g.Site) || !g.Value.Valid() || !g.Site.contains(g.Value) || g.Condition == "" || namedParameterIndex(fn.Parameters, g.Condition) < 0 || !p.sameArrayShape(g.Type, fn.Result) {
+		if !g.Site.Valid() || g.Site.Start < end || !fn.Origin.Primary.contains(g.Site) || !g.Value.Valid() || !g.Site.contains(g.Value) || g.Condition == "" || namedParameterIndex(fn.Parameters, g.Condition) < 0 {
 			return false
 		}
 		end = g.Site.End
@@ -183,7 +187,7 @@ func (p *IndexedProgram) checkGuardTail(fn Function, tail ast.Expression, scope 
 		bad = true
 	}
 	if i := namedParameterIndex(fn.Parameters, parsedBareName(tail)); i >= 0 && parsedBareName(tail) != "" {
-		bad = !p.sameArrayShape(fn.Parameters[i].Type, fn.Result)
+		bad = !p.sameArrayShape(fn.Parameters[i].Type, fn.arrayTailType())
 	}
 	if node, ok := tail.(*ast.FunctionCall); ok {
 		at := parsedFunctionOriginNode(node, p.SourceFiles).Primary

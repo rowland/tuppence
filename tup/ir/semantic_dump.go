@@ -175,6 +175,12 @@ func (p IndexedProgram) Dump() string {
 		for _, transfer := range function.ArrayTransfers {
 			fmt.Fprintf(&out, " array_transfer@%d root@%d source@%d", transfer.Site.Start, transfer.Root, transfer.Source)
 		}
+		if function.ArrayTailParameter != "" {
+			fmt.Fprintf(&out, " return_parameter=%s", function.ArrayTailParameter)
+		}
+		if function.ArrayTail.Valid() {
+			fmt.Fprintf(&out, " array_tail=%d", function.ArrayTail)
+		}
 		for _, g := range function.ArrayGuards {
 			fmt.Fprintf(&out, " guard@%d if=%s return@%d type=%d", g.Site.Start, g.Condition, g.Value.Start, g.Type)
 			switch {
