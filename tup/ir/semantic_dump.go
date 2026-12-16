@@ -336,7 +336,13 @@ func (p IndexedProgram) Dump() string {
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
 			if argument.Callback != nil {
-				fmt.Fprintf(&out, ":callback=%+v", *argument.Callback)
+				cb := argument.Callback
+				if e := cb.Expression; e != nil {
+					fmt.Fprintf(&out, ":block owner=%d parameters=%q body=", e.Owner, e.Parameters)
+					dumpArraySteps(&out, e.Body)
+				} else {
+					fmt.Fprintf(&out, ":callback={Function:%d Name:%s Projection:%d}", cb.Function, cb.Name, cb.Projection)
+				}
 			}
 			if argument.FromCall.Valid() {
 				fmt.Fprintf(&out, ":from_call=%d", argument.FromCall)

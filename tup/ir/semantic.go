@@ -766,7 +766,7 @@ func (p IndexedProgram) Valid() bool {
 		seenTypes := make(map[TypeID]bool)
 		var childEnd uint32
 		for _, argument := range call.Arguments {
-			if argument.Callback != nil && !p.validCallback(call.Scope, argument) {
+			if argument.Callback != nil && !p.validCallback(call, argument) {
 				return false
 			}
 			if id := argument.FromCall; id.Valid() {

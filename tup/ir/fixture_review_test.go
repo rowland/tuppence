@@ -543,6 +543,8 @@ func (r reviewFile) annotate() {
 			if cb := a.Callback; cb != nil {
 				if cb.Function.Valid() {
 					text = cb.Name + ": " + text
+				} else if e := cb.Expression; e != nil {
+					text = "block " + text + " returns " + r.callbackBody(e)
 				} else {
 					text = fmt.Sprintf("block %s returns parameter %d", text, cb.Projection)
 				}
@@ -757,3 +759,26 @@ func (r reviewFile) tailPos(at Span) uint32 {
 }
 
 func (r reviewFile) endLine(at Span) int { return r.line(r.tailPos(at)) }
+func (r reviewFile) callbackBody(e *CallbackExpression) string {
+	var stack []string
+	for _, step := range e.Body {
+		var value string
+		switch {
+		case step.Literal != nil:
+			value = step.Literal.Text
+		case step.Parameter != "":
+			value = "capture " + step.Parameter
+			for i, name := range e.Parameters {
+				if name == step.Parameter {
+					value = fmt.Sprintf("$%d", i+1)
+				}
+			}
+		default:
+			n := len(stack)
+			value = step.Operator + "(" + stack[n-2] + ", " + stack[n-1] + ")"
+			stack = stack[:n-2]
+		}
+		stack = append(stack, value)
+	}
+	return stack[0]
+}

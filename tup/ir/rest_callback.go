@@ -36,15 +36,19 @@ func restCallbackSpec(fn *ast.FunctionType, scope ScopeID, files SourceFileTable
 	return pendingFunctionType{structured: s}, true
 }
 
-// CallbackValue retains a resolved declaration or a block projecting one
-// parameter. A bare callable-typed formal already carries its type directly.
+// CallbackValue retains a resolved declaration, projection or checked expression.
+// A callable-typed formal already carries its type directly.
 type CallbackValue struct {
+	Expression *CallbackExpression
 	Function   FunctionID
 	Name       string
 	Projection int // one-based block parameter
 }
 
 func (c CallbackValue) valid() bool {
+	if c.Expression != nil {
+		return !c.Function.Valid() && c.Name == "" && c.Projection == 0 && len(c.Expression.Body) > 0
+	}
 	if c.Function.Valid() {
 		return c.Name != "" && c.Projection == 0
 	}
@@ -76,7 +80,7 @@ func (p IndexedProgram) callbackFunction(scope ScopeID, name string, sig *Callab
 	return winner
 }
 
-func (p IndexedProgram) validCallback(scope ScopeID, a CallArgument) bool {
+func (p IndexedProgram) validCallback(call CallExpr, a CallArgument) bool {
 	typ, ok := p.Types.Find(a.Type)
 	c := a.Callback
 	if !ok || typ.Callable == nil || c == nil || !c.valid() {
@@ -84,32 +88,32 @@ func (p IndexedProgram) validCallback(scope ScopeID, a CallArgument) bool {
 	}
 	sig := typ.Callable
 	if c.Function.Valid() {
-		return p.callbackFunction(scope, c.Name, sig) == c.Function
+		return p.callbackFunction(call.Scope, c.Name, sig) == c.Function
+	}
+	if e := c.Expression; e != nil {
+		g, ok := p.callbackChecker(call, sig, e)
+		return ok && g.validate(e.Body, call.Origin) == sig.Result
 	}
 	return c.Projection <= len(sig.Parameters) && sig.Parameters[c.Projection-1].Type == sig.Result
 }
 
-func projectionBlock(block *ast.FunctionBlock, sig *CallableSignature) int {
-	if block.Parameters == nil || block.Body == nil || len(block.Body.Statements) != 0 {
-		return 0
+// Decode the binders once, before probing any candidate signatures.
+func callbackBinders(block *ast.FunctionBlock) ([]string, bool) {
+	if block.Parameters == nil {
+		return nil, false
 	}
 	lhs, ok := block.Parameters.Parameters.(*ast.OrdinalAssignmentLHS)
-	if !ok || lhs.RestOperator != nil || len(lhs.Identifiers) != len(sig.Parameters) {
-		return 0
+	if !ok || lhs.RestOperator != nil {
+		return nil, false
 	}
-	result := parsedBareName(block.Body.Expression)
-	slot := 0
-	seen := map[string]bool{}
-	for i, id := range lhs.Identifiers {
-		if id == nil || seen[id.Name] {
-			return 0
+	var names []string
+	for _, id := range lhs.Identifiers {
+		if id == nil || id.Name == "" || slices.Contains(names, id.Name) {
+			return nil, false
 		}
-		seen[id.Name] = true
-		if id.Name == result && result != "_" {
-			slot = i + 1
-		}
+		names = append(names, id.Name)
 	}
-	return slot
+	return names, true
 }
 
 // Contextualize a reference or trailing block against visible signatures.
@@ -121,8 +125,8 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 	}
 	var ref string
 	block := node.FunctionBlock
-	if block != nil && (block.Body == nil || len(block.Body.Statements) != 0 || parsedBareName(block.Body.Expression) == "") {
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, "REST_BLOCK_BODY_UNSUPPORTED", "trailing block must currently return a block parameter directly"))
+	if block != nil && (block.Body == nil || len(block.Body.Statements) != 0 || block.Body.Expression == nil) {
+		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, "REST_BLOCK_BODY_UNSUPPORTED", "expected a single expression in the trailing block"))
 		return true
 	}
 	args, curry, ok := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
@@ -149,11 +153,21 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 		p.Diagnostics = append(p.Diagnostics, *d)
 		return true
 	}
+	var names []string
+	var projection int
 	if block != nil {
+		names, ok = callbackBinders(block)
+		if !ok {
+			return fail()
+		}
+		if result := parsedBareName(block.Body.Expression); result != "_" {
+			projection = slices.Index(names, result) + 1
+		}
 		args = append(args, CallArgument{})
 	}
 	var winner *IndexedProgram
 	var target TypeID
+	var checkedBody, failedBody bool
 	for _, fn := range p.Functions {
 		i := restSlot(fn.Parameters)
 		if i < 0 || i+2 != len(fn.Parameters) || !callMatchesOverloadSelectorPrefix(head, fn) {
@@ -167,9 +181,20 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 		if typ.Callable == nil || target == typ.ID {
 			continue
 		}
+		trial := p.constructorProbe()
 		cb := &CallbackValue{Name: ref}
 		if block != nil {
-			cb.Projection = projectionBlock(block, typ.Callable)
+			if len(names) != len(typ.Callable.Parameters) {
+				continue
+			}
+			cb.Projection = projection
+			if projection == 0 {
+				cb.Expression = trial.callbackExpression(head, owner, names, block.Body.Expression, typ.Callable)
+				if cb.Expression == nil {
+					failedBody = true
+					continue
+				}
+			}
 		} else {
 			cb.Function = p.callbackFunction(head.Scope, ref, typ.Callable)
 		}
@@ -177,10 +202,10 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 		call.Arguments = slices.Clone(args)
 		last := &call.Arguments[len(args)-1]
 		last.Type, last.Callback = typ.ID, cb
-		if !p.validCallback(head.Scope, *last) {
+		if !trial.validCallback(call, *last) {
 			continue
 		}
-		trial := p.constructorProbe()
+		checkedBody = true
 		trial.prepareRestLiterals(call)
 		if len(trial.FindCallCandidatesWithResolution(call).Functions) == 0 {
 			continue
@@ -197,6 +222,14 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 		target = typ.ID
 	}
 	if winner == nil {
+		if failedBody && !checkedBody {
+			at := parsedFunctionOriginNode(block.Body.Expression, p.SourceFiles)
+			if !at.Valid() || !head.Origin.Primary.contains(at.Primary) {
+				at = head.Origin
+			}
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "REST_BLOCK_EXPRESSION", "expected a pure scalar expression matching the callback result type"))
+			return true
+		}
 		return fail()
 	}
 	*p = *winner

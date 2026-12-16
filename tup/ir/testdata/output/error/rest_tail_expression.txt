@@ -1,5 +1,0 @@
-Int = type(internal.I64)
-Transform = fn(Int) Int
-apply = fn(xs: ...Int, transform: Transform) Int { 0 }
-use = fn() Int { apply(1) { |x| x * 2 } }
-# => main.tup:4:18: error[REST_BLOCK_BODY_UNSUPPORTED]: trailing block must currently return a block parameter directly

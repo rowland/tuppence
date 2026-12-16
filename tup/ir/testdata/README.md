@@ -112,8 +112,12 @@ Compare [typed and labeled arguments](output/success/rest_tail_formal.txt),
 [a named function](output/success/rest_tail_inline.txt), [empty and nonempty
 packs with blocks](output/success/rest_tail_block.txt), [fixed priority](output/success/rest_tail_fixed.txt)
 and [a required prefix](output/success/rest_tail_prefix.txt). Block parameter
-numbers are one-based. [General expression bodies](output/error/rest_tail_expression.txt)
-are not yet lowered.
+numbers are one-based. Compare [doubling](output/success/rest_tail_expression.txt),
+[operator order and capture](output/success/rest_expr_mixed.txt), and
+[shadowing](output/success/rest_expr_shadow.txt). `$1` denotes the first
+block parameter. [Missing operators](output/error/rest_expr_missing.txt),
+[range errors](output/error/rest_expr_range.txt) and [multiple statements](output/error/rest_expr_statements.txt)
+are diagnosed rather than silently dropping the block.
 
 ## Fixed arrays as slice arguments
 

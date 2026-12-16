@@ -273,8 +273,10 @@ linked design/audit before choosing an answer.
 - [x] Reserve one trailing callable for concrete signatures; check named and
   inline callback types, function references and parameter-returning blocks.
   See `rest_tail_*` and `TestRestTailPlans`.
-- [ ] Lower block expressions beyond a parameter reference (including the
-  specification's `x * 2`), captures and invocation of a callback parameter.
+- [x] Check pure scalar rest callback expressions and enclosing parameter
+  references. See `rest_expr_*` and `TestRestExpressionEvidence`.
+- [ ] Check invocation of a callback parameter, block statements and captures
+  of local bindings.
   Cover nested calls, constructor callbacks and partial application.
 - [ ] Check generic and inferred-result exports,
   and extend packed binding handling beyond direct argument references.

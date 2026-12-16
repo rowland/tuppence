@@ -152,7 +152,9 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   selectors and same-tier fixed-arity preference for functions and constructors.
 - [x] A3z.1. Reserve one final callable outside the pack for concrete calls.
   Accept callable parameters, named functions and parameter-returning blocks.
-- [ ] Check general trailing block expressions and captures, indirect calls,
+- [x] A3z.2. Check pure scalar trailing expressions including `|x| x * 2`
+  and references to enclosing parameters. Preserve the selected providers.
+- [ ] Check block statements, local captures, indirect calls,
   generic and inferred-export rest signatures, and lower pack storage in B.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.

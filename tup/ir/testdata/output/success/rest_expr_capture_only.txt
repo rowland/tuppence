@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+apply = fn(xs: ...Int, transform: fn(Int) Int) Int { 0 }
+use = fn(x: Int) Int { apply(1, 2) { |v| x } }
+# => apply(literal, literal, block fn(Int) Int returns capture x) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 2

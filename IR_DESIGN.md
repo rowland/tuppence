@@ -437,8 +437,12 @@ If one required callable follows it, reserve the final positional argument
 or bind the callback by label. Never count the callable in the pack. Named
 callable types keep their nominal identity; inline signatures carry effect,
 parameter and result types. Contextual references retain the selected function
-ID. The first block form records which block parameter supplies its result;
-this is not execution or general closure conversion.
+ID. Direct projections identify a block parameter by position. Other pure
+scalar block expressions share the array initializer's typed postfix plan.
+Resolve names against block parameters before enclosing function parameters.
+Retain the owner, literal constructors and operator declarations, and validate
+again against the selected signature. Only a winning candidate publishes
+new literal providers. This is not execution or general closure conversion.
 
 Each positional element maps to the same formal in source order. Even an
 empty pack appears in the completed call plan. Prefer fixed arity only among

@@ -4,7 +4,8 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 
 - [x] [A3z](ARRAYS.md): Resolve concrete final rest arguments and prefer applicable fixed arity within each tier.
 - [x] Reserve a callable after rest for explicit arguments and blocks returning a parameter.
-- [ ] Check expressions and captures in trailing blocks, then lower callback invocation.
+- [x] Check pure scalar expressions and enclosing parameter references in trailing rest blocks.
+- [ ] Check callback parameter invocation, then support local captures and block statements.
 
 - [x] Resolve local single-binder operation contract aliases and unions of requirements (E4d.2).
 - [x] Resolve generic tuple fields, applied signatures, concrete constructors and Range comparison requirements (E4d.3).
