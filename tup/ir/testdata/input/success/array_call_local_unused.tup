@@ -1,0 +1,11 @@
+# Even an unread local has a single producer, with no literal reconstruction.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Int {
+    unused = transform([1, 2])
+    1
+}

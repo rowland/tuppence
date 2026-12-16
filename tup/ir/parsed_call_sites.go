@@ -85,10 +85,14 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallsInParsedFunction(declS
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	for _, stmt := range declaration.Body.Body.Statements {
+		before := len(p.Diagnostics)
 		walkParsedCallSites(stmt, visit)
-		locals.observe(stmt, irFn)
+		if !p.observeArrayCallLocal(stmt, irFn, callScope, locals, p.Diagnostics[before:]) {
+			locals.observe(stmt, irFn)
+		}
 	}
 	walkParsedCallExpression(declaration.Body.Body.Expression, visit)
+	p.returnArrayCallLocal(irFn, locals, declaration.Body.Body.Expression)
 	for _, stmt := range declaration.Body.Body.Statements {
 		local, ok := stmt.(*ast.FunctionDeclaration)
 		if !ok || local == nil || local.LHS == nil {
@@ -180,6 +184,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
 		if !argsOK {
+			if site.locals.failedCallArgument(node.Arguments) {
+				return
+			}
 			// Do not report an unsupported parent for an already diagnosed argument.
 			for _, d := range p.Diagnostics {
 				if d.Severity == SeverityError && origin.Primary != d.Origin.Primary && origin.Primary.contains(d.Origin.Primary) {

@@ -1,0 +1,11 @@
+# The failed producer should not cause a second error at its consumer.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Int {
+    values = transform([1, 128])
+    inspect(values)
+}

@@ -1,0 +1,13 @@
+# One producer, two consumers and a return share one array value.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Pair {
+    values = transform([1, 2])
+    first = inspect(values)
+    second = inspect(values)
+    values
+}

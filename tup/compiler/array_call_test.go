@@ -522,3 +522,60 @@ func TestNestedArrayResultEdges(t *testing.T) {
 		})
 	}
 }
+func TestArrayCallLocalIdentity(t *testing.T) {
+	data, err := os.ReadFile("../ir/testdata/input/success/array_call_local_reuse.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := Load(fixture(t, map[string]string{"app.tup": string(data)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := graph.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 3 {
+		t.Fatal(err, d.Formatted)
+	}
+	producer := p.Calls[0]
+	ref := p.Calls[1].Arguments[0].Array
+	if ref == nil || ref.Local == 0 || ref.Init != nil || producer.Name != "transform" {
+		t.Fatal(ref)
+	}
+	owner, ok := p.Functions.Find(ref.Owner)
+	if !ok || len(owner.ArrayLocals) != 1 || owner.ReturnedArray != ref.Local {
+		t.Fatal(owner)
+	}
+	for _, call := range p.Calls[1:] {
+		arg := call.Arguments[0]
+		if arg.Array == nil || *arg.Array != *ref || arg.FromCall.Valid() {
+			t.Fatal(arg)
+		}
+	}
+	local := &owner.ArrayLocals[0]
+	saved := *local
+	if local.Producer != producer.ID || local.CallSite != producer.Origin.Primary || local.Init.Origin.Valid() {
+		t.Fatal(local)
+	}
+	local.Producer = p.Calls[1].ID
+	if p.Valid() {
+		t.Fatal("accepted unrelated producer")
+	}
+	*local = saved
+	local.Init = *producer.Arguments[0].Array.Init
+	if p.Valid() {
+		t.Fatal("accepted duplicate construction")
+	}
+	*local = saved
+	local.CallSite.End--
+	if p.Valid() {
+		t.Fatal("accepted truncated call site")
+	}
+	*local = saved
+	local.Producer = 0
+	if p.Valid() {
+		t.Fatal("accepted absent producer")
+	}
+	*local = saved
+	if !p.Valid() {
+		t.Fatal("restored producer is invalid")
+	}
+}

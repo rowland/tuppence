@@ -108,7 +108,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] A3l. Feed uniquely resolved concrete nested array calls to consumers.
   Keep each result edge in evaluation order; see `array_nested_call_*` and
   TestNestedArrayResultEdges. No outer-to-inner overload search.
-- [ ] A3m. Array-valued calls as local initializers, generic formals, early exits, nested blocks
+- [x] A3m. Bind a uniquely resolved concrete array call to a fresh immutable
+  local. Check uses, aliases and returns against its one producer
+  (`array_call_local_*`, TestArrayCallLocalIdentity).
+- [ ] A3n. Mutable initialization and reassignment from calls, generic formals,
+  early exits, nested blocks
   and contextual constructors. Check fixed
   conversions and rest calls separately.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and

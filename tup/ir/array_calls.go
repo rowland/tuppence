@@ -45,6 +45,7 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 // A name points at the value visible now. Aliases copy that value, never
 // the right to rebind the original name.
 type arrayBinding struct {
+	failed  bool // The producer already reported an error.
 	source  ast.Expression
 	root    ast.Expression // first initializer of a mutable series, also on snapshots
 	mutable bool
@@ -291,7 +292,14 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, node *ast.FunctionCall, own
 				return true
 			}
 			t, ok := p.Types.Find(formal.Type)
-			return ok && t.Kind == TypeArray
+			if ok && t.Kind == TypeArray {
+				return true
+			}
+			if _, fromCall := lit.(*ast.FunctionCall); fromCall && failure == nil {
+				d := parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the bound array result")
+				failure = &d
+			}
+			return false
 		}) {
 			continue
 		}

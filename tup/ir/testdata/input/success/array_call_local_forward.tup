@@ -1,0 +1,14 @@
+# A concrete producer may appear after its consumer.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Pair {
+    values = later([1, 2])
+    checked = inspect(values)
+    values
+}
+
+later = fn(xs: Pair) Pair { xs }

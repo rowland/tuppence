@@ -1,0 +1,13 @@
+# A scalar formal cannot consume an array result.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+scalar = fn(n: Int) Int { n }
+
+sample = fn() Int {
+    values = transform([1, 2])
+    scalar(values)
+}

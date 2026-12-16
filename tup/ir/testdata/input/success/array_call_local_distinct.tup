@@ -1,0 +1,13 @@
+# Equal source text at different sites means two evaluations.
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+transform = fn(values: Pair) Pair { values }
+inspect = fn(values: Pair) Int { 1 }
+
+sample = fn() Pair {
+    a = transform([1, 2])
+    b = transform([1, 2])
+    checked = inspect(b)
+    a
+}

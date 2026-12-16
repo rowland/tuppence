@@ -662,6 +662,13 @@ means two calls. Validate a preceding, single-use child in the same scope,
 contained in the parent, in argument order, with its actual result type.
 This does not use an outer formal to guess an ambiguous inner overload.
 
+An immutable local initialized by an array call records `ArrayLocal.Producer`
+and `CallSite` instead of construction evidence. After the postorder call walk
+resolves the initializer, bind the result by its source offset. Consumers and
+aliases reuse the local, not the producer expression. Validate the exact site,
+owner scope and result type. Resolve declared or inferred local returns after
+this walk; do not manufacture a second `ArrayInit` for the return.
+
 ### Computed array constraints across calls
 
 For straight-line concrete calls, identify a computed local by function and

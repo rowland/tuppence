@@ -18,6 +18,23 @@ boundaries. These are **not** execution tests.
   address. [Conflicting shapes](input/error/array_computed_conflict.tup) fail at
   the second use; [overflow](input/error/array_computed_range.tup) points to the literal.
 
+## Binding the result of an array call
+
+Compare [reuse](input/success/array_call_local_reuse.tup) with its
+[dump](output/success/array_call_local_reuse.txt). One `array_local@` points
+to the producer via `from_call`. Both `inspect` arguments and `return_local@`
+refer to that one binding. Compare [an inferred alias](input/success/array_call_local_alias.tup),
+[chained locals](input/success/array_call_local_chain.tup), [distinct sites](input/success/array_call_local_distinct.tup),
+[a zero-argument producer](input/success/array_call_local_producer.tup),
+[a later declaration](input/success/array_call_local_forward.tup) and
+[an unread value](input/success/array_call_local_unused.tup).
+
+Errors: [invalid initializer](input/error/array_call_local_range.tup),
+[immutable reassignment](input/error/array_call_local_immutable.tup),
+[wrong array consumer](input/error/array_call_local_consumer.tup),
+[scalar consumer](input/error/array_call_local_scalar.tup) and
+[incompatible return](input/error/array_call_local_result.tup).
+
 ## Nested calls with arrays
 
 Read the [chain](input/success/array_nested_call_chain.tup) alongside its

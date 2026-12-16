@@ -23,6 +23,8 @@ implementation, focused tests, and readable dumps or diagnostics are present.
   its own site captures the existing initializer (`array_capture_*`).
 - [x] Connect concrete nested array calls to their argument consumers with
   checked expression IDs (`array_nested_call_*`).
+- [x] Keep one concrete call ID on an immutable array local. Resolve later
+  calls and returns through its binding (`array_call_local_*`).
 - [ ] Lower local initializers once at their definition and consume references in
   the backend. Track remaining semantic and storage work in [ARRAYS.md](ARRAYS.md).
 

@@ -9,6 +9,8 @@ import (
 // ArrayLocal represents one evaluation at the initializer, not at its first
 // consumer. An owner and literal source offset identify it through aliases.
 type ArrayLocal struct {
+	Producer    ExprID // An existing call result instead of an ArrayInit.
+	CallSite    Span
 	Type        TypeID
 	TemplateUse Span // Nonzero only for materialization of an immutable literal at assignment.
 	Init        ArrayInit
@@ -16,6 +18,9 @@ type ArrayLocal struct {
 }
 
 func (a *ArrayLocal) site() Span {
+	if a.Producer.Valid() {
+		return a.CallSite
+	}
 	if a.TemplateUse.Valid() {
 		return a.TemplateUse
 	}
@@ -64,7 +69,14 @@ func (p IndexedProgram) validArrayLocals(fn Function, scope ScopeID) bool {
 		if local.TemplateUse != (Span{}) && (!local.TemplateUse.Valid() || local.MutableRoot == 0 || a.Generator != nil || !fn.Origin.Primary.contains(a.Origin.Primary) || a.Origin.Primary.End > span.Start) {
 			return false
 		}
-		if !ok || fn.Generic || span.Start == 0 || span.Start < end || !fn.Origin.Primary.contains(span) || !p.validArraySource(fn, &a, t, scope) {
+		if !ok || fn.Generic || span.Start == 0 || span.Start < end || !fn.Origin.Primary.contains(span) {
+			return false
+		}
+		if local.Producer.Valid() {
+			if !p.validArrayProducer(fn, local, scope) {
+				return false
+			}
+		} else if local.CallSite != (Span{}) || !p.validArraySource(fn, &a, t, scope) {
 			return false
 		}
 		if key := local.MutableRoot; key != 0 {
