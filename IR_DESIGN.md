@@ -432,12 +432,17 @@ RHS binding is rejected with the same diagnostic.
 
 Function selections such as `(pick: take, drop) = import("lib")` bind each
 name to its complete exported overload set after all module signature batches.
+A final rest formal retains its element type and a distinct rest marker.
+Each positional element maps to the same formal in source order. Even an
+empty pack appears in the completed call plan. Prefer fixed arity only among
+applicable peers in the same location and tier, including type-owned `new`.
+
 The binding records the canonical declarations; it creates neither new functions
 nor new declaration scopes. The usual nearest-applicable-scope and overload-tier
 rules apply, and generic requirements still resolve at the definition site. A
 rename does not introduce the original spelling; neither form adds other exports
 or a module qualifier. Each list is atomic. An export with an unsupported
-signature (including a rest parameter) retains its declaration but has no
+signature retains its declaration but has no
 callable signature in the snapshot. The signature pass does not lower private
 locals in an exported body. Unsupported syntax diagnosed by body preflight
 also makes just that export uncallable. Other functions still lower; selection

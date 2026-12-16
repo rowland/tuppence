@@ -36,7 +36,14 @@ type ResolvedDefaultArgument struct {
 	Default   DefaultID
 }
 
+// RestPack describes a source-ordered group of adapted arguments, including zero items.
+type RestPack struct {
+	Parameter int
+	Element   TypeID
+	Count     int
+}
 type ResolvedCallPlan struct {
+	Rest      *RestPack
 	Function  FunctionID
 	Arguments []ResolvedCallArgument
 	Defaults  []ResolvedDefaultArgument
@@ -174,7 +181,15 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			matched[argument.Parameter] = true
 		}
 		for index, parameter := range function.Parameters {
-			if !matched[index] {
+			if parameter.Rest {
+				pack := &RestPack{Parameter: index, Element: parameter.Type}
+				for _, a := range plan.Arguments {
+					if a.Parameter == index {
+						pack.Count++
+					}
+				}
+				plan.Rest = pack
+			} else if !matched[index] {
 				if _, ok := p.Defaults.Find(parameter.Default); !ok {
 					return ResolvedCallPlan{}, false
 				}

@@ -148,9 +148,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   conversion or element coercion.
 - [ ] Follow up on generic slice formals and result contexts separately.
   Lower escaping views only once ownership and lifetime planning are available.
-- [ ] A3z. Preserve rest signatures and selectors, then implement rest argument
-  packing and same-tier fixed-arity preference. Replace the `rest_overlap_*`
-  characterization cases with checks of the selected overload and packed values.
+- [x] A3z. Check final concrete rest arguments, including empty packs, explicit
+  selectors and same-tier fixed-arity preference for functions and constructors.
+- [ ] A3z follow-up: reserve the final callable (explicit or trailing block),
+  check generic and inferred-export rest signatures, and lower pack storage in B.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.

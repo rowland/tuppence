@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Bag = type(item: Int)
+Bag.new[Bag, ...Int] = fn(args: ...Int) Bag { Bag(0) }
+one = fn(x: Int) Bag { Bag.new[Bag, ...Int](x) }

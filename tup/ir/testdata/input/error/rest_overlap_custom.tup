@@ -1,4 +1,0 @@
-Int = type(internal.I64)
-Bag = type(items: []Int)
-Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
-Bag.new[Bag, Int] = fn(args: ...Int) Bag { Bag([]) }

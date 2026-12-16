@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Other = type()
+pick = fn(args: ...Int) Int { 0 }
+bad = fn(x: Int, y: Other) Int { pick(x, y) }

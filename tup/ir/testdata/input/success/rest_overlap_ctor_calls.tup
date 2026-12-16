@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+Bag.new[Bag, ...Int] = fn(args: ...Int) Bag { Bag([]) }
+zero = fn() Bag { Bag() }
+one = fn(x: Int) Bag { Bag(x) }
+explicit = fn(x: Int) Bag { Bag.new(x) }
+many = fn(x: Int) Bag { Bag.new(x, x) }
+short_many = fn(x: Int) Bag { Bag(x, x) }

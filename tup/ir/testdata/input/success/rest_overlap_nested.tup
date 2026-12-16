@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+pick[Int, ...Int] = fn(items: ...Int) Int { 0 }
+consume = fn(item: Int) Int { item }
+use = fn(x: Int) Int { consume(pick[Int, ...Int](x, x)) }

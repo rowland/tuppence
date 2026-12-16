@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+pick = fn(head: Int, tail: ...Int) Int { head }
+bad = fn() Int { pick() }

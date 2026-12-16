@@ -12,7 +12,7 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 	// result followed by the formals, regardless of the binder's position.
 	scope := candidate.declaration.Scope
 	for i, selector := range selectors {
-		origin := parsedFunctionOriginNode(selector, files)
+		selector, isRest, origin := overloadSelectorElement(selector, files)
 		diagnose := func(code, message string) *Diagnostic {
 			return &Diagnostic{Severity: SeverityError, Code: code, Message: message, Origin: origin}
 		}
@@ -28,6 +28,9 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 			expected, slot = f.Parameters[i-1].Type, fmt.Sprintf("formal parameter %d", i)
 		default:
 			return diagnose("BOUNDED_SELECTOR_EXCESS", "overload selector has no corresponding formal parameter")
+		}
+		if isRest != (i > 0 && f.Parameters[i-1].Rest) {
+			return diagnose("BOUNDED_SELECTOR_MISMATCH", "overload selector does not match "+slot+" (fixed versus rest)")
 		}
 		if fallible, ok := selector.(*ast.FallibleType); ok && !f.Generic {
 			term, found := pending.Find(expected)

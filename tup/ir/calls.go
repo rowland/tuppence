@@ -70,6 +70,7 @@ type CallExpr struct {
 	Qualifier     string
 	Name          string
 	SelectorTypes []TypeID // Optional call-site overload prefix; return type first.
+	SelectorRest  int      // One-based rest position in SelectorTypes (result is 1); zero if absent.
 	Arguments     []CallArgument
 	Curry         bool
 	Origin        Origin
@@ -89,7 +90,7 @@ func (c CallExpr) Valid() bool {
 	if c.Shorthand && (c.Name != "new" || c.Qualifier == "" || c.Constructed.Valid() || c.Callee.Valid() || c.Indexed != nil || len(c.SelectorTypes) > 0) {
 		return false
 	}
-	if c.Callee == c.ID {
+	if !c.validSelectorRest() || c.Callee == c.ID {
 		return false
 	}
 	named := false

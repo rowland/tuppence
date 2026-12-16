@@ -125,6 +125,65 @@ func TestMixedFunctionDeclarationSelectors(t *testing.T) {
 	}
 }
 
+func TestRestOverloadSelector(t *testing.T) {
+	tokens := func(input string) []tok.Token {
+		t.Helper()
+		ts, err := tok.Tokenize([]byte(input), "selector.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ts
+	}
+	check := func(t *testing.T, types *ast.FunctionParameterTypes) {
+		t.Helper()
+		if types == nil || len(types.Parameters) != 2 || types.String() != "[Bag, ...Int]" {
+			t.Fatalf("unexpected selectors: %v", types)
+		}
+		rest, ok := types.Parameters[1].(*ast.RestParameter)
+		if !ok || rest.Type.String() != "Int" {
+			t.Fatalf("unexpected rest selector: %#v", types.Parameters[1])
+		}
+	}
+	for _, head := range []string{"collect[Bag, ...Int]", "Bag.new[Bag, ...Int]"} {
+		t.Run(head+" declaration", func(t *testing.T) {
+			ts := tokens(head + " = fn(args: ...Int) Bag { Bag() }")
+			item, left, err := TopLevelItem(ts)
+			if err != nil || peek(left).Type != tok.TokEOF {
+				t.Fatalf("declaration: %v, remaining %v", err, left)
+			}
+			switch d := item.(type) {
+			case *ast.FunctionDeclaration:
+				check(t, d.LHS.ParameterTypes)
+			case *ast.TypeQualifiedFunctionDeclaration:
+				check(t, d.Function.LHS.ParameterTypes)
+			default:
+				t.Fatalf("unexpected declaration %T", item)
+			}
+		})
+		t.Run(head+" call", func(t *testing.T) {
+			expr, left, err := Expression(tokens(head + "(1)"))
+			if err != nil || peek(left).Type != tok.TokEOF {
+				t.Fatalf("call: %v, remaining %v", err, left)
+			}
+			call, ok := expr.(*ast.FunctionCall)
+			if !ok {
+				t.Fatalf("unexpected call %T", expr)
+			}
+			check(t, call.ParameterTypes)
+		})
+	}
+}
+
+func TestRestSelectorNotTypeArgument(t *testing.T) {
+	ts, err := tok.Tokenize([]byte("Bag[Bag, ...Int](1)"), "selector.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if expr, left, err := Expression(ts); err == nil && peek(left).Type == tok.TokEOF {
+		t.Fatalf("accepted rest selector on type head: %v", expr)
+	}
+}
+
 func TestFunctionDeclarationLHS(t *testing.T) {
 	tests := []struct {
 		name    string

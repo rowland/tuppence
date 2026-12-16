@@ -25,6 +25,7 @@ type pendingFunction struct {
 }
 
 type pendingFunctionParameter struct {
+	rest    bool
 	literal *ast.IntegerLiteral
 	name    string
 	spec    pendingFunctionType
@@ -558,8 +559,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			if declaration.Type.HasSideEffects {
 				candidate.function.Effect = Effectful
 			}
-			for _, parameter := range declaration.Type.Parameters {
+			for pos, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter)
+				rest := isRestFormal(parameter)
+				if rest && pos != len(declaration.Type.Parameters)-1 {
+					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "REST_POSITION_UNSUPPORTED", Message: "only final rest parameters are supported; a trailing callable is not implemented yet", Origin: candidate.function.Origin})
+					continue
+				}
 				if lit, ok := node.(*ast.IntegerLiteral); ok && name != "" {
 					candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, literal: lit})
 					continue
@@ -573,7 +579,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
 					continue
 				}
-				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, spec: spec})
+				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, spec: spec, rest: rest})
 				if !candidate.function.Generic && spec.structured != nil && spec.structured.kind == TypeAny {
 					candidate.function.Any = true
 				}
@@ -713,6 +719,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return materialize(resolveTerm(spec))
 	}
 	type parsedSignature struct {
+		rest           bool
 		selectedResult TypeID
 		parameters     []Type
 		exported       bool
@@ -741,7 +748,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			term := anonymousTupleTerm(resolveTerm(parameter.spec), parameter.spec)
 			if !candidate.invalidBody {
 				typeID := materialize(term)
-				candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
+				formal := FunctionParameter{Name: parameter.name, Type: typeID, Rest: parameter.rest}
+				if formal.Rest {
+					formal.RestArray = addType(Type{Kind: TypeArray, Element: typeID, Origin: candidate.function.Origin})
+				}
+				candidate.function.Parameters = append(candidate.function.Parameters, formal)
 			}
 			signature = append(signature, term)
 		}
@@ -761,14 +772,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if slices.ContainsFunc(signatures[key], func(previous parsedSignature) bool {
 			return (decl.Scope != rootScope || decl.Exported || previous.exported) &&
 				!(previous.selectedResult.Valid() && selectedResult.Valid() && previous.selectedResult != selectedResult) &&
-				slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
+				previous.rest == candidate.function.hasRest() && slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
 		}) {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
 				Message: fmt.Sprintf("function %q is already declared with these parameter types in this scope", decl.Name), Origin: parsedFunctionOriginNode(candidate.parsed.LHS.Name, files)})
 			candidate.function = Function{}
 			continue
 		}
-		signatures[key] = append(signatures[key], parsedSignature{selectedResult, signature, decl.Exported})
+		signatures[key] = append(signatures[key], parsedSignature{candidate.function.hasRest(), selectedResult, signature, decl.Exported})
 		if candidate.invalidBody {
 			candidate.function = Function{}
 			continue
@@ -960,7 +971,9 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 	for _, parameter := range signature.Parameters {
 		switch parameter.(type) {
 		case *ast.RestParameter, *ast.LabeledRestParameter:
-			return true
+			if signature.InferredReturn {
+				return true
+			}
 		}
 		name, node := parsedFunctionParameter(parameter)
 		if _, ok := node.(*ast.IntegerLiteral); ok && name != "" {

@@ -149,6 +149,9 @@ func (p IndexedProgram) Dump() string {
 			if i > 0 {
 				out.WriteByte(' ')
 			}
+			if parameter.Rest {
+				fmt.Fprintf(&out, "...pack=%d", parameter.RestArray)
+			}
 			fmt.Fprintf(&out, "{%q %d storage=%d default=%d}", parameter.Name, parameter.Type, parameter.Storage, parameter.Default)
 		}
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
@@ -346,6 +349,9 @@ func (p IndexedProgram) Dump() string {
 			}
 		}
 		out.WriteString("]")
+		if call.SelectorRest != 0 {
+			fmt.Fprintf(&out, " rest_selector=%d", call.SelectorRest)
+		}
 		if call.Shorthand {
 			out.WriteString(" shorthand=true")
 		}

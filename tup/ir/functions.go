@@ -17,14 +17,19 @@ func (e EffectKind) Valid() bool {
 
 // FunctionParameter describes one parameter in declaration order.
 type FunctionParameter struct {
-	Name    string // Source label; empty for a positional-only formal.
-	Type    TypeID
-	Storage StorageKind // Internal representation input, mutually exclusive with Type.
-	Default DefaultID   // Optional field/formal default; zero means required.
+	RestArray TypeID // Body-visible []T for a packed formal only.
+	Rest      bool   // Type is the element accepted per positional argument.
+	Name      string // Source label; empty for a positional-only formal.
+	Type      TypeID
+	Storage   StorageKind // Internal representation input, mutually exclusive with Type.
+	Default   DefaultID   // Optional field/formal default; zero means required.
 }
 
 // Valid reports whether the parameter has exactly one input representation and a usable label.
 func (p FunctionParameter) Valid() bool {
+	if p.Rest != p.RestArray.Valid() || p.Rest && (p.Default != 0 || p.Storage != 0) {
+		return false
+	}
 	return (p.Type.Valid() && p.Storage == 0 || !p.Type.Valid() && p.Storage.Valid() && p.Default == 0) && (p.Name == "" || p.Name != "_" && strings.TrimSpace(p.Name) != "")
 }
 
@@ -148,7 +153,10 @@ func (f Function) Valid() bool {
 	if f.Storage != 0 && (!f.Storage.Valid() || f.ResultPending || f.Generic || f.Cast || f.Effect != EffectPure || len(f.Parameters) != 1 || !f.Result.Valid() || !(f.Parameters[0].Type == f.Result && f.Parameters[0].Storage == 0 || f.Parameters[0].Storage == f.Storage && f.Parameters[0].Valid())) {
 		return false
 	}
-	for _, parameter := range f.Parameters {
+	for i, parameter := range f.Parameters {
+		if parameter.Rest && (i != len(f.Parameters)-1 || !parameter.Valid() || f.Cast || f.GeneratedConstructor || f.Storage != 0) {
+			return false
+		}
 		if parameter.Storage != 0 && (f.Storage == 0 || f.Any || !parameter.Valid()) {
 			return false
 		}

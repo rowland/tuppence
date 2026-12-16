@@ -146,14 +146,24 @@ func (ctx *parserContext) callableBaseExpression(tokens []tok.Token) (expr ast.E
 
 // function_parameter_types = "[" function_parameter_type { "," function_parameter_type } "]" .
 
-func (ctx *parserContext) FunctionParameterTypes(tokens []tok.Token) (expr *ast.FunctionParameterTypes, remainder []tok.Token, err error) {
+func (ctx *parserContext) FunctionParameterTypes(tokens []tok.Token) (*ast.FunctionParameterTypes, []tok.Token, error) {
+	return ctx.bracketParameters(tokens, ctx.FunctionParameterType)
+}
+
+func (ctx *parserContext) typeHeadParameters(tokens []tok.Token) (*ast.FunctionParameterTypes, []tok.Token, error) {
+	return ctx.bracketParameters(tokens, ctx.typeHeadParameter)
+}
+
+type parameterTypeParser func([]tok.Token) (ast.FunctionParameterType, []tok.Token, error)
+
+func (ctx *parserContext) bracketParameters(tokens []tok.Token, parseType parameterTypeParser) (expr *ast.FunctionParameterTypes, remainder []tok.Token, err error) {
 	var found bool
 	if remainder, found = OpenBracket(tokens); !found {
 		return nil, tokens, ErrNoMatch
 	}
 
 	var parameters []ast.FunctionParameterType
-	if parameters, remainder, err = ctx.FunctionParameterTypeList(remainder); err != nil {
+	if parameters, remainder, err = ctx.parameterTypeList(remainder, parseType); err != nil {
 		return nil, remainder, err
 	}
 
@@ -164,13 +174,25 @@ func (ctx *parserContext) FunctionParameterTypes(tokens []tok.Token) (expr *ast.
 	return ast.NewFunctionParameterTypes(parameters), remainder, nil
 }
 
-// function_parameter_type = local_type_reference
+// function_parameter_type = type_head_parameter | rest_parameter .
+//
+// type_head_parameter = local_type_reference
 //                         | nilable_type
 //                         | fallible_type
 //                         | dynamic_array
 //                         | fixed_size_array .
 
 func (ctx *parserContext) FunctionParameterType(tokens []tok.Token) (ast.FunctionParameterType, []tok.Token, error) {
+	if rest, remainder, err := ctx.RestParameter(tokens); err == nil {
+		return rest, remainder, nil
+	} else if err != ErrNoMatch {
+		return nil, remainder, err
+	}
+
+	return ctx.typeHeadParameter(tokens)
+}
+
+func (ctx *parserContext) typeHeadParameter(tokens []tok.Token) (ast.FunctionParameterType, []tok.Token, error) {
 	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, remainder, nil
 	} else if err != ErrNoMatch {
@@ -212,10 +234,14 @@ func (ctx *parserContext) FunctionParameterType(tokens []tok.Token) (ast.Functio
 }
 
 func (ctx *parserContext) FunctionParameterTypeList(tokens []tok.Token) (parameters []ast.FunctionParameterType, remainder []tok.Token, err error) {
+	return ctx.parameterTypeList(tokens, ctx.FunctionParameterType)
+}
+
+func (ctx *parserContext) parameterTypeList(tokens []tok.Token, parseType parameterTypeParser) (parameters []ast.FunctionParameterType, remainder []tok.Token, err error) {
 	remainder = tokens
 	for {
 		var parameter ast.FunctionParameterType
-		if parameter, remainder, err = ctx.FunctionParameterType(remainder); err != nil {
+		if parameter, remainder, err = parseType(remainder); err != nil {
 			return nil, remainder, err
 		}
 		parameters = append(parameters, parameter)

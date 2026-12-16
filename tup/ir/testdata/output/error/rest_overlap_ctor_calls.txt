@@ -1,6 +1,0 @@
-Int = type(internal.I64)
-Bag = type(items: []Int)
-Bag.new[Bag, Int] = fn(args: ...Int) Bag { Bag([]) }
-one = fn(x: Int) Bag { Bag(x) }
-many = fn(x: Int) Bag { Bag.new(x, x) }
-# => main.tup:5:25: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Bag.new: no matching constructor

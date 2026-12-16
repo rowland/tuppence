@@ -508,6 +508,12 @@ func (p IndexedProgram) Valid() bool {
 				}
 				seenParameterNames[parameter.Name] = struct{}{}
 			}
+			if parameter.Rest {
+				pack, ok := p.Types.Find(parameter.RestArray)
+				if !ok || pack.Kind != TypeArray || pack.FixedLength || pack.Element != parameter.Type {
+					return false
+				}
+			}
 			if parameter.Storage == 0 && !p.validTypeForGenericOwner(parameter.Type, function.Declaration, seenTypes, false) {
 				return false
 			}
@@ -900,7 +906,7 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 		return false
 	}
 	for i := range left {
-		if left[i].Type != right[i].Type || left[i].Storage != right[i].Storage {
+		if left[i].Type != right[i].Type || left[i].Storage != right[i].Storage || left[i].Rest != right[i].Rest {
 			return false
 		}
 	}

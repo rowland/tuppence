@@ -51,7 +51,9 @@ func (f *FunctionDeclarationType) String() string {
 	return result.String()
 }
 
-// function_parameter_type = local_type_reference
+// function_parameter_type = type_head_parameter | rest_parameter .
+//
+// type_head_parameter = local_type_reference
 //                         | nilable_type
 //                         | fallible_type
 //                         | dynamic_array
@@ -68,6 +70,7 @@ func (n *NilableType) functionParameterTypeNode()        {}
 func (n *FallibleType) functionParameterTypeNode()       {}
 func (n *DynamicArrayType) functionParameterTypeNode()   {}
 func (n *FixedSizeArrayType) functionParameterTypeNode() {}
+func (n *RestParameter) functionParameterTypeNode()      {}
 
 // function_parameter_types = "[" function_parameter_type { "," function_parameter_type } "]" .
 

@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Pair = [2]Int
+List = []Int
+pick[Int, ...Pair] = fn(args: ...Pair) Int { 0 }
+pick[Int, List] = fn(items: List) Int { 1 }
+one = fn() Int { pick([1, 2]) }
+# => pick([]Int) -> Int; overload on line 5

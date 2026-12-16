@@ -215,11 +215,12 @@ candidates:
 			result.GenericBindings = append(result.GenericBindings, candidate)
 		}
 	}
+	result.Functions = p.preferFixed(call, result.Functions)
 	if !call.Curry {
 		hasExactArity := false
 		for _, id := range result.Functions {
 			function, _ := p.Functions.Find(id)
-			if len(function.Parameters) == len(call.Arguments) {
+			if !function.hasRest() && len(function.Parameters) == len(call.Arguments) {
 				hasExactArity = true
 				break
 			}
@@ -227,7 +228,7 @@ candidates:
 		if hasExactArity {
 			result.Functions = slices.DeleteFunc(result.Functions, func(id FunctionID) bool {
 				function, _ := p.Functions.Find(id)
-				return len(function.Parameters) != len(call.Arguments)
+				return !function.hasRest() && len(function.Parameters) != len(call.Arguments)
 			})
 		}
 	}
@@ -499,7 +500,8 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 
 // mapCallArgumentSlots visits each actual argument in source order, with its formal slot.
 func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit func(CallArgument, int) bool) bool {
-	if len(call.Arguments) > len(parameters) {
+	rest := len(parameters) > 0 && parameters[len(parameters)-1].Rest
+	if !rest && len(call.Arguments) > len(parameters) {
 		return false
 	}
 	matched := make([]bool, len(parameters))
@@ -519,6 +521,12 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 			index = *argument.Ordinal
 		} else if argument.Name != "" {
 			index = namedParameterIndex(parameters, argument.Name)
+		} else if rest && positional == len(parameters)-1 {
+			if !visit(argument, positional) {
+				return false
+			}
+			matched[positional] = true
+			continue
 		} else {
 			positional++
 		}
@@ -529,7 +537,7 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 	}
 	if !call.Curry {
 		for index, parameter := range parameters {
-			if !matched[index] && !parameter.Default.Valid() {
+			if !matched[index] && !parameter.Rest && !parameter.Default.Valid() {
 				return false
 			}
 		}

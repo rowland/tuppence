@@ -1,5 +1,0 @@
-Int = type(internal.I64)
-Bag = type(item: Int)
-# => main.tup:2:11: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "new" has the same selector signature as another overload in this scope
-Bag.new[Bag, Int] = fn(args: ...Int) Bag { Bag(0) }
-# => main.tup:3:5: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "new" has the same selector signature as another overload in this scope

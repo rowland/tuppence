@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+first[a, b] = fn(x: a, y: b) a { x }
+bad = fn(x: Int) Int { first[Int, ...Int](x, x) }
+# => main.tup:3:24: error[OVERLOAD_CALL_UNRESOLVED]: no overload of "first" matches call-site selectors

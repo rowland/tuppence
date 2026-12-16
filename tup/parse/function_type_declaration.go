@@ -28,7 +28,7 @@ func (ctx *parserContext) FunctionTypeDeclaration(tokens []tok.Token) (*ast.Func
 	return ast.NewFunctionTypeDeclaration(name, parameterTypes, functionType), remainder, nil
 }
 
-// function_type_declaration_lhs = function_type_identifier [ function_parameter_types ] .
+// function_type_declaration_lhs = function_type_identifier [ type_head_parameters ] .
 
 func (ctx *parserContext) FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.TypeIdentifier, *ast.FunctionParameterTypes, []tok.Token, error) {
 	name, remainder, err := ctx.FunctionTypeIdentifier(tokens)
@@ -36,7 +36,7 @@ func (ctx *parserContext) FunctionTypeDeclarationLHS(tokens []tok.Token) (*ast.T
 		return nil, nil, remainder, err
 	}
 
-	parameterTypes, remainder, err := ctx.FunctionParameterTypes(remainder)
+	parameterTypes, remainder, err := ctx.typeHeadParameters(remainder)
 	if err == ErrNoMatch {
 		return name, nil, remainder, nil
 	} else if err != nil {

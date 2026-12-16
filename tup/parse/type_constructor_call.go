@@ -5,9 +5,9 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-// type_constructor_call = type_reference [ function_parameter_types ] "(" [ function_arguments ] ")" [ function_block ] .
+// type_constructor_call = type_reference [ type_head_parameters ] "(" [ function_arguments ] ")" [ function_block ] .
 //
-// The bracket production matches function call overload brackets syntactically.
+// Type heads do not accept rest selectors.
 // Semantically, brackets here are type arguments when a generic type cannot be
 // inferred from arguments or context—not function overload selectors (see
 // SPECIFICATION.md § Parameterized types). Overload brackets on constructors
@@ -20,7 +20,7 @@ func (ctx *parserContext) TypeConstructorCall(tokens []tok.Token) (expr *ast.Typ
 	}
 
 	var parameterTypes *ast.FunctionParameterTypes
-	if parameterTypes, remainder, err = ctx.FunctionParameterTypes(remainder); err != nil && err != ErrNoMatch {
+	if parameterTypes, remainder, err = ctx.typeHeadParameters(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 

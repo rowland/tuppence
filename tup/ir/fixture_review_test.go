@@ -23,16 +23,14 @@ func TestReviewShowsExitTypesAtSource(t *testing.T) {
 	}
 }
 
-// Characterize the current rest-parameter gap, not a language rule.
-// Replace these expectations when rest arguments are actually matched.
 func TestRestOverlapEvidence(t *testing.T) {
-	for name, one := range map[string]string{"alone": "pick(Int) -> Int", "export": "pick(Int); no matching candidate"} {
+	for _, name := range []string{"alone", "export"} {
 		data, err := os.ReadFile("testdata/output/success/rest_overlap_" + name + ".txt")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"pick(); no matching candidate", one, "pick(Int, Int); no matching candidate"} {
-			if !strings.Contains(string(data), "# => "+want+"\n") {
+		for _, want := range []string{"pick() -> Int; rest args: 0", "pick(Int) -> Int; rest args: 1", "pick(Int, Int) -> Int; rest args: 2"} {
+			if !strings.Contains(string(data), "# => "+want) {
 				t.Errorf("%s: missing %q", name, want)
 			}
 		}
@@ -582,7 +580,15 @@ func (r reviewFile) annotate() {
 		}
 		if len(result.Functions) == 1 {
 			text += r.callSlots(c, result.Functions[0])
-			if c.Name == "new" && c.Qualifier != "" {
+			if r.visibleRest(c) {
+				if fn, ok := r.Functions.Find(result.Functions[0]); ok && fn.Origin.Primary.File == r.file {
+					if fn.GeneratedConstructor {
+						text += "; generated constructor"
+					} else {
+						text += fmt.Sprintf("; overload on line %d", r.line(fn.Origin.Primary.Start)+1)
+					}
+				}
+			} else if c.Name == "new" && c.Qualifier != "" {
 				if fn, ok := r.Functions.Find(result.Functions[0]); ok && !fn.GeneratedConstructor && !fn.Storage.Valid() && fn.Origin.Primary.File == r.file {
 					text += fmt.Sprintf("; overload on line %d", r.line(fn.Origin.Primary.Start)+1)
 				}
@@ -691,8 +697,11 @@ func (r reviewFile) callSlots(c CallExpr, id FunctionID) string {
 		defaults = append(defaults, slot(d.Parameter))
 	}
 	text := ""
+	if plan.Rest != nil {
+		text = fmt.Sprintf("; rest %s: %d", slot(plan.Rest.Parameter), plan.Rest.Count)
+	}
 	if reordered {
-		text = "; slots: " + strings.Join(slots, ", ")
+		text += "; slots: " + strings.Join(slots, ", ")
 	}
 	if len(views) > 0 {
 		text += "; slice " + strings.Join(views, ", ")
