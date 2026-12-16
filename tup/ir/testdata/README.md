@@ -96,6 +96,19 @@ Compare [default](input/success/array_join_default.tup) with its
   [earlier consumer](input/error/array_join_consumer.tup), [later consumer](input/error/array_join_later.tup),
   [call fallback](input/error/array_join_call_consumer.tup), [wrapper](input/error/array_join_wrapper.tup).
 
+## Rest parameters and overloads (current behavior, not policy)
+
+Compare [fixed and rest](output/error/rest_overlap_pair.txt), [reverse
+order](output/error/rest_overlap_reverse.txt), [two custom constructors](output/error/rest_overlap_custom.txt)
+and [a generated field constructor](output/error/rest_overlap_generated.txt).
+[Different result selectors](output/error/rest_overlap_different.txt) move
+ambiguity to the call. The [rest-only](output/success/rest_overlap_alone.txt)
+and [exported](output/success/rest_overlap_export.txt) controls are in
+`success` because no diagnostic was emitted. `no matching candidate` means
+lookup returned none, **not** that the call was checked successfully.
+Update these characterization tests and `TestRestOverlapEvidence` when rest
+parameters get distinct signature and matching semantics.
+
 ## Constructor resolution
 
 Compare the [zero-argument overload](output/success/ctor_path_zero.txt),

@@ -23,6 +23,22 @@ func TestReviewShowsExitTypesAtSource(t *testing.T) {
 	}
 }
 
+// Characterize the current rest-parameter gap, not a language rule.
+// Replace these expectations when rest arguments are actually matched.
+func TestRestOverlapEvidence(t *testing.T) {
+	for name, one := range map[string]string{"alone": "pick(Int) -> Int", "export": "pick(Int); no matching candidate"} {
+		data, err := os.ReadFile("testdata/output/success/rest_overlap_" + name + ".txt")
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, want := range []string{"pick(); no matching candidate", one, "pick(Int, Int); no matching candidate"} {
+			if !strings.Contains(string(data), "# => "+want+"\n") {
+				t.Errorf("%s: missing %q", name, want)
+			}
+		}
+	}
+}
+
 func TestFixtureSemanticEvidence(t *testing.T) {
 	for name, parts := range map[string][]string{
 		"bound_helper_default":   {"helper width(t) -> Int; default: radix"},
@@ -560,6 +576,9 @@ func (r reviewFile) annotate() {
 			if fn, ok := r.Functions.Find(result.Functions[0]); ok && fn.Result.Valid() && !fn.Generic {
 				text += " -> " + r.typ(fn.Result)
 			}
+		}
+		if len(result.Functions) == 0 && !c.DeferredOwner.Valid() && !c.Callee.Valid() && result.OverloadAmbiguity == nil {
+			text += "; no matching candidate"
 		}
 		if len(result.Functions) == 1 {
 			text += r.callSlots(c, result.Functions[0])

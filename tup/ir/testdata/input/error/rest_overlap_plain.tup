@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+pick = fn(item: Int) Int { item }
+pick = fn(args: ...Int) Int { 0 }

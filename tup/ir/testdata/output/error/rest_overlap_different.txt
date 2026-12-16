@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+pick[Int, Int] = fn(item: Int) Int { item }
+pick[Other, Int] = fn(args: ...Int) Other { Other(1) }
+Other = type(internal.I8)
+one = fn(x: Int) Int { pick(x) }
+# => main.tup:5:24: error[OVERLOAD_CALL_AMBIGUOUS]: call to "pick" is ambiguous between 2 overloads
