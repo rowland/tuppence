@@ -217,15 +217,7 @@ func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(stri
 
 // Probe concrete formals without publishing constructors from losing overloads.
 // ensureStorageConstructor appends declarations, functions and scope entries.
-func (p IndexedProgram) arrayProbe() IndexedProgram {
-	p.Functions = slices.Clip(p.Functions)
-	p.Declarations = slices.Clip(p.Declarations)
-	p.Scopes = slices.Clone(p.Scopes)
-	for i := range p.Scopes {
-		p.Scopes[i].Entries = slices.Clip(p.Scopes[i].Entries)
-	}
-	return p
-}
+func (p IndexedProgram) arrayProbe() IndexedProgram { return p.constructorProbe() }
 
 func (p *IndexedProgram) recordArrayCall(call CallExpr, node *ast.FunctionCall, owner FunctionID, locals arrayLocals, infer func() arrayContexts) bool {
 	handled, ambiguous := p.tryArrayCall(call, node, owner, locals, nil, nil)

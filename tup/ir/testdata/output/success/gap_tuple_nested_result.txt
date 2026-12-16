@@ -1,7 +1,5 @@
 Int = type(internal.I64)
 
-# The default makes the Int storage constructor available to both tuple levels.
-scale = fn(factor: 1) Int { factor }
 wrap = fn() ((Int, Int), Int) { ((1, 2), 3) }
 # => return ((1, 2), 3) -> ((Int, Int), Int)
 reversed = fn() ((Int, Int), Int) { (1: 3, 0: (1: 2, 0: 1)) }

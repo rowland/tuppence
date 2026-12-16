@@ -222,8 +222,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	// Resolve defaults against an isolated view of the entire declaration batch.
 	// Copy the scope table and its entries so failed installation cannot publish
 	// names through shared slice backing arrays.
-	defaultView := *p
-	defaultView.Scopes = slices.Clone(p.Scopes)
+	defaultView := p.constructorProbe()
 	defaultView.Scopes[scopeIndex].Entries = append(slices.Clone(scope.Entries), collected.Entries...)
 	defaultView.Declarations = append(slices.Clone(p.Declarations), collected.Declarations...)
 	defaultView.Types = append(slices.Clone(p.Types), collected.Types...)
@@ -393,6 +392,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		if structured.Elements[pending.Element] != defaultType {
 			return false
 		}
+		defaultView.ensureStorageConstructorFrom(defaultType, collected.constructorFloor)
 		constructor, ok := defaultView.defaultLiteralConstructor(call, argument, defaultType)
 		if !ok {
 			message := "configured integer field default constructor is unavailable"
@@ -420,9 +420,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	// Reserve IDs after the whole collected batch. The batch's declarations are
 	// not installed yet, but generated constructors must not take identities
 	// that the batch already owns.
-	reservedDeclarations := append(slices.Clone(p.Declarations), collected.Declarations...)
-	nextConstructorDeclaration := max(collected.constructorFloor, nextDeclarationID(reservedDeclarations))
-	nextConstructorFunction := nextFunctionID(p.Functions)
+	nextConstructorDeclaration := max(collected.constructorFloor, nextDeclarationID(defaultView.Declarations))
+	nextConstructorFunction := nextFunctionID(defaultView.Functions)
 	for i := range structuredTypes {
 		isDeclaredTuple := slices.ContainsFunc(collected.Structured, func(structured CollectedStructuredType) bool {
 			return structured.ID == structuredTypes[i].ID && structured.Kind == TypeTuple && structured.ID == TypeID(structured.Declaration)
@@ -471,23 +470,18 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 
 	// Validate the complete resulting snapshot before exposing any part of the
 	// batch. This applies equally to ordinary and import-RHS declarations.
-	staged := *p
-	staged.Scopes = slices.Clone(p.Scopes)
-	staged.Scopes[scopeIndex].Entries = append(slices.Clone(scope.Entries), collected.Entries...)
+	staged := defaultView
+	staged.Aliases = append(slices.Clone(p.Aliases), aliases...)
 	staged.Scopes[scopeIndex].Entries = append(staged.Scopes[scopeIndex].Entries, generatedEntries...)
-	staged.Declarations = append(slices.Clone(p.Declarations), collected.Declarations...)
 	staged.Declarations = append(staged.Declarations, generatedDeclarations...)
-	staged.Functions = append(slices.Clone(p.Functions), generatedFunctions...)
+	staged.Functions = append(staged.Functions, generatedFunctions...)
 	staged.Expressions = append(slices.Clone(p.Expressions), generatedExpressions...)
 	staged.Defaults = append(slices.Clone(p.Defaults), generatedDefaults...)
-	staged.Types = append(slices.Clone(p.Types), collected.Types...)
 	staged.Types = append(staged.Types, structuredTypes...)
 	if diag := staged.installTupleTemplates(collected, scope.ID); diag != nil {
 		p.Diagnostics = append(p.Diagnostics, *diag)
 		return false
 	}
-	staged.TypeReferences = append(slices.Clone(p.TypeReferences), resolved...)
-	staged.Aliases = append(slices.Clone(p.Aliases), aliases...)
 	staged.Diagnostics = append(slices.Clone(p.Diagnostics), diagnostics...)
 	if !stagedInstallationValid(*p, staged) {
 		return false

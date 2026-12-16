@@ -1,0 +1,52 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Float declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=F64
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[2 3] error_placeholder=false fixed_length=false length=0 element_names=["x" "y"] element_defaults=[1 2]
+type_references:
+  1610612736 scope=1 name=Point type=4 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Float:3,Point:4,new:5,new:6,new:7,origin:8]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Float owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=51 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Point owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=78 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=51 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=64 declaration_origin_end=78 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=origin owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=79 declaration_origin_end=114 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=5 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+  2 declaration=6 parameters=[{"" 0 storage=11 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=11
+  3 declaration=7 parameters=[{"x" 2 storage=0 default=1} {"y" 3 storage=0 default=2}] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4 2 3] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=8 parameters=[] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=4 target=4
+expressions:
+  1 scope=1 declaration=0 function=0 value=0 literal=1 literal_text="1" resolved_type=2 constructor=1 adaptation=3 inserted_default=true
+  2 scope=1 declaration=0 function=0 value=0 literal=2 literal_text="2.5" resolved_type=3 constructor=2 adaptation=3 inserted_default=true
+defaults:
+  inserted_default=1
+  1 expression=1 scope=1 origin_file=1 origin_start=68 origin_end=69
+  inserted_default=2
+  2 expression=2 scope=1 origin_file=1 origin_start=74 origin_end=77
+calls:
+  3 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

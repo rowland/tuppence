@@ -1,3 +1,2 @@
-Int = type(internal.I64)
-Float = type(internal.F64)
-Point = type(x: 1, y: 2.5)
+Int = type(internal.I8)
+Point = type(x: 1, y: 128)

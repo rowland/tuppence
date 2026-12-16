@@ -1,6 +1,9 @@
 package ir
 
-import "strconv"
+import (
+	"slices"
+	"strconv"
+)
 
 func collectAnonymousTupleTypesInBody(p IndexedProgram, body *TupleBody, slotTypes []TypeID, out map[TypeID]bool) {
 	if body == nil {
@@ -56,16 +59,31 @@ func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleSco
 	p.Scopes[scopeIndex].Entries = append(p.Scopes[scopeIndex].Entries, ScopeEntry{Name: ctorName, Declaration: ctorDecl})
 }
 
+// Isolate the tables that on-demand storage constructors append to.
+func (p IndexedProgram) constructorProbe() IndexedProgram {
+	p.Functions = slices.Clip(p.Functions)
+	p.Declarations = slices.Clip(p.Declarations)
+	p.Scopes = slices.Clone(p.Scopes)
+	for i := range p.Scopes {
+		p.Scopes[i].Entries = slices.Clip(p.Scopes[i].Entries)
+	}
+	return p
+}
+
 // A storage wrapper has an ordinary type-owned new(storage) overload.
 // Let the standard literal resolver choose it, including magnitude checks.
 // Materialize on demand for a concrete target, not for every declared scalar.
 func (p *IndexedProgram) ensureStorageConstructor(target TypeID) {
+	p.ensureStorageConstructorFrom(target, 0)
+}
+
+func (p *IndexedProgram) ensureStorageConstructorFrom(target TypeID, floor DeclID) {
 	for _, fn := range p.Functions {
 		if fn.Result == target && fn.Storage.Valid() {
 			return
 		}
 	}
-	nextDecl := nextDeclarationID(p.Declarations)
+	nextDecl := max(floor, nextDeclarationID(p.Declarations))
 	nextFn := nextFunctionID(p.Functions)
 	for _, v := range p.Types {
 		if v.ID != target || !v.Representation.Valid() {

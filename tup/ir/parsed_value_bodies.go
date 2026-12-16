@@ -608,8 +608,9 @@ func (p *IndexedProgram) tupleMemberFitsSlot(scope ScopeID, declaration DeclID, 
 	return ok && resolved == slot
 }
 
-func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, structured *parsedStructuredTupleBody, nextScope *ScopeID, nextExpr *ExprID) {
-	if fn == nil || structured == nil || fn.BodyReference.Valid() {
+func (p *IndexedProgram) lowerStructuredPositionalTupleBody(index int, structured *parsedStructuredTupleBody, nextScope *ScopeID, nextExpr *ExprID) {
+	fn := &p.Functions[index]
+	if structured == nil || fn.BodyReference.Valid() {
 		return
 	}
 	result, found := p.Types.Find(fn.Result)
@@ -624,13 +625,18 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(fn *Function, struct
 	if !ok {
 		return
 	}
-	body, exprCount, ok := p.lowerStructuredTupleBody(scope, structured, result.Elements, result.ElementNames, *nextExpr)
+	// A later member can fail after earlier literals acquired constructors.
+	trial := p.constructorProbe()
+	trial.Expressions = slices.Clip(p.Expressions)
+	body, exprCount, ok := trial.lowerStructuredTupleBody(scope, structured, result.Elements, result.ElementNames, *nextExpr)
 	if !ok {
+		p.Diagnostics = trial.Diagnostics
 		p.Scopes = p.Scopes[:len(p.Scopes)-1]
 		return
 	}
 	*nextExpr += ExprID(exprCount)
-	fn.BodyTuple = &body
+	trial.Functions[index].BodyTuple = &body
+	*p = trial
 }
 
 // lowerStructuredWholeSlotNestedRef accepts ((ref), ...) when ref fills an entire
@@ -768,6 +774,7 @@ func (p *IndexedProgram) lowerStructuredTupleBody(scope Scope, structured *parse
 }
 
 func (p *IndexedProgram) tupleBodyLiteralConstructor(scope ScopeID, literal tupleBodyLiteral, resolved TypeID) (FunctionID, bool) {
+	p.ensureStorageConstructor(resolved)
 	if constructor, ok := p.defaultLiteralConstructor(CallExpr{Scope: scope}, literal.argument, resolved); ok {
 		return constructor, true
 	}
@@ -890,7 +897,7 @@ func (p *IndexedProgram) lowerParsedPositionalTupleBodies(bodies []parsedPositio
 	for _, body := range bodies {
 		fn := &p.Functions[body.function]
 		if body.structured != nil {
-			p.lowerStructuredPositionalTupleBody(fn, body.structured, &nextScope, &nextExpr)
+			p.lowerStructuredPositionalTupleBody(body.function, body.structured, &nextScope, &nextExpr)
 			continue
 		}
 		result, found := p.Types.Find(fn.Result)

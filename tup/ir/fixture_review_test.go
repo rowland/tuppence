@@ -342,6 +342,13 @@ func (r reviewFile) annotate() {
 				if i < len(t.ElementNames) && t.ElementNames[i] != "" {
 					field = t.ElementNames[i] + ": " + field
 				}
+				if i < len(t.ElementDefaults) {
+					if d, ok := r.Defaults.Find(t.ElementDefaults[i]); ok {
+						if expr, ok := r.Expressions.Find(d.Expression); ok && expr.Literal.Valid() {
+							field += " = " + expr.LiteralText
+						}
+					}
+				}
 				fields = append(fields, field)
 			}
 			r.note(t.Origin.Primary, r.typ(t.ID)+": "+strings.Join(fields, ", "))
