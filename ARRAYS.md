@@ -143,7 +143,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   `T(...)` and `T.new(...)` (`array_ctor_*`, `TestArrayConstructorOperands`).
   Preserve typed locals and adapt literal templates per use. This does not
   insert implicit wrapping of anonymous returns or specialize generic tuples.
-- [ ] A3y. Check fixed-array conversions.
+- [x] A3y. Check `[N]T` to `[]T` at concrete function and constructor
+  arguments. Preserve the fixed source and prefer an exact shape. No reverse
+  conversion or element coercion.
+- [ ] Follow up on generic slice formals and result contexts separately.
+  Lower escaping views only once ownership and lifetime planning are available.
 - [ ] A3z. Preserve rest signatures and selectors, then implement rest argument
   packing and same-tier fixed-arity preference. Replace the `rest_overlap_*`
   characterization cases with checks of the selected overload and packed values.

@@ -41,7 +41,7 @@ functions:
   2 declaration=6 parameters=[{"values" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
   3 declaration=7 parameters=[{"values" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 3] generic_parameters=[] any=false cast=false storage=0
   4 declaration=8 parameters=[{"values" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
-  5 declaration=9 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0 array_local@327 type=3 length=2 fill=false [2[ parameter:x:2]] [2 "1" ctor=6]
+  5 declaration=9 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0 array_local@327 type=4 length=2 fill=false [2[ parameter:x:2]] [2 "1" ctor=6]
   6 declaration=10 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
   declaration=3 target=3
@@ -49,8 +49,8 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:3:literal=0:template=false:array_ref owner=5 local@327]
-  2 scope=1 callee=0 qualifier= name=pair curry=false overload_selectors=[] arguments=[:3:literal=0:template=false:array_ref owner=5 local@327]
+  1 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:4:literal=0:template=false:array_ref owner=5 local@327]
+  2 scope=1 callee=0 qualifier= name=list curry=false overload_selectors=[] arguments=[:4:literal=0:template=false:array_ref owner=5 local@327]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

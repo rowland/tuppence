@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+consume = fn(values: List) Int { 1 }
+sample = fn(xs: Pair) Int {
+    consume(xs)
+    # => consume([2]Small) -> Int; slice values: [2]Small -> []Small
+}

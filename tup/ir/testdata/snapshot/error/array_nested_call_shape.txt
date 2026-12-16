@@ -9,13 +9,14 @@ types:
   3 kind=1 name=Small declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
   4 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=true length=2
   1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
 type_references:
   2147483652 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
-  1610612736 scope=1 name=Pair type=4 origin_file=1 generic_declaration=0
-  1610612737 scope=1 name=Pair type=4 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
   1610612738 scope=1 name=Pair type=4 origin_file=1 generic_declaration=0
   1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
-  1610612740 scope=1 name=Small type=3 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Pair type=4 origin_file=1 generic_declaration=0
   1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
   1610612742 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
 constructors:
@@ -26,16 +27,16 @@ declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=73 declaration_origin_end=97 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=98 declaration_origin_end=123 declaration_origin_derived_from=[]
   4 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=124 declaration_origin_end=139 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=transform owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=140 declaration_origin_end=184 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=inspect owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=185 declaration_origin_end=221 declaration_origin_derived_from=[]
-  7 scope=1 kind=2 name=consume owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=223 declaration_origin_end=258 declaration_origin_derived_from=[]
-  8 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=260 declaration_origin_end=312 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=transform owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=140 declaration_origin_end=190 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=inspect owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=191 declaration_origin_end=227 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=consume owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=229 declaration_origin_end=261 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=263 declaration_origin_end=315 declaration_origin_derived_from=[]
   9 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=98 declaration_origin_end=123 declaration_origin_derived_from=[]
 bindings:
 functions:
-  1 declaration=5 parameters=[{"values" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4 4] generic_parameters=[] any=false cast=false storage=0
+  1 declaration=5 parameters=[{"values" 1929379840 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 1929379840] generic_parameters=[] any=false cast=false storage=0
   2 declaration=6 parameters=[{"values" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
-  3 declaration=7 parameters=[{"xs" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379840] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=7 parameters=[{"xs" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
   4 declaration=8 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
   5 declaration=9 parameters=[{"" 0 storage=1 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=1
 aliases:
@@ -43,8 +44,8 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:4:literal=0:template=false:array owner=4 length=2 fill=false [3 "1" ctor=5] [3 "2" ctor=5]]
-  2 scope=1 callee=0 qualifier= name=consume curry=false overload_selectors=[] arguments=[:4:literal=0:template=false:from_call=1]
+  1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:1929379840:literal=0:template=false:array owner=4 length=2 fill=false [3 "1" ctor=5] [3 "2" ctor=5]]
+  2 scope=1 callee=0 qualifier= name=consume curry=false overload_selectors=[] arguments=[:1929379841:literal=0:template=false:from_call=1]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0
@@ -53,7 +54,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=ARRAY_TYPE_MISMATCH message=no applicable overload accepts the nested array result origin_file=1 origin_path=main.tup origin_start=284 origin_end=310 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=ARRAY_TYPE_MISMATCH message=no applicable overload accepts the nested array result origin_file=1 origin_path=main.tup origin_start=287 origin_end=313 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
 main.tup:11:5: error[ARRAY_TYPE_MISMATCH]: no applicable overload accepts the nested array result

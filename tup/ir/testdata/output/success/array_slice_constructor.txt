@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+Bag = type(items: List)
+# => Bag: items: []Small
+sample = fn(xs: Pair) Bag {
+    Bag(xs)
+    # => Bag([2]Small) -> Bag; slice items: [2]Small -> []Small
+}

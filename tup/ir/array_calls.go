@@ -287,6 +287,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	var selected CallExpr
 	var failure *Diagnostic
 	best := int(^uint(0) >> 1)
+	bestView := false
 	ambiguous := false
 	for _, candidate := range p.Functions {
 		if candidate.Generic || candidate.Any {
@@ -321,7 +322,8 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			continue
 		}
 		trial := p.arrayProbe()
-		builder := arrayBuilder{p: &trial, owner: fn, scope: call.Scope, cache: arrayConstructors{}}
+		trial.Types = slices.Clip(trial.Types)
+		builder := arrayBuilder{p: &trial, owner: fn, scope: call.Scope, cache: arrayConstructors{}, add: trial.callBodyAllocator()}
 		probe := call
 		probe.Arguments = slices.Clone(args)
 		valid := true
@@ -338,6 +340,15 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 				continue
 			}
 			target := candidate.Parameters[slots[i]].Type
+			// An explicit fixed prefix determines the source even at a slice use.
+			if a, ok := lit.(*ast.ArrayLiteral); ok && a.ArrayType != nil {
+				if formal, _ := trial.Types.Find(target); !formal.FixedLength && !trial.arrayPrefixMatches(call.Scope, a.ArrayType, formal) {
+					source := builder.infer(a, &ArrayInit{Origin: parsedFunctionOriginNode(a, p.SourceFiles)})
+					if trial.fixedToSlice(source, target) {
+						target = source
+					}
+				}
+			}
 			if computed[i] {
 				key := parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start
 				local, _ := trial.Functions.Find(owner)
@@ -345,6 +356,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 				shape := contexts[key]
 				if prior != nil {
 					shape = prior.Type
+				}
+				if trial.fixedToSlice(shape, target) {
+					target = shape
 				}
 				if shape.Valid() && !trial.sameArrayShape(shape, target) {
 					d := parsedCallDiagnostic(call.Origin, "ARRAY_LOCAL_CONFLICT", "computed array already has a different array type")
@@ -377,13 +391,18 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		if !valid {
 			continue
 		}
+		view := trial.needsSlice(probe, candidate)
+		if distance == best && view && !bestView {
+			continue
+		}
+		better := distance < best || bestView && !view
 		if choices != nil {
-			if distance < best {
+			if better {
 				choices.rows = nil
 			}
 			choices.add(probe)
 		}
-		if distance == best {
+		if !better {
 			if !sameArrayTargets(selected, probe) {
 				ambiguous = true
 			}
@@ -391,6 +410,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		}
 		winner = &trial
 		best = distance
+		bestView = view
 		ambiguous = false
 		selected = probe
 	}

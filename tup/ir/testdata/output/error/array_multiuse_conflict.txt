@@ -1,4 +1,4 @@
-# The fixed use resolves pick. A later dynamic use must not rebuild values.
+# The dynamic use resolves pick. A later fixed use cannot recover a length.
 Int = type(internal.I64)
 Pair = [2]Int
 List = []Int
@@ -11,7 +11,7 @@ list = fn(values: List) Int { 4 }
 sample = fn(x: Int) Int {
     values = [x, 1]
     first = pick(values)
-    second = pair(values)
-    list(values)
+    second = list(values)
+    pair(values)
     # => main.tup:15:5: error[ARRAY_LOCAL_CONFLICT]: computed array already has a different array type
 }

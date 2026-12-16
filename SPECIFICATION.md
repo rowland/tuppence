@@ -231,6 +231,13 @@ or of dynamic size:
 
     Vec = []Float16
 
+A fixed array `[N]T` can be passed to a parameter of type `[]T` as a slice
+of all `N` elements. This does not change the original value's type. The
+reverse conversion is not implicit, even when the length happens to match.
+Within the same lookup location, an otherwise matching concrete overload
+that needs no such conversion takes precedence over one that does. This
+applies to constructors as well as ordinary functions.
+
 ### Values
 
 Tuple types and arrays are instantiated using their constructors:

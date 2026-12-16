@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+consume = fn(values: List) Int { 1 }
+copy_pair = fn(values: Pair) Pair { values }
+sample = fn(xs: Pair) Int {
+    consume(copy_pair([1, 2]))
+}

@@ -1,11 +1,11 @@
-# Either shape would work alone. One computed binding cannot have both.
+# A dynamic value cannot become fixed just because its length matches.
 Int = type(internal.I64)
 pair = fn(values: [2]Int) Int { 1 }
 list = fn(values: []Int) Int { 2 }
 
 sample = fn(x: Int) Int {
     values = [x, 1]
-    first = pair(values)
-    list(values)
+    first = list(values)
+    pair(values)
     # => main.tup:9:5: error[ARRAY_LOCAL_CONFLICT]: computed array already has a different array type
 }

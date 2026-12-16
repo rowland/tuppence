@@ -144,11 +144,23 @@ func (ctx *parserContext) fixedSizeArrayLiteralType(tokens []tok.Token) (*ast.Fi
 		return nil, tokens, ErrNoMatch
 	}
 
+	// In [4]Small[x], Small[x] looks like a generic type. Only consume
+	// generic arguments if another initializer follows, as in [4]Box[t][x].
+	elementStart := remainder
 	elementType, remainder, err := ctx.ArrayElementType(remainder)
 	if err != nil {
 		return nil, tokens, ErrNoMatch
 	}
 
+	if _, generic := elementType.(*ast.GenericType); generic {
+		if _, bracket := OpenBracket(remainder); !bracket {
+			if _, block := OpenBrace(remainder); !block {
+				if ref, rest, e := ctx.TypeReference(elementStart); e == nil {
+					elementType, remainder = ref, rest
+				}
+			}
+		}
+	}
 	return ast.NewFixedSizeArrayType(elementType, size), remainder, nil
 }
 

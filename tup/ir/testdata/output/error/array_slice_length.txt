@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+fixed = fn(values: Pair) Int { 1 }
+sample = fn(xs: [3]Small) Int {
+    fixed(xs)
+    # => main.tup:7:5: error[ARRAY_TYPE_MISMATCH]: no applicable overload accepts the array argument
+}

@@ -1,11 +1,11 @@
-# A fixed result is not a dynamic literal template.
+# A dynamic result is not a fixed literal template.
 Int = type(internal.I64)
 Small = type(internal.I8)
 Pair = [2]Small
-transform = fn(values: Pair) Pair { values }
+transform = fn(values: []Small) []Small { values }
 inspect = fn(values: Pair) Int { 1 }
 
-consume = fn(values: []Small) Int { 1 }
+consume = fn(values: Pair) Int { 1 }
 
 sample = fn() Int {
     values = transform([1, 2])

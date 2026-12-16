@@ -678,11 +678,14 @@ func (r reviewFile) callSlots(c CallExpr, id FunctionID) string {
 		}
 		return fmt.Sprint(i)
 	}
-	var slots, defaults []string
+	var slots, defaults, views []string
 	reordered := false
 	for i, a := range plan.Arguments {
 		reordered = reordered || a.Parameter != i
 		slots = append(slots, slot(a.Parameter))
+		if a.Adaptation == AdaptFixedToSlice {
+			views = append(views, slot(a.Parameter)+": "+r.typ(a.Source.Type)+" -> "+r.typ(a.ResolvedType))
+		}
 	}
 	for _, d := range plan.Defaults {
 		defaults = append(defaults, slot(d.Parameter))
@@ -690,6 +693,9 @@ func (r reviewFile) callSlots(c CallExpr, id FunctionID) string {
 	text := ""
 	if reordered {
 		text = "; slots: " + strings.Join(slots, ", ")
+	}
+	if len(views) > 0 {
+		text += "; slice " + strings.Join(views, ", ")
 	}
 	if len(defaults) > 0 {
 		text += "; default: " + strings.Join(defaults, ", ")

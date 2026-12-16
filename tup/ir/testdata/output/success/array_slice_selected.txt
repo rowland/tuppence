@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+pick[Int, Pair] = fn(values: Pair) Int { 1 }
+pick[Int, List] = fn(values: List) Int { 2 }
+sample = fn(xs: Pair) Int {
+    pick[Int, List](xs)
+    # => pick([2]Small) -> Int; slice values: [2]Small -> []Small
+}

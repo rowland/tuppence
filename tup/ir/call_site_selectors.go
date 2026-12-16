@@ -140,6 +140,8 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "GENERIC_ARRAY_MISMATCH", "arguments do not match the generic array shape or element bindings"))
 			} else if d := p.nestedArrayMismatch(call); d != nil {
 				p.Diagnostics = append(p.Diagnostics, *d)
+			} else if d := p.arrayShapeMismatch(call); d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
 			}
 		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {

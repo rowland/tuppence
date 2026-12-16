@@ -1,11 +1,11 @@
-# An already computed fixed result cannot be rebuilt as a dynamic array.
+# An already computed dynamic result cannot be rebuilt as a fixed array.
 Int = type(internal.I64)
 Small = type(internal.I8)
 Pair = [2]Small
-transform = fn(values: Pair) Pair { values }
+transform = fn(values: []Small) []Small { values }
 inspect = fn(values: Pair) Int { 1 }
 
-consume = fn(xs: []Small) Int { 1 }
+consume = fn(xs: Pair) Int { 1 }
 
 sample = fn() Int {
     consume(transform([1, 2]))

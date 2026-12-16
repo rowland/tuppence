@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+consume = fn(values: List) Int { 1 }
+Alias = Small
+sample = fn(xs: [3]Alias) Int {
+    consume(xs)
+}

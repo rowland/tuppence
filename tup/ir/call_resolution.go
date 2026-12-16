@@ -7,6 +7,7 @@ const (
 	AdaptExact ArgumentAdaptation = iota + 1
 	AdaptCast
 	AdaptLiteral
+	AdaptFixedToSlice // Source retains the fixed value; ResolvedType is the slice formal.
 )
 
 // ResolvedCallArgument records one source-to-parameter mapping after candidate
@@ -97,6 +98,9 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			resolved.Storage = parameter.Storage
 		} else if argument.Type.Valid() && (argument.Type == parameter.Type || p.sameArrayShape(argument.Type, parameter.Type)) {
 			resolved.Adaptation = AdaptExact
+		} else if p.fixedToSlice(argument.Type, parameter.Type) {
+			resolved.Adaptation = AdaptFixedToSlice
+			resolved.ResolvedType = parameter.Type
 		} else if argument.Type.Valid() {
 			casts := p.FindCastFunctions(call.Scope, argument.Type, parameter.Type)
 			if len(casts) != 1 {

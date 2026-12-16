@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+Pair = [2]Small
+List = []Small
+fixed = fn(values: Pair) Int { 1 }
+sample = fn(xs: List) Int {
+    fixed(xs)
+}

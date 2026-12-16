@@ -135,7 +135,7 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 }
 
 // FindCallCandidates returns exact-type overload candidates for a direct call.
-// It preserves function-table order and does not rank candidates.
+// It preserves table order among survivors, preferring exact array shapes to slice views.
 func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
 	return p.findCallCandidates(call).Functions
 }
@@ -231,6 +231,7 @@ candidates:
 			})
 		}
 	}
+	result.Functions = p.preferExactArrays(call, result.Functions)
 	if len(result.Functions) > 1 && len(call.Arguments) == 1 && call.Arguments[0].Literal.Valid() {
 		owner := p.callConstructorType(call)
 		allStorage := owner.Valid() && (call.Qualifier == "" || call.Name == "new")
@@ -768,7 +769,7 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 		return argument.Type.Valid() || argument.Literal.Valid()
 	}
 	if argument.Type.Valid() {
-		return argument.Type == parameter.Type || p.sameArrayShape(argument.Type, parameter.Type)
+		return argument.Type == parameter.Type || p.sameArrayShape(argument.Type, parameter.Type) || p.fixedToSlice(argument.Type, parameter.Type)
 	}
 	if !argument.Literal.Valid() {
 		return false

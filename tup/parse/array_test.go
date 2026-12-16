@@ -325,6 +325,19 @@ func TestArrayLiteral(t *testing.T) {
 		})
 	}
 }
+func TestFixedArrayIdentifierFill(t *testing.T) {
+	for _, src := range []string{"[4]Small[x]", "[4]Box[t][x]"} {
+		tokens, err := tok.Tokenize([]byte(src), "app.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		a, _, err := ArrayLiteral(tokens)
+		if err != nil || a.String() != src {
+			t.Fatalf("%s: %v %v", src, a, err)
+		}
+	}
+}
+
 func TestSingletonArrayBeforeCall(t *testing.T) {
 	tokens, err := tok.Tokenize([]byte("[1]\n small(a)"), "app.tup")
 	if err != nil {

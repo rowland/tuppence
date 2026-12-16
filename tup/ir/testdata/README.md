@@ -109,6 +109,16 @@ lookup returned none, **not** that the call was checked successfully.
 Update these characterization tests and `TestRestOverlapEvidence` when rest
 parameters get distinct signature and matching semantics.
 
+## Fixed arrays as slice arguments
+
+Compare [exact shape](output/success/array_slice_reversed.txt) with
+[explicit selection](output/success/array_slice_selected.txt). A `slice`
+annotation shows the formal name and conversion from the original value:
+[one computed fill](output/success/array_slice_computed_fill.txt),
+[fixed result retained](output/success/array_slice_retain.txt),
+[constructor](output/success/array_slice_constructor.txt).
+The [reverse](output/error/array_slice_reverse.txt) is not implicit.
+
 ## Constructor resolution
 
 Compare the [zero-argument overload](output/success/ctor_path_zero.txt),
