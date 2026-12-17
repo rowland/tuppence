@@ -1,0 +1,15 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+inspect = fn(xs: []String) Int { 1 }
+
+sample = fn(n: Int, x: String) []String {
+    source = mut array(String, n) { x }
+    target = mut source
+    saved = target
+    source = [x]
+    before = inspect(saved)
+    target = source
+    after = inspect(target)
+    saved
+}

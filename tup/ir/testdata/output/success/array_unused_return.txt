@@ -4,9 +4,9 @@ Small = type(internal.I8)
 
 sample = fn(x: Small) [2]Small {
     unused = Small[x, 127]
-    # => line 6: construct []Small
+    # => line 6: construct []Small; ordered stores
     kept = [x, 127]
-    # => line 7: construct [2]Small
+    # => line 7: construct [2]Small; ordered stores
     alias = kept
     return alias
     # => return [2]Small; value from line 7

@@ -9,7 +9,7 @@ Triple = [3]Small
 sample = fn(x: Small) ([]Small | []Int) {
     # => result: []Small | []Int
     xs = [x, 1]
-    # => line 10: construct []Small
+    # => line 10: construct []Small; ordered stores
     xs
     # => return []Small; value from line 10
 }

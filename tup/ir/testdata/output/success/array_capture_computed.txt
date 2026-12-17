@@ -4,7 +4,7 @@ inspect = fn(xs: []Int) Int { 1 }
 
 sample = fn(n: Int) []Int {
     source = [n, 1]
-    # => line 6: construct []Int
+    # => line 6: construct []Int; ordered stores
     target = mut source
     # => capture value from line 6
     checked = inspect(source)

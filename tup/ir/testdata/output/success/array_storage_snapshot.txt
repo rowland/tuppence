@@ -1,0 +1,23 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+inspect = fn(xs: []String) Int { 1 }
+
+sample = fn(n: Int, x: String) []String {
+    source = mut array(String, n) { x }
+    # => line 7: construct []String; generate per index; indexed stores; drop completed prefix on failure
+    target = mut source
+    # => capture value from line 7
+    saved = target
+    source = [x]
+    # => line 10: construct []String; ordered stores; drop completed prefix on failure
+    before = inspect(saved)
+    # => inspect([]String from line 7) -> Int
+    target = source
+    # => capture value from line 10
+    after = inspect(target)
+    # => inspect([]String from line 10) -> Int
+    saved
+    # => return []String; value from line 7
+}

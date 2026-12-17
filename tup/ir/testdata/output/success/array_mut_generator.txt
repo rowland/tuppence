@@ -4,9 +4,9 @@ Small = type(internal.I8)
 
 sample = fn(n: Int) []Int {
     values = mut array(Int, n)
-    # => line 6: construct []Int; reserve only, length 0
+    # => line 6: construct []Int; reserve only, length 0; reserve once
     values = array(Int, n) { |i| i }
-    # => line 7: construct []Int; generate per index
+    # => line 7: construct []Int; generate per index; indexed stores
     values
     # => return []Int; value from line 7
 }

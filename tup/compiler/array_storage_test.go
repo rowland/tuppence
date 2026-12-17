@@ -117,3 +117,91 @@ func TestArrayStorage(t *testing.T) {
 		}
 	}
 }
+func TestArrayLocalStorage(t *testing.T) {
+	for name, want := range map[string][]ir.ArrayBuild{
+		"storage_snapshot":    {ir.ArrayGenerate, ir.ArrayStores},
+		"computed_alias":      {ir.ArrayStores},
+		"capture_template":    {ir.ArrayBulkScalar, ir.ArrayEmpty},
+		"call_mut_restore":    {},
+		"call_mut_order":      {ir.ArrayBulkScalar},
+		"block_alias_context": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			src, err := os.ReadFile("../ir/testdata/input/success/array_" + name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g, err := Load(fixture(t, map[string]string{"app.tup": string(src)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := g.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			for _, fn := range p.Functions {
+				decl, _ := p.Declarations.Find(fn.Declaration)
+				if decl.Name != "sample" {
+					continue
+				}
+				plans, ok := p.PlanArrayLocals(fn.ID)
+				if ok != (want != nil) || len(plans) != len(want) {
+					t.Fatal(ok, plans)
+				}
+				for i, a := range plans {
+					if a.Build != want[i] || a.Owner != fn.ID || !a.Local || !a.ValidFor(p) || i > 0 && plans[i-1].Site.End > a.Site.Start {
+						t.Fatal(a)
+					}
+					forged := a
+					forged.Local = false
+					if forged.ValidFor(p) {
+						t.Fatal("local treated as direct return")
+					}
+				}
+				switch name {
+				case "storage_snapshot":
+					if len(fn.ArrayTransfers) != 2 || fn.ReturnedArray != plans[0].Site.Start {
+						t.Fatal(fn.ArrayTransfers, fn.ReturnedArray)
+					}
+					for i, e := range fn.ArrayTransfers {
+						if e.Source != plans[i].Site.Start {
+							t.Fatal(e)
+						}
+					}
+					b, ok := plans[0].Bind(p, 12, 7)
+					if !ok || b.Evaluations() != 7 {
+						t.Fatal(b)
+					}
+					exit, ok := b.Exit(3, false)
+					if !ok || exit.Drop != 3 {
+						t.Fatal(exit)
+					}
+					fn.ArrayTransfers[1].Source = 0
+					if bad, ok := p.PlanArrayLocals(fn.ID); ok || len(bad) != 0 || plans[0].ValidFor(p) {
+						t.Fatal("partial plan after invalid transfer")
+					}
+				case "capture_template":
+					l := fn.ArrayLocals[0]
+					if plans[0].Site != l.TemplateUse || l.TemplateUse == l.Init.Origin.Primary {
+						t.Fatal(l)
+					}
+					bad := plans[0]
+					bad.Site = l.Init.Origin.Primary
+					if bad.ValidFor(p) {
+						t.Fatal("materialized at template definition")
+					}
+				case "call_mut_restore":
+					if len(fn.ArrayLocals) != 2 || !fn.ArrayLocals[0].Producer.Valid() || fn.ReturnedArray != fn.ArrayLocals[0].CallSite.Start {
+						t.Fatal(fn.ArrayLocals)
+					}
+				case "call_mut_order":
+					if len(fn.ArrayLocals) != 2 || plans[0].Site != fn.ArrayLocals[1].Init.Origin.Primary {
+						t.Fatal(plans)
+					}
+				}
+				return
+			}
+			t.Fatal("missing sample")
+		})
+	}
+}

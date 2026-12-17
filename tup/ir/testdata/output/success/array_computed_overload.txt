@@ -9,7 +9,7 @@ pick[Int, List, Int] = fn(values: List, limit: Int) Int { 2 }
 
 sample = fn(n: Int) Int {
     values = [n, 0]
-    # => line 11: construct []Int
+    # => line 11: construct []Int; ordered stores
     pick(values, 256)
     # => pick([]Int from line 11, literal) -> Int
 }

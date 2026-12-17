@@ -6,9 +6,9 @@ inspect = fn(values: [2]Small) Int { 1 }
 
 sample = fn(x: Small) Int {
     unused = [x, 1]
-    # => line 8: construct [](Small | Int); elements: Small, Int
+    # => line 8: construct [](Small | Int); elements: Small, Int; ordered stores; drop completed prefix on failure
     used = [x, 1]
-    # => line 9: construct [2]Small
+    # => line 9: construct [2]Small; ordered stores
     alias = used
     inspect(values: alias)
     # => inspect(values: [2]Small from line 9) -> Int

@@ -15,7 +15,7 @@ send[Int, List] = fn(values: List) Int { 4 }
 
 sample = fn(x: Int) Int {
     values = [x, 1]
-    # => line 16: construct []Int
+    # => line 16: construct []Int; ordered stores
     first = pick(values)
     # => pick([]Int from line 16) -> Int
     alias = values

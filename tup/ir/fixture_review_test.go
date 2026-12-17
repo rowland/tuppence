@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_snapshot":  {"generate per index; indexed stores; drop completed prefix", "construct []String; ordered stores", "capture value from line 10", "return []String; value from line 7"},
 		"success/array_storage_values":    {"bulk scalar data", "ordered stores; drop completed prefix", "fill 4 from one evaluation; repeat", "literal byte data", "empty; no stores"},
 		"success/array_apply_chain":       {"step 1: keep[Small]([]Small)", "step 2: keep[Small](step 1)", "inspect(step 2)"},
 		"success/array_call_mut_snapshot": {"inspect([2]Small from line 9)", "inspect([2]Small from line 11)", "return [2]Small; value from line 9"},
@@ -478,9 +479,18 @@ func (r reviewFile) annotate() {
 			}
 			r.note(edge.Origin.Primary, text)
 		}
+		var plans []ArrayStoragePlan
+		if len(fn.ArrayLocals) > 0 {
+			plans, _ = r.PlanArrayLocals(fn.ID)
+		}
 		for _, v := range fn.ArrayLocals {
 			if !v.Producer.Valid() {
-				r.note(v.site(), fmt.Sprintf("line %d: construct %s%s", r.line(v.site().Start)+1, r.typ(v.Type), r.init(&v.Init, v.Type)))
+				text := fmt.Sprintf("line %d: construct %s%s", r.line(v.site().Start)+1, r.typ(v.Type), r.init(&v.Init, v.Type))
+				if len(plans) > 0 && plans[0].Site == v.site() {
+					text += reviewArrayPlan(plans[0])
+					plans = plans[1:]
+				}
+				r.note(v.site(), text)
 			} else {
 				producers[v.Producer] = v.site().Start
 			}
@@ -527,10 +537,7 @@ func (r reviewFile) annotate() {
 			}
 			text := tail + r.init(fn.BodyArray, fn.arrayTailType())
 			if plan, ok := r.PlanArrayReturn(fn.ID); ok {
-				text += "; " + map[ArrayBuild]string{ArrayEmpty: "empty; no stores", ArrayReserve: "reserve once", ArrayBulkScalar: "bulk scalar data", ArrayLiteralBytes: "literal byte data", ArrayStores: "ordered stores", ArrayRepeat: "repeat", ArrayGenerate: "indexed stores"}[plan.Build]
-				if plan.DropPrefix {
-					text += "; drop completed prefix on failure"
-				}
+				text += reviewArrayPlan(plan)
 			}
 			r.note(site, text)
 		case fn.ReturnedArray != 0, fn.ArrayTailParameter != "":
@@ -843,4 +850,20 @@ func (r reviewFile) scalarValue(e *ScalarSpecialization, code []ArrayStep) strin
 		stack = append(stack, value)
 	}
 	return stack[0]
+}
+
+func reviewArrayPlan(plan ArrayStoragePlan) string {
+	text := "; " + map[ArrayBuild]string{
+		ArrayEmpty:        "empty; no stores",
+		ArrayReserve:      "reserve once",
+		ArrayBulkScalar:   "bulk scalar data",
+		ArrayLiteralBytes: "literal byte data",
+		ArrayStores:       "ordered stores",
+		ArrayRepeat:       "repeat",
+		ArrayGenerate:     "indexed stores",
+	}[plan.Build]
+	if plan.DropPrefix {
+		text += "; drop completed prefix on failure"
+	}
+	return text
 }

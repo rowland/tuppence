@@ -166,7 +166,10 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   (`PlanArrayReturn`, `array_storage_*`). Bind logical counts with a supplied
   dynamic limit. Test publication and abandoned prefixes at every slot in
   `TestArrayStorage`. These are plan queries, not emitted cleanup or allocation.
-- [ ] B2. Plan local producers once across aliases and snapshots. Then cover
+- [x] B2. `PlanArrayLocals` schedules straight-line local initializers once at
+  their evaluation sites. Transfers and snapshots keep producer identity;
+  existing call results need no new construction. See `TestArrayLocalStorage`.
+- [ ] B3. Extend planning to guard-local producers on taken paths. Then cover
   nested initializers, arguments, guards and rest packs. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.

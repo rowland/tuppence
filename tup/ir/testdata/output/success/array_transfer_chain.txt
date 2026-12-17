@@ -5,17 +5,17 @@ inspect = fn(xs: []Int) Int { 1 }
 
 sample = fn(n: Int) []Int {
     first = [n, 1]
-    # => line 7: construct []Int
+    # => line 7: construct []Int; ordered stores
     middle = mut Int[]
-    # => line 8: construct []Int
+    # => line 8: construct []Int; empty; no stores
     last = mut Int[]
-    # => line 9: construct []Int
+    # => line 9: construct []Int; empty; no stores
     middle = first
     # => capture value from line 7
     last = middle
     # => capture value from line 7
     middle = [4]
-    # => line 12: construct []Int
+    # => line 12: construct []Int; bulk scalar data
     checked = inspect(last)
     # => inspect([]Int from line 7) -> Int
     last

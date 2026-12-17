@@ -9,7 +9,7 @@ sample = fn() Pair {
     values = mut transform([1, 2])
     # => line 9: transform([2]Small) -> [2]Small
     values = [3, 127]
-    # => line 10: construct [2]Small
+    # => line 10: construct [2]Small; bulk scalar data
     values
     # => return [2]Small; value from line 10
 }

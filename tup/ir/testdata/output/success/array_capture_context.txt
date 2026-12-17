@@ -7,13 +7,13 @@ inspect = fn(xs: Pair) Int { 1 }
 sample = fn(x: Small) _ {
     # => result: [2]Small
     source = [x, 1]
-    # => line 8: construct [2]Small
+    # => line 8: construct [2]Small; ordered stores
     checked = inspect(source)
     # => inspect([2]Small from line 8) -> Int
     target = mut source
     # => capture value from line 8
     target = [2, 3]
-    # => line 11: construct [2]Small
+    # => line 11: construct [2]Small; bulk scalar data
     target
     # => return [2]Small; value from line 11
 }

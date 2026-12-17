@@ -9,7 +9,7 @@ Triple = [3]Small
 sample = fn() (Pair | Triple) {
     # => result: [2]Small | [3]Small
     xs = mut Pair[1, 2]
-    # => line 10: construct [2]Small
+    # => line 10: construct [2]Small; bulk scalar data
     xs
     # => return [2]Small; value from line 10
 }

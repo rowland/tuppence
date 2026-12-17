@@ -6,7 +6,7 @@ keep[t] = fn(xs: []t) []t { xs }
 
 sample = fn(n: Int) []Int {
     values = array(Int, n) { it }
-    # => line 8: construct []Int; generate per index
+    # => line 8: construct []Int; generate per index; indexed stores
     keep(values)
     # => return keep[Int]([]Int from line 8) -> []Int
 }

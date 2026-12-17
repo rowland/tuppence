@@ -5,7 +5,7 @@ inspect = fn(values: Pair) Int { 1 }
 
 indices = fn() Pair {
     values = Pair { it }
-    # => line 7: construct [2]Int; generate per index
+    # => line 7: construct [2]Int; generate per index; indexed stores
     checked = inspect(values)
     # => inspect([2]Int from line 7) -> Int
     values

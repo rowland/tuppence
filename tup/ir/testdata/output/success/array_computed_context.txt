@@ -5,7 +5,7 @@ inspect = fn(values: [2]Small) Int { 1 }
 
 sample = fn(x: Small) Int {
     values = [x, 127]
-    # => line 7: construct [2]Small
+    # => line 7: construct [2]Small; ordered stores
     first = inspect(values)
     # => inspect([2]Small from line 7) -> Int
     inspect(values)

@@ -10,7 +10,7 @@ list = fn(values: List) Int { 4 }
 
 sample = fn(x: Int) Int {
     values = [x, 1]
-    # => line 12: construct [2]Int
+    # => line 12: construct [2]Int; ordered stores
     first = pick(values)
     # => pick([2]Int from line 12) -> Int
     second = pair(values)
