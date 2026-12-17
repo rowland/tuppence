@@ -14,8 +14,10 @@ alias dependency handling nor the parsed import table is a startup graph.
 
 Provisional CLI policy (not language rules): host target, primary directory as
 program root, repeatable -I, explicit -prolog module path while bundled core
-still fails parsing. Both modes require a loadable DAG. Checking a library
-needs no main. No implicit call or entry signature decision at check time.
+still fails parsing. All modes require a loadable DAG. `-s` and `-t` can check a
+library without `main`; default compilation and `-c` run C generation and require
+the current supported primary-module entry point. Type checking still does not
+implicitly call `main` or establish a language-wide entry signature.
 
 Work top to bottom. For each item add a failing focused Go test, implement,
 gofmt and run it, then make test and test/vet both Go modules before commit.

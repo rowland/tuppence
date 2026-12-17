@@ -19,6 +19,9 @@ type CallArgument struct {
 	LiteralApplicability IntegerLiteralApplicability
 	// LiteralNegated records unary negation separately from semantic typing.
 	LiteralNegated bool
+	// IntegerLiteral preserves the exact parsed integer argument for backends
+	// that need its value, beyond the storage-applicability summary.
+	IntegerLiteral *IntegerLiteralTemplate
 }
 
 // Valid reports whether the argument has either a known type or a literal
@@ -47,6 +50,9 @@ func (a CallArgument) Valid() bool {
 		return false
 	}
 	if a.LiteralTemplate && !a.Literal.Valid() {
+		return false
+	}
+	if a.IntegerLiteral != nil && (a.Literal != LiteralInteger || !a.LiteralTemplate || !a.IntegerLiteral.Valid() || a.LiteralApplicability != a.IntegerLiteral.Applicability()) {
 		return false
 	}
 	if (a.LiteralAmbiguous || a.LiteralOutOfIntegerRange) && !a.Literal.Valid() {

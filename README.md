@@ -18,9 +18,9 @@ The Tuppence Programming Language
 ```sh
 cd tup
 go build -o tup .
-./tup -syntax-check-only ../examples/fib
-./tup -type-check-only path/to/app
-./tup -I path/to/library app
+./tup -s ../examples/fib
+./tup -t path/to/app
+./tup -c -prolog ../lib/coremin path/to/app
 ```
 
 Pass one module path **without** `.tup`. Options precede the module. The
@@ -30,18 +30,28 @@ importer's directory, the primary module's directory, then `-I` directories in
 order. A leading `/` in an import searches only `-I` directories. Missing
 modules and cycles fail even in syntax-only mode.
 
-The stop flags are mutually exclusive. Without one, all implemented stages run.
-Currently that ends at semantic IR construction, just like `-type-check-only`.
-Checks are incomplete: success does not establish that every expression or
-function body is well typed. No executable is emitted, no initializer runs,
-and libraries need not define `main`. Use `-prolog path/to/module` to load a
-prolog module. Its unique exported names are currently installed in eligible
-modules' synthetic prolog scopes after semantic collection; consumer signatures
-cannot yet rely on those names during type lowering. Use repeatable
-`-no-prolog path/to/module` exclusions when compiling a prolog module itself.
-`lib/coremin.tup` is the minimal current prolog declaration for I64-backed
-`Int` and integer `debug`; it does not yet emit C or print output. Exit codes: 0
-for success, 1 for compilation failure, 2 for usage errors.
+The stop flags are mutually exclusive. `-s` (`-syntax-check-only`) stops after
+loading and parsing dependencies; `-t` (`-type-check-only`) stops after current
+semantic checks; `-c` generates C source only to `<module>.c` beside the
+extensionless primary module. The driver refuses symbolic links and files
+without tup's generated header. It updates generated files in place, so hard
+links share updates and an I/O failure can leave partial output.
+
+Without a stop flag, all implemented stages run, currently through C generation.
+The primary module must contain just `main = fx() _ { debug(42) }` or the
+same form with another signed integer literal. The result must be inferred
+(`_`), and the selected prolog must provide effectful `debug(Int) -> Nil`. `Int`
+must be backed by `internal.I64`. Additional declarations and unsupported
+bodies fail with a source-located diagnostic. The emitted C can be compiled
+separately; the `tup` command does not yet compile/link or run it, and no module
+initializers run. Semantic checks remain incomplete, so success does not
+establish that every function body is well typed. Use `-prolog path/to/module`
+to select a prolog, and repeatable `-no-prolog path/to/module` exclusions when
+compiling a prolog module itself. Prolog exports are installed after semantic
+collection, so consumer signatures cannot yet rely on them during type lowering.
+`lib/coremin.tup` declares I64-backed `Int` and effectful `debug(Int) -> Nil`;
+the C backend supplies the current integer-printing implementation. Exit codes:
+0 for success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.
 

@@ -45,7 +45,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:5:literal=0:template=false:array_ref owner=3 local@317,:0:literal=1:template=true]
+  1 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:5:literal=0:template=false:array_ref owner=3 local@317,:0:literal=1:template=true:integer="256":sign=1:base=10:magnitude=0100:literal_origin_file=1:literal_origin_start=341:literal_origin_end=344]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

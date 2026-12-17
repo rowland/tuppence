@@ -1,4 +1,4 @@
 Int: type(internal.I64)
 Nil: type()
 nil: Nil()
-debug: fn(value: Int) Nil { nil }
+debug: fx(value: Int) Nil { nil }

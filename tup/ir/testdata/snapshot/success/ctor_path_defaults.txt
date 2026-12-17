@@ -45,7 +45,7 @@ defaults:
   inserted_default=1
   1 expression=1 scope=1 origin_file=1 origin_start=66 origin_end=67
 calls:
-  2 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[:0:literal=1:template=true] shorthand=true
+  2 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="7":sign=1:base=10:magnitude=07:literal_origin_file=1:literal_origin_start=107:literal_origin_end=108] shorthand=true
   3 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[] shorthand=true
   4 scope=1 callee=0 qualifier=Point name=new curry=false overload_selectors=[] arguments=[]
 import_aliases:

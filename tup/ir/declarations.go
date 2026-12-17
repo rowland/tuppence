@@ -105,6 +105,15 @@ func (l IntegerLiteralTemplate) Applicability() IntegerLiteralApplicability {
 	return IntegerLiteralApplicabilityForMagnitude(l.Magnitude)
 }
 
+// Valid reports whether the literal facts agree with the parser-accepted text.
+func (l IntegerLiteralTemplate) Valid() bool {
+	if !l.Origin.Valid() {
+		return false
+	}
+	sign, base, magnitude, ok := integerLiteralFacts(l.Text)
+	return ok && l.Sign == sign && l.Base == base && bytes.Equal(l.Magnitude, magnitude)
+}
+
 // IntegerLiteralSign records the source sign accepted by the integer-literal
 // production. Unary minus is a separate expression, so parsed integer literals
 // currently always have the positive sign.
