@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply = fn(xs: ...Int, fs: ...Transform) Int { 0 }

@@ -467,6 +467,11 @@ return-type analysis, not to the evaluated type of an enclosing block or
 conditional expression. Only paths that complete normally contribute values to
 the evaluated type of the block or conditional.
 
+Ordinary lexical blocks, conditionals, and `for` loops do not introduce a
+function boundary. A [trailing closure](#trailing-closures) does. The role of
+the block, not the use of braces or a parameter list, determines which rules
+apply.
+
 ## Conditional Tests
 
 Every expression can be tested in a conditional. Logical operations use the same
@@ -1369,6 +1374,97 @@ match that candidate. Arguments are evaluated in source order, not slot order.
 These rules apply to constructor calls as well as ordinary calls, and do not
 otherwise change overload selection, generic binding, defaults, or currying.
 
+### Trailing closures
+
+A block supplied as the final callable argument of a call is an anonymous
+generic closure. This syntax is not specific to rest parameters. If a rest
+parameter precedes the callable, the closure is not part of the rest arguments.
+
+For example, given `apply`, the two calls below have the same semantics:
+
+    apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+    double[t] = fn(x: t) _ { x * 2 }
+    a = apply(3, double)
+    b = apply(3) { |x| x * 2 }
+
+The callable parameter supplies the expected signature. In this example `x`
+is `Int`, and the result must be compatible with `Int`. The closure follows
+the same rules as a named generic function for inference, operation
+requirements, overload resolution, effects, result checking, and compile-time
+specialization. The call receives a concrete function reference, not a
+runtime generic function.
+
+#### Implicit block argument `it`
+
+Every trailing closure binds `it` to its complete input, whether or not it
+declares block parameters. The expected callable signature determines the
+shape of that input. With one parameter, `it` is the parameter's value,
+including when that value is itself a tuple or array. With multiple parameters,
+`it` is the whole parameter tuple in formal order. With no parameters, it is
+the empty parameter tuple. Omitting the parameter list does not imply zero
+parameters.
+
+    apply(3) { it * 2 }                 # equivalent to { |x| x * 2 }
+    combine(3, 4) { it.0 + it.1 }      # equivalent to { |x, y| x + y }
+    combine(3, 4) { |x, y| x + it.1 }  # y and it.1 denote the same value
+
+Here `combine` expects a final callable of type `fn(Int, Int) Int`. The
+arguments of the closure are the values supplied when it is invoked, not
+the arguments passed to `combine` itself. Accessing `it.1` requires a value
+with a second member; it does not establish that the closure takes exactly
+two arguments. The same expression can work with one tuple-valued parameter.
+
+Explicit block parameters bind names by the ordinary shallow destructuring
+rules. They do not replace or narrow `it`. For example, `each` in
+`examples/functions.tup` invokes its closure with one `Person`. Even when the
+block ignores the third field or renames a field, `it` still denotes the
+entire person:
+
+    people.each() { |id, name, _| print(id, name, it.address) }
+    people.each() { |(n: name)| print(n, it.id) }
+
+For a single argument of type `Pair = type(a: Int, b: Int)`, `it.a + it.b`
+and `it.0 + it.1` access the same fields. For `Pair = [2]Int`, use `it[0]`
+and `it[1]` instead. Normal indexing rules still apply: `[]` is fallible;
+`[]!` requires a proof that the index is in bounds.
+
+An inner binding of `it` shadows the outer one. Bind an alias before entering
+the inner scope to keep access to the outer value:
+
+    people.each() { |id, name, _|
+        person = it
+        if id > 0 { print(person.address, name) }
+    }
+
+Inside the `if` branch, `it` denotes the condition's value, not the person.
+
+When several overloads are possible, check the block against each candidate's
+callable signature using ordinary generic inference. A use of `it` can rule
+out a candidate but does not introduce a new overload preference.
+
+#### Scope and return
+
+Names in the closure resolve where the block is written, not where the
+callee invokes it. Block parameters shadow outer bindings. Captures preserve
+the values of outer bindings when the closure is formed; rebinding a name
+later does not change the captured value. Forming the closure does not
+execute its body.
+
+An explicit `return` exits the innermost function, including a trailing
+closure. The returned value contributes to that function's result type.
+The final expression supplies the result on paths that complete normally.
+
+    adjust = fn(n: Int) Int {
+        value = apply(n) { |x|
+            if x < 0 { return 0 }
+            x
+        }
+        value + 1
+    }
+
+For `adjust(-3)`, `return 0` returns from the closure to `apply`. Execution
+of `adjust` continues after the call, so its result is `1`.
+
 ## Scope Resolution
 
 Unqualified names are looked up in the current lexical scope, then in
@@ -1715,9 +1811,14 @@ introduced it. For example, an argument of type `T` without a suitable
 
 ## For Loops
 
+A `for` body is loop control flow, not a trailing closure. Its iteration
+bindings, carried values, steps, and `break` results follow the loop rules
+below. A `return` inside the loop exits the function containing it. If that
+function is itself a trailing closure, the `return` exits that closure.
+
 A `for` loop may be a little unusual in a functional language, but consider this: In a functional language with tail call optimization, the recursive calls are transformed into a loop under the hood. The functional semantics of immutable values are preserved without creating a dangerous number of stack frames.
 
-Tuppece `for` loops also preserve functional semantics while providing familiar syntax
+Tuppence `for` loops also preserve functional semantics while providing familiar syntax
 and, at least in some cases, improved readability.
 
 Tuppence supports several forms of `for` loops:

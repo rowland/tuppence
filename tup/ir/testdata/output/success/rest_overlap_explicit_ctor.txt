@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Bag = type(item: Int)
+# => Bag: item: Int
+Bag.new[Bag, ...Int] = fn(args: ...Int) Bag { Bag(0) }
+# => Bag(literal) -> Bag; generated constructor
+one = fn(x: Int) Bag { Bag.new[Bag, ...Int](x) }
+# => Bag.new(Int) -> Bag; rest args: 1; overload on line 3

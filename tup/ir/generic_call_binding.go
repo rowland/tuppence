@@ -38,6 +38,10 @@ func (p IndexedProgram) BindGenericCallArguments(call CallExpr, id FunctionID) (
 }
 
 func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Function) (genericArgumentMatch, bool) {
+	// Rest selectors identify formal slots, never generic type arguments.
+	if call.SelectorRest != 0 {
+		return genericArgumentMatch{}, false
+	}
 	bindings := genericArgumentMatch{
 		TypeArguments:     make([]TypeID, len(function.GenericParameters)),
 		ArgumentsDeferred: call.Curry && len(call.Arguments) < len(function.Parameters),

@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Other = type()
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+apply = fn(xs: ...Int, transform: fn(Int) Other) Int { 0 }
+use = fn() Int { apply(1, 2) { |x| x * 2 } }
+# => main.tup:5:36: error[REST_BLOCK_EXPRESSION]: expected a pure scalar expression matching the callback result type

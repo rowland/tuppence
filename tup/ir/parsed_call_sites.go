@@ -9,6 +9,7 @@ import (
 // Call collection appends constructor functions but never reorders the
 // installed declarations. Both passes use the same owner and lexical scope.
 type parsedCallBody struct {
+	definitions          map[FunctionID]*ast.BlockBody
 	index                int
 	declScope, callScope ScopeID
 	declaration          *ast.FunctionDeclaration
@@ -17,6 +18,7 @@ type parsedCallBody struct {
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
 	var bodies []parsedCallBody
 	var nextScope ScopeID = 1
+	definitions := make(map[FunctionID]*ast.BlockBody)
 	var collect func(ScopeID, *ast.FunctionDeclaration)
 	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
 		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
@@ -38,7 +40,8 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 				}
 			}
 		}
-		bodies = append(bodies, parsedCallBody{index, scope, inner, decl})
+		definitions[p.Functions[index].ID] = decl.Body.Body
+		bodies = append(bodies, parsedCallBody{definitions, index, scope, inner, decl})
 		for _, stmt := range decl.Body.Body.Statements {
 			if local, ok := stmt.(*ast.FunctionDeclaration); ok {
 				collect(inner, local)
@@ -98,11 +101,15 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		return contexts
 	}
+	// A closure in an initializer sees only earlier statements.
+	var prefix []ast.Statement
 	visit := func(site parsedCallSite) {
+		site.prefix = prefix
 		if site.locals == nil {
 			site.locals = locals
 		}
 		site.infer = infer
+		site.definitions = body.definitions
 		// Already checked and retained on the generic owner. A concrete
 		// CallExpr cannot contain the caller's open type parameter.
 		if len(irFn.OpenCalls) > 0 {
@@ -117,6 +124,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	for index, stmt := range declaration.Body.Body.Statements {
+		prefix = declaration.Body.Body.Statements[:index]
 		before := len(p.Diagnostics)
 		if !genericBody && p.collectArrayGuard(body, stmt, locals, visit) {
 			continue
@@ -126,6 +134,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			locals.observe(stmt, irFn)
 		}
 	}
+	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
 	if ret, ok := tail.(*ast.ReturnExpression); ok {
 		tail = ret.Expression
@@ -198,6 +207,8 @@ func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declarat
 }
 
 type parsedCallSite struct {
+	prefix          []ast.Statement
+	definitions     map[FunctionID]*ast.BlockBody
 	infer           func() arrayContexts
 	locals          arrayLocals
 	direct          bool
@@ -247,6 +258,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if !origin.Valid() {
 			origin = fallbackOrigin
 		}
+		if ok && qualifier == "" && !genericBody && p.recordParameterCall(CallExpr{Scope: scope, Name: name, Origin: origin}, enclosing, node, site.result || site.direct) {
+			return
+		}
 		if call, diag, handled := p.contextualBracketCall(scope, origin, node, enclosing); handled {
 			if diag == nil && site.direct && call.Indexed != nil && !call.DeferredOwner.Valid() && !call.Curry {
 				if fn, found := p.Functions.Find(enclosing); found && fn.Result.Valid() && fn.Result != call.Indexed.Result {
@@ -289,7 +303,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				return
 			}
 		}
-		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, site, enclosing) {
+		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
+		if !genericBody && p.recordCallableArguments(head, node, enclosing, site) {
+			return
+		}
+		if !genericBody && p.recordArrayCall(head, site, enclosing) {
 			return
 		}
 		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
@@ -312,10 +330,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				return
 			}
 			// Do not report an unsupported parent for an already diagnosed argument.
-			for _, d := range p.Diagnostics {
-				if d.Severity == SeverityError && origin.Primary != d.Origin.Primary && origin.Primary.contains(d.Origin.Primary) {
-					return
-				}
+			if p.diagnosedChild(origin) {
+				return
 			}
 			if !site.bracketOverload && genericBody {
 				return
@@ -332,7 +348,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry,
 		}
-		p.recordCallExpr(call, node, nil)
+		if p.recordCallExpr(call, node, nil) {
+			p.prepareRestLiterals(p.Calls[len(p.Calls)-1])
+		}
 	case *ast.TypeConstructorCall:
 		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {
 			return
@@ -493,6 +511,15 @@ func walkParsedArguments(args *ast.FunctionArguments, visit func(parsedCallSite)
 			}
 		}
 	}
+}
+
+func (p IndexedProgram) diagnosedChild(origin Origin) bool {
+	for _, d := range p.Diagnostics {
+		if d.Severity == SeverityError && origin.Primary != d.Origin.Primary && origin.Primary.contains(d.Origin.Primary) {
+			return true
+		}
+	}
+	return false
 }
 
 func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {

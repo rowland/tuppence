@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+Other = type()
+apply = fn(xs: ...Int, f: fn(Int) Other) Int { 0 }
+bad = fn() Int { apply() { |x| x } }
+# => main.tup:5:32: error[REST_BLOCK_EXPRESSION]: expected a pure scalar expression matching the callback result type

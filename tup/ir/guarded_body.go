@@ -104,7 +104,12 @@ func (g *guardedBodyChecker) statements(statements []ast.Statement) *Diagnostic 
 
 func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 	switch n := e.(type) {
+	case *ast.TypeConstructorCall:
+		return g.construct(n)
 	case *ast.FunctionCall:
+		if q, name, ok := parsedCallExpressionHead(n.Function); ok && q != "" && name == "new" {
+			return g.construct(n)
+		}
 		return g.helperCall(n)
 	case *ast.IfExpression:
 		return g.conditional(n)
@@ -123,6 +128,24 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 	case *ast.ArrayFunctionCall:
 		return g.arrayType(n)
 	case *ast.MulDivExpression:
+		if n.Operator == ast.OpShiftLeft || n.Operator == ast.OpShiftRight {
+			name := "shl"
+			if n.Operator == ast.OpShiftRight {
+				name = "shr"
+			}
+			if g.names[name].Valid() {
+				return 0
+			}
+			edge := OpenCall{Name: name, TypeArgument: g.term, Origin: parsedFunctionOriginNode(n, g.p.SourceFiles), Arguments: []TypeID{g.expression(n.Left), g.expression(n.Right)}}
+			if !edge.Origin.Valid() {
+				return 0
+			}
+			edge.Callee, edge.Result = g.resolveOpenCall(edge)
+			if edge.Result.Valid() {
+				g.calls = append(g.calls, edge)
+			}
+			return edge.Result
+		}
 		op := map[ast.MulDivOp]string{ast.OpMul: "mul", ast.OpDiv: "div", ast.OpMod: "mod"}[n.Operator]
 		if op != "" {
 			return g.binary(op, n.Left, n.Right)

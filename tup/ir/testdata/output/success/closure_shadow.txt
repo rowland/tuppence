@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+# => internal.add(a: I64, b: I64) -> I64
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+use = fn(x: Int) Int { apply(3) { |x| x + it } }
+# => apply(literal, closure[Int] fn(Int) Int returns add($1, it)) -> Int

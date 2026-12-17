@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+Other = type()
+id[Int, Int] = fn(x: Int) Int { x }
+id[Other, Other] = fn(x: Other) Other { x }
+result = fn(x: Int) Int { apply(x, id) }
+# => apply(Int, id: fn(Int) Int) -> Int

@@ -1,0 +1,16 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+Byte = type(internal.U8)
+String = type([]Byte)
+Digits[a] = contract(
+    eq?[a] = fn(a,a) Bool
+    div[a] = fn(a,Int) a
+)
+reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
+    result, _ = for acc, n = (array(Byte, base), x); n != x {
+        # => main.tup:10:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: loop step must match initializer arity and types
+        (shl(acc, b), n / base)
+    }
+    String(result)
+}
+shl = fn(a: []Byte, b: Byte) Byte { b }

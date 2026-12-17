@@ -148,15 +148,26 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   conversion or element coercion.
 - [ ] Follow up on generic slice formals and result contexts separately.
   Lower escaping views only once ownership and lifetime planning are available.
-- [ ] A3z. Preserve rest signatures and selectors, then implement rest argument
-  packing and same-tier fixed-arity preference. Replace the `rest_overlap_*`
-  characterization cases with checks of the selected overload and packed values.
+- [x] A3z. Check final concrete rest arguments, including empty packs, explicit
+  selectors and same-tier fixed-arity preference for functions and constructors.
+- [x] A3z.1. Reserve one final callable outside the pack for concrete calls.
+  Accept callable parameters, named functions and parameter-returning blocks.
+- [x] A3z.2. Check pure scalar trailing expressions including `|x| x * 2`
+  and references to enclosing parameters. Preserve the selected providers.
+- [x] Move pure scalar trailing arguments to shared generic closure checking
+  (see `IR_PUNCHLIST.md`); keep `for` bodies on the loop path.
+- [x] Check direct references and indirect invocation of concrete callable parameters.
+- [ ] Check block statements, local captures,
+  generic and inferred-export rest signatures, and lower pack storage in B.
+- [x] Check dynamic single-element `<<`/`>>` in guarded generic bodies
+  (`format_array_*`). `format_int` uses two checked `String([]Byte)`
+  constructions and a backward copy. No storage policy is implied.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.
 - [ ] D. Core length, indexing, with, shifts, slices, concatenation, reverse,
-  multidimensional helpers and explicit string delegation. Resume format_int.
+  multidimensional helpers and explicit string delegation. Exercise format_int at runtime.
 - [ ] Stretch: mutable empty-array flow inference, broader proofs, compact strings.
 
 From the repo root run make test-goldens test, then go test ./... -count=1

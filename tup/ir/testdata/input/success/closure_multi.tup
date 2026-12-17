@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+combine = fn(a: Int, b: Int, f: fn(Int, Int) Int) Int { f(a, b) }
+implicit = fn() Int { combine(3, 4) { it.0 + it.1 } }
+explicit = fn() Int { combine(3, 4) { |x, y| x + it.1 } }

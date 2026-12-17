@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+pick = fn(head: Int, tail: ...Int) Int { head }
+bad = fn() Int { pick() }
+# => main.tup:3:18: error[REST_CALL_UNRESOLVED]: no applicable overload accepts the rest arguments

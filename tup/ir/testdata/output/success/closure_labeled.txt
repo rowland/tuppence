@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+result = fn() Int { apply(value: 3) { it } }
+# => apply(value: literal, 1: closure[Int] fn(Int) Int returns it) -> Int

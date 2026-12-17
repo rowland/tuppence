@@ -52,13 +52,14 @@ func userWrittenOverloadSelectorCount(lhs *ast.FunctionDeclarationLHS) int {
 	return len(concreteOverloadSelectorAST(lhs))
 }
 
-func firstSelectorIndexDifference(a, b []TypeID) int {
+func firstSelectorIndexDifference(left, right overloadFamilyMember) int {
+	a, b := left.canonical, right.canonical
 	limit := len(a)
 	if len(b) < limit {
 		limit = len(b)
 	}
 	for i := 0; i < limit; i++ {
-		if a[i] != b[i] {
+		if a[i] != b[i] || (left.rest == i+1) != (right.rest == i+1) {
 			return i
 		}
 	}
@@ -68,13 +69,14 @@ func firstSelectorIndexDifference(a, b []TypeID) int {
 	return limit
 }
 
-func requiredOverloadSelectorPrefix(canonical []TypeID, group [][]TypeID, index int) int {
+func requiredOverloadSelectorPrefix(group []overloadFamilyMember, index int) int {
+	canonical := group[index].canonical
 	required := 0
 	for j, other := range group {
 		if j == index {
 			continue
 		}
-		diff := firstSelectorIndexDifference(canonical, other)
+		diff := firstSelectorIndexDifference(group[index], other)
 		if diff < 0 {
 			return len(canonical) + 1
 		}
@@ -88,10 +90,20 @@ func requiredOverloadSelectorPrefix(canonical []TypeID, group [][]TypeID, index 
 }
 
 func callMatchesOverloadSelectorPrefix(call CallExpr, function Function) bool {
+	if !call.validSelectorRest() {
+		return false
+	}
 	if len(call.SelectorTypes) == 0 {
 		return true
 	}
 	if len(function.OverloadSelectors) < len(call.SelectorTypes) {
+		return false
+	}
+	rest := functionSelectorRest(function)
+	if rest > len(call.SelectorTypes) {
+		rest = 0
+	}
+	if call.SelectorRest != rest {
 		return false
 	}
 	for i, selector := range call.SelectorTypes {
@@ -106,6 +118,7 @@ type overloadFamilyMember struct {
 	candidate   *pendingFunction
 	functionIdx int // index in program.Functions when candidate is nil
 	canonical   []TypeID
+	rest        int
 	written     int
 	generated   bool
 	origin      Origin
@@ -137,6 +150,7 @@ func validateAndAssignPendingOverloadSelectors(program *IndexedProgram, pending 
 		key := overloadFamilyKeyFor(candidate.declaration)
 		addMember(key, overloadFamilyMember{
 			candidate: candidate,
+			rest:      functionSelectorRest(candidate.function),
 			canonical: canonical,
 			written:   written,
 			generated: candidate.function.GeneratedConstructor,
@@ -160,6 +174,7 @@ func validateAndAssignPendingOverloadSelectors(program *IndexedProgram, pending 
 		key := overloadFamilyKeyFor(declaration)
 		addMember(key, overloadFamilyMember{
 			functionIdx: i,
+			rest:        functionSelectorRest(*fn),
 			canonical:   canonical,
 			written:     -1,
 			generated:   fn.GeneratedConstructor,
@@ -177,17 +192,13 @@ func validateAndAssignPendingOverloadSelectors(program *IndexedProgram, pending 
 		}
 	}
 	for _, group := range groups {
-		canon := make([][]TypeID, len(group))
-		for i := range group {
-			canon[i] = group[i].canonical
-		}
 		for i := range group {
 			item := &group[i]
 			if len(group) == 1 {
 				assignSelectors(item, slices.Clone(item.canonical))
 				continue
 			}
-			required := requiredOverloadSelectorPrefix(item.canonical, canon, i)
+			required := requiredOverloadSelectorPrefix(group, i)
 			if required > len(item.canonical) {
 				diagnostics = append(diagnostics, Diagnostic{
 					Severity: SeverityError, Code: "DUPLICATE_OVERLOAD_SELECTORS",

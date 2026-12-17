@@ -36,7 +36,14 @@ type ResolvedDefaultArgument struct {
 	Default   DefaultID
 }
 
+// RestPack describes a source-ordered group of adapted arguments, including zero items.
+type RestPack struct {
+	Parameter int
+	Element   TypeID
+	Count     int
+}
 type ResolvedCallPlan struct {
+	Rest      *RestPack
 	Function  FunctionID
 	Arguments []ResolvedCallArgument
 	Defaults  []ResolvedDefaultArgument
@@ -52,7 +59,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		}
 	}
 	function, ok := p.Functions.Find(functionID)
-	if !ok || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if !ok || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return ResolvedCallPlan{}, false
 	}
 	declaration, ok := p.Declarations.Find(function.Declaration)
@@ -70,7 +77,12 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			return ResolvedCallPlan{}, false
 		}
 	}
-	plan := ResolvedCallPlan{Function: functionID, Arguments: make([]ResolvedCallArgument, 0, len(call.Arguments))}
+	return p.planArguments(call, function, generic)
+}
+
+// Both direct and indirect calls use the same slot and conversion rules.
+func (p IndexedProgram) planArguments(call CallExpr, function Function, generic genericArgumentMatch) (ResolvedCallPlan, bool) {
+	plan := ResolvedCallPlan{Function: function.ID, Arguments: make([]ResolvedCallArgument, 0, len(call.Arguments))}
 	if !mapCallArgumentSlots(call, function.Parameters, func(argument CallArgument, index int) bool {
 		parameter := function.Parameters[index]
 		if formal, ok := p.Types.Find(parameter.Type); ok && formal.Kind == TypeGenericParameter && formal.Declaration == function.Declaration {
@@ -174,7 +186,15 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 			matched[argument.Parameter] = true
 		}
 		for index, parameter := range function.Parameters {
-			if !matched[index] {
+			if parameter.Rest {
+				pack := &RestPack{Parameter: index, Element: parameter.Type}
+				for _, a := range plan.Arguments {
+					if a.Parameter == index {
+						pack.Count++
+					}
+				}
+				plan.Rest = pack
+			} else if !matched[index] {
 				if _, ok := p.Defaults.Find(parameter.Default); !ok {
 					return ResolvedCallPlan{}, false
 				}

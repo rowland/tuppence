@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply = fn(xs: ...Int, transform: fn(Int) Int) Int { 0 }
+identity = fn(x: Int) Int { x }
+use = fn(x: Int) Int { apply(x, x, identity) }
+# => apply(Int, Int, identity: fn(Int) Int) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 3

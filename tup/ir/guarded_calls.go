@@ -32,6 +32,27 @@ func (g *guardedBodyChecker) conditional(n *ast.IfExpression) TypeID {
 	return result
 }
 
+// T(value) and T.new(value) select the same unary constructor.
+func (g *guardedBodyChecker) construct(expr ast.Expression) TypeID {
+	call, args, ok := g.p.concreteCallHead(g.scope, expr)
+	if !ok || args == nil || args.Args == nil || len(args.Args.Args) != 1 || args.LabeledArgs != nil || args.PartialApplication || args.Args.Args[0].Spread {
+		return 0
+	}
+	if n, ok := expr.(*ast.FunctionCall); ok && (n.ParameterTypes != nil || n.FunctionBlock != nil) {
+		return 0
+	}
+	arg := g.expression(args.Args.Args[0].Expr)
+	if !arg.Valid() {
+		return 0
+	}
+	edge := OpenCall{Name: call.Name, Qualifier: call.Qualifier, Origin: call.Origin, TypeArgument: g.term, Arguments: []TypeID{arg}}
+	edge.Callee, edge.Result = g.resolveOpenCall(edge)
+	if edge.Result.Valid() {
+		g.calls = append(g.calls, edge)
+	}
+	return edge.Result
+}
+
 // Open arguments are deliberately excluded from concrete overload lookup.
 // Check the generic helper at the caller's definition site without creating
 // a specialization or recording the caller's binder as a concrete type.
@@ -104,10 +125,11 @@ func (g *guardedBodyChecker) indexFallback(index *ast.IndexedAccess, rhs ast.Exp
 // OpenCall retains the definition-site target and the enclosing binder until
 // specialization. Arguments are positional and already type-checked.
 type OpenCall struct {
-	IndexFallback bool // Fallible lexical index with direct return on the false branch.
+	Qualifier     string // Nominal constructor owner, resolved in the definition scope.
+	IndexFallback bool   // Fallible lexical index with direct return on the false branch.
 	Name          string
 	UFCS          bool       // Receiver is argument zero.
-	Callee        FunctionID // Zero for a contract operation selected at specialization.
+	Callee        FunctionID // Zero for a built-in array shift or an operation selected at specialization.
 	TypeArgument  TypeID
 	Arguments     []TypeID
 	Result        TypeID
@@ -138,6 +160,9 @@ func (edge OpenCall) matchesOperation(op OperationRequirement) bool {
 }
 
 func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID) {
+	if edge.Qualifier != "" && (edge.Name != "new" || edge.UFCS || edge.IndexFallback || len(edge.Arguments) != 1) {
+		return 0, 0
+	}
 	if edge.IndexFallback {
 		if edge.UFCS || edge.Name != "index" || len(edge.Arguments) != 2 {
 			return 0, 0
@@ -208,7 +233,57 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 	for _, id := range edge.Arguments {
 		call.Arguments = append(call.Arguments, CallArgument{Type: id})
 	}
+	if edge.Qualifier != "" {
+		if !g.p.concreteProjectionType(edge.Arguments[0], make(map[TypeID]bool)) {
+			return 0, 0
+		}
+		call.Qualifier = edge.Qualifier
+		target, ok := g.p.constructorTarget(call)
+		if !ok {
+			return 0, 0
+		}
+		ids := g.p.FindCallCandidates(call)
+		if len(ids) != 1 {
+			return 0, 0
+		}
+		fn, ok := g.p.Functions.Find(ids[0])
+		if !ok || fn.Effect != EffectPure || fn.Generic || fn.Result != target.ID {
+			return 0, 0
+		}
+		return fn.ID, fn.Result
+	}
+	if !edge.UFCS && (edge.Name == "shl" || edge.Name == "shr") && len(edge.Arguments) == 2 {
+		if a, ok := g.p.Types.Find(edge.Arguments[0]); ok && a.Kind == TypeArray {
+			return g.resolveArrayShift(call, a)
+		}
+	}
 	return g.resolveHelper(call)
+}
+
+func (g *guardedBodyChecker) resolveArrayShift(call CallExpr, array Type) (FunctionID, TypeID) {
+	// Ordinary lookup skips open arguments. That is not evidence that
+	// the built-in shift applies.
+	for _, arg := range call.Arguments {
+		if !g.p.concreteProjectionType(arg.Type, make(map[TypeID]bool)) {
+			return 0, 0
+		}
+	}
+	ids := g.p.FindCallCandidatesWithResolution(call).Functions
+	if len(ids) == 0 {
+		// Built-in shifts grow dynamic arrays by one exact element.
+		if !array.FixedLength && array.Element == call.Arguments[1].Type {
+			return 0, array.ID
+		}
+		return 0, 0
+	}
+	if len(ids) != 1 {
+		return 0, 0
+	}
+	fn, ok := g.p.Functions.Find(ids[0])
+	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !g.p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
+		return 0, 0
+	}
+	return fn.ID, fn.Result
 }
 
 func (g *guardedBodyChecker) resolveHelper(call CallExpr) (FunctionID, TypeID) {

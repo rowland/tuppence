@@ -287,7 +287,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	var selected CallExpr
 	var failure *Diagnostic
 	best := int(^uint(0) >> 1)
-	bestView := false
+	bestRest, bestView := false, false
 	ambiguous := false
 	for _, candidate := range p.Functions {
 		if candidate.Generic || candidate.Any {
@@ -392,10 +392,23 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			continue
 		}
 		view := trial.needsSlice(probe, candidate)
-		if distance == best && view && !bestView {
-			continue
+		rest := candidate.hasRest() && !call.Curry
+		// Rank before committing any contextual literal types. An inapplicable
+		// fixed candidate must never suppress a successful rest probe.
+		better := distance < best
+		if distance == best {
+			if rest != bestRest {
+				if rest {
+					continue
+				}
+				better = true
+			} else if view != bestView {
+				if view {
+					continue
+				}
+				better = true
+			}
 		}
-		better := distance < best || bestView && !view
 		if choices != nil {
 			if better {
 				choices.rows = nil
@@ -410,7 +423,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		}
 		winner = &trial
 		best = distance
-		bestView = view
+		bestRest, bestView = rest, view
 		ambiguous = false
 		selected = probe
 	}

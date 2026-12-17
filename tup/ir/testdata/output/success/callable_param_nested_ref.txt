@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+# => internal.mul(a: I64, b: I64) -> I64
+double = fn(x: Int) Int { x * 2 }
+consume = fn(x: Int) Int { x }
+result = fn(x: Int) Int { consume(apply(x, double)) }
+# => step 1: apply(Int, double: fn(Int) Int) -> Int
+# => consume(step 1) -> Int

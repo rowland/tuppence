@@ -1,0 +1,13 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+check = fn(f: fn(Int) Bool) Bool { f(1) }
+# => invoke parameter f(literal) -> Bool
+result = fn(flag: Bool) Bool {
+    check() {
+        # => check(closure[Int] fn(Int) Bool: if lt?(it, 0) return guard it; return capture flag) -> Bool
+        if it < 0 { return it }
+        flag
+    }
+}

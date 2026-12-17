@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Pair = type(a: Int, b: Int)
+One = fn(Pair) Int
+Two = fn(Int, Int) Int
+choose[Int, One] = fn(f: One) Int { 0 }
+choose[Int, Two] = fn(f: Two) Int { 1 }
+bad = fn() Int { choose() { it.1 } }
+# => main.tup:7:18: error[CLOSURE_SIGNATURE]: no unique matching trailing callable signature

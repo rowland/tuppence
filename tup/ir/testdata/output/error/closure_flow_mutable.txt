@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+result = fn(n: Int) Int {
+    apply(n) {
+        # => main.tup:4:5: error[CLOSURE_BODY_UNSUPPORTED]: expected scalar bindings, direct return guards and a final expression
+        a = mut it
+        a
+    }
+}

@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+pick[Int, Int] = fn(item: Int) Int { item }
+pick[Int, ...Int] = fn(args: ...Int) Int { 0 }
+forced = fn(x: Int) Int { pick[Int, ...Int](x) }
+fixed = fn(x: Int) Int { pick[Int, Int](x) }

@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+pick = fn(args: ...Small) Int { 0 }
+bad = fn() Int { pick(1, 128) }

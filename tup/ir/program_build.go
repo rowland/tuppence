@@ -68,6 +68,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.resolveCallableTypes(parsed)
 	var bodies []parsedValueBodyReference
 	var tupleBodies []parsedPositionalTupleBody
+	rolledBackPredicates := make(map[TypeID]bool)
 	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {
@@ -87,7 +88,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 				orderNumericTupleDiagnostics(numeric)
 				program.Diagnostics = append(program.Diagnostics, numeric...)
 			} else {
-				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies, &tupleBodies, preflight)
+				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies, &tupleBodies, preflight, rolledBackPredicates)
 			}
 		}
 	}
@@ -118,7 +119,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.lowerTupleReturnsToConstructorCalls()
 	program.collectParsedOverloadBracketCallSites(parsed)
 	program.appendRecordedCallOverloadDiagnostics()
-	program.checkTruthPredicates()
+	program.checkTruthPredicates(rolledBackPredicates)
 	program.checkTupleBounds()
 	return nil
 }

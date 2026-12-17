@@ -1,0 +1,16 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+Pair = type(a: Int, b: Int)
+# => Pair: a: Int, b: Int
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+# => invoke parameter f(Pair) -> Int
+result = fn(p: Pair) Int {
+    use(p) {
+        # => use(Pair, closure[Pair] fn(Pair) Int: saved = it; if lt?(it.0, 0) return saved.1; return it.0) -> Int
+        saved = it
+        if it.a < 0 { return saved.b }
+        it.a
+    }
+}

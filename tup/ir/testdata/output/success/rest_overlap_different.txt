@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+pick[Int, Int] = fn(item: Int) Int { item }
+pick[Other, ...Int] = fn(args: ...Int) Other { Other(1) }
+# => Other(literal) -> Other
+Other = type(internal.I8)
+one = fn(x: Int) Int { pick(x) }
+# => pick(Int) -> Int; overload on line 2

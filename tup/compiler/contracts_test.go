@@ -352,8 +352,16 @@ func TestCoreNumericString(t *testing.T) {
 		t.Fatal("expected private integer helper with explicit radix")
 	}
 	f := helper
-	if loops := strings.Count(f.Body.String(), "for "); loops != 1 {
-		t.Fatalf("expected one digit extraction loop, got %d", loops)
+	var loops []string
+	for _, stmt := range f.Body.Body.Statements {
+		if bind, ok := stmt.(*ast.Assignment); ok {
+			if loop, ok := bind.Right.(*ast.ForExpression); ok {
+				loops = append(loops, loop.String())
+			}
+		}
+	}
+	if len(loops) != 2 || strings.Count(f.Body.String(), "n.mod(base)") != 1 || !strings.Contains(loops[0], "n.mod(base)") || !strings.Contains(loops[1], "source[i]") || !strings.Contains(loops[1], "remaining - 1") {
+		t.Fatalf("expected one digit extraction followed by a backward byte copy: %v", loops)
 	}
 	if strings.Contains(f.Body.String(), "switch ") || !strings.Contains(f.Body.String(), "n.mod(base)") {
 		t.Fatal("formatting should use mixed integer arithmetic")

@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+result = fn(xs: ...Int) Int {
+    saved = xs
+    apply(1) { saved }
+    # => main.tup:5:16: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type
+}

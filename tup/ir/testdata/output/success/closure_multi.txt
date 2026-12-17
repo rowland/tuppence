@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+# => internal.add(a: I64, b: I64) -> I64
+combine = fn(a: Int, b: Int, f: fn(Int, Int) Int) Int { f(a, b) }
+# => invoke parameter f(Int, Int) -> Int
+implicit = fn() Int { combine(3, 4) { it.0 + it.1 } }
+# => combine(literal, literal, closure[Int, Int] fn(Int, Int) Int returns add(it.0, it.1)) -> Int
+explicit = fn() Int { combine(3, 4) { |x, y| x + it.1 } }
+# => combine(literal, literal, closure[Int, Int] fn(Int, Int) Int returns add($1, it.1)) -> Int

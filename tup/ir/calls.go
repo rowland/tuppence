@@ -4,6 +4,7 @@ import "strings"
 
 // CallArgument describes one positional or named argument in source order.
 type CallArgument struct {
+	Callback                 *CallbackValue
 	FromCall                 ExprID // Already evaluated nested call, distinct from array construction.
 	Array                    *ArrayOperand
 	Name                     string
@@ -27,6 +28,9 @@ type CallArgument struct {
 // Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if c := a.Callback; c != nil && (!a.Type.Valid() || a.Array != nil || a.FromCall.Valid() || !c.valid()) {
+		return false
+	}
 	if a.FromCall.Valid() && (!a.Type.Valid() || a.Array != nil) {
 		return false
 	}
@@ -66,16 +70,18 @@ func (a CallArgument) Valid() bool {
 
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
-	Shorthand     bool           // Source used T(...) for a resolved T.new invocation.
-	Constructed   TypeID         // Applied type head, distinct from function overload selectors.
-	Indexed       *IndexedCallee // invoke the function value at Name[Key], not Name
-	DeferredOwner FunctionID     // selector is a type parameter awaiting specialization
+	Indirect      *ParameterCallee // Call through a lexical parameter, never a named declaration.
+	Shorthand     bool             // Source used T(...) for a resolved T.new invocation.
+	Constructed   TypeID           // Applied type head, distinct from function overload selectors.
+	Indexed       *IndexedCallee   // invoke the function value at Name[Key], not Name
+	DeferredOwner FunctionID       // selector is a type parameter awaiting specialization
 	ID            ExprID
 	Scope         ScopeID
 	Callee        ExprID
 	Qualifier     string
 	Name          string
 	SelectorTypes []TypeID // Optional call-site overload prefix; return type first.
+	SelectorRest  int      // One-based rest position in SelectorTypes (result is 1); zero if absent.
 	Arguments     []CallArgument
 	Curry         bool
 	Origin        Origin
@@ -95,7 +101,10 @@ func (c CallExpr) Valid() bool {
 	if c.Shorthand && (c.Name != "new" || c.Qualifier == "" || c.Constructed.Valid() || c.Callee.Valid() || c.Indexed != nil || len(c.SelectorTypes) > 0) {
 		return false
 	}
-	if c.Callee == c.ID {
+	if v := c.Indirect; v != nil && (!v.Owner.Valid() || v.Position < 0 || !v.Type.Valid() || !v.Result.Valid() || c.Callee.Valid() || c.Shorthand || c.Qualifier != "" || c.Indexed != nil || c.DeferredOwner.Valid() || c.Constructed.Valid() || len(c.SelectorTypes) != 0 || c.Curry) {
+		return false
+	}
+	if !c.validSelectorRest() || c.Callee == c.ID {
 		return false
 	}
 	named := false

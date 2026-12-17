@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+# => internal.mul(a: I64, b: I64) -> I64
+double = fn(x: Int) Int { x * 2 }
+compose = fn(f: fn(Int) Int, g: fn(Int) Int, x: Int) Int { f(g(x)) }
+# => step 1: invoke parameter g(Int) -> Int
+# => invoke parameter f(step 1) -> Int
+result = fn(x: Int) Int { compose(double, double, x) }
+# => compose(double: fn(Int) Int, double: fn(Int) Int, Int) -> Int

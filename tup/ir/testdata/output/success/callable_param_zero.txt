@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+run = fn(f: fn() Int) Int { f() }
+# => invoke parameter f() -> Int
+answer = fn() Int { 42 }
+result = fn() Int { run(answer) }
+# => run(answer: fn() Int) -> Int

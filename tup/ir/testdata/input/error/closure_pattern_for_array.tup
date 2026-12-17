@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Pair = [2]Int
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+bad = fn(p: Pair) Int { use(p) { |a, b| a } }

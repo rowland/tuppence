@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+pick[t] = fn(item: t) t { item }
+pick[Int, ...Int] = fn(args: ...Int) Int { 0 }
+one = fn(x: Int) Int { pick(x) }

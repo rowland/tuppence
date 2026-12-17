@@ -25,6 +25,7 @@ type pendingFunction struct {
 }
 
 type pendingFunctionParameter struct {
+	rest    bool
 	literal *ast.IntegerLiteral
 	name    string
 	spec    pendingFunctionType
@@ -37,6 +38,7 @@ type pendingFunctionType struct {
 }
 
 type pendingFunctionStructured struct {
+	effect           EffectKind
 	member           *pendingFunctionType
 	members          []pendingFunctionType
 	elementNames     []string
@@ -76,7 +78,7 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 // bodies, but not private declarations in exported bodies. It binds generic
 // type references and collects supported body requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
-	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files))
+	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files), nil)
 }
 
 // numericTuplePreflight walks each top-level item exactly once, independently of
@@ -240,7 +242,7 @@ func tupleBodyMatchesResult(program *IndexedProgram, staged TypeTable, id TypeID
 	return ok && typ.Kind == TypeTuple && len(typ.Elements) == members
 }
 
-func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic) (installed bool, reported []Diagnostic) {
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic, rolledBackPredicates map[TypeID]bool) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
@@ -560,6 +562,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			for _, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter)
+				rest := isRestFormal(parameter)
 				if lit, ok := node.(*ast.IntegerLiteral); ok && name != "" {
 					candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, literal: lit})
 					continue
@@ -569,11 +572,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					continue
 				}
 				spec, ok := parsedFunctionTypeSpec(node, scope, files)
+				if callback, isFn := node.(*ast.FunctionType); isFn && !candidate.function.Generic {
+					spec, ok = inlineCallableSpec(callback, scope, files, candidate.function.Origin)
+				}
 				if !ok {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
 					continue
 				}
-				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, spec: spec})
+				candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, spec: spec, rest: rest})
 				if !candidate.function.Generic && spec.structured != nil && spec.structured.kind == TypeAny {
 					candidate.function.Any = true
 				}
@@ -608,6 +614,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	addType := func(typ Type) TypeID {
 		// Anonymous tuple identity is the ordered member types and field names.
 		// A declared tuple with the same shape stays a different type.
+		if typ.Kind == TypeCallable {
+			for _, existing := range stagedTypes {
+				if existing.Kind == TypeCallable && !invalidBodyTypes[existing.ID] && sameCallback(existing.Callable, typ.Callable) {
+					return existing.ID
+				}
+			}
+		}
 		if typ.Kind == TypeTuple && typ.Application == nil {
 			for _, existing := range stagedTypes {
 				if invalidBodyTypes[existing.ID] || existing.Kind != TypeTuple || existing.Declaration.Valid() || existing.DefaultConstructor.Valid() {
@@ -713,6 +726,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return materialize(resolveTerm(spec))
 	}
 	type parsedSignature struct {
+		rest           int
 		selectedResult TypeID
 		parameters     []Type
 		exported       bool
@@ -741,9 +755,18 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			term := anonymousTupleTerm(resolveTerm(parameter.spec), parameter.spec)
 			if !candidate.invalidBody {
 				typeID := materialize(term)
-				candidate.function.Parameters = append(candidate.function.Parameters, FunctionParameter{Name: parameter.name, Type: typeID})
+				formal := FunctionParameter{Name: parameter.name, Type: typeID, Rest: parameter.rest}
+				if formal.Rest {
+					formal.RestArray = addType(Type{Kind: TypeArray, Element: typeID, Origin: candidate.function.Origin})
+				}
+				candidate.function.Parameters = append(candidate.function.Parameters, formal)
 			}
 			signature = append(signature, term)
+		}
+		if !validRestTail(candidate.function.Parameters, staged.Types, stagedTypes) {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "REST_POSITION_UNSUPPORTED", Message: "a rest parameter must be last or followed by one required callable", Origin: candidate.function.Origin})
+			candidate.function = Function{}
+			continue
 		}
 		if candidate.result != nil && !candidate.invalidBody {
 			candidate.function.Result = materialize(anonymousTupleTerm(resolveTerm(*candidate.result), *candidate.result))
@@ -761,14 +784,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if slices.ContainsFunc(signatures[key], func(previous parsedSignature) bool {
 			return (decl.Scope != rootScope || decl.Exported || previous.exported) &&
 				!(previous.selectedResult.Valid() && selectedResult.Valid() && previous.selectedResult != selectedResult) &&
-				slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
+				previous.rest == functionSelectorRest(candidate.function) && slices.EqualFunc(previous.parameters, signature, sameLocalSignatureTerm)
 		}) {
 			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "DUPLICATE_FUNCTION_SIGNATURE",
 				Message: fmt.Sprintf("function %q is already declared with these parameter types in this scope", decl.Name), Origin: parsedFunctionOriginNode(candidate.parsed.LHS.Name, files)})
 			candidate.function = Function{}
 			continue
 		}
-		signatures[key] = append(signatures[key], parsedSignature{selectedResult, signature, decl.Exported})
+		signatures[key] = append(signatures[key], parsedSignature{functionSelectorRest(candidate.function), selectedResult, signature, decl.Exported})
 		if candidate.invalidBody {
 			candidate.function = Function{}
 			continue
@@ -898,6 +921,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	// Resolve concrete operators only after all overloads, including later
 	// declarations, are visible. A failed body still rolls back the batch.
+	guardFailed := false
 	for i := range pending {
 		c := &pending[i]
 		var d *Diagnostic
@@ -907,12 +931,17 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			d = staged.checkIntegerSwitch(c)
 		} else if c.guardedTerm.Valid() {
 			d = staged.checkGuardedBody(c, bodyType)
+			guardFailed = guardFailed || d != nil
 		}
 		if d != nil {
+			c.invalidBody = true
 			diagnostics = append(diagnostics, *d)
 		}
 	}
 	if len(diagnostics) != 0 {
+		if guardFailed && rolledBackPredicates != nil {
+			staged.recordRolledBackPredicates(pending, rolledBackPredicates)
+		}
 		return false, diagnostics
 	}
 	*program = staged
@@ -960,10 +989,21 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 	for _, parameter := range signature.Parameters {
 		switch parameter.(type) {
 		case *ast.RestParameter, *ast.LabeledRestParameter:
-			return true
+			if signature.InferredReturn {
+				return true
+			}
 		}
 		name, node := parsedFunctionParameter(parameter)
 		if _, ok := node.(*ast.IntegerLiteral); ok && name != "" {
+			continue
+		}
+		if cb, ok := node.(*ast.FunctionType); ok {
+			if signature.InferredReturn {
+				return true
+			}
+			if _, valid := inlineCallableSpec(cb, scope, files, Origin{}); !valid {
+				return true
+			}
 			continue
 		}
 		if _, ok := parsedFunctionTypeSpec(node, scope, files); !ok {
@@ -990,6 +1030,9 @@ func sameLocalSignatureTerm(left, right Type) bool {
 	if left.ID.Valid() || right.ID.Valid() {
 		return left.ID == right.ID
 	}
+	if left.Kind == TypeCallable || right.Kind == TypeCallable {
+		return sameCallback(left.Callable, right.Callable)
+	}
 	return left.Kind == right.Kind && left.Element == right.Element &&
 		left.FixedLength == right.FixedLength && left.Length == right.Length &&
 		left.ErrorPlaceholder == right.ErrorPlaceholder &&
@@ -1008,6 +1051,15 @@ func anonymousTupleTerm(term Type, spec pendingFunctionType) Type {
 
 func materializeFunctionStructured(structured *pendingFunctionStructured, memberID func(pendingFunctionType) TypeID) Type {
 	typ := Type{Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, ErrorPlaceholder: structured.errorPlaceholder, Origin: structured.origin}
+	if structured.kind == TypeCallable {
+		sig := &CallableSignature{Effect: structured.effect}
+		for i, name := range structured.elementNames {
+			sig.Parameters = append(sig.Parameters, FunctionParameter{Name: name, Type: memberID(structured.members[i])})
+		}
+		sig.Result = memberID(structured.members[len(structured.elementNames)])
+		typ.Callable = sig
+		return typ
+	}
 	if structured.member != nil {
 		typ.Element = memberID(*structured.member)
 		return typ

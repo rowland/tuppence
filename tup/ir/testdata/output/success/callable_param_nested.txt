@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+consume = fn(x: Int) Int { x }
+run = fn(f: fn(Int) Int, x: Int) Int { consume(f(x)) }
+# => step 1: invoke parameter f(Int) -> Int
+# => consume(step 1) -> Int

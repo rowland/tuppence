@@ -45,6 +45,9 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bo
 	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
 		return 0, false
 	}
+	if child.Indirect != nil {
+		return child.Indirect.Result, false
+	}
 	candidates := p.FindCallCandidatesWithResolution(child)
 	if candidates.OverloadAmbiguity != nil || len(candidates.Functions) != 1 {
 		return 0, false
@@ -67,7 +70,7 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bo
 		return fn.Result, false
 	}
 	for _, arg := range child.Arguments {
-		if arg.Array != nil || arg.FromCall.Valid() {
+		if arg.Callback != nil || arg.Array != nil || arg.FromCall.Valid() {
 			return fn.Result, false
 		}
 	}

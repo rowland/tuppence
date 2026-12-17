@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+result = fn(n: Int) Int {
+    add = n
+    apply(n) { it + n }
+}

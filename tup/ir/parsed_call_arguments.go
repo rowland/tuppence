@@ -191,6 +191,16 @@ func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin
 	if o := parsedFunctionOriginNode(node, p.SourceFiles); o.Valid() {
 		exprOrigin = o
 	}
+	// A callable argument may depend on its expected signature. Reuse the
+	// checked child instead of trying to resolve its bare references again.
+	if a, ok := p.nestedArrayArgument(scope, node); ok && a.FromCall.Valid() {
+		return a, true
+	}
+	if qualifier == "" {
+		if _, ok := p.parameterCallee(enclosing, name); ok {
+			return CallArgument{}, false
+		}
+	}
 	arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, exprOrigin, node.Arguments, enclosing)
 	if !argsOK || curry {
 		return CallArgument{}, false
@@ -198,12 +208,8 @@ func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin
 	call := CallExpr{
 		Scope: scope, Qualifier: qualifier, Name: name, Arguments: arguments, Origin: exprOrigin,
 	}
-	if node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0 {
-		selectors, diagnostic := p.overloadSelectorsForASTCall(scope, node, p.SourceFiles)
-		if diagnostic != nil {
-			return CallArgument{}, false
-		}
-		call.SelectorTypes = selectors
+	if diagnostic := applyASTCallSiteSelectors(p, scope, node, p.SourceFiles, &call); diagnostic != nil {
+		return CallArgument{}, false
 	}
 	result := p.FindCallCandidatesWithResolution(call)
 	if result.OverloadAmbiguity != nil {
@@ -258,7 +264,7 @@ func (p IndexedProgram) parameterTypeOfEnclosingFunction(enclosing FunctionID, n
 	if index < 0 {
 		return 0, false
 	}
-	typ := fn.Parameters[index].Type
+	typ := fn.Parameters[index].bindingType()
 	return typ, typ.Valid()
 }
 
@@ -271,7 +277,8 @@ func (p IndexedProgram) parameterTypeAtCallScope(scope ScopeID, name string) (Ty
 		seen[current.ID] = true
 		if fn, ok := p.bodyScopeFunction(current); ok {
 			if index := namedParameterIndex(fn.Parameters, name); index >= 0 {
-				return fn.Parameters[index].Type, fn.Parameters[index].Type.Valid()
+				typ := fn.Parameters[index].bindingType()
+				return typ, typ.Valid()
 			}
 		}
 	}

@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Pair = type(a: Int, b: Int)
+# => Pair: a: Int, b: Int
+One = fn(Pair) Int
+Two = fn(Int, Int) Int
+choose[Int, One] = fn(f: One) Int { 0 }
+choose[Int, Two] = fn(f: Two) Int { 1 }
+use = fn() Int { choose() { it.a } }
+# => choose(closure[Pair] One returns it.0) -> Int

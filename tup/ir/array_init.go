@@ -316,7 +316,7 @@ func (p IndexedProgram) validArrayElement(fn Function, e ArrayElement, target Ty
 		if e.Fields != nil || e.Nested != nil || e.Literal != 0 || e.Text != "" || e.Constructor.Valid() {
 			return false
 		}
-		g := generatorChecker{arrayBuilder: arrayBuilder{p: &p, scope: scope, cache: cache}, fn: fn}
+		g := scalarChecker{arrayBuilder: arrayBuilder{p: &p, scope: scope, cache: cache}, fn: fn}
 		return g.validate(e.Computation, e.Origin) == e.Type
 	}
 	if e.Nested != nil {

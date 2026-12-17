@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+result = fn(n: Int) Int {
+    apply(n) {
+        saved = it
+        if it < 0 { return saved }
+        it
+    }
+}

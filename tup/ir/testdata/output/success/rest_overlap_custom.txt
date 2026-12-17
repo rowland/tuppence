@@ -1,0 +1,17 @@
+Int = type(internal.I64)
+Bag = type(items: []Int)
+# => Bag: items: []Int
+Bag.new[Bag, Int] = fn(item: Int) Bag { Bag([item]) }
+# => Bag([]Int) -> Bag; generated constructor
+Bag.new[Bag, ...Int] = fn(args: ...Int) Bag { Bag([]) }
+# => Bag([]Int) -> Bag; generated constructor
+zero = fn() Bag { Bag() }
+# => Bag() -> Bag; rest args: 0; overload on line 4
+one = fn(x: Int) Bag { Bag(x) }
+# => Bag(Int) -> Bag; overload on line 3
+explicit = fn(x: Int) Bag { Bag.new(x) }
+# => Bag.new(Int) -> Bag; overload on line 3
+many = fn(x: Int) Bag { Bag.new(x, x) }
+# => Bag.new(Int, Int) -> Bag; rest args: 2; slots: args, args; overload on line 4
+short_many = fn(x: Int) Bag { Bag(x, x) }
+# => Bag(Int, Int) -> Bag; rest args: 2; slots: args, args; overload on line 4

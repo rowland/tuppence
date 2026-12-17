@@ -27,9 +27,9 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=DUPLICATE_OVERLOAD_SELECTORS message=overload "pick" has the same selector signature as another overload in this scope origin_file=1 origin_path=main.tup origin_start=25 origin_end=29 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
-  severity=3 code=DUPLICATE_OVERLOAD_SELECTORS message=overload "pick" has the same selector signature as another overload in this scope origin_file=1 origin_path=main.tup origin_start=59 origin_end=63 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=OVERLOAD_SELECTORS_REQUIRED message=overload "pick" requires explicit selector types to distinguish it from other overloads origin_file=1 origin_path=main.tup origin_start=25 origin_end=29 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=OVERLOAD_SELECTORS_REQUIRED message=overload "pick" requires explicit selector types to distinguish it from other overloads origin_file=1 origin_path=main.tup origin_start=59 origin_end=63 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:2:1: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "pick" has the same selector signature as another overload in this scope
-main.tup:3:1: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "pick" has the same selector signature as another overload in this scope
+main.tup:2:1: error[OVERLOAD_SELECTORS_REQUIRED]: overload "pick" requires explicit selector types to distinguish it from other overloads
+main.tup:3:1: error[OVERLOAD_SELECTORS_REQUIRED]: overload "pick" requires explicit selector types to distinguish it from other overloads

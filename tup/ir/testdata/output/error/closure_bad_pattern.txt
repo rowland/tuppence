@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Pair = type(a: Int, b: Int)
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+bad = fn(p: Pair) Int { use(p) { |(wrong)| it.a } }
+# => main.tup:4:25: error[CLOSURE_SIGNATURE]: no unique matching trailing callable signature

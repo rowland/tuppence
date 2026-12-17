@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply = fn(xs: ...Int, transform: Transform) Int { 0 }
+bad = fn(x: Int) Int { apply(x, x) }
+# => main.tup:4:24: error[REST_CALL_UNRESOLVED]: no applicable overload accepts the rest arguments

@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+result = fn(flag: Bool) Int {
+    apply(3) {
+        if it < 0 { return 0 }
+        flag
+        # => main.tup:8:9: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type
+    }
+}

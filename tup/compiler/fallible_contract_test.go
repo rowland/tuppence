@@ -56,16 +56,6 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 			t.Fatal(err)
 		}
 		src := string(data)
-		// Isolate provider resolution from the still-unchecked formatter tail.
-		if filepath.Base(path) == "core-numeric.tup" {
-			prefix, _, ok := strings.Cut(src, "        (acc << b,")
-			if !ok {
-				t.Fatal("missing formatter boundary")
-			}
-			// Retain the actual initializer, condition and destructuring. The
-			// simplified step exercises the carried types, not byte extraction.
-			src = prefix + "        (acc, n / base)\n    }\n    digits\n}\n"
-		}
 		callers += strings.Count(src, "format_int(x, base)")
 		files[filepath.Base(path)] = src
 	}
@@ -88,10 +78,10 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		if decl.Name != "format_int" {
 			continue
 		}
-		if len(fn.OpenCalls) != 5 {
+		if len(fn.OpenCalls) != 10 {
 			t.Fatal(fn.OpenCalls)
 		}
-		for i, name := range []string{"max_digits", "mod", "abs", "int", "index"} {
+		for i, name := range []string{"max_digits", "mod", "abs", "int", "index", "shl", "new", "index", "shl", "new"} {
 			if fn.OpenCalls[i].Name != name {
 				t.Fatal(fn.OpenCalls)
 			}
@@ -105,6 +95,28 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		result, _ := p.Types.Find(provider.Result)
 		if !ok || !result.ErrorPlaceholder || len(result.Elements) != 1 || result.Elements[0] != idx.Result {
 			t.Fatal(provider)
+		}
+		for _, i := range []int{4, 7} {
+			read, appendByte, wrap := fn.OpenCalls[i], fn.OpenCalls[i+1], fn.OpenCalls[i+2]
+			a, found := p.Types.Find(appendByte.Result)
+			if !found || a.FixedLength || a.Element != idx.Result || read.Callee != idx.Callee || !read.IndexFallback || read.Result != a.Element || len(appendByte.Arguments) != 2 || appendByte.Arguments[0] != a.ID || appendByte.Arguments[1] != a.Element || wrap.Qualifier != "String" || !wrap.Callee.Valid() || wrap.Result != fn.Result || len(wrap.Arguments) != 1 || wrap.Arguments[0] != a.ID {
+				t.Fatal(read, appendByte, wrap)
+			}
+		}
+		shift, wrap := &fn.OpenCalls[5], &fn.OpenCalls[6]
+		element := shift.Arguments[1]
+		shift.Arguments[1] = word
+		if p.Valid() {
+			t.Fatal("accepted an unrelated array element")
+		}
+		shift.Arguments[1] = element
+		wrap.Qualifier = ""
+		if p.Valid() {
+			t.Fatal("lost constructor owner")
+		}
+		wrap.Qualifier = "String"
+		if !p.Valid() {
+			t.Fatal("failed to restore formatter")
 		}
 		helperChecked = true
 	}

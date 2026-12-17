@@ -336,14 +336,41 @@ linked design/audit before choosing an answer.
       runtime identity; resolve swizzled-name encoding, collisions, emission and
       deduplication without conflating symbol names with specialization keys.
 - [ ] Decide callable compatibility for parameter names, defaults, rest members, and function references.
-- [ ] A3z: Preserve rest markers in private and exported signatures. Support
-  `...T` in declaration and call selectors, distinct from `T` and `[]T`.
-- [ ] Match zero, one and many rest arguments, reserving a trailing callable
-  when present. Prefer applicable fixed arity within the winning lookup
-  location and tier. Verify both declaration orders, ordinary calls, generated
-  and user-defined `new`, explicit selection and a higher-tier rest candidate.
-  Replace `rest_overlap_*` and `TestRestOverlapEvidence` expectations as each
-  case is implemented; assert actual candidate identity, not just diagnostics.
+- [x] A3z: Preserve final concrete rest in private and explicit-result exported
+  signatures. Distinguish `...T` selectors from `T` and `[]T`. Record ordered
+  pack plans and select applicable same-tier fixed arity first. See
+  `rest_overlap_*`, `TestRestOverlapEvidence` and `TestRestCallPlans`.
+- [x] Reserve one trailing callable for concrete signatures; check named and
+  inline callback types, function references and parameter-returning blocks.
+  See `rest_tail_*` and `TestRestTailPlans`.
+- [x] Check pure scalar rest callback expressions and enclosing parameter
+  references. See `rest_expr_*` and `TestRestExpressionEvidence`.
+- [x] Share scalar specialization between named generic references and trailing
+  blocks on concrete ordinary and rest calls. Replace the rest-only projection
+  and expression paths. Compare `closure_equivalent`, `closure_missing_operator`,
+  `closure_missing_named`, `closure_capture`, and `TestClosureSpecializations`.
+- [x] Bind `it` independently of explicit binders for single inputs and
+  projections of multiple inputs. Compare one tuple with two arguments,
+  renaming, ignored fields, out-of-range projections, ambiguity and fixed
+  priority in `closure_*`. Reject tuple selectors on an array.
+- [ ] Materialize whole multiple/empty input values when needed, check array
+  indexing and rest patterns, and extend beyond pure scalar expressions to
+  calls, including `examples/functions.tup`'s `people.each()` and effects.
+- [x] Check direct scalar guards and lexical `it` in named and anonymous
+  specializations. Retain enclosing scalar assignment versions and immutable
+  body locals (`closure_flow_*`, `TestClosureFlow`).
+- [ ] Extend to branch-local statements, nested callable literals, general
+  control flow and both loop/closure nesting orders. Only a function sets a
+  return target.
+- [x] Check concrete callable parameter invocation, explicit references and
+  nested calls (`callable_param_*`, `TestParameterCallPlans`).
+- [ ] Extend to open generic signatures, inferred exports, mutable body locals
+  and captures of call results through the shared function path. Cover constructor
+  callbacks and partial application. Extend named generic specialization to
+  field requirements, open calls and more general overload competition.
+- [ ] Check generic and inferred-result exports,
+  and extend packed binding handling beyond direct argument references.
+  Keep semantic plans distinct from runtime pack allocation and cleanup.
 - [ ] Decide overload ranking for union parameters, generic candidates, structural adaptation, and mixed specificity.
 - [ ] Decide expected-result selection, implicit conversion boundaries, and finite-union dispatch limits.
 - [ ] Decide initial effect/divergence/panic policy for optimization and cleanup eligibility.

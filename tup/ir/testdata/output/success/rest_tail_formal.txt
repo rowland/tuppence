@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply = fn(xs: ...Int, transform: Transform) Int { 0 }
+zero = fn(f: Transform) Int { apply(f) }
+# => apply(Transform) -> Int; rest xs: 0; slots: transform; overload on line 3
+many = fn(x: Int, f: Transform) Int { apply(x, x, f) }
+# => apply(Int, Int, Transform) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 3
+named = fn(x: Int, f: Transform) Int { apply(x, transform: f) }
+# => apply(Int, transform: Transform) -> Int; rest xs: 1; overload on line 3

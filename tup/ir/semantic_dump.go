@@ -33,6 +33,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("types:\n")
 	for _, typ := range p.Types {
 		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d default_constructor=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.DefaultConstructor, typ.Element, typ.Elements, typ.ErrorPlaceholder, typ.FixedLength, typ.Length)
+		if typ.Kind == TypeCallable {
+			fmt.Fprintf(&out, " signature=%+v", *typ.Callable)
+		}
 		if typ.Application != nil {
 			fmt.Fprintf(&out, " application=%d%v", typ.Application.Base, typ.Application.Arguments)
 		}
@@ -149,6 +152,9 @@ func (p IndexedProgram) Dump() string {
 			if i > 0 {
 				out.WriteByte(' ')
 			}
+			if parameter.Rest {
+				fmt.Fprintf(&out, "...pack=%d", parameter.RestArray)
+			}
 			fmt.Fprintf(&out, "{%q %d storage=%d default=%d}", parameter.Name, parameter.Type, parameter.Storage, parameter.Default)
 		}
 		fmt.Fprintf(&out, "] result=%d result_pending=%t effect=%d generic=%t generated_constructor=%t overload_selectors=%v generic_parameters=%v any=%t cast=%t storage=%d", function.Result, function.ResultPending, function.Effect, function.Generic, function.GeneratedConstructor, function.OverloadSelectors, function.GenericParameters, function.Any, function.Cast, function.Storage)
@@ -240,6 +246,9 @@ func (p IndexedProgram) Dump() string {
 		}
 		out.WriteByte('\n')
 		for _, edge := range function.OpenCalls {
+			if edge.Qualifier != "" {
+				fmt.Fprintf(&out, "    constructor_owner=%s\n", edge.Qualifier)
+			}
 			fmt.Fprintf(&out, "    open_call name=%s callee=%d ufcs=%t index_fallback=%t type_argument=%d arguments=%v result=%d origin_file=%d origin_start=%d origin_end=%d\n", edge.Name, edge.Callee, edge.UFCS, edge.IndexFallback, edge.TypeArgument, edge.Arguments, edge.Result, edge.Origin.Primary.File, edge.Origin.Primary.Start, edge.Origin.Primary.End)
 		}
 		for _, requirement := range function.Requirements {
@@ -314,6 +323,9 @@ func (p IndexedProgram) Dump() string {
 		if call.Constructed.Valid() {
 			fmt.Fprintf(&out, " constructed=%d", call.Constructed)
 		}
+		if c := call.Indirect; c != nil {
+			fmt.Fprintf(&out, "  parameter_call owner=%d slot=%d type=%d result=%d\n", c.Owner, c.Position, c.Type, c.Result)
+		}
 		if c := call.Indexed; c != nil {
 			fmt.Fprintf(&out, "  indexed_call owner=%d array=%d key=%s element=%d result=%d\n", c.Owner, c.Array, c.Key, c.Element, c.Result)
 		}
@@ -333,6 +345,36 @@ func (p IndexedProgram) Dump() string {
 				span := literal.Origin.Primary
 				fmt.Fprintf(&out, ":integer=%q:sign=%d:base=%d:magnitude=%x:literal_origin_file=%d:literal_origin_start=%d:literal_origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)
 			}
+			if argument.Callback != nil {
+				cb := argument.Callback
+				if e := cb.Expression; e != nil {
+					fmt.Fprintf(&out, ":specialization owner=%d definition=%d site=%d:%d..%d types=%v parameters=%q fields=%q", e.Owner, e.Definition, e.Site.Primary.File, e.Site.Primary.Start, e.Site.Primary.End, e.TypeArguments, e.Parameters, e.Fields)
+					if len(e.CaptureSites) != 0 {
+						fmt.Fprintf(&out, " capture_sites=%v", e.CaptureSites)
+					}
+					out.WriteString(" body=")
+					for _, group := range []struct {
+						label string
+						items []ScalarStatement
+					}{{"capture", e.Captures}, {"stmt", e.Flow}} {
+						for _, item := range group.items {
+							fmt.Fprintf(&out, "%s:%s@%d..%d=", group.label, item.Name, item.Site.Primary.Start, item.Site.Primary.End)
+							if item.Mutable {
+								out.WriteString("mut ")
+							}
+							dumpArraySteps(&out, item.Value)
+							if len(item.Return) != 0 {
+								out.WriteString(" return=")
+								dumpArraySteps(&out, item.Return)
+							}
+							out.WriteString("; ")
+						}
+					}
+					dumpArraySteps(&out, e.Body)
+				} else {
+					fmt.Fprintf(&out, ":callback={Function:%d Name:%s}", cb.Function, cb.Name)
+				}
+			}
 			if argument.FromCall.Valid() {
 				fmt.Fprintf(&out, ":from_call=%d", argument.FromCall)
 			}
@@ -350,6 +392,9 @@ func (p IndexedProgram) Dump() string {
 			}
 		}
 		out.WriteString("]")
+		if call.SelectorRest != 0 {
+			fmt.Fprintf(&out, " rest_selector=%d", call.SelectorRest)
+		}
 		if call.Shorthand {
 			out.WriteString(" shorthand=true")
 		}
@@ -438,6 +483,14 @@ func dumpArraySteps(out *strings.Builder, steps []ArrayStep) {
 		switch {
 		case s.Literal != nil:
 			dumpArrayElement(out, *s.Literal)
+		case s.BranchIt:
+			fmt.Fprintf(out, " guard-it:%d", s.Type)
+		case s.InputMember != 0 && s.Parameter != "":
+			fmt.Fprintf(out, " %s@%d.%d:%d", s.Parameter, s.Binding, s.InputMember-1, s.Type)
+		case s.Binding != 0:
+			fmt.Fprintf(out, " local:%s@%d:%d", s.Parameter, s.Binding, s.Type)
+		case s.InputMember != 0:
+			fmt.Fprintf(out, " it.%d:%d", s.InputMember-1, s.Type)
 		case s.Index:
 			fmt.Fprintf(out, " index:%d", s.Type)
 		case s.Parameter != "":

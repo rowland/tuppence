@@ -1,0 +1,15 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+result = fn(n: Int) Int {
+    apply(n) {
+        # => apply(Int, closure[Int] fn(Int) Int: if lt?(it, 0) return 1; a = it; if lt?(a, 5) return a; return it) -> Int
+        if it < 0 { return 1 }
+        a = it
+        if a < 5 { return a }
+        it
+    }
+}

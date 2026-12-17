@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply = fn(xs: ...Int, transform: Transform) Int { 0 }
+zero = fn(f: Transform) Int { apply(f) }
+many = fn(x: Int, f: Transform) Int { apply(x, x, f) }
+named = fn(x: Int, f: Transform) Int { apply(x, transform: f) }

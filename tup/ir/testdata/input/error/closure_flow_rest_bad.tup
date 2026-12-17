@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+apply = fn(xs: ...Int, f: fn(Int) Int) Int { 1 }
+result = fn() Int {
+    apply(1) {
+        v = mut it
+        v
+    }
+}

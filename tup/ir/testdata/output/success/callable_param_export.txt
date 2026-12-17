@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+apply: fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+# => internal.mul(a: I64, b: I64) -> I64
+double = fn(x: Int) Int { x * 2 }
+result = fn() Int { apply(transform: double, value: 3) }
+# => apply(transform: double: fn(Int) Int, value: literal) -> Int; slots: transform, value

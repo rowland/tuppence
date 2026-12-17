@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+pick[Int, Int] = fn(item: Int) Int { item }
+pick[Int, ...Int] = fn(args: ...Int) Int { 0 }
+forced = fn(x: Int) Int { pick[Int, ...Int](x) }
+# => pick(Int) -> Int; rest args: 1; overload on line 3
+fixed = fn(x: Int) Int { pick[Int, Int](x) }
+# => pick(Int) -> Int; overload on line 2

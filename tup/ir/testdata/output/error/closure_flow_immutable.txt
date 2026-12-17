@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+result = fn(n: Int) Int {
+    bias = n
+    bias = 1
+    apply(n) { bias }
+    # => main.tup:6:16: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type
+}

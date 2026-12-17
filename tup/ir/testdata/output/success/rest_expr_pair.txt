@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+# => internal.mul(a: I64, b: I64) -> I64
+apply = fn(xs: ...Int, transform: fn(Int, Int) Int) Int { 0 }
+use = fn() Int { apply() { |x, y| y * x } }
+# => apply(closure[Int, Int] fn(Int, Int) Int returns mul($2, $1)) -> Int; rest xs: 0; slots: transform; overload on line 3

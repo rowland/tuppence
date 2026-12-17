@@ -142,7 +142,7 @@ func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
 
 func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 	result := CallCandidateResult{Call: call}
-	if call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		return result
 	}
 	bestDistance := int(^uint(0) >> 1)
@@ -215,11 +215,12 @@ candidates:
 			result.GenericBindings = append(result.GenericBindings, candidate)
 		}
 	}
+	result.Functions = p.preferFixed(call, result.Functions)
 	if !call.Curry {
 		hasExactArity := false
 		for _, id := range result.Functions {
 			function, _ := p.Functions.Find(id)
-			if len(function.Parameters) == len(call.Arguments) {
+			if !function.hasRest() && len(function.Parameters) == len(call.Arguments) {
 				hasExactArity = true
 				break
 			}
@@ -227,7 +228,7 @@ candidates:
 		if hasExactArity {
 			result.Functions = slices.DeleteFunc(result.Functions, func(id FunctionID) bool {
 				function, _ := p.Functions.Find(id)
-				return len(function.Parameters) != len(call.Arguments)
+				return !function.hasRest() && len(function.Parameters) != len(call.Arguments)
 			})
 		}
 	}
@@ -528,13 +529,14 @@ func matchCallArguments(call CallExpr, parameters []FunctionParameter, match fun
 
 // mapCallArgumentSlots visits each actual argument in source order, with its formal slot.
 func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit func(CallArgument, int) bool) bool {
-	if len(call.Arguments) > len(parameters) {
+	rest := restSlot(parameters)
+	if rest < 0 && len(call.Arguments) > len(parameters) {
 		return false
 	}
 	matched := make([]bool, len(parameters))
 	positional := 0
 	labeled := false
-	for _, argument := range call.Arguments {
+	for actual, argument := range call.Arguments {
 		if argument.Ordinal != nil && argument.Name != "" {
 			return false
 		}
@@ -548,6 +550,16 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 			index = *argument.Ordinal
 		} else if argument.Name != "" {
 			index = namedParameterIndex(parameters, argument.Name)
+		} else if rest >= 0 && positional == rest && rest+1 < len(parameters) && actual == len(call.Arguments)-1 && !call.Curry {
+			// The required callable is outside the pack. A labeled tail instead
+			// goes through normal slot lookup, leaving every positional item in xs.
+			index = rest + 1
+		} else if rest >= 0 && positional == rest {
+			if !visit(argument, positional) {
+				return false
+			}
+			matched[positional] = true
+			continue
 		} else {
 			positional++
 		}
@@ -558,7 +570,7 @@ func mapCallArgumentSlots(call CallExpr, parameters []FunctionParameter, visit f
 	}
 	if !call.Curry {
 		for index, parameter := range parameters {
-			if !matched[index] && !parameter.Default.Valid() {
+			if !matched[index] && !parameter.Rest && !parameter.Default.Valid() {
 				return false
 			}
 		}

@@ -1,0 +1,19 @@
+@bool
+Bool = type(internal.BOOL)
+@bool
+Wrong = type(internal.I64)
+# => main.tup:4:1: error[TRUTH_PREDICATE_REQUIRED]: @bool requires one pure true? overload taking this type and returning Bool
+true?[Bool, Bool] = fn(b: Bool) Bool { b }
+true?[Wrong, Wrong] = fn(w: Wrong) Wrong { w }
+@bool
+Missing = type()
+# => main.tup:8:15: error[TRUTH_PREDICATE_REQUIRED]: @bool requires one pure true? overload taking this type and returning Bool
+Ordered[a] = contract(
+    lt?[a] = fn(a, a) Bool
+)
+smaller[t: Ordered] = fn(x: t, y: t) t {
+    before = x < y
+    if before { return before }
+    # => main.tup:14:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: guard must return the declared result type
+    y
+}

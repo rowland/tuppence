@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+pick = fn(head: Int, extra: ...Int) Int { head }
+one = fn(x: Int) Int { pick(x) }
+# => pick(Int) -> Int; rest extra: 0; overload on line 2
+many = fn(x: Int) Int { pick(x, x) }
+# => pick(Int, Int) -> Int; rest extra: 1; overload on line 2

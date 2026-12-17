@@ -1,0 +1,20 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+Digits[a] = contract(
+    eq?[a] = fn(a,a) Bool
+    div[a] = fn(a,Int) a
+)
+reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
+    # => requires eq?(t, t) Bool
+    # => requires div(t, Int) t
+    result, _ = for acc, n = (array(Byte, base), x); n != x {
+        (shl(acc, b), n / base)
+        # => array shl([]Byte, Byte) -> []Byte
+    }
+    String(result)
+    # => construct String.new([]Byte) -> String
+}
+shl = fn(a: []Byte, b: Int) Int { b }

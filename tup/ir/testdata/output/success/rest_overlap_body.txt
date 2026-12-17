@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+consume = fn(xs: []Int) Int { 1 }
+pick = fn(args: ...Int) Int { consume(args) }
+# => consume([]Int) -> Int
+use = fn(x: Int) Int { pick(x, x) }
+# => pick(Int, Int) -> Int; rest args: 2; slots: args, args; overload on line 3

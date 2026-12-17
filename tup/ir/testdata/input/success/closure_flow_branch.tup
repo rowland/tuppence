@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+check = fn(f: fn(Int) Bool) Bool { f(1) }
+result = fn(flag: Bool) Bool {
+    check() {
+        if it < 0 { return it }
+        flag
+    }
+}

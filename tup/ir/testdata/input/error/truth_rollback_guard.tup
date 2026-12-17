@@ -1,0 +1,16 @@
+@bool
+Bool = type(internal.BOOL)
+@bool
+Wrong = type(internal.I64)
+true?[Bool, Bool] = fn(b: Bool) Bool { b }
+true?[Wrong, Wrong] = fn(w: Wrong) Wrong { w }
+@bool
+Missing = type()
+Ordered[a] = contract(
+    lt?[a] = fn(a, a) Bool
+)
+smaller[t: Ordered] = fn(x: t, y: t) t {
+    before = x < y
+    if before { return before }
+    y
+}

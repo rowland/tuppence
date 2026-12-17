@@ -19,11 +19,12 @@ const (
 	TypeAny
 	TypeGenericParameter // A compile-time term owned by a function or type declaration.
 	TypeProjectionTerm   // Anonymous intermediate result of a field requirement.
+	TypeCallable         // Inline function signature; named callable types remain nominal.
 )
 
 // Valid reports whether the type kind is recognized.
 func (k TypeKind) Valid() bool {
-	return k >= TypeNominal && k <= TypeProjectionTerm
+	return k >= TypeNominal && k <= TypeCallable
 }
 
 // StorageKind identifies backend-relevant representation characteristics, not
@@ -123,7 +124,10 @@ func (t Type) Valid() bool {
 	if t.Kind == TypeNilable {
 		return strings.TrimSpace(t.Name) == "" && t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
-	if t.Kind == TypeAny {
+	if t.Kind == TypeCallable && (t.Callable == nil || t.DefaultConstructor != 0) {
+		return false
+	}
+	if t.Kind == TypeAny || t.Kind == TypeCallable {
 		return strings.TrimSpace(t.Name) == "" && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
 	if t.Kind == TypeGenericParameter {

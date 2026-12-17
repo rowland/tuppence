@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Other = type()
+pick = fn(args: ...Int) Int { 0 }
+bad = fn(x: Int, y: Other) Int { pick(x, y) }
+# => main.tup:4:34: error[REST_CALL_UNRESOLVED]: no applicable overload accepts the rest arguments

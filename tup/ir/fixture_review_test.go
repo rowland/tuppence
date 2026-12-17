@@ -23,16 +23,14 @@ func TestReviewShowsExitTypesAtSource(t *testing.T) {
 	}
 }
 
-// Characterize the current rest-parameter gap, not a language rule.
-// Replace these expectations when rest arguments are actually matched.
 func TestRestOverlapEvidence(t *testing.T) {
-	for name, one := range map[string]string{"alone": "pick(Int) -> Int", "export": "pick(Int); no matching candidate"} {
+	for _, name := range []string{"alone", "export"} {
 		data, err := os.ReadFile("testdata/output/success/rest_overlap_" + name + ".txt")
 		if err != nil {
 			t.Fatal(err)
 		}
-		for _, want := range []string{"pick(); no matching candidate", one, "pick(Int, Int); no matching candidate"} {
-			if !strings.Contains(string(data), "# => "+want+"\n") {
+		for _, want := range []string{"pick() -> Int; rest args: 0", "pick(Int) -> Int; rest args: 1", "pick(Int, Int) -> Int; rest args: 2"} {
+			if !strings.Contains(string(data), "# => "+want) {
 				t.Errorf("%s: missing %q", name, want)
 			}
 		}
@@ -206,6 +204,16 @@ func (r reviewFile) typeName(id TypeID, seen map[TypeID]bool) string {
 	seen[id] = true
 	defer delete(seen, id)
 	switch t.Kind {
+	case TypeCallable:
+		var args []string
+		for _, a := range t.Callable.Parameters {
+			args = append(args, r.typeName(a.Type, seen))
+		}
+		kind := "fn"
+		if t.Callable.Effect == Effectful {
+			kind = "fx"
+		}
+		return kind + "(" + strings.Join(args, ", ") + ") " + r.typeName(t.Callable.Result, seen)
 	case TypeArray, TypeNilable:
 		elem := r.typeName(t.Element, seen)
 		if e, _ := r.Types.Find(t.Element); e.Kind == TypeUnion {
@@ -443,8 +451,14 @@ func (r reviewFile) annotate() {
 		}
 		for _, edge := range fn.OpenCalls {
 			kind := "requires "
+			if !edge.UFCS && !edge.Callee.Valid() && (edge.Name == "shl" || edge.Name == "shr") {
+				kind = "array "
+			}
 			if edge.Callee.Valid() {
 				kind = "helper "
+			}
+			if edge.Qualifier != "" {
+				kind = "construct " + edge.Qualifier + "."
 			}
 			text := kind + edge.Name + "(" + r.types(edge.Arguments) + ") -> " + r.typ(edge.Result)
 			if edge.IndexFallback {
@@ -532,6 +546,17 @@ func (r reviewFile) annotate() {
 		var args []string
 		for _, a := range c.Arguments {
 			text := r.typ(a.Type)
+			if cb := a.Callback; cb != nil {
+				if cb.Function.Valid() {
+					text = cb.Name + ": " + text
+				} else if e := cb.Expression; e != nil {
+					name := "closure"
+					if cb.Name != "" {
+						name = cb.Name
+					}
+					text = name + "[" + r.types(e.TypeArguments) + "] " + text + r.callbackBody(e)
+				}
+			}
 			if a.Literal.Valid() {
 				text = "literal"
 			}
@@ -548,6 +573,14 @@ func (r reviewFile) annotate() {
 			args = append(args, text)
 		}
 		name := callLabel(c)
+		if callee := c.Indirect; callee != nil {
+			text := "invoke parameter " + name + "(" + strings.Join(args, ", ") + ") -> " + r.typ(callee.Result)
+			if step := nested[c.ID]; step != "" {
+				text = step + ": " + text
+			}
+			r.note(c.Origin.Primary, text)
+			continue
+		}
 		if idx := c.Indexed; idx != nil {
 			key := idx.Key
 			if idx.KeyArgument.Type.Valid() {
@@ -582,7 +615,15 @@ func (r reviewFile) annotate() {
 		}
 		if len(result.Functions) == 1 {
 			text += r.callSlots(c, result.Functions[0])
-			if c.Name == "new" && c.Qualifier != "" {
+			if r.visibleRest(c) {
+				if fn, ok := r.Functions.Find(result.Functions[0]); ok && fn.Origin.Primary.File == r.file {
+					if fn.GeneratedConstructor {
+						text += "; generated constructor"
+					} else {
+						text += fmt.Sprintf("; overload on line %d", r.line(fn.Origin.Primary.Start)+1)
+					}
+				}
+			} else if c.Name == "new" && c.Qualifier != "" {
 				if fn, ok := r.Functions.Find(result.Functions[0]); ok && !fn.GeneratedConstructor && !fn.Storage.Valid() && fn.Origin.Primary.File == r.file {
 					text += fmt.Sprintf("; overload on line %d", r.line(fn.Origin.Primary.Start)+1)
 				}
@@ -691,8 +732,11 @@ func (r reviewFile) callSlots(c CallExpr, id FunctionID) string {
 		defaults = append(defaults, slot(d.Parameter))
 	}
 	text := ""
+	if plan.Rest != nil {
+		text = fmt.Sprintf("; rest %s: %d", slot(plan.Rest.Parameter), plan.Rest.Count)
+	}
 	if reordered {
-		text = "; slots: " + strings.Join(slots, ", ")
+		text += "; slots: " + strings.Join(slots, ", ")
 	}
 	if len(views) > 0 {
 		text += "; slice " + strings.Join(views, ", ")
@@ -731,3 +775,64 @@ func (r reviewFile) tailPos(at Span) uint32 {
 }
 
 func (r reviewFile) endLine(at Span) int { return r.line(r.tailPos(at)) }
+func (r reviewFile) callbackBody(e *ScalarSpecialization) string {
+	var parts []string
+	for _, item := range e.Captures {
+		parts = append(parts, fmt.Sprintf("%s from line %d", item.Name, r.line(item.Site.Primary.Start)+1))
+	}
+	for _, item := range e.Flow {
+		value := r.scalarValue(e, item.Value)
+		if item.Name != "" {
+			parts = append(parts, item.Name+" = "+value)
+		} else {
+			parts = append(parts, "if "+value+" return "+r.scalarValue(e, item.Return))
+		}
+	}
+	if len(parts) == 0 {
+		return " returns " + r.scalarValue(e, e.Body)
+	}
+	parts = append(parts, "return "+r.scalarValue(e, e.Body))
+	return ": " + strings.Join(parts, "; ")
+}
+func (r reviewFile) scalarValue(e *ScalarSpecialization, code []ArrayStep) string {
+	var stack []string
+	for _, step := range code {
+		var value string
+		switch {
+		case step.Literal != nil:
+			value = step.Literal.Text
+		case step.BranchIt:
+			value = "guard it"
+		case step.InputMember != 0 && step.Parameter != "":
+			value = fmt.Sprintf("%s.%d", step.Parameter, step.InputMember-1)
+		case step.Binding != 0:
+			value = step.Parameter
+			if step.Binding < e.Site.Primary.Start {
+				value = fmt.Sprintf("%s@%d", value, r.line(step.Binding)+1)
+			}
+		case step.InputMember != 0:
+			value = fmt.Sprintf("it.%d", step.InputMember-1)
+		case step.Parameter != "":
+			value = "capture " + step.Parameter
+			for i, name := range e.Fields {
+				if name == step.Parameter {
+					value = fmt.Sprintf("it.%d", i)
+				}
+			}
+			if step.Parameter == "it" {
+				value = "it"
+			}
+			for i, name := range e.Parameters {
+				if name == step.Parameter {
+					value = fmt.Sprintf("$%d", i+1)
+				}
+			}
+		default:
+			n := len(stack)
+			value = step.Operator + "(" + stack[n-2] + ", " + stack[n-1] + ")"
+			stack = stack[:n-2]
+		}
+		stack = append(stack, value)
+	}
+	return stack[0]
+}

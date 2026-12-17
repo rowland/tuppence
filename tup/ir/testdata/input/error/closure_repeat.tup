@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Other = type()
+run = fn(f: fn(Int, Other) Int) Int { 0 }
+first[t] = fn(a: t, b: t) t { a }
+bad = fn() Int { run(first) }

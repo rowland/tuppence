@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+double[t] = fn(x: t) _ { x * 2 }
+bad = fn() Int { apply(3, double) }
+# => main.tup:4:18: error[CALLABLE_REFERENCE]: expected a unique compatible function reference

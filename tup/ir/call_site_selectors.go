@@ -8,26 +8,38 @@ import (
 
 // resolveCallSiteOverloadSelectors resolves call-site bracket types at the call's scope.
 // Selectors are return-first overload prefixes (not generic binder declarations).
-func (p IndexedProgram) resolveCallSiteOverloadSelectors(scope ScopeID, selectors []ast.FunctionParameterType, origin Origin, files SourceFileTable) ([]TypeID, *Diagnostic) {
+func (p IndexedProgram) resolveCallSiteOverloadSelectors(scope ScopeID, selectors []ast.FunctionParameterType, origin Origin, files SourceFileTable) ([]TypeID, int, *Diagnostic) {
 	if len(selectors) == 0 {
-		return nil, nil
+		return nil, 0, nil
 	}
 	resolved := make([]TypeID, 0, len(selectors))
-	for _, selector := range selectors {
-		nodeOrigin := origin
-		if selector != nil {
-			nodeOrigin = parsedFunctionOriginNode(selector, files)
-			if !nodeOrigin.Valid() {
-				nodeOrigin = origin
+	restPosition := 0
+	for i, selector := range selectors {
+		selector, isRest, nodeOrigin := overloadSelectorElement(selector, files)
+		if !nodeOrigin.Valid() {
+			nodeOrigin = origin
+		}
+		if isRest {
+			if i == 0 || restPosition != 0 || i < len(selectors)-2 {
+				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "only one callable selector may follow a rest selector")
+				return nil, 0, &d
 			}
+			restPosition = i + 1
 		}
 		selected, diagnostic := p.resolveOverloadSelectorTypeReference(scope, selector, nodeOrigin)
 		if diagnostic != nil {
-			return nil, diagnostic
+			return nil, 0, diagnostic
+		}
+		if restPosition > 0 && i+1 > restPosition {
+			typ, _ := p.Types.Find(selected)
+			if typ.Callable == nil {
+				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "only a callable selector may follow rest")
+				return nil, 0, &d
+			}
 		}
 		resolved = append(resolved, selected)
 	}
-	return resolved, nil
+	return resolved, restPosition, nil
 }
 
 // overloadSelectorsForASTCall resolves FunctionCall.ParameterTypes for overload resolution.
@@ -35,8 +47,9 @@ func (p IndexedProgram) overloadSelectorsForASTCall(scope ScopeID, call *ast.Fun
 	if call == nil || call.ParameterTypes == nil || len(call.ParameterTypes.Parameters) == 0 {
 		return nil, nil
 	}
-	origin := parsedFunctionOriginNode(call, files)
-	return p.resolveCallSiteOverloadSelectors(scope, call.ParameterTypes.Parameters, origin, files)
+	var site CallExpr
+	diagnostic := applyASTCallSiteSelectors(p, scope, call, files, &site)
+	return site.SelectorTypes, diagnostic
 }
 
 // overloadSelectorsForASTTypeConstructor resolves TypeConstructorCall.ParameterTypes.
@@ -48,7 +61,12 @@ func (p IndexedProgram) overloadSelectorsForASTTypeConstructor(scope ScopeID, ca
 		return nil, nil
 	}
 	origin := parsedFunctionOriginNode(call, files)
-	return p.resolveCallSiteOverloadSelectors(scope, call.ParameterTypes.Parameters, origin, files)
+	selectors, rest, diagnostic := p.resolveCallSiteOverloadSelectors(scope, call.ParameterTypes.Parameters, origin, files)
+	if rest != 0 {
+		d := parsedCallDiagnostic(origin, "CALL_SELECTOR_UNSUPPORTED", "a type argument cannot be a rest selector")
+		return nil, &d
+	}
+	return selectors, diagnostic
 }
 
 // applyASTCallSiteSelectors fills call.SelectorTypes from a parsed call when present.
@@ -56,11 +74,15 @@ func applyASTCallSiteSelectors(p IndexedProgram, scope ScopeID, call *ast.Functi
 	if site == nil || call == nil {
 		return nil
 	}
-	selectors, diagnostic := p.overloadSelectorsForASTCall(scope, call, files)
+	if call.ParameterTypes == nil {
+		site.SelectorTypes, site.SelectorRest = nil, 0
+		return nil
+	}
+	selectors, rest, diagnostic := p.resolveCallSiteOverloadSelectors(scope, call.ParameterTypes.Parameters, parsedFunctionOriginNode(call, files), files)
 	if diagnostic != nil {
 		return diagnostic
 	}
-	site.SelectorTypes = selectors
+	site.SelectorTypes, site.SelectorRest = selectors, rest
 	return nil
 }
 
@@ -73,7 +95,7 @@ func applyASTTypeConstructorCallSiteSelectors(p IndexedProgram, scope ScopeID, c
 	if diagnostic != nil {
 		return diagnostic
 	}
-	site.SelectorTypes = selectors
+	site.SelectorTypes, site.SelectorRest = selectors, 0
 	return nil
 }
 
@@ -108,7 +130,7 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 	}
 	seen := make(map[ExprID]struct{}, len(p.Calls))
 	for _, call := range p.Calls {
-		if !call.Valid() || call.Indexed != nil || call.DeferredOwner.Valid() {
+		if !call.Valid() || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() {
 			continue
 		}
 		if _, exists := seen[call.ID]; exists {
@@ -142,6 +164,8 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 				p.Diagnostics = append(p.Diagnostics, *d)
 			} else if d := p.arrayShapeMismatch(call); d != nil {
 				p.Diagnostics = append(p.Diagnostics, *d)
+			} else if p.visibleRest(call) {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
 			}
 		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {

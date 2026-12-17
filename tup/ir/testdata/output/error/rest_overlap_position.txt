@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+pick = fn(args: ...Int, x: Int) Int { x }
+# => main.tup:2:1: error[REST_POSITION_UNSUPPORTED]: a rest parameter must be last or followed by one required callable

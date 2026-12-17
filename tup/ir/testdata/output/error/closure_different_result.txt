@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Other = type()
+take = fn(f: fn(Int) Other) Int { 0 }
+bad = fn() Int { take() { it } }
+# => main.tup:4:27: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type

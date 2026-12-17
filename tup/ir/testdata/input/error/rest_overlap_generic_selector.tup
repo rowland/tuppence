@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+first[a, b] = fn(x: a, y: b) a { x }
+bad = fn(x: Int) Int { first[Int, ...Int](x, x) }

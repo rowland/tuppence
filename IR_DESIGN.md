@@ -432,12 +432,36 @@ RHS binding is rejected with the same diagnostic.
 
 Function selections such as `(pick: take, drop) = import("lib")` bind each
 name to its complete exported overload set after all module signature batches.
+A concrete callable parameter may have a named or inline signature. Contextualize
+bare function references after mapping labels and positions, so the expected
+signature selects a declaration even when the reference is overloaded.
+`CallExpr.Indirect` identifies an invocation through the enclosing function and
+formal slot, not a direct overload. `ResolveParameterCall` checks that identity,
+scope, signature and effects, then shares direct call argument planning. A
+nested invocation retains its producer edge. This does not emit a runtime call.
+
+A rest formal retains its element type and a distinct rest marker.
+If one required callable follows it, reserve the final positional argument
+or bind the callback by label. Never count the callable in the pack. Named
+callable types keep their nominal identity; inline signatures carry effect,
+parameter and result types. Contextual references retain the selected function
+ID. Named and anonymous scalar specializations share the typed postfix
+expression checker with array initializers.
+Resolve names against block parameters before enclosing function parameters.
+Retain the owner, literal constructors and operator declarations, and validate
+again against the selected signature. Only a winning candidate publishes
+new literal providers. This is not execution or general closure conversion.
+
+Each positional element maps to the same formal in source order. Even an
+empty pack appears in the completed call plan. Prefer fixed arity only among
+applicable peers in the same location and tier, including type-owned `new`.
+
 The binding records the canonical declarations; it creates neither new functions
 nor new declaration scopes. The usual nearest-applicable-scope and overload-tier
 rules apply, and generic requirements still resolve at the definition site. A
 rename does not introduce the original spelling; neither form adds other exports
 or a module qualifier. Each list is atomic. An export with an unsupported
-signature (including a rest parameter) retains its declaration but has no
+signature retains its declaration but has no
 callable signature in the snapshot. The signature pass does not lower private
 locals in an exported body. Unsupported syntax diagnosed by body preflight
 also makes just that export uncallable. Other functions still lower; selection
@@ -962,6 +986,39 @@ application time. This notation illustrates schemas, not a proposed syntax chang
 Repeated partial application composes the slot mappings. Equivalent generated
 shapes may share types; schemas with distinct defaults/environments must not be
 conflated. Neither tuple necessarily requires a heap allocation.
+
+Normalize a trailing callable argument to an anonymous generic function at
+its lexical definition site. Give it its own identity, parameter scope and
+return target. Use the ordinary generic function machinery to check its body
+and specialize it against the expected callable signature. Only the capture
+environment varies with the captured values. For single scalar expressions the same
+`ScalarSpecialization` now checks named generic references and trailing
+blocks. It uses ordinary generic argument binding and operation checks.
+A named reference records its definition; an anonymous one records its owner
+and brace span. Temporary generic terms do not enter user lookup. Parameter
+captures refer to the enclosing signature. For scalar local captures, retain the enclosing
+assignment history needed to identify the version visible at formation. The
+owner and defining name span identify an existing value, not an instruction
+to re-evaluate it. Resolve an assignment RHS before publishing its new name.
+
+The same ordered body plan handles immutable single-name bindings and
+one-arm guards with direct returns in both forms. Check the condition in
+the current scope; only the taken arm gets its tested value as `it`. Check
+that return and the normal tail against the specialization result, not the
+caller's result. Runtime truth dispatch for unions, nested closure calls,
+effectful blocks and runtime context construction remain separate work.
+Do not normalize every parser `FunctionBlock` this way. In particular, `for`
+bodies retain loop-carried control flow and inherit the current return target.
+
+Bind `it` for every trailing closure, before applying any explicit binder
+pattern. Use each candidate's callable parameter schema, not the outer call's
+argument list or the number of names in the pattern. Bind the sole value for
+one parameter or the logical parameter tuple otherwise. Shallow destructuring,
+renaming and ignored fields leave that value intact. Keep one tuple-valued
+parameter distinct from multiple parameters even when the same projections
+are valid. Do not infer arity by
+counting projections or allocate a tuple solely to bind `it`. Apply normal
+lexical shadowing before collecting captures.
 
 Closures explicitly list captured value identities. Early SSA may retain
 `closure.make` and `call.indirect`; closure conversion later creates a generated

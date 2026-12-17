@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+apply = fn(xs: ...Int, transform: fn(Int) Small) Int { 0 }
+use = fn() Int { apply(1, 2) { |x| 128 } }
+# => main.tup:4:36: error[REST_BLOCK_EXPRESSION]: expected a pure scalar expression matching the callback result type

@@ -1,5 +1,0 @@
-Int = type(internal.I64)
-pick[Int, Int] = fn(item: Int) Int { item }
-# => main.tup:2:1: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "pick" has the same selector signature as another overload in this scope
-pick[Int, Int] = fn(args: ...Int) Int { 0 }
-# => main.tup:3:1: error[DUPLICATE_OVERLOAD_SELECTORS]: overload "pick" has the same selector signature as another overload in this scope

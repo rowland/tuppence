@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+combine = fn(values: ...Int, f: fn(Int, Int) Int) Int { 0 }
+use = fn() Int { combine(1, 2, 3) { |x, y| y } }
+# => combine(literal, literal, literal, closure[Int, Int] fn(Int, Int) Int returns $2) -> Int; rest values: 3; slots: values, values, values, f; overload on line 3

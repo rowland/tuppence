@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+run = fn(f: fn(Small) Int) Int { f(128) }

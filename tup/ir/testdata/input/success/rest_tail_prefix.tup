@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Transform = fn(Int) Int
+apply = fn(head: Int, xs: ...Int, transform: Transform) Int { head }
+use = fn(x: Int) Int { apply(x, x, x) { |v| v } }

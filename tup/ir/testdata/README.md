@@ -96,18 +96,58 @@ Compare [default](input/success/array_join_default.tup) with its
   [earlier consumer](input/error/array_join_consumer.tup), [later consumer](input/error/array_join_later.tup),
   [call fallback](input/error/array_join_call_consumer.tup), [wrapper](input/error/array_join_wrapper.tup).
 
-## Rest parameters and overloads (current behavior, not policy)
+## Rest parameters and overloads
 
-Compare [fixed and rest](output/error/rest_overlap_pair.txt), [reverse
-order](output/error/rest_overlap_reverse.txt), [two custom constructors](output/error/rest_overlap_custom.txt)
-and [a generated field constructor](output/error/rest_overlap_generated.txt).
-[Different result selectors](output/error/rest_overlap_different.txt) move
-ambiguity to the call. The [rest-only](output/success/rest_overlap_alone.txt)
-and [exported](output/success/rest_overlap_export.txt) controls are in
-`success` because no diagnostic was emitted. `no matching candidate` means
-lookup returned none, **not** that the call was checked successfully.
-Update these characterization tests and `TestRestOverlapEvidence` when rest
-parameters get distinct signature and matching semantics.
+Compare [fixed first](output/success/rest_overlap_pair.txt), [rest first](output/success/rest_overlap_reverse.txt),
+[explicit selection](output/success/rest_overlap_explicit.txt), [two custom constructors](output/success/rest_overlap_custom.txt)
+and [a generated field constructor](output/success/rest_overlap_generated.txt).
+`rest args: 0` is a real empty pack; no pack means fixed arity. The overload
+line identifies the winning declaration. See [required prefix](output/success/rest_overlap_prefix.txt),
+[export](output/success/rest_overlap_export.txt), [body argument](output/success/rest_overlap_body.txt),
+[wrong element](output/error/rest_overlap_bad.txt) and [unresolved tie](output/error/rest_overlap_tie.txt).
+
+## Generic closures
+
+[The same multiplication](output/success/closure_equivalent.txt) compares a
+named generic reference with explicit and implicit trailing closures. The
+open declaration may still say `result pending`; the call shows the checked
+specialization. Compare [one tuple](output/success/closure_pair.txt),
+[two arguments](output/success/closure_multi.txt), [renaming](output/success/closure_rename.txt)
+and [ignored fields](output/success/closure_ignored.txt). `it.0` denotes the
+first logical member and `$1` the first parameter. A valid projection may
+[leave two candidates](output/error/closure_ambiguous.txt), whereas a named
+field can [select just one](output/success/closure_filtered.txt).
+The old `callable_param_block_pending` input lacks a multiplication provider;
+that failure is now [checked inside the closure](output/error/closure_missing_operator.txt).
+
+Compare a [named guard](output/success/closure_flow_named.txt) with a
+[trailing guard](output/success/closure_flow_guard.txt). `guard it` is the
+tested value; [a saved tuple](output/success/closure_flow_tuple.txt) still
+projects the original input. In [snapshot](output/success/closure_flow_snapshot.txt),
+`bias@4` and `bias@6` refer to different versions of the same name. These
+are semantic plans, not execution traces.
+
+## Ordinary callable parameters
+
+[Passing a function](output/success/callable_param_apply.txt) selects a declaration;
+[invoking a parameter](output/success/callable_param_shadow.txt) bypasses named overloads.
+Compare [composition](output/success/callable_param_compose.txt),
+[label order](output/success/callable_param_export.txt) and
+[effect rejection](output/error/callable_param_effect.txt). The numbered steps
+show a producer and its consumer, not repeated execution.
+
+## Callable after rest
+
+Compare [typed and labeled arguments](output/success/rest_tail_formal.txt),
+[a named function](output/success/rest_tail_inline.txt), [empty and nonempty
+packs with blocks](output/success/rest_tail_block.txt), [fixed priority](output/success/rest_tail_fixed.txt)
+and [a required prefix](output/success/rest_tail_prefix.txt). Block parameter
+numbers are one-based. Compare [doubling](output/success/rest_tail_expression.txt),
+[operator order and capture](output/success/rest_expr_mixed.txt), and
+[shadowing](output/success/rest_expr_shadow.txt). `$1` denotes the first
+block parameter. [Missing operators](output/error/rest_expr_missing.txt),
+[range errors](output/error/rest_expr_range.txt) and [multiple statements](output/error/rest_expr_statements.txt)
+are diagnosed rather than silently dropping the block.
 
 ## Fixed arrays as slice arguments
 
