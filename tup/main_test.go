@@ -52,11 +52,16 @@ func TestDriver(t *testing.T) {
 
 func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	t.Helper()
+	return loadCheckedMain(t, "main = fx() _ { debug(42) }")
+}
+
+func loadCheckedMain(t *testing.T, src string) (ir.IndexedProgram, *ast.Module) {
+	t.Helper()
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
 	core := filepath.Join(d, "core")
 	for path, text := range map[string]string{
-		app + ".tup":  "main = fx() _ { debug(42) }",
+		app + ".tup":  src,
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
@@ -97,10 +102,39 @@ func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	return program, module
 }
 
+func TestMainSequenceRejectsChangedStatements(t *testing.T) {
+	p, module := loadCheckedMain(t, "main = fx() _ {\n debug(1)\n debug(2)\n debug(3)\n}")
+	body := module.TopLevelItems[0].(*ast.FunctionDeclaration).Body.Body
+	a, b := body.Statements[0], body.Statements[1]
+	for _, bad := range [][]ast.Statement{{b, a}, {a, a}, {b}, nil} {
+		body.Statements = bad
+		if entry, err := compiler.LowerPrimaryMain(p, module); err == nil || len(entry.Steps) != 0 {
+			t.Fatalf("accepted changed sequence: %+v %v", entry, err)
+		}
+	}
+}
+
+func TestMainSequenceRejectsUnsupportedMiddle(t *testing.T) {
+	for _, middle := range []string{`debug("stop")`, "x = 7", "debug(9223372036854775808)"} {
+		app := filepath.Join(t.TempDir(), "app")
+		src := "main = fx() _ {\n debug(1)\n " + middle + "\n debug(3)\n}\n"
+		if err := os.WriteFile(app+".tup", []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var stderr bytes.Buffer
+		if code := run([]string{"-c", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "app.tup:3:") || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") {
+			t.Fatalf("%s: %d %s", middle, code, stderr.String())
+		}
+		if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
+			t.Fatal("published partial C")
+		}
+	}
+}
+
 func TestLowerPrimaryMainOperation(t *testing.T) {
 	program, module := loadCheckedCodegenFixture(t)
 	entry, err := compiler.LowerPrimaryMain(program, module)
-	if err != nil || entry.Operation != ir.PrintI64Line || entry.Value != 42 {
+	if err != nil || len(entry.Steps) != 1 || entry.Steps[0].Operation != ir.PrintI64Line || entry.Steps[0].Value != 42 {
 		t.Fatalf("lowered entry: %+v, %v", entry, err)
 	}
 	// The bootstrap adaptation must not replace the checked literal with a typed operand.

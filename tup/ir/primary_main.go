@@ -1,8 +1,10 @@
 package ir
 
-// PrimaryMain is a lowered, single-operation entry point. It carries no
-// source names, library types or references to mutable syntax.
-type PrimaryMain struct {
+// PrimaryMain contains a nonempty sequence of effects in execution order.
+type PrimaryMain struct{ Steps []MainStep }
+
+// MainStep carries no source names, library types or references to syntax.
+type MainStep struct {
 	Operation MainOperation
 	Value     int64
 }

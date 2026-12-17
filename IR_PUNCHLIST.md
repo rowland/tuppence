@@ -177,8 +177,10 @@ C and assert exact output when the test toolchain is available.
       only a selected exported prolog wrapper of `internal.print_i64_line` is lowered
       to a C `printf` helper; the eventual IO library remains separate.
 - [x] Generate C for a primary module containing only one zero-argument,
-      effectful `main` with inferred result (`_`) whose only expression is one positional signed-I64
-      integer-literal `debug` call. The generated C wrapper calls the lowered
+      effectful `main` with inferred result (`_`) containing one or more positional
+      signed-I64 integer-literal `debug` calls. Match each statement and the final
+      expression to checked calls in source order. Stop on output failure and
+      reject unsupported statements before staging C. The C wrapper calls the lowered
       Tuppence main. Other primary declarations and unsupported bodies fail with
       source-located `CGEN_UNSUPPORTED`; malformed intrinsic signatures fail
       semantic checking with `INVALID_INTRINSIC`.

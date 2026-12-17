@@ -20,6 +20,30 @@ func nativeFixture(t *testing.T) (string, []string) {
 	return app, []string{app}
 }
 
+func TestNativeOutputSequence(t *testing.T) {
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip(err)
+	}
+	app, _ := nativeFixture(t)
+	src := `main = fx() _ {
+    debug(42)
+    debug(-17)
+    debug(42)
+}
+`
+	if err := os.WriteFile(app+".tup", []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(t.TempDir(), "sequence.exe")
+	var stderr bytes.Buffer
+	if code := run([]string{"-o", exe, app}, &stderr); code != 0 {
+		t.Fatalf("build: %d %s", code, stderr.String())
+	}
+	if data, err := exec.Command(exe).CombinedOutput(); err != nil || string(data) != "42\n-17\n42\n" {
+		t.Fatalf("output: %q %v", data, err)
+	}
+}
+
 func TestNativeBuild(t *testing.T) {
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip(err)
