@@ -16,6 +16,19 @@ type parsedCallBody struct {
 }
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
+	// Match each syntax node only against its own overloads, retaining
+	// function table order for the exact-origin check.
+	groups := make(map[scopedFunctionName][]int)
+	for i := range p.Functions {
+		fn := &p.Functions[i]
+		if fn.GeneratedConstructor {
+			continue
+		}
+		if decl, ok := p.Declarations.Find(fn.Declaration); ok && decl.Kind == DeclFunction {
+			key := scopedFunctionName{decl.Scope, decl.Name}
+			groups[key] = append(groups[key], i)
+		}
+	}
 	var bodies []parsedCallBody
 	var nextScope ScopeID = 1
 	prologScopes := make(map[ScopeID]bool)
@@ -30,7 +43,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
 			return
 		}
-		index, ok := p.functionForParsedDeclaration(scope, decl)
+		index, ok := p.functionForParsedDeclaration(groups, scope, decl)
 		if !ok {
 			return
 		}
@@ -179,26 +192,19 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 }
 
-func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declaration *ast.FunctionDeclaration) (int, bool) {
+func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionName][]int, declScope ScopeID, declaration *ast.FunctionDeclaration) (int, bool) {
 	if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil || !declScope.Valid() {
 		return 0, false
 	}
 	name := declaration.LHS.Name.Name
-	wantOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
-	var matches []int
-	for i, fn := range p.Functions {
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok || fn.GeneratedConstructor || decl.Kind != DeclFunction || decl.Scope != declScope || decl.Name != name {
-			continue
-		}
-		matches = append(matches, i)
-	}
+	matches := groups[scopedFunctionName{declScope, name}]
 	switch len(matches) {
 	case 0:
 		return 0, false
 	case 1:
 		return matches[0], true
 	default:
+		wantOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
 		if !wantOrigin.Valid() {
 			return 0, false
 		}

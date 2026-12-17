@@ -403,6 +403,11 @@ func (p IndexedProgram) Valid() bool {
 	if !typeAliasDependenciesAcyclic(aliasDependencies) {
 		return false
 	}
+	type overloadGroup struct {
+		scopedFunctionName
+		owner DeclID
+	}
+	groups := make(map[overloadGroup][]int)
 	bodyReferences := make(map[ExprID]bool)
 	for i, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
@@ -574,24 +579,20 @@ func (p IndexedProgram) Valid() bool {
 				}
 			}
 		}
-		for _, other := range p.Functions[i+1:] {
-			otherDeclaration, ok := p.Declarations.Find(other.Declaration)
-			if !ok {
-				return false
-			}
-			if declaration.Scope == otherDeclaration.Scope && declaration.Name == otherDeclaration.Name &&
-				((function.Generic && other.Generic) || sameParameterTypes(function.Parameters, other.Parameters)) {
+		// Compare each pair once, only within its lexical overload group.
+		key := overloadGroup{scopedFunctionName{declaration.Scope, declaration.Name}, declaration.OwnerType}
+		for _, j := range groups[key] {
+			other := p.Functions[j]
+			if (function.Generic && other.Generic) || sameParameterTypes(function.Parameters, other.Parameters) {
 				// Distinct concrete result selectors can disambiguate identical
 				// inputs (e.g. signed and unsigned bit casts from one float).
 				if !function.Generic && !other.Generic && len(function.OverloadSelectors) > 0 && len(other.OverloadSelectors) > 0 && function.Result != other.Result && overloadSelectorsMatchCanonical(function) && overloadSelectorsMatchCanonical(other) {
 					continue
 				}
-				if declaration.OwnerType != otherDeclaration.OwnerType {
-					continue
-				}
 				return false
 			}
 		}
+		groups[key] = append(groups[key], i)
 	}
 	for _, typ := range p.Types {
 		if typ.Template != nil {

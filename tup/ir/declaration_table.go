@@ -5,9 +5,9 @@ type DeclarationTable []Declaration
 
 // Find returns the declaration with the requested identity.
 func (t DeclarationTable) Find(id DeclID) (Declaration, bool) {
-	for _, declaration := range t {
-		if declaration.ID == id {
-			return declaration, true
+	for i := range t {
+		if t[i].ID == id {
+			return t[i], true
 		}
 	}
 	return Declaration{}, false

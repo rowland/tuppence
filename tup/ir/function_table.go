@@ -3,6 +3,13 @@ package ir
 // FunctionTable is an ordered collection of functions indexed by identity.
 type FunctionTable []Function
 
+// scopedFunctionName groups possible overloads, not resolved signatures.
+// Build groups locally to each pass: function tables grow during lowering.
+type scopedFunctionName struct {
+	scope ScopeID
+	name  string
+}
+
 // Find returns the function with the requested identity.
 func (t FunctionTable) Find(id FunctionID) (Function, bool) {
 	for _, function := range t {
