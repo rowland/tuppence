@@ -101,8 +101,59 @@ type GenericRequirementFailure struct {
 	RequiredAt Origin
 }
 
-// FindCallCandidatesWithResolution discovers candidates and marks literal
-// arguments ambiguous when more than one candidate remains.
+// All integer literals in one call share the lexical Int binding. Typed
+// arguments do not need defaulting. Leave mixed literal categories alone.
+func (call CallExpr) integerDefaultArgument() (CallArgument, bool) {
+	var first CallArgument
+	if call.Curry {
+		return first, false
+	}
+	for _, arg := range call.Arguments {
+		if !arg.Literal.Valid() {
+			continue
+		}
+		if arg.Literal != LiteralInteger || arg.LiteralOutOfIntegerRange {
+			return CallArgument{}, false
+		}
+		if !first.Literal.Valid() {
+			first = arg
+		}
+	}
+	return first, first.Literal.Valid()
+}
+
+// Compare whole plans: an exact match beats a plan requiring casts, but
+// neither the number nor the position of casts breaks a tie.
+func (p IndexedProgram) defaultIntegerOverloads(call CallExpr, matches []FunctionID) []FunctionID {
+	if _, ok := call.integerDefaultArgument(); !ok {
+		return matches
+	}
+	var exact, casts []FunctionID
+	for _, id := range matches {
+		fn, ok := p.Functions.Find(id)
+		if !ok || fn.Generic || fn.Any || fn.Storage.Valid() {
+			return matches
+		}
+		plan, ok := p.ResolveCallPlan(call, id)
+		if !ok {
+			continue
+		}
+		if slices.ContainsFunc(plan.Arguments, func(a ResolvedCallArgument) bool { return a.Adaptation == AdaptCast }) {
+			casts = append(casts, id)
+		} else {
+			exact = append(exact, id)
+		}
+	}
+	if len(exact) != 0 {
+		return exact
+	}
+	if len(casts) != 0 {
+		return casts
+	}
+	return matches
+}
+
+// FindCallCandidatesWithResolution ranks candidates without mutating the source call.
 func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCandidateResult {
 	result := p.findCallCandidates(call)
 	matches := p.selectCandidateTier(result.Functions)
@@ -113,6 +164,9 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 				call.Arguments[i].LiteralAmbiguous = true
 			}
 		}
+		matches = p.defaultIntegerOverloads(call, matches)
+	}
+	if len(matches) > 1 {
 		amb := Diagnostic{
 			Severity: SeverityError,
 			Code:     "OVERLOAD_CALL_AMBIGUOUS",

@@ -80,47 +80,125 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 	if !nodeOriginMatches(p, mainAST, mainDeclaration.Origin) || !nodeOriginMatches(p, mainAST, mainFunction.Origin) {
 		return ir.PrimaryMain{}, unsupported(mainAST, "main AST does not match the checked semantic function")
 	}
-	if mainAST.Body == nil || mainAST.Body.Body == nil || len(mainAST.Body.Body.Statements) != 0 {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main must contain only one final call")
+	if mainAST.Body == nil || mainAST.Body.Body == nil {
+		return ir.PrimaryMain{}, unsupported(mainAST, "main requires an output call")
 	}
-	callAST, ok := mainAST.Body.Body.Expression.(*ast.FunctionCall)
-	if !ok || callAST == nil {
-		return ir.PrimaryMain{}, unsupported(mainAST.Body, "main must end with a direct call")
+	body := mainAST.Body.Body
+	// Match statements one-to-one in source order. Missing, duplicated or
+	// reordered syntax must not silently change the checked effects.
+	var calls []ir.CallExpr
+	for _, call := range p.Calls {
+		if call.Scope == mainDeclaration.Scope && originContains(mainFunction.Origin, call.Origin) {
+			if len(calls) > 0 && calls[len(calls)-1].Origin.Primary.End > call.Origin.Primary.Start {
+				return ir.PrimaryMain{}, unsupported(mainAST, "overlapping or out-of-order calls in main")
+			}
+			calls = append(calls, call)
+		}
 	}
+	bindings := ir.LeadingIntegerLocals(body)
+	statements := body.Statements[len(bindings):]
+	used := make([]bool, len(bindings))
+	var entry ir.PrimaryMain
+	for i := 0; i <= len(statements); i++ {
+		var node ast.Node = body.Expression
+		if i < len(statements) {
+			node = statements[i]
+		}
+		call, ok := node.(*ast.FunctionCall)
+		if !ok || call == nil {
+			// Assignment itself may have no source span; point to its value.
+			if assignment, isAssignment := node.(*ast.Assignment); isAssignment && assignment != nil {
+				node = assignment.Right
+			}
+			if node == nil || ok || node.Pos().Filename == "" {
+				node = mainAST
+			}
+			return ir.PrimaryMain{}, unsupported(node, "main supports only direct output calls")
+		}
+		if i >= len(calls) {
+			return ir.PrimaryMain{}, unsupported(call, "missing checked output call")
+		}
+		var bound ast.Expression
+		container := calls[i].Origin
+		for j, binding := range bindings {
+			local, initializer := binding.Name, binding.Initializer
+			use := ir.IntegerLocalUse(call, local)
+			if use == nil {
+				continue
+			}
+			// Only the initializer is outside the call. Require its exact
+			// checked span before the first effect, inside this main.
+			lit := integerLiteralNode(initializer)
+			if lit == nil ||
+				call.Source == nil ||
+				!sourceNameMatches(call, local, local.Name, mainFunction.Origin) ||
+				!sourceNameMatches(call, use, local.Name, container) ||
+				local.End().Offset > int(lit.StartOffset) ||
+				int64(lit.StartOffset)+int64(lit.Length) > int64(calls[0].Origin.Primary.Start) {
+				return ir.PrimaryMain{}, unsupported(call, "invalid local integer binding or use")
+			}
+			bound, container, used[j] = initializer, mainFunction.Origin, true
+			break
+		}
+		step, err := lowerOutputCall(p, call, calls[i], bound, container)
+		if err != nil {
+			return ir.PrimaryMain{}, err
+		}
+		entry.Steps = append(entry.Steps, step)
+	}
+	for j, binding := range bindings {
+		if !used[j] {
+			return ir.PrimaryMain{}, unsupported(binding.Name, "unused local integer binding")
+		}
+	}
+	if len(calls) != len(entry.Steps) {
+		return ir.PrimaryMain{}, unsupported(mainAST, "unmatched calls in checked main")
+	}
+	return entry, nil
+}
+
+func sourceNameMatches(call *ast.FunctionCall, node ast.Node, name string, owner ir.Origin) bool {
+	start, end := node.Pos(), node.End()
+	return start.Filename != "" &&
+		sameSourcePath(start.Filename, call.Source.Filename) &&
+		int64(start.Offset) >= int64(owner.Primary.Start) &&
+		end.Offset > start.Offset &&
+		int64(end.Offset) <= int64(owner.Primary.End) &&
+		int64(end.Offset) <= int64(len(call.Source.Contents)) &&
+		string(call.Source.Contents[start.Offset:end.Offset]) == name
+}
+
+func lowerOutputCall(p ir.IndexedProgram, callAST *ast.FunctionCall, recorded ir.CallExpr, bound ast.Expression, container ir.Origin) (ir.MainStep, error) {
 	callee, ok := callAST.Function.(*ast.FunctionIdentifier)
 	if !ok || callee == nil || callee.Name == "" || callAST.ParameterTypes != nil || callAST.FunctionBlock != nil {
-		return ir.PrimaryMain{}, unsupported(callAST, "only a direct integer-literal call is supported")
+		return ir.MainStep{}, unsupported(callAST, "only a direct integer-literal call is supported")
 	}
 	args := callAST.Arguments
 	if args == nil || args.PartialApplication || args.Args == nil || len(args.Args.Args) != 1 ||
 		args.LabeledArgs != nil || args.Args.Args[0] == nil || args.Args.Args[0].Spread {
-		return ir.PrimaryMain{}, unsupported(callAST, "output requires one positional integer literal")
+		return ir.MainStep{}, unsupported(callAST, "output requires one positional integer literal")
 	}
 	integerExpression := args.Args.Args[0].Expr
+	if bound != nil {
+		integerExpression = bound
+	}
 	integerLiteral := integerLiteralNode(integerExpression)
 	if integerLiteral == nil {
-		return ir.PrimaryMain{}, unsupported(callAST, "output accepts only an integer literal")
+		return ir.MainStep{}, unsupported(callAST, "output accepts only an integer literal")
 	}
 	if !integerLiteralSourceMatches(callAST, integerLiteral) {
-		return ir.PrimaryMain{}, unsupported(callAST, "integer literal does not match its parsed source span")
+		return ir.MainStep{}, unsupported(callAST, "integer literal does not match its parsed source span")
 	}
 
-	var recorded *ir.CallExpr
-	for i := range p.Calls {
-		call := &p.Calls[i]
-		if call.Name == callee.Name && call.Qualifier == "" && call.Scope == mainDeclaration.Scope && nodeOriginMatches(p, callAST, call.Origin) {
-			if recorded != nil {
-				return ir.PrimaryMain{}, unsupported(callAST, "main contains multiple recorded calls")
-			}
-			recorded = call
-		}
+	if recorded.Name != callee.Name || recorded.Qualifier != "" || !nodeOriginMatches(p, callAST, recorded.Origin) {
+		return ir.MainStep{}, unsupported(callAST, "call does not match the checked main sequence")
 	}
-	if recorded == nil || len(recorded.Arguments) != 1 || recorded.Arguments[0].Literal != ir.LiteralInteger || !recorded.Arguments[0].LiteralTemplate {
-		return ir.PrimaryMain{}, unsupported(callAST, "call did not lower to one integer literal argument")
+	if len(recorded.Arguments) != 1 || recorded.Arguments[0].Literal != ir.LiteralInteger || !recorded.Arguments[0].LiteralTemplate {
+		return ir.MainStep{}, unsupported(callAST, "call did not lower to one integer literal argument")
 	}
 	argument := recorded.Arguments[0]
-	if !integerLiteralMatchesArgument(callAST, *recorded, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
-		return ir.PrimaryMain{}, unsupported(callAST, "output argument facts do not match the parsed integer literal")
+	if !integerLiteralMatchesArgument(callAST, container, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
+		return ir.MainStep{}, unsupported(callAST, "output argument facts do not match the parsed integer literal")
 	}
 	// Lower the checked value, not a second interpretation of the AST spelling.
 	value := new(big.Int).SetBytes(argument.IntegerLiteral.Magnitude)
@@ -128,16 +206,13 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		value.Neg(value)
 	}
 	if !value.IsInt64() {
-		return ir.PrimaryMain{}, unsupported(integerLiteral, "integer literal does not fit internal.I64")
+		return ir.MainStep{}, unsupported(integerLiteral, "integer literal does not fit internal.I64")
 	}
-	if !originContains(mainFunction.Origin, recorded.Origin) {
-		return ir.PrimaryMain{}, unsupported(callAST, "call is not contained in the checked main function")
-	}
-	if !isOutputCall(p, *recorded) {
-		return ir.PrimaryMain{}, unsupported(callAST, "expected an exported prolog function backed by internal.print_i64_line")
+	if !isOutputCall(p, recorded) {
+		return ir.MainStep{}, unsupported(callAST, "expected an exported prolog function backed by internal.print_i64_line")
 	}
 
-	return ir.PrimaryMain{Operation: ir.PrintI64Line, Value: value.Int64()}, nil
+	return ir.MainStep{Operation: ir.PrintI64Line, Value: value.Int64()}, nil
 }
 
 // Resolve the original literal before checking whether the selected function
@@ -235,9 +310,9 @@ func integerLiteralSourceMatches(call *ast.FunctionCall, literal *ast.IntegerLit
 	return string(call.Source.Contents[int(start):int(end)]) == literal.Value
 }
 
-func integerLiteralMatchesArgument(call *ast.FunctionCall, semanticCall ir.CallExpr, argument ir.CallArgument, literal *ast.IntegerLiteral) bool {
+func integerLiteralMatchesArgument(call *ast.FunctionCall, container ir.Origin, argument ir.CallArgument, literal *ast.IntegerLiteral) bool {
 	template := argument.IntegerLiteral
-	if call == nil || call.Source == nil || literal == nil || template == nil || !template.Valid() || !semanticCall.Origin.Valid() {
+	if call == nil || call.Source == nil || literal == nil || template == nil || !template.Valid() || !container.Valid() {
 		return false
 	}
 	if literal.Source != nil && literal.Source.Filename != "" && !sameSourcePath(call.Source.Filename, literal.Source.Filename) {
@@ -249,7 +324,7 @@ func integerLiteralMatchesArgument(call *ast.FunctionCall, semanticCall ir.CallE
 		return false
 	}
 	span := template.Origin.Primary
-	return template.Text == literal.Value && template.Base == literal.Base && template.Sign == ir.IntegerLiteralSignPositive && span.File == semanticCall.Origin.Primary.File && span.Start == uint32(start) && span.End == uint32(end) && originContains(semanticCall.Origin, template.Origin)
+	return template.Text == literal.Value && template.Base == literal.Base && template.Sign == ir.IntegerLiteralSignPositive && span.File == container.Primary.File && span.Start == uint32(start) && span.End == uint32(end) && originContains(container, template.Origin)
 }
 
 func unsupported(node ast.Node, message string) error {

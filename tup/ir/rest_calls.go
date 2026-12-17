@@ -85,10 +85,13 @@ func (p FunctionParameter) bindingType() TypeID {
 	return p.Type
 }
 
-// Probe every visible peer before ranking. Unary integer calls need the same
+// Probe every visible peer before ranking. Integer calls need the same
 // on-demand storage constructors as rest calls, even without a rest peer.
 func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
-	integer := len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger && !call.Curry
+	arg, canDefault := call.integerDefaultArgument()
+	// Storage applicability still matters for a unary literal outside the
+	// integer default range, even though Int cannot resolve a tie there.
+	integer := canDefault || (!call.Curry && len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger)
 	if !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
 		return
 	}
@@ -106,7 +109,14 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	}
 	// Retain competing integer constructors for the diagnostic pass. Dropping
 	// them can hide ambiguity or make an already materialized peer win.
-	matches := trial.FindCallCandidatesWithResolution(call).Functions
+	matches := trial.selectCandidateTier(trial.FindCallCandidates(call))
+	// The lexical default can be distinct from every formal. Make its
+	// constructor available before testing existing casts in the resolver.
+	if canDefault && len(matches) > 1 {
+		if target, ok := trial.defaultLiteralType(call.Scope, arg); ok {
+			trial.ensureStorageConstructor(target)
+		}
+	}
 	if len(matches) == 1 || (integer && len(matches) > 1) {
 		*p = trial
 	}

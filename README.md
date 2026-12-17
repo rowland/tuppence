@@ -64,12 +64,36 @@ The driver checks for symlinks and refuses ordinary text files; an existing
 native binary at the destination can be replaced. It links a private candidate
 beside the destination and publishes it only on success.
 
-With the default prolog, the primary module must contain just
-`main = fx() _ { debug(42) }` or the same form with another signed integer
-literal. The result must be inferred (`_`). Additional declarations and
+With the default prolog, the primary module must contain only a zero-argument
+`main` with inferred result (`_`) and one or more calls like these:
+
+```tuppence
+main = fx() _ {
+    debug(42)
+    debug(-17)
+    debug(42)
+}
+```
+
+Direct output calls can follow a block of immutable integer bindings:
+
+```tuppence
+main = fx() _ {
+    x = 42
+    y = -17
+    debug(x)
+    debug(y)
+    debug(x)
+}
+```
+
+Each call takes one positional signed 64-bit integer literal or a reference
+to a leading binding. Each binding must have a distinct name and be used.
+The example prints `42`, `-17`, then `42`, without separate C storage for
+the bindings. Calls run in source order and stop on a reported output error. Additional declarations and
 unsupported bodies fail with a source-located diagnostic. No module
-initializers run. The C emitter receives only the output operation and
-its signed 64-bit operand, not the source AST or library names.
+initializers run. The C emitter receives only the ordered operations and
+their signed 64-bit operands, not the source AST or library names.
 Semantic checks remain incomplete, so success does not
 establish that every function body is well typed.
 

@@ -128,6 +128,56 @@ show = fx(x: Int) Nil { debug(x) }`, false)
 	}
 }
 
+func TestLocalIntegerEffects(t *testing.T) {
+	p := checkPrologBody(t, bodyFixture(t, "local_integer"), false)
+	calls := primaryCalls(p)
+	if len(calls) != 2 || calls[0].ID == calls[1].ID || calls[0].Origin.Primary.End > calls[1].Origin.Primary.Start {
+		t.Fatalf("missing ordered calls: %+v", calls)
+	}
+	var init ir.Span
+	for i, c := range calls {
+		result := p.FindCallCandidatesWithResolution(c)
+		if len(result.Functions) != 1 {
+			t.Fatal(result.Functions)
+		}
+		fn, ok := p.Functions.Find(result.Functions[0])
+		if !ok || fn.Effect != ir.Effectful {
+			t.Fatal("debug is not fx")
+		}
+		plan, ok := p.ResolveCallPlan(result.Call, fn.ID)
+		if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Storage != ir.StorageI64 {
+			t.Fatal(plan)
+		}
+		lit := plan.Arguments[0].Source.IntegerLiteral
+		if lit == nil || lit.Text != "42" || lit.Origin.Primary.End > c.Origin.Primary.Start || (i > 0 && init != lit.Origin.Primary) {
+			t.Fatalf("missing shared initializer: %+v", lit)
+		}
+		init = lit.Origin.Primary
+	}
+}
+
+func TestMultipleIntegerBindings(t *testing.T) {
+	p := checkPrologBody(t, bodyFixture(t, "local_integers"), false)
+	calls := primaryCalls(p)
+	if len(calls) != 3 {
+		t.Fatal(calls)
+	}
+	var spans [3]ir.Span
+	for i, c := range calls {
+		if len(c.Arguments) != 1 {
+			t.Fatal(c)
+		}
+		lit := c.Arguments[0].IntegerLiteral
+		if lit == nil || lit.Text != []string{"42", "17", "42"}[i] {
+			t.Fatalf("call %d: %+v", i, lit)
+		}
+		spans[i] = lit.Origin.Primary
+	}
+	if spans[0] != spans[2] || spans[0].End > spans[1].Start || spans[1].End > calls[0].Origin.Primary.Start {
+		t.Fatal(spans)
+	}
+}
+
 func TestPrologUnindexedLocals(t *testing.T) {
 	const prefix = "take = fn(a: Nil) Nil { a }\nshow = fx(x: Int) Nil {\n "
 	for _, body := range []string{bodyFixture(t, "shadow"), prefix + "nil = 7\n take(nil)\n}", prefix + "debug = 7\n take(debug(x))\n}"} {

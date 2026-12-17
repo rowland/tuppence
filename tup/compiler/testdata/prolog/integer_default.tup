@@ -1,0 +1,1 @@
+use = fn() _ { pick(17) } # => Int names Word in the prolog

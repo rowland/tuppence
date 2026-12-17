@@ -1,5 +1,8 @@
 # Compiler driver punch list
 
+- [ ] [Checked body handoff](BODY_FOUNDATION.md): consume the ordered semantic body
+  in entry lowering and verify the operation matrix through native execution.
+
 Array semantics, implementation order and storage constraints: [ARRAYS.md](ARRAYS.md).
 Keep the full core type check clean. Formatter execution still needs array lowering.
 

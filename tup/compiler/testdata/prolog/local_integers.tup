@@ -1,0 +1,7 @@
+main = fx() _ {
+    x = 42
+    y = -17
+    debug(x)
+    debug(y)
+    debug(x)
+}

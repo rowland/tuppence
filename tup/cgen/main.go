@@ -4,14 +4,26 @@ import (
 	"fmt"
 	"math"
 	"strconv"
+	"strings"
 
 	"github.com/rowland/tuppence/tup/ir"
 )
 
 // EmitPrimaryMain translates a lowered entry point without language lookup.
 func EmitPrimaryMain(main ir.PrimaryMain) (string, error) {
-	if main.Operation != ir.PrintI64Line {
-		return "", fmt.Errorf("unsupported entry operation %d", main.Operation)
+	if len(main.Steps) == 0 {
+		return "", fmt.Errorf("empty entry point")
+	}
+	var body strings.Builder
+	for i, step := range main.Steps {
+		if step.Operation != ir.PrintI64Line {
+			return "", fmt.Errorf("unsupported entry operation %d", step.Operation)
+		}
+		if i == len(main.Steps)-1 {
+			fmt.Fprintf(&body, "    return tu_print_i64_line(%s);", cInteger(step.Value))
+		} else {
+			fmt.Fprintf(&body, "    if (tu_print_i64_line(%s) != TU_OK) return TU_ERROR;\n", cInteger(step.Value))
+		}
 	}
 	return fmt.Sprintf(`#include <stdint.h>
 #include <stdio.h>
@@ -19,14 +31,14 @@ func EmitPrimaryMain(main ir.PrimaryMain) (string, error) {
 %s
 %s
 static tu_status tu_user_main(void) {
-    return tu_print_i64_line(%s);
+%s
 }
 
 int main(void) {
     tu_status status = tu_user_main();
     return status != TU_OK || fflush(stdout) == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
 }
-`, statusType, printI64Line, cInteger(main.Value)), nil
+`, statusType, printI64Line, body.String()), nil
 }
 
 func cInteger(value int64) string {

@@ -1,5 +1,8 @@
 # IR implementation punch list
 
+- [ ] [Straight-line function bodies: project and acceptance checklist](BODY_FOUNDATION.md).
+  Replace entry-specific body recognition with checked operations before widening C support.
+
 This is the implementation checklist for the intermediate representation described in
 [IR_DESIGN.md](IR_DESIGN.md) and [IR_OWNERSHIP.md](IR_OWNERSHIP.md). It is ordered by
 dependencies rather than by document section. A box should be checked only when the
@@ -149,6 +152,14 @@ C and assert exact output when the test toolchain is available.
       signed 64-bit immediate; the emitter has no source-level name lookup.
 - [x] Bind output through `internal.print_i64_line(value.0)` on the selected
       exported prolog function, not by function or library type spelling.
+- [x] Break concrete overload ties for a single in-range integer argument
+      through lexical `Int` construction. Prefer exact matches to existing
+      casts; retain ambiguity without a usable plan. Raw lookup stays unranked
+      with respect to literal defaulting.
+- [x] Default integer literals across complete multi-argument calls with
+      concrete overloads and typed or in-range integer arguments. Preserve
+      contextual construction for a unique match and source order for named slots.
+- [ ] Resolve ties involving mixed literal categories separately.
 - [x] Resolve the original integer literal through ordinary candidate selection
       and `ResolveCallPlan` before checking the selected prolog intrinsic owner.
       Entry lowering accepts only direct I64 literal construction, not casts.
@@ -169,8 +180,12 @@ C and assert exact output when the test toolchain is available.
       only a selected exported prolog wrapper of `internal.print_i64_line` is lowered
       to a C `printf` helper; the eventual IO library remains separate.
 - [x] Generate C for a primary module containing only one zero-argument,
-      effectful `main` with inferred result (`_`) whose only expression is one positional signed-I64
-      integer-literal `debug` call. The generated C wrapper calls the lowered
+      effectful `main` with inferred result (`_`) containing one or more positional
+      signed-I64 `debug` calls accepting literals or references to distinct leading
+      immutable integer literals. Reject unused bindings in entry lowering.
+      Match each call statement and the final
+      expression to checked calls in source order. Stop on output failure and
+      reject unsupported statements before staging C. The C wrapper calls the lowered
       Tuppence main. Other primary declarations and unsupported bodies fail with
       source-located `CGEN_UNSUPPORTED`; malformed intrinsic signatures fail
       semantic checking with `INVALID_INTRINSIC`.
@@ -408,6 +423,17 @@ linked design/audit before choosing an answer.
 - [ ] Add dependency-graph/worklist handling for recursive signatures and inference variables.
 - [ ] Add direct pure/effectful call plans and explicit return constraints for the initial subset.
 - [ ] Add purity and cleanup-effect checks for the initial subset.
+- [ ] Reject calls from `fn` to `fx` during semantic checking, including a
+      pure caller of `debug`. Check the selected callee, not its spelling;
+      `-t` must catch this independently of entry-point lowering.
+- [ ] Diagnose unused pure computations and unused local assignments as
+      errors before optimization, tracking each assigned version. A final
+      result is a use. Preserve effects even when the result is not consumed;
+      settle explicit discard and export exemptions separately.
+- [ ] Unify identical pure calls when the earlier result is available on
+      every incoming path (same resolved function, context and argument
+      values). Do not speculate onto unexecuted paths or merge `fx` calls.
+      Test both shared pure results and two ordered `debug(x)` effects.
 - [ ] Test literal instantiation, mutable-binding fixed types, exact numeric handling, closure capture identities,
       purity violations, and recursive-inference diagnostics.
 
