@@ -454,6 +454,12 @@ func TestEntryUsesIntrinsicOwner(t *testing.T) {
 		ok                     bool
 	}{
 		{"renamed", "say", core + `say: fx(n: Word) Done { internal.print_i64_line(n.0) }`, true},
+		{"unsigned overload excluded by sign", "say", core + `Byte: type(internal.U8)
+say[Done, Byte]: fx(n: Byte) Done { done }
+say[Done, Word]: fx(n: Word) Done { internal.print_i64_line(n.0) }`, true},
+		{"selected overload is a stub", "say", core + `Byte: type(internal.U8)
+say[Done, Byte]: fx(n: Byte) Done { done }
+say[Done, Word]: fx(n: Word) Done { done }`, false},
 		{"same spelling without intrinsic", "debug", "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }", false},
 		{"different owner", "debug", core + "say: fx(n: Word) Done { internal.print_i64_line(n.0) }\ndebug: fx(n: Word) Done { done }", false},
 	} {

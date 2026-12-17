@@ -149,8 +149,9 @@ C and assert exact output when the test toolchain is available.
       signed 64-bit immediate; the emitter has no source-level name lookup.
 - [x] Bind output through `internal.print_i64_line(value.0)` on the selected
       exported prolog function, not by function or library type spelling.
-- [ ] Replace the entry-specific typed argument copy with ordinary integer
-      literal adaptation during semantic call resolution.
+- [x] Resolve the original integer literal through ordinary candidate selection
+      and `ResolveCallPlan` before checking the selected prolog intrinsic owner.
+      Entry lowering accepts only direct I64 literal construction, not casts.
 - [x] Embed the full core module (`lib/core-*.tup`), including `Int: Int64`
       and effectful `debug(Int) -> Nil` from `core-debug.tup`. Install its
       exports (one binding per overload set) in each included module's synthetic prolog

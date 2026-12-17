@@ -69,6 +69,39 @@ small = fn(a: UInt8, b: UInt8) Bool { eq?(a,b) }`})
 		})
 	}
 }
+func TestIntegerOverloads(t *testing.T) {
+	for _, name := range []string{"integer_signed", "integer_ambiguous"} {
+		t.Run(name, func(t *testing.T) {
+			target := fixture(t, map[string]string{"app.tup": bodyFixture(t, name), "provider.tup": bodyFixture(t, "integer_overloads")})
+			target.PrologPaths = []string{target.ModuleRoots.ProgramRoot + "/provider"}
+			target.PrologExclusions = target.PrologPaths
+			g, err := Load(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, report, err := g.Check()
+			calls := primaryCalls(p)
+			if err != nil || !p.Valid() || len(calls) != 1 {
+				t.Fatalf("%v %v calls=%d", err, report.Formatted, len(calls))
+			}
+			result := p.FindCallCandidatesWithResolution(calls[0])
+			if name == "integer_ambiguous" {
+				if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "OVERLOAD_CALL_AMBIGUOUS" || len(result.Functions) != 2 {
+					t.Fatalf("expected ambiguity, got %v %v", result.Functions, report.Formatted)
+				}
+				return
+			}
+			if len(report.Diagnostics) != 0 || len(result.Functions) != 1 {
+				t.Fatalf("%v %v", result.Functions, report.Formatted)
+			}
+			plan, ok := p.ResolveCallPlan(result.Call, result.Functions[0])
+			if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Storage != ir.StorageI64 || plan.Arguments[0].Adaptation != ir.AdaptLiteral {
+				t.Fatalf("wrong plan: %+v", plan)
+			}
+		})
+	}
+}
+
 func TestPrologOverloadIntegrity(t *testing.T) {
 	const provider = `A: type(internal.I32)
 B: type(internal.I64)

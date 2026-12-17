@@ -361,7 +361,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			Arguments: arguments, Curry: curry,
 		}
 		if p.recordCallExpr(call, node, nil) {
-			p.prepareRestLiterals(p.Calls[len(p.Calls)-1])
+			p.prepareCallLiterals(p.Calls[len(p.Calls)-1])
 		}
 	case *ast.TypeConstructorCall:
 		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {

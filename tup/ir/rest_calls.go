@@ -85,24 +85,29 @@ func (p FunctionParameter) bindingType() TypeID {
 	return p.Type
 }
 
-// Probe the whole family: a fixed peer may need a different literal provider.
-// A failed call must not publish speculative constructors.
-func (p *IndexedProgram) prepareRestLiterals(call CallExpr) {
-	if !slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call) {
+// Probe every visible peer before ranking. Unary integer calls need the same
+// on-demand storage constructors as rest calls, even without a rest peer.
+func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
+	integer := len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger && !call.Curry
+	if !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
 		return
 	}
 	trial := p.constructorProbe()
+	owner := p.callConstructorType(call)
 	for _, fn := range p.Functions {
 		d, ok := p.Declarations.Find(fn.Declaration)
 		if !ok || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
 		}
-		if _, visible := p.callVisibilityDistance(call, d); !visible {
+		if _, visible := p.callVisibilityForOwner(call, d, owner); !visible {
 			continue
 		}
 		trial.provideCallLiterals(call, fn.Parameters)
 	}
-	if len(trial.FindCallCandidatesWithResolution(call).Functions) == 1 {
+	// Retain competing integer constructors for the diagnostic pass. Dropping
+	// them can hide ambiguity or make an already materialized peer win.
+	matches := trial.FindCallCandidatesWithResolution(call).Functions
+	if len(matches) == 1 || (integer && len(matches) > 1) {
 		*p = trial
 	}
 }

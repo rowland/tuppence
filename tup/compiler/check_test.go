@@ -108,9 +108,18 @@ func TestCheckExposesPrologIntegerDebug(t *testing.T) {
 		t.Fatalf("calls = %+v, want debug call", calls)
 	}
 	call := calls[0]
-	call.Arguments = []ir.CallArgument{{Type: intTypes[0]}}
-	if got := program.FindCallCandidates(call); len(got) != 1 {
-		t.Fatalf("debug candidates = %v, want one", got)
+	ids := program.FindCallCandidates(call)
+	if len(ids) != 1 {
+		t.Fatalf("literal debug candidates = %v, want one", ids)
+	}
+	plan, ok := program.ResolveCallPlan(call, ids[0])
+	if !ok || len(plan.Arguments) != 1 {
+		t.Fatalf("missing call plan: %+v", plan)
+	}
+	arg := plan.Arguments[0]
+	ctor, ok := program.Functions.Find(arg.Constructor)
+	if arg.Adaptation != ir.AdaptLiteral || arg.Storage != ir.StorageI64 || !ok || ctor.Result != intTypes[0] {
+		t.Fatalf("unexpected adaptation: %+v", arg)
 	}
 }
 func TestDefaultPrologExcludesDependency(t *testing.T) {

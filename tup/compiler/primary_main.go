@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"math/big"
 	"path/filepath"
+	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
@@ -139,30 +140,39 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 	return ir.PrimaryMain{Operation: ir.PrintI64Line, Value: value.Int64()}, nil
 }
 
-// isOutputCall binds an integer literal only to the formal of the visible
-// intrinsic owner. The typed copy must select that same function. Neither
-// the wrapper names nor the spelling of the exported function confer effects.
+// Resolve the original literal before checking whether the selected function
+// implements output. An intrinsic must never influence overload selection.
 func isOutputCall(p ir.IndexedProgram, call ir.CallExpr) bool {
 	scope, ok := p.Scopes.Find(call.Scope)
 	if !ok || scope.Module != p.PrimaryModule {
+		return false
+	}
+	result := p.FindCallCandidatesWithResolution(call)
+	if len(result.Functions) != 1 {
+		return false
+	}
+	plan, ok := p.ResolveCallPlan(result.Call, result.Functions[0])
+	if !ok || len(plan.Arguments) != 1 {
+		return false
+	}
+	arg := plan.Arguments[0]
+	if arg.Adaptation != ir.AdaptLiteral || arg.Storage != ir.StorageI64 || !arg.Constructor.Valid() {
+		return false
+	}
+	fn, ok := p.Functions.Find(plan.Function)
+	if !ok {
 		return false
 	}
 	for _, alias := range p.ImportAliases {
 		if alias.Scope != scope.Parent || alias.Source != ir.ImportAliasSourceProlog || alias.LocalName != call.Name {
 			continue
 		}
-		for _, body := range p.Intrinsics {
-			if !body.Signature.IsPrintI64Line() {
-				continue
-			}
-			fn, found := p.Functions.Find(body.Owner)
-			if !found || fn.Declaration != alias.Declaration {
-				continue
-			}
-			call.Arguments = []ir.CallArgument{{Type: fn.Parameters[0].Type}}
-			candidates := p.FindCallCandidates(call)
-			return len(candidates) == 1 && candidates[0] == body.Owner
+		if alias.Declaration != fn.Declaration && !slices.Contains(alias.Overloads, fn.Declaration) {
+			return false
 		}
+		return slices.ContainsFunc(p.Intrinsics, func(body ir.IntrinsicCall) bool {
+			return body.Owner == plan.Function && body.Signature.IsPrintI64Line()
+		})
 	}
 	return false
 }
