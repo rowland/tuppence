@@ -32,10 +32,16 @@ modules and cycles fail even in syntax-only mode.
 
 The stop flags are mutually exclusive. `-s` (`-syntax-check-only`) stops after
 loading and parsing dependencies; `-t` (`-type-check-only`) stops after current
-semantic checks; `-c` generates C source only to `<module>.c` beside the
-extensionless primary module. The driver refuses symbolic links and files
-without tup's generated header. It updates generated files in place, so hard
-links share updates and an I/O failure can leave partial output.
+semantic checks. Neither creates build files. `-c` writes C source to
+`.tup/build/<module>/<module>.c` relative to the primary module's directory,
+not the working directory. For example, `tup -c -prolog ../lib/coremin src/hello`
+writes `src/.tup/build/hello/hello.c` and leaves `src/hello.c` alone.
+
+Reserve `.tup/` for compiler output. Module discovery skips paths containing
+that directory component. Build files are disposable, not a cache. The driver
+refuses symlinks in the staging path and replaces regular outputs regardless of
+contents, without modifying hard-linked copies. Unix hosts publish by atomic
+rename; other hosts remove and exclusively recreate the output.
 
 Without a stop flag, all implemented stages run, currently through C generation.
 The primary module must contain just `main = fx() _ { debug(42) }` or the

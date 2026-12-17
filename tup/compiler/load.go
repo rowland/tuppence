@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
@@ -58,6 +59,11 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 
 func (l *loader) files(name string) ([]string, error) {
 	dir := path.Dir(name)
+	// The compiler owns .tup directories; even explicit imports and search
+	// roots must not make a previous build part of the source inventory.
+	if slices.Contains(strings.Split(filepath.ToSlash(name), "/"), ".tup") {
+		return nil, nil
+	}
 	if _, ok := l.dirs[dir]; !ok {
 		entries, err := os.ReadDir(dir)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {

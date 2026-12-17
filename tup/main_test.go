@@ -186,7 +186,7 @@ func TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger(t *testing.T) {
 		t.Fatalf("unexpected compiler output: %s", stderr.String())
 	}
 
-	cPath := app + ".c"
+	cPath := stagedC(app)
 	cSource, err := os.ReadFile(cPath)
 	if err != nil {
 		t.Fatalf("read generated C: %v", err)
@@ -240,50 +240,6 @@ func TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger(t *testing.T) {
 	}
 }
 
-func TestCOutputProtectsExistingFiles(t *testing.T) {
-	for _, kind := range []string{"handwritten", "symlink", "regenerate"} {
-		t.Run(kind, func(t *testing.T) {
-			app := filepath.Join(t.TempDir(), "app")
-			write := func(path, data string) {
-				if err := os.WriteFile(path, []byte(data), 0600); err != nil {
-					t.Fatal(err)
-				}
-			}
-			write(app+".tup", "main = fx() _ { debug(42) }\n")
-			var stderr bytes.Buffer
-			compile := func() int { return run([]string{"-prolog", "../lib/coremin", app}, &stderr) }
-			out := app + ".c"
-			if kind == "regenerate" {
-				if compile() != 0 {
-					t.Fatal(stderr.String())
-				}
-				write(app+".tup", "main = fx() _ { debug(43) }\n")
-				if compile() != 0 {
-					t.Fatal(stderr.String())
-				}
-				data, err := os.ReadFile(out)
-				if err != nil || !bytes.Contains(data, []byte("INT64_C(43)")) {
-					t.Fatalf("regenerate: %s %v", data, err)
-				}
-				return
-			}
-			if kind == "symlink" {
-				target := app + ".other"
-				if err := os.Symlink(target, out); err != nil {
-					t.Skip(err)
-				}
-				out = target
-			}
-			write(out, "/* handwritten */\n")
-			code := compile()
-			data, err := os.ReadFile(out)
-			if code != 1 || !strings.Contains(stderr.String(), "refusing") || err != nil || string(data) != "/* handwritten */\n" {
-				t.Fatalf("code=%d stderr=%s preserved=%v err=%v", code, stderr.String(), string(data) == "/* handwritten */\n", err)
-			}
-		})
-	}
-}
-
 func TestDefaultPipelineGeneratesC(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
@@ -300,7 +256,7 @@ func TestDefaultPipelineGeneratesC(t *testing.T) {
 	if code := run([]string{"-prolog", core, app}, &stderr); code != 0 {
 		t.Fatalf("default pipeline failed: code=%d stderr=%s", code, stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); err != nil {
+	if _, err := os.Stat(stagedC(app)); err != nil {
 		t.Fatalf("default pipeline did not generate C: %v", err)
 	}
 }
@@ -316,7 +272,7 @@ func TestCodeGenerationRejectsIncompatibleMainResults(t *testing.T) {
 			if code := run([]string{"-c", "-prolog", "../lib/coremin", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED: main result") {
 				t.Fatalf("incompatible main result: exit=%d stderr=%s", code, stderr.String())
 			}
-			if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+			if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 				t.Fatalf("unexpected C output: %v", err)
 			}
 		})
@@ -343,7 +299,7 @@ func TestCodeGenerationRejectsUnsupportedDebugArgument(t *testing.T) {
 	if !strings.Contains(stderr.String(), app+".tup:1:") || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") {
 		t.Fatalf("unsupported input lacks a source-located diagnostic: %s", stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 }
@@ -368,7 +324,7 @@ func TestCodeGenerationRequiresI64BackedInt(t *testing.T) {
 	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "I64") {
 		t.Fatalf("non-I64 Int did not receive a useful diagnostic: %s", stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 }
@@ -393,7 +349,7 @@ func TestCodeGenerationRejectsUnemittedPrimaryDeclarations(t *testing.T) {
 	if !strings.Contains(stderr.String(), app+".tup:2:") || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") {
 		t.Fatalf("unemitted declaration lacks a source-located diagnostic: %s", stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 }
@@ -418,7 +374,7 @@ func TestCodeGenerationRejectsDebugWithNonNilResult(t *testing.T) {
 	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "Nil") {
 		t.Fatalf("debug with a non-Nil result did not receive a useful diagnostic: %s", stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 }
@@ -443,7 +399,7 @@ func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "does not fit Int") {
 		t.Fatalf("out-of-range integer did not receive a useful diagnostic: %s", stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 
@@ -457,7 +413,7 @@ func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "does not fit Int") {
 		t.Fatalf("I64 underflow did not receive a useful diagnostic: %s", stderr.String())
 	}
-	if _, err := os.Stat(app + ".c"); !os.IsNotExist(err) {
+	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 }

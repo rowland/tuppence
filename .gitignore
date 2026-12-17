@@ -1,4 +1,5 @@
 tup/tup
+.tup/
 .vscode
 
 # VS Code extension build artifacts

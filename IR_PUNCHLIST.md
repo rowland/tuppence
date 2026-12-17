@@ -166,6 +166,12 @@ C and assert exact output when the test toolchain is available.
       stopping boundaries, and keep `-c` codegen-only. Default runs all currently
       implemented stages through C generation; the CLI does not compile or run
       the emitted C yet.
+- [x] Stage C under `.tup/build/<primary>/<primary>.c` in the primary module's
+      directory. Exclude `.tup` paths from discovery. Replace disposable output
+      without following links; preserve adjacent sources and hard-linked copies.
+      Build caching is deferred indefinitely.
+- [ ] Place the eventual executable in the working directory unless the caller
+      specifies a destination. Keep it separate from compiler staging.
 - [ ] Emit multiple C source/header files with one-time include behavior; cover
       declarations/prototypes before implementations, including mutual recursion
       across headers, only as soon as those forms are supported by the backend.
