@@ -1,0 +1,38 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+keep = fn(values: []String) []String { values }
+
+sample = fn(a: Bool, b: Bool, n: Int, x: String) []String {
+    first = [x]
+    # => line 8: construct []String
+    second = keep(first)
+    # => line 9: keep([]String from line 8) -> []String
+    alias = second
+    if a {
+        # => guard: a
+        branch = array(String, n) { x }
+        # => on failure: discard partial array, then release 9, 8
+        # => line 12: construct []String; generate per index; indexed stores; drop completed prefix on failure; if taken at line 11
+        if b {
+            # => fallthrough releases: 12
+            # => guard: b
+            pair = [x, x]
+            # => on failure: discard partial array, then release 12, 9, 8
+            # => line 14: construct []String; ordered stores; drop completed prefix on failure; if taken at line 13
+            return [x, x, x]
+            # => on failure: discard partial array, then release 14, 12, 9, 8
+            # => release locals: 14, 12, 9, 8
+            # => return []String
+        }
+    }
+    last = [x, x]
+    # => on failure: discard partial array, then release 9, 8
+    # => line 18: construct []String
+    return [x, x, x, x]
+    # => on failure: discard partial array, then release 18, 9, 8
+    # => release locals: 18, 9, 8
+    # => return []String; ordered stores; drop completed prefix on failure
+}

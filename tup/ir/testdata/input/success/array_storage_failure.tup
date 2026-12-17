@@ -1,0 +1,20 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+keep = fn(values: []String) []String { values }
+
+sample = fn(a: Bool, b: Bool, n: Int, x: String) []String {
+    first = [x]
+    second = keep(first)
+    alias = second
+    if a {
+        branch = array(String, n) { x }
+        if b {
+            pair = [x, x]
+            return [x, x, x]
+        }
+    }
+    last = [x, x]
+    return [x, x, x, x]
+}

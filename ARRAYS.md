@@ -176,8 +176,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   for a supplied sequence of guard outcomes. Preserve the escaping value;
   end other local lifetimes on fallthrough or return (`array_storage_exit`).
   These are logical releases, not backing-store frees or emitted ARC.
-- [ ] B5. Combine a failed build's initialized prefix with cleanup of earlier
-  completed locals. Cover nested initializers, arguments and rest packs. Exercise actual early
+- [x] B5. `ArrayStoragePlan.PlanFailure` combines an unpublished destination's
+  initialized prefix with reverse-order release of still-live local values.
+  `array_storage_failure` and `TestArrayFailure` cover interrupted builds, not
+  emitted control flow. No already-exited branch or spare slot is released.
+- [ ] B6. Extend cleanup to nested initializers, then arguments and rest packs. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.

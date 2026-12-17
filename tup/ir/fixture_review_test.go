@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_failure":   {"on failure: discard partial array, then release 9, 8", "on failure: discard partial array, then release 12, 9, 8", "on failure: discard partial array, then release 14, 12, 9, 8", "on failure: discard partial array, then release 18, 9, 8"},
 		"success/array_storage_exit":      {"release locals: 11, 7", "release locals: 15, 7", "fallthrough releases: 9", "release locals: 15"},
 		"success/array_storage_parameter": {"return []Small; value from line 6", "keep parameter xs; release locals: 6"},
 		"success/array_storage_guard":     {"indexed stores; drop completed prefix on failure; if taken at line 7", "ordered stores; drop completed prefix on failure; if taken at line 9", "ordered stores; drop completed prefix on failure; if taken at line 15", "return []String; value from line 8"},
@@ -482,7 +483,7 @@ func (r reviewFile) annotate() {
 			}
 			r.note(edge.Origin.Primary, text)
 		}
-		if len(fn.ArrayGuards) > 0 && len(fn.ArrayLocals) > 0 {
+		if len(fn.ArrayLocals) > 0 && (len(fn.ArrayGuards) > 0 || fn.BodyArray != nil || fn.ReturnedArray != 0 || fn.ArrayReturn != nil) {
 			r.reviewArrayExits(fn)
 		}
 		plans := make(map[Span]ArrayStoragePlan)
@@ -889,9 +890,36 @@ func reviewArrayPlan(plan ArrayStoragePlan) string {
 // cross product of prior fallthroughs. Earlier branch locals are already gone.
 func (r reviewFile) reviewArrayExits(fn Function) {
 	depths := make([]int, len(fn.ArrayGuards))
+	seen := make(map[Span]bool)
 	note := func(i int, at Span, trace []int, label string) {
 		plan, ok := r.PlanArrayExit(fn.ID, trace)
 		if !ok {
+			return
+		}
+		for _, step := range plan.Steps {
+			for _, prod := range step.Producers {
+				a := prod.Build
+				if !a.DropPrefix || seen[a.Site] {
+					continue
+				}
+				seen[a.Site] = true
+				release, ok := a.failureLocals(r.IndexedProgram)
+				if !ok || len(release) == 0 {
+					continue
+				}
+				var refs []string
+				for _, site := range release {
+					refs = append(refs, fmt.Sprint(r.line(site.Start)+1))
+				}
+				where := a.Site
+				if !a.Local && !a.Guard.Valid() {
+					where = fn.Origin.Primary
+					where.Start = r.tailPos(where)
+				}
+				r.note(where, "on failure: discard partial array, then release "+strings.Join(refs, ", "))
+			}
+		}
+		if len(fn.ArrayGuards) == 0 {
 			return
 		}
 		var lines []string

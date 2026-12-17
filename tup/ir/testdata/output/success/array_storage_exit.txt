@@ -10,11 +10,13 @@ sample = fn(a: Bool, b: Bool, c: Bool, n: Int, x: String) []String {
     if a {
         # => guard: a
         first = array(String, n) { x }
+        # => on failure: discard partial array, then release 7
         # => line 9: construct []String; generate per index; indexed stores; drop completed prefix on failure; if taken at line 8
         if b {
             # => fallthrough releases: 9
             # => guard: b
             other = [x, x]
+            # => on failure: discard partial array, then release 9, 7
             # => line 11: construct []String; ordered stores; drop completed prefix on failure; if taken at line 10
             return first
             # => release locals: 11, 7
@@ -22,8 +24,10 @@ sample = fn(a: Bool, b: Bool, c: Bool, n: Int, x: String) []String {
         }
     }
     later = [x, x, x]
+    # => on failure: discard partial array, then release 7
     # => line 15: construct []String
     if c { return [x, x] }
+    # => on failure: discard partial array, then release 15, 7
     # => release locals: 15, 7
     # => return []String
     outer

@@ -11,6 +11,7 @@ sample = fn(n: Int, x: String) []String {
     # => capture value from line 7
     saved = target
     source = [x]
+    # => on failure: discard partial array, then release 7
     # => line 10: construct []String; ordered stores; drop completed prefix on failure
     before = inspect(saved)
     # => inspect([]String from line 7) -> Int
