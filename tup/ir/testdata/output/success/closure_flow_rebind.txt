@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+# => internal.add(a: I64, b: I64) -> I64
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+result = fn(n: Int) Int {
+    bias = mut n
+    bias = bias + 1
+    apply(n) { bias }
+    # => apply(Int, closure[Int] fn(Int) Int: bias from line 5; bias from line 6; return bias@6) -> Int
+}

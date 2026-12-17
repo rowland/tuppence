@@ -989,7 +989,16 @@ environment varies with the captured values. For single scalar expressions the s
 blocks. It uses ordinary generic argument binding and operation checks.
 A named reference records its definition; an anonymous one records its owner
 and brace span. Temporary generic terms do not enter user lookup. Parameter
-captures refer to the enclosing signature. Local snapshots, guarded returns,
+captures refer to the enclosing signature. For scalar local captures, retain the enclosing
+assignment history needed to identify the version visible at formation. The
+owner and defining name span identify an existing value, not an instruction
+to re-evaluate it. Resolve an assignment RHS before publishing its new name.
+
+The same ordered body plan handles immutable single-name bindings and
+one-arm guards with direct returns in both forms. Check the condition in
+the current scope; only the taken arm gets its tested value as `it`. Check
+that return and the normal tail against the specialization result, not the
+caller's result. Runtime truth dispatch for unions, nested closure calls,
 effectful blocks and runtime context construction remain separate work.
 Do not normalize every parser `FunctionBlock` this way. In particular, `for`
 bodies retain loop-carried control flow and inherit the current return target.

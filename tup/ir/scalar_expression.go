@@ -6,6 +6,8 @@ import "github.com/rowland/tuppence/tup/ast"
 // is evaluation order; the index never escapes the initializer.
 type ArrayStep struct {
 	Type        TypeID
+	Binding     uint32 // Source start of the defining name, scoped by specialization owner.
+	BranchIt    bool
 	InputMember int // One-based logical member of the complete function input.
 	Parameter   string
 	Index       bool
@@ -15,6 +17,10 @@ type ArrayStep struct {
 }
 
 type scalarChecker struct {
+	fields  []string
+	locals  map[string]scalarSlot
+	capture func(string) (scalarSlot, bool)
+	branch  TypeID // The tested value shadows the input only in the taken branch.
 	members []FunctionParameter
 	inputs  []FunctionParameter // Non-nil for a specialized function, not an array index.
 	arrayBuilder
@@ -24,6 +30,9 @@ type scalarChecker struct {
 }
 
 func (g scalarChecker) parameter(name string) TypeID {
+	if slot, ok := g.locals[name]; ok {
+		return slot.typ
+	}
 	if name == "it" && len(g.inputs) == 1 {
 		return g.inputs[0].Type
 	}
@@ -32,7 +41,7 @@ func (g scalarChecker) parameter(name string) TypeID {
 	}
 	for _, formal := range g.fn.Parameters {
 		if formal.Name == name {
-			return formal.Type
+			return formal.bindingType()
 		}
 	}
 	return 0
@@ -42,8 +51,17 @@ func (g scalarChecker) operator(name string, left, right TypeID, at Origin) (Fun
 	if !left.Valid() || !right.Valid() || g.parameter(name).Valid() || name == g.binder {
 		return 0, 0
 	}
+	if g.capture != nil {
+		if _, bound := g.capture(name); bound {
+			return 0, 0
+		}
+	}
 	switch name {
 	case "add", "sub", "mul", "div", "mod":
+	case "lt?", "gt?", "lte?", "gte?", "eq?":
+		if g.inputs == nil {
+			return 0, 0
+		}
 	default:
 		return 0, 0
 	}
@@ -54,6 +72,12 @@ func (g scalarChecker) operator(name string, left, right TypeID, at Origin) (Fun
 	fn, ok := g.p.Functions.Find(ids[0])
 	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending {
 		return 0, 0
+	}
+	if name[len(name)-1] == '?' {
+		boolean, _ := g.p.ResolveTypeName(g.scope, "Bool")
+		if fn.Result != boolean {
+			return 0, 0
+		}
 	}
 	if g.inputs != nil {
 		req := OperationRequirement{Name: name, Parameters: []TypeID{left, right}, Result: fn.Result, Effect: EffectPure, Origin: at}
@@ -72,6 +96,9 @@ func (g scalarChecker) compile(expr ast.Expression, at Origin, out *[]ArrayStep)
 	var step ArrayStep
 	var left, right ast.Expression
 	switch n := expr.(type) {
+	case *ast.RelationalComparison:
+		step.Operator = map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpLte: "lte?", ast.OpGte: "gte?", ast.OpEq: "eq?"}[n.Operator]
+		left, right = n.Left, n.Right
 	case *ast.MulDivExpression:
 		step.Operator = map[ast.MulDivOp]string{ast.OpMul: "mul", ast.OpDiv: "div", ast.OpMod: "mod"}[n.Operator]
 		left, right = n.Left, n.Right
@@ -87,9 +114,18 @@ func (g scalarChecker) compile(expr ast.Expression, at Origin, out *[]ArrayStep)
 		if !ok {
 			return 0
 		}
+		if name := parsedBareName(n.Object); g.branch.Valid() || g.locals[name].input {
+			step.Parameter = name
+			step.Binding = g.locals[name].start
+		}
 		step.InputMember = i + 1
 		step.Type = g.members[i].Type
 	case *ast.ItExpression:
+		if g.branch.Valid() {
+			step.BranchIt = true
+			step.Type = g.branch
+			break
+		}
 		if g.inputs != nil {
 			if len(g.inputs) != 1 {
 				return 0
@@ -113,7 +149,16 @@ func (g scalarChecker) compile(expr ast.Expression, at Origin, out *[]ArrayStep)
 			step.Type = g.integer
 		} else {
 			step.Parameter = name
-			step.Type = g.parameter(name)
+			slot, bound := g.locals[name]
+			if !bound && g.capture != nil {
+				slot, bound = g.capture(name)
+			}
+			if bound {
+				step.Type = slot.typ
+				step.Binding = slot.start
+			} else {
+				step.Type = g.parameter(name)
+			}
 		}
 	case *ast.IntegerLiteral, *ast.FloatLiteral, *ast.StringLiteral, *ast.BooleanLiteral, *ast.UnaryExpression:
 		e, ok := g.element(n, 0, at)
@@ -146,8 +191,22 @@ func (g scalarChecker) validate(code []ArrayStep, at Origin) TypeID {
 		var expected ArrayStep
 		expected.Type = s.Type
 		switch {
+		case s.BranchIt:
+			if s.Type != g.branch {
+				return 0
+			}
+			expected.BranchIt = true
 		case s.InputMember != 0:
 			if s.InputMember < 1 || s.InputMember > len(g.members) || g.members[s.InputMember-1].Type != s.Type {
+				return 0
+			}
+			if s.Parameter != "" {
+				if !g.inputAlias(s.Parameter) {
+					return 0
+				}
+				expected.Parameter = s.Parameter
+				expected.Binding = g.locals[s.Parameter].start
+			} else if g.branch.Valid() {
 				return 0
 			}
 			expected.InputMember = s.InputMember
@@ -157,10 +216,11 @@ func (g scalarChecker) validate(code []ArrayStep, at Origin) TypeID {
 			}
 			expected.Index = true
 		case s.Parameter != "":
-			if g.parameter(s.Parameter) != s.Type {
+			if s.Parameter == "it" && g.branch.Valid() || g.parameter(s.Parameter) != s.Type {
 				return 0
 			}
 			expected.Parameter = s.Parameter
+			expected.Binding = g.locals[s.Parameter].start
 		case s.Literal != nil:
 			e := s.Literal
 			if e.Label != "" || e.Literal == 0 || e.Type != s.Type || !at.Primary.contains(e.Origin.Primary) || !g.p.validArrayElement(g.fn, *e, e.Type, g.scope, g.cache) {

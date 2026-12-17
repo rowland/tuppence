@@ -120,6 +120,13 @@ field can [select just one](output/success/closure_filtered.txt).
 The old `callable_param_block_pending` input lacks a multiplication provider;
 that failure is now [checked inside the closure](output/error/closure_missing_operator.txt).
 
+Compare a [named guard](output/success/closure_flow_named.txt) with a
+[trailing guard](output/success/closure_flow_guard.txt). `guard it` is the
+tested value; [a saved tuple](output/success/closure_flow_tuple.txt) still
+projects the original input. In [snapshot](output/success/closure_flow_snapshot.txt),
+`bias@4` and `bias@6` refer to different versions of the same name. These
+are semantic plans, not execution traces.
+
 ## Ordinary callable parameters
 
 [Passing a function](output/success/callable_param_apply.txt) selects a declaration;

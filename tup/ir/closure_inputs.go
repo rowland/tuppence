@@ -78,15 +78,23 @@ func (p IndexedProgram) bindInputs(e *ScalarSpecialization, sig *CallableSignatu
 	return true
 }
 
-func (g scalarChecker) inputMember(n *ast.MemberAccess) (int, bool) {
-	if g.inputs == nil {
-		return 0, false
+func (g scalarChecker) inputAlias(name string) bool {
+	if name == "" || name == "_" || len(g.inputs) != 1 {
+		return false
 	}
-	if _, ok := n.Object.(*ast.ItExpression); !ok {
-		name := parsedBareName(n.Object)
-		if name == "" || name == "_" || len(g.inputs) != 1 || name != g.inputs[0].Name {
+	if slot, ok := g.locals[name]; ok {
+		return slot.input
+	}
+	return name == g.inputs[0].Name
+}
+
+func (g scalarChecker) inputMember(n *ast.MemberAccess) (int, bool) {
+	if _, it := n.Object.(*ast.ItExpression); it {
+		if g.branch.Valid() {
 			return 0, false
 		}
+	} else if !g.inputAlias(parsedBareName(n.Object)) {
+		return 0, false
 	}
 	i := namedParameterIndex(g.members, parsedBareName(n.Member))
 	if ordinal, ok := n.Member.(*ast.IntegerLiteral); ok {

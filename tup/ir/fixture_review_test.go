@@ -548,7 +548,7 @@ func (r reviewFile) annotate() {
 					if cb.Name != "" {
 						name = cb.Name
 					}
-					text = name + "[" + r.types(e.TypeArguments) + "] " + text + " returns " + r.callbackBody(e)
+					text = name + "[" + r.types(e.TypeArguments) + "] " + text + r.callbackBody(e)
 				}
 			}
 			if a.Literal.Valid() {
@@ -770,12 +770,40 @@ func (r reviewFile) tailPos(at Span) uint32 {
 
 func (r reviewFile) endLine(at Span) int { return r.line(r.tailPos(at)) }
 func (r reviewFile) callbackBody(e *ScalarSpecialization) string {
+	var parts []string
+	for _, item := range e.Captures {
+		parts = append(parts, fmt.Sprintf("%s from line %d", item.Name, r.line(item.Site.Primary.Start)+1))
+	}
+	for _, item := range e.Flow {
+		value := r.scalarValue(e, item.Value)
+		if item.Name != "" {
+			parts = append(parts, item.Name+" = "+value)
+		} else {
+			parts = append(parts, "if "+value+" return "+r.scalarValue(e, item.Return))
+		}
+	}
+	if len(parts) == 0 {
+		return " returns " + r.scalarValue(e, e.Body)
+	}
+	parts = append(parts, "return "+r.scalarValue(e, e.Body))
+	return ": " + strings.Join(parts, "; ")
+}
+func (r reviewFile) scalarValue(e *ScalarSpecialization, code []ArrayStep) string {
 	var stack []string
-	for _, step := range e.Body {
+	for _, step := range code {
 		var value string
 		switch {
 		case step.Literal != nil:
 			value = step.Literal.Text
+		case step.BranchIt:
+			value = "guard it"
+		case step.InputMember != 0 && step.Parameter != "":
+			value = fmt.Sprintf("%s.%d", step.Parameter, step.InputMember-1)
+		case step.Binding != 0:
+			value = step.Parameter
+			if step.Binding < e.Site.Primary.Start {
+				value = fmt.Sprintf("%s@%d", value, r.line(step.Binding)+1)
+			}
 		case step.InputMember != 0:
 			value = fmt.Sprintf("it.%d", step.InputMember-1)
 		case step.Parameter != "":

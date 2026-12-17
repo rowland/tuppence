@@ -8,7 +8,7 @@ import (
 
 // Retain bare function names until slot mapping gives each one a signature.
 // Argument order is source order, including when labels reorder the slots.
-func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.FunctionCall, owner FunctionID, definitions map[FunctionID]*ast.BlockBody) bool {
+func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.FunctionCall, owner FunctionID, site parsedCallSite) bool {
 	var family []Function
 	onlyCallable := true
 	for _, fn := range p.Functions {
@@ -31,12 +31,12 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		return false
 	}
 
-	if block != nil && (block.Body == nil || len(block.Body.Statements) != 0 || block.Body.Expression == nil) {
+	if block != nil && (block.Body == nil || !scalarStatements(block.Body.Statements) || block.Body.Expression == nil) {
 		code := "CLOSURE_BODY_UNSUPPORTED"
 		if rest {
 			code = "REST_BLOCK_BODY_UNSUPPORTED"
 		}
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, code, "expected a single expression in the trailing block"))
+		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, code, "expected scalar bindings, direct return guards and a final expression"))
 		return true
 	}
 	var names []string
@@ -72,6 +72,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	trials := make(map[FunctionID]IndexedProgram)
 	best := int(^uint(0) >> 1)
 	var attempted, failedBody, checkedBody bool
+	var failure Origin
 	for _, fn := range family {
 		if !callMatchesOverloadSelectorPrefix(head, fn) {
 			continue
@@ -110,7 +111,12 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 				if !trial.bindInputs(e, typ.Callable, block) {
 					return false
 				}
-				if !trial.specializeScalar(call, typ.Callable, e, block.Body) {
+				if at, ok := trial.specializeScalar(call, typ.Callable, e, block.Body, site.prefix); !ok {
+					if !failedBody {
+						failure = at
+					} else if failure.Primary != at.Primary {
+						failure = head.Origin
+					}
 					failedBody = true
 					return false
 				}
@@ -128,7 +134,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 				for _, param := range def.Parameters {
 					e.Parameters = append(e.Parameters, param.Name)
 				}
-				if !trial.specializeScalar(call, typ.Callable, e, definitions[id]) {
+				if _, ok := trial.specializeScalar(call, typ.Callable, e, site.definitions[id], nil); !ok {
 					return false
 				}
 				cb.Expression = e
@@ -178,8 +184,8 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 			if rest {
 				code = "REST_BLOCK_EXPRESSION"
 			}
-			if site := parsedFunctionOriginNode(block.Body.Expression, p.SourceFiles); site.Valid() && head.Origin.Primary.contains(site.Primary) {
-				at = site
+			if failure.Valid() && head.Origin.Primary.contains(failure.Primary) {
+				at = failure
 			}
 		}
 	}

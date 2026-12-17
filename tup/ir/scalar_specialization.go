@@ -16,6 +16,9 @@ type ScalarSpecialization struct {
 	Parameters        []string
 	Fields            []string // Aliases by logical slot for a single destructured tuple.
 	TypeArguments     []TypeID
+	CaptureSites      []Span // Ordered version identities fixed at closure formation, independent of replay.
+	Captures          []ScalarStatement
+	Flow              []ScalarStatement
 	Body              []ArrayStep
 }
 
@@ -164,32 +167,58 @@ func (p *IndexedProgram) specializationChecker(call CallExpr, sig *CallableSigna
 			fn.Parameters = append(fn.Parameters, FunctionParameter{Name: outer.Name, Type: outer.bindingType()})
 		}
 	}
-	g = scalarChecker{arrayBuilder: arrayBuilder{p: p, scope: scope, owner: fn, cache: arrayConstructors{}}, fn: fn, inputs: inputs, members: members}
+	g = scalarChecker{arrayBuilder: arrayBuilder{p: p, scope: scope, owner: fn, cache: arrayConstructors{}}, fn: fn, inputs: inputs, members: members, fields: e.Fields}
 	return g, types, true
 }
 
-func (p *IndexedProgram) specializeScalar(call CallExpr, sig *CallableSignature, e *ScalarSpecialization, body *ast.BlockBody) bool {
-	if body == nil || len(body.Statements) != 0 || body.Expression == nil {
-		return false
+func (p *IndexedProgram) specializeScalar(call CallExpr, sig *CallableSignature, e *ScalarSpecialization, body *ast.BlockBody, outer []ast.Statement) (Origin, bool) {
+	if body == nil || !scalarStatements(body.Statements) || body.Expression == nil {
+		return Origin{}, false
 	}
 	g, types, ok := p.specializationChecker(call, sig, e)
 	if !ok {
-		return false
+		return Origin{}, false
 	}
 	e.TypeArguments = types
+	g.locals = map[string]scalarSlot{}
+	if len(outer) > 0 {
+		g.capture = g.captureSource(e, outer, call.Origin.Primary.Start)
+	}
+	for _, stmt := range body.Statements {
+		var item ScalarStatement
+		if bind, name := guardAssignment(stmt); bind != nil {
+			item.Name = name
+			item.Site = bindingSite(bind, p.SourceFiles)
+			typ := g.compile(bind.Right, e.Site, &item.Value)
+			if !g.bindLocal(item, typ) {
+				return item.Site, false
+			}
+			e.Flow = append(e.Flow, item)
+			continue
+		}
+		path, ret := arrayGuardReturn(stmt)
+		cond, ok := path[0].Conditions[0].(ast.Expression)
+		if !ok {
+			return Origin{}, false
+		}
+		item.Site = parsedFunctionOriginNode(path[0], p.SourceFiles)
+		typ := g.compile(cond, item.Site, &item.Value)
+		branch, ok := g.taken(typ)
+		if !ok {
+			return item.Site, false
+		}
+		if !branch.result(ret.Expression, sig.Result, item.Site, &item.Return) {
+			return parsedFunctionOriginNode(ret.Expression, p.SourceFiles), false
+		}
+		e.Flow = append(e.Flow, item)
+	}
 	expr := body.Expression
 	if ret, ok := expr.(*ast.ReturnExpression); ok {
 		expr = ret.Expression
 	}
-	if _, _, lit := arrayScalar(expr); lit {
-		value, ok := g.element(expr, sig.Result, e.Site)
-		if !ok || value.Type != sig.Result {
-			return false
-		}
-		e.Body = []ArrayStep{{Type: value.Type, Literal: &value}}
-		return true
-	}
-	return g.compile(expr, e.Site, &e.Body) == sig.Result
+	ok = g.result(expr, sig.Result, e.Site, &e.Body)
+	e.orderCaptures()
+	return parsedFunctionOriginNode(expr, p.SourceFiles), ok
 }
 
 func (p IndexedProgram) validSpecialization(call CallExpr, sig *CallableSignature, cb *CallbackValue) bool {
@@ -198,5 +227,5 @@ func (p IndexedProgram) validSpecialization(call CallExpr, sig *CallableSignatur
 		return false
 	}
 	g, types, ok := p.specializationChecker(call, sig, e)
-	return ok && slices.Equal(types, e.TypeArguments) && g.validate(e.Body, e.Site) == sig.Result
+	return ok && slices.Equal(types, e.TypeArguments) && g.validFlow(e, sig.Result, call.Origin.Primary.Start)
 }

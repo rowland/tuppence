@@ -1,7 +1,8 @@
 Int = type(internal.I64)
 apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
 result = fn() Int { apply(3) { |x|
-# => main.tup:3:21: error[CLOSURE_BODY_UNSUPPORTED]: expected a single expression in the trailing block
+# => apply(literal, closure[Int] fn(Int) Int: n = it; return n) -> Int
     n = it
     n
 } }

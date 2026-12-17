@@ -286,12 +286,16 @@ linked design/audit before choosing an answer.
 - [ ] Materialize whole multiple/empty input values when needed, check array
   indexing and rest patterns, and extend beyond pure scalar expressions to
   calls, including `examples/functions.tup`'s `people.each()` and effects.
-- [ ] Check local snapshots across branch-local `it`, guarded early returns
-  and both loop/closure nesting orders. Only a function sets a return target.
+- [x] Check direct scalar guards and lexical `it` in named and anonymous
+  specializations. Retain enclosing scalar assignment versions and immutable
+  body locals (`closure_flow_*`, `TestClosureFlow`).
+- [ ] Extend to branch-local statements, nested callable literals, general
+  control flow and both loop/closure nesting orders. Only a function sets a
+  return target.
 - [x] Check concrete callable parameter invocation, explicit references and
   nested calls (`callable_param_*`, `TestParameterCallPlans`).
-- [ ] Extend to open generic signatures, inferred exports, block statements
-  and captures of locals through the shared function path. Cover constructor
+- [ ] Extend to open generic signatures, inferred exports, mutable body locals
+  and captures of call results through the shared function path. Cover constructor
   callbacks and partial application. Extend named generic specialization to
   field requirements, open calls and more general overload competition.
 - [ ] Check generic and inferred-result exports,

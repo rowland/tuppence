@@ -92,7 +92,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		return contexts
 	}
+	// A closure in an initializer sees only earlier statements.
+	var prefix []ast.Statement
 	visit := func(site parsedCallSite) {
+		site.prefix = prefix
 		if site.locals == nil {
 			site.locals = locals
 		}
@@ -112,6 +115,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	for index, stmt := range declaration.Body.Body.Statements {
+		prefix = declaration.Body.Body.Statements[:index]
 		before := len(p.Diagnostics)
 		if !genericBody && p.collectArrayGuard(body, stmt, locals, visit) {
 			continue
@@ -121,6 +125,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			locals.observe(stmt, irFn)
 		}
 	}
+	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
 	if ret, ok := tail.(*ast.ReturnExpression); ok {
 		tail = ret.Expression
@@ -193,6 +198,7 @@ func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declarat
 }
 
 type parsedCallSite struct {
+	prefix          []ast.Statement
 	definitions     map[FunctionID]*ast.BlockBody
 	infer           func() arrayContexts
 	locals          arrayLocals
@@ -246,7 +252,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
-		if !genericBody && p.recordCallableArguments(head, node, enclosing, site.definitions) {
+		if !genericBody && p.recordCallableArguments(head, node, enclosing, site) {
 			return
 		}
 		if !genericBody && p.recordArrayCall(head, site, enclosing) {

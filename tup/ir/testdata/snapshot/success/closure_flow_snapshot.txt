@@ -13,24 +13,29 @@ type_references:
   1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
   1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
   1610612740 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,apply:3,result:4]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,apply:3,result:4,new:5]
 declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
   3 scope=1 kind=2 name=apply owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=96 declaration_origin_derived_from=[]
-  4 scope=1 kind=2 name=result owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=97 declaration_origin_end=152 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=result owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=97 declaration_origin_end=206 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=3 parameters=[{"value" 2 storage=0 default=0} {"transform" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 1929379840] generic_parameters=[] any=false cast=false storage=0
-  2 declaration=4 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=4 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=5 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
 expressions:
 defaults:
 calls:
   parameter_call owner=1 slot=1 type=1929379840 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=2 definition=0 site=1:161..169 types=[2] parameters=[""] fields=[] capture_sites=[{1 127 131}] body=capture:bias@127..131=mut [ parameter:n:2]; [ local:bias@127:2]]
+  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=2 definition=0 site=1:196..204 types=[2] parameters=[""] fields=[] capture_sites=[{1 127 131} {1 174 178}] body=capture:bias@127..131=mut [ parameter:n:2]; capture:bias@174..178=mut [ [2 "2" ctor=3]]; [ local:bias@174:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0
@@ -39,7 +44,5 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=CLOSURE_BODY_UNSUPPORTED message=expected a single expression in the trailing block origin_file=1 origin_path=main.tup origin_start=117 origin_end=150 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:3:21: error[CLOSURE_BODY_UNSUPPORTED]: expected a single expression in the trailing block

@@ -341,7 +341,28 @@ func (p IndexedProgram) Dump() string {
 			if argument.Callback != nil {
 				cb := argument.Callback
 				if e := cb.Expression; e != nil {
-					fmt.Fprintf(&out, ":specialization owner=%d definition=%d site=%d:%d..%d types=%v parameters=%q fields=%q body=", e.Owner, e.Definition, e.Site.Primary.File, e.Site.Primary.Start, e.Site.Primary.End, e.TypeArguments, e.Parameters, e.Fields)
+					fmt.Fprintf(&out, ":specialization owner=%d definition=%d site=%d:%d..%d types=%v parameters=%q fields=%q", e.Owner, e.Definition, e.Site.Primary.File, e.Site.Primary.Start, e.Site.Primary.End, e.TypeArguments, e.Parameters, e.Fields)
+					if len(e.CaptureSites) != 0 {
+						fmt.Fprintf(&out, " capture_sites=%v", e.CaptureSites)
+					}
+					out.WriteString(" body=")
+					for _, group := range []struct {
+						label string
+						items []ScalarStatement
+					}{{"capture", e.Captures}, {"stmt", e.Flow}} {
+						for _, item := range group.items {
+							fmt.Fprintf(&out, "%s:%s@%d..%d=", group.label, item.Name, item.Site.Primary.Start, item.Site.Primary.End)
+							if item.Mutable {
+								out.WriteString("mut ")
+							}
+							dumpArraySteps(&out, item.Value)
+							if len(item.Return) != 0 {
+								out.WriteString(" return=")
+								dumpArraySteps(&out, item.Return)
+							}
+							out.WriteString("; ")
+						}
+					}
 					dumpArraySteps(&out, e.Body)
 				} else {
 					fmt.Fprintf(&out, ":callback={Function:%d Name:%s}", cb.Function, cb.Name)
@@ -455,6 +476,12 @@ func dumpArraySteps(out *strings.Builder, steps []ArrayStep) {
 		switch {
 		case s.Literal != nil:
 			dumpArrayElement(out, *s.Literal)
+		case s.BranchIt:
+			fmt.Fprintf(out, " guard-it:%d", s.Type)
+		case s.InputMember != 0 && s.Parameter != "":
+			fmt.Fprintf(out, " %s@%d.%d:%d", s.Parameter, s.Binding, s.InputMember-1, s.Type)
+		case s.Binding != 0:
+			fmt.Fprintf(out, " local:%s@%d:%d", s.Parameter, s.Binding, s.Type)
 		case s.InputMember != 0:
 			fmt.Fprintf(out, " it.%d:%d", s.InputMember-1, s.Type)
 		case s.Index:

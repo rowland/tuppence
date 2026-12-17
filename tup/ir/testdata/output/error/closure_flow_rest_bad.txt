@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+apply = fn(xs: ...Int, f: fn(Int) Int) Int { 1 }
+result = fn() Int {
+    apply(1) {
+        # => main.tup:4:5: error[REST_BLOCK_BODY_UNSUPPORTED]: expected scalar bindings, direct return guards and a final expression
+        v = mut it
+        v
+    }
+}
