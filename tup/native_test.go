@@ -12,16 +12,12 @@ import (
 
 func nativeFixture(t *testing.T) (string, []string) {
 	t.Helper()
-	core, err := filepath.Abs("../lib/coremin")
-	if err != nil {
-		t.Fatal(err)
-	}
 	app := filepath.Join(t.TempDir(), "hello")
 	if err := os.WriteFile(app+".tup", []byte("main = fx() _ { debug(42) }\n"), 0600); err != nil {
 		t.Fatal(err)
 	}
 	t.Chdir(t.TempDir())
-	return app, []string{"-prolog", core, app}
+	return app, []string{app}
 }
 
 func TestNativeBuild(t *testing.T) {

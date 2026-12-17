@@ -13,8 +13,8 @@ index. IndexedProgram.Valid checks consistency, not semantic success. Neither
 alias dependency handling nor the parsed import table is a startup graph.
 
 Provisional CLI policy (not language rules): host target, primary directory as
-program root, repeatable -I, explicit -prolog module path while bundled core
-still fails parsing. All modes require a loadable DAG. `-s` and `-t` can check a
+program root, repeatable -I, embedded minimal prolog by default, overridden
+by explicit -prolog modules. All modes require a loadable DAG. `-s` and `-t` can check a
 library without `main`; default compilation and `-c` run C generation and require
 the current supported primary-module entry point. Default builds also link with
 host `cc`; `-o` selects a file or existing directory. Type checking still does not
@@ -84,15 +84,12 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   single-binder operation contracts and the current single-field bound.
 - [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
   Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
-- [ ] E5. Finish default prolog selection and lookup ordering. The first narrow
-  slice is in place: `lib/coremin.tup` supplies the I64-backed `Int` and a
-  `debug(Int) -> Nil` declaration; `-prolog` loads it, compiler checks install
-  its unique exports in eligible modules' synthetic prolog scopes, and
-  `-no-prolog <module-path>` is the bootstrap exclusion list. This installation
-  currently happens after `Graph.Check`, so do not claim it types consumer
-  signatures yet. Overloaded/ambiguous prolog names fail closed. Next: install
-  aliases before dependent consumer type resolution, decide default prolog
-  selection, and test shadowing/disabled mode. No blanket imports.
+- [x] E5a. Embed the minimal `lib/coremin.tup` prolog in the driver by default.
+  Explicit `-prolog` modules replace it; `-no-prolog <module-path>` excludes
+  individual consumers from implicit edges and aliases. No checkout required.
+- [ ] E5b. Install aliases before dependent consumer type resolution and test
+  shadowing. `Graph.Check` currently installs unique exports after semantic
+  collection. Overloaded/ambiguous names fail closed. No blanket imports.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

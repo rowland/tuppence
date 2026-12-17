@@ -20,7 +20,7 @@ cd tup
 go build -o tup .
 ./tup -s ../examples/fib
 ./tup -t path/to/app
-./tup -c -prolog ../lib/coremin path/to/app
+./tup -c path/to/app
 ```
 
 Pass one module path **without** `.tup`. Options precede the module. The
@@ -34,7 +34,7 @@ The stop flags are mutually exclusive. `-s` (`-syntax-check-only`) stops after
 loading and parsing dependencies; `-t` (`-type-check-only`) stops after current
 semantic checks. Neither creates build files. `-c` writes C source to
 `.tup/build/<module>/<module>.c` relative to the primary module's directory,
-not the working directory. For example, `tup -c -prolog ../lib/coremin src/hello`
+not the working directory. For example, `tup -c src/hello`
 writes `src/.tup/build/hello/hello.c` and leaves `src/hello.c` alone.
 
 Reserve `.tup/` for compiler output. Module discovery skips paths containing
@@ -49,9 +49,9 @@ so another build replacing the staged file cannot change this build's input.
 The compiler **does not run** the program.
 
 ```sh
-./tup -prolog ../lib/coremin src/hello    # produces ./hello
+./tup src/hello    # produces ./hello
 ./hello                                  # runs it
-./tup -o bin/greeting -prolog ../lib/coremin src/hello
+./tup -o bin/greeting src/hello
 ```
 
 `-o` accepts a filename or an existing directory; parent directories must
@@ -68,13 +68,19 @@ The primary module must contain just `main = fx() _ { debug(42) }` or the
 same form with another signed integer literal. The result must be inferred
 (`_`), and the selected prolog must provide effectful `debug(Int) -> Nil`. `Int`
 must be backed by `internal.I64`. Additional declarations and unsupported
-bodies fail with a source-located diagnostic. No module initializers run. Semantic checks remain incomplete, so success does not
-establish that every function body is well typed. Use `-prolog path/to/module`
-to select a prolog, and repeatable `-no-prolog path/to/module` exclusions when
-compiling a prolog module itself. Prolog exports are installed after semantic
+bodies fail with a source-located diagnostic. No module initializers run.
+Semantic checks remain incomplete, so success does not
+establish that every function body is well typed.
+
+The driver embeds the minimal integer prolog, so `tup hello` needs no checkout
+or library search path. One or more `-prolog path/to/module` flags replace the
+embedded default. Repeat `-no-prolog path/to/module` to exclude individual
+modules from implicit prolog lookup. Prolog exports are installed after semantic
 collection, so consumer signatures cannot yet rely on them during type lowering.
 `lib/coremin.tup` declares I64-backed `Int` and effectful `debug(Int) -> Nil`;
-the C backend supplies the current integer-printing implementation. Exit codes:
+the C backend supplies the current integer-printing implementation. After editing
+that source, run `go generate ./compiler` from `tup/` and rebuild. A test checks
+that the embedded copy matches the library. Exit codes:
 0 for success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.

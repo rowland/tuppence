@@ -71,6 +71,9 @@ func TestCheckExposesPrologIntegerDebug(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	if string(coreSource) != embeddedCore {
+		t.Fatal("embedded coremin is stale: run go generate ./compiler from tup/")
+	}
 	target := fixture(t, map[string]string{
 		"app.tup":     `main = fn() _ { debug(42) }`,
 		"coremin.tup": string(coreSource),
@@ -118,5 +121,30 @@ func TestCheckExposesPrologIntegerDebug(t *testing.T) {
 	call.Arguments[0] = ir.CallArgument{Type: intTypes[0]}
 	if got := program.FindCallCandidates(call); len(got) != 1 {
 		t.Fatalf("debug candidates = %v, want one", got)
+	}
+}
+func TestDefaultPrologExcludesDependency(t *testing.T) {
+	target := fixture(t, map[string]string{"app.tup": `dep = import("dep")`, "dep.tup": `Thing: type()`})
+	dep := target.ModuleRoots.ProgramRoot + "/dep"
+	target.PrologPaths = []string{DefaultProlog}
+	target.PrologExclusions = []string{DefaultProlog, dep}
+	g, err := Load(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !slices.Equal(g.Dependencies[target.PrimaryPath], []string{dep, DefaultProlog}) || len(g.Dependencies[dep]) != 0 {
+		t.Fatal(g.Dependencies)
+	}
+	p, report, err := g.Check()
+	if err != nil || len(report.Diagnostics) != 0 || !p.Valid() {
+		t.Fatalf("%v %v", err, report.Formatted)
+	}
+	for _, mod := range p.Modules {
+		scope, _ := p.Scopes.Find(ir.ScopeID(mod.ID))
+		for _, alias := range p.ImportAliases {
+			if alias.Scope == scope.Parent && alias.Source == ir.ImportAliasSourceProlog && mod.ID != p.PrimaryModule {
+				t.Fatalf("unexpected alias on %s", mod.Path)
+			}
+		}
 	}
 }

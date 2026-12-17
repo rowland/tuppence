@@ -2,6 +2,7 @@
 package compiler
 
 import (
+	_ "embed"
 	"errors"
 	"fmt"
 	"os"
@@ -15,6 +16,15 @@ import (
 	"github.com/rowland/tuppence/tup/parse"
 	"github.com/rowland/tuppence/tup/source"
 )
+
+// DefaultProlog is a virtual module identity, distinct from absolute disk paths.
+const DefaultProlog = "builtin/coremin"
+
+// Keep the standalone driver independent of the checkout and working directory.
+//
+//go:generate cp ../../lib/coremin.tup coremin.tup
+//go:embed coremin.tup
+var embeddedCore string
 
 // Graph uses resolved module paths, not local names or provisional IR IDs.
 type Graph struct {
@@ -39,6 +49,23 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 	l := loader{Graph: g, dirs: make(map[string]map[string][]string)}
 	// Bootstrap the prolog and its dependencies without implicit self-edges.
 	for _, p := range target.PrologPaths {
+		if p == DefaultProlog {
+			if g.Modules[p] != nil {
+				continue
+			}
+			mod := ast.NewModule(path.Base(p))
+			src := source.NewSource([]byte(embeddedCore), p+".tup")
+			mod.AddSource(src)
+			if _, err := parse.Module(src, mod); err != nil {
+				return nil, err
+			}
+			if len(ir.ImportPaths(mod)) != 0 {
+				return nil, fmt.Errorf("embedded prolog must be self-contained")
+			}
+			g.Modules[p] = mod
+			g.Order = append(g.Order, p)
+			continue
+		}
 		if err := l.visit(p); err != nil {
 			return nil, err
 		}
@@ -48,6 +75,9 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 		return nil, err
 	}
 	for _, name := range g.Order[bootstrap:] {
+		if slices.Contains(target.PrologExclusions, name) {
+			continue
+		}
 		for _, p := range target.PrologPaths {
 			if !slices.Contains(g.Dependencies[name], p) {
 				g.Dependencies[name] = append(g.Dependencies[name], p)

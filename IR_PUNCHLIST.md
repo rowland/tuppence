@@ -145,7 +145,7 @@ C and assert exact output when the test toolchain is available.
       primary-module declaration and signature, call origin and containment,
       exact integer argument text/radix/magnitude/span and applicability,
       visible `Int`/`debug` candidates, and prolog provenance before emission.
-- [x] Add an explicitly selectable minimal integer prolog (`lib/coremin.tup`)
+- [x] Embed the default minimal integer prolog (`lib/coremin.tup`)
       exposing `Int: type(internal.I64)` and effectful `debug(Int) -> Nil`.
       Install its unique exports in each included module's synthetic prolog
       scope; `-no-prolog <module-path>` excludes modules while bootstrapping.

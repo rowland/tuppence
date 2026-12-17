@@ -396,3 +396,37 @@ func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 		t.Fatalf("failed code generation left output file; stat error = %v", err)
 	}
 }
+func TestDefaultPrologSelection(t *testing.T) {
+	dir := t.TempDir()
+	t.Chdir(dir)
+	for name, source := range map[string]string{
+		"hello":   "main = fx() _ { debug(42) }",
+		"coremin": "@",
+		"other":   "Other: type()",
+	} {
+		if err := os.WriteFile(name+".tup", []byte(source+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	for _, tc := range []struct {
+		flags []string
+		want  int
+	}{
+		{[]string{"-no-prolog", "hello"}, 1},
+		{[]string{"-prolog", "other"}, 1},
+		{[]string{"-prolog", "missing"}, 1},
+		{[]string{"-no-prolog", "other"}, 0},
+		{nil, 0},
+	} {
+		var stderr bytes.Buffer
+		args := append([]string{"-c"}, tc.flags...)
+		if code := run(append(args, "hello"), &stderr); code != tc.want {
+			t.Errorf("%v: got %d, want %d: %s", args, code, tc.want, stderr.String())
+		}
+		if tc.want == 1 {
+			if _, err := os.Stat(stagedC("hello")); !os.IsNotExist(err) {
+				t.Fatal("failed build wrote C")
+			}
+		}
+	}
+}

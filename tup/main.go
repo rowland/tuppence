@@ -52,7 +52,7 @@ func run(args []string, stderr io.Writer) int {
 		}
 		return nil
 	})
-	flags.Func("prolog", "select a core module whose exports are available through the prolog scope", func(arg string) error {
+	flags.Func("prolog", "replace the embedded integer prolog with explicit core module(s) (repeatable)", func(arg string) error {
 		p, err := modulePath(arg)
 		if err != nil {
 			return err
@@ -94,6 +94,10 @@ func run(args []string, stderr io.Writer) int {
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 2
+	}
+	if len(target.PrologPaths) == 0 {
+		target.PrologPaths = []string{compiler.DefaultProlog}
+		target.PrologExclusions = append(target.PrologExclusions, compiler.DefaultProlog)
 	}
 	target.PrimaryPath = primary
 	target.ModuleRoots.ProgramRoot = filepath.Dir(primary)
