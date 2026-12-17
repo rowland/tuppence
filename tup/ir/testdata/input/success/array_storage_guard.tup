@@ -1,0 +1,20 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+
+sample = fn(a: Bool, b: Bool, n: Int, x: String) []String {
+    if a {
+        first = array(String, n) { x }
+        if b {
+            other = [x, x]
+            saved = first
+            return saved
+        }
+    }
+    if b {
+        last = [x]
+        return last
+    }
+    return []
+}

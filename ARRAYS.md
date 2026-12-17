@@ -169,8 +169,12 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] B2. `PlanArrayLocals` schedules straight-line local initializers once at
   their evaluation sites. Transfers and snapshots keep producer identity;
   existing call results need no new construction. See `TestArrayLocalStorage`.
-- [ ] B3. Extend planning to guard-local producers on taken paths. Then cover
-  nested initializers, arguments, guards and rest packs. Exercise actual early
+- [x] B3. `PlanArrayGuard` selects local constructions for the entered prefix
+  of one guard. `array_storage_guard` and `TestArrayGuardStorage` distinguish
+  outer-only, nested and sibling paths without replaying aliases.
+- [ ] B4. Combine top-level locals and guarded exits, including direct return
+  initializers and cleanup of completed locals on fallthrough or return.
+  Then cover nested initializers, arguments and rest packs. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.

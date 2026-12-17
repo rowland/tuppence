@@ -5,7 +5,7 @@ sample = fn(a: Bool, b: Bool, x: Small) []Small {
     if a {
         # => guard: a
         xs = [x, 127]
-        # => line 6: construct []Small
+        # => line 6: construct []Small; ordered stores; if taken at line 5
         copy = xs
         # => copy: value from line 6
         return copy

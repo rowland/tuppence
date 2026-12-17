@@ -1,0 +1,31 @@
+Bool = type(internal.BOOL)
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+
+sample = fn(a: Bool, b: Bool, n: Int, x: String) []String {
+    if a {
+        # => guard: a
+        first = array(String, n) { x }
+        # => line 8: construct []String; generate per index; indexed stores; drop completed prefix on failure; if taken at line 7
+        if b {
+            # => guard: b
+            other = [x, x]
+            # => line 10: construct []String; ordered stores; drop completed prefix on failure; if taken at line 9
+            saved = first
+            # => saved: value from line 8
+            return saved
+            # => return []String; value from line 8
+        }
+    }
+    if b {
+        # => guard: b
+        last = [x]
+        # => line 16: construct []String; ordered stores; drop completed prefix on failure; if taken at line 15
+        return last
+        # => return []String; value from line 16
+    }
+    return []
+    # => return []String; empty; no stores
+}

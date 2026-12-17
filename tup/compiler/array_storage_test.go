@@ -205,3 +205,86 @@ func TestArrayLocalStorage(t *testing.T) {
 		})
 	}
 }
+func TestArrayGuardStorage(t *testing.T) {
+	src, err := os.ReadFile("../ir/testdata/input/success/array_storage_guard.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	graph, err := Load(fixture(t, map[string]string{"app.tup": string(src)}))
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, d, err := graph.Check()
+	if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+		t.Fatal(err, d.Formatted)
+	}
+	for _, fn := range p.Functions {
+		if len(fn.ArrayGuards) == 0 {
+			continue
+		}
+		if len(fn.ArrayGuards) != 2 || len(fn.ArrayLocals) != 3 {
+			t.Fatal(fn.ArrayGuards)
+		}
+		first, next := fn.ArrayGuards[0], fn.ArrayGuards[1]
+		if len(first.Blocks) != 2 || len(next.Blocks) != 1 {
+			t.Fatal(first, next)
+		}
+		for _, tc := range []struct {
+			guard   ir.ArrayGuard
+			entered int
+			indices []int
+		}{
+			{first, 0, nil}, {first, 1, []int{0}}, {first, 2, []int{0, 1}}, {next, 0, nil}, {next, 1, []int{2}},
+		} {
+			plans, ok := p.PlanArrayGuard(fn.ID, tc.guard.Site, tc.entered)
+			if !ok || len(plans) != len(tc.indices) {
+				t.Fatal(tc.entered, plans)
+			}
+			for j, index := range tc.indices {
+				a := plans[j]
+				if !a.ValidFor(p) || a.Guard != tc.guard.Site || a.Block != tc.guard.Blocks[j].Site || a.Site != fn.ArrayLocals[index].Init.Origin.Primary {
+					t.Fatal(a)
+				}
+				if index == 0 {
+					if a.Site.Start != first.Local || a.Build != ir.ArrayGenerate {
+						t.Fatal(a)
+					}
+					b, ok := a.Bind(p, 8, 5)
+					if !ok || b.Evaluations() != 5 {
+						t.Fatal(b)
+					}
+					exit, ok := b.Exit(2, false)
+					if !ok || exit.Drop != 2 || exit.Publish {
+						t.Fatal(exit)
+					}
+				} else if a.Build != ir.ArrayStores {
+					t.Fatal(a)
+				}
+				bad := a
+				bad.Block.Start++
+				if bad.ValidFor(p) {
+					t.Fatal("changed stage")
+				}
+				bad = a
+				bad.Guard = ir.Span{}
+				if bad.ValidFor(p) {
+					t.Fatal("unguarded plan")
+				}
+			}
+		}
+		for _, k := range []int{-1, 3} {
+			if _, ok := p.PlanArrayGuard(fn.ID, first.Site, k); ok {
+				t.Fatal(k)
+			}
+		}
+		if _, ok := p.PlanArrayGuard(fn.ID, first.Blocks[1].Site, 1); ok {
+			t.Fatal("inner stage accepted as independent guard")
+		}
+		first.Blocks[1].Bindings[0].Source = first.Blocks[0].Bindings[0].Source
+		if bad, ok := p.PlanArrayGuard(fn.ID, first.Site, 2); ok || len(bad) != 0 {
+			t.Fatal("orphaned initializer", bad)
+		}
+		return
+	}
+	t.Fatal("missing guarded sample")
+}

@@ -5,14 +5,14 @@ sample = fn(a: Bool, b: Bool, x: Small) []Small {
     if a {
         # => guard: a
         xs = Small[x]
-        # => line 6: construct []Small
+        # => line 6: construct []Small; ordered stores; if taken at line 5
         return xs
         # => return []Small; value from line 6
     }
     if b {
         # => guard: b
         xs = Small[x, 2]
-        # => line 10: construct []Small
+        # => line 10: construct []Small; ordered stores; if taken at line 9
         return xs
         # => return []Small; value from line 10
     }

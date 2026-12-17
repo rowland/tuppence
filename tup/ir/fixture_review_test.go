@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_guard":     {"indexed stores; drop completed prefix on failure; if taken at line 7", "ordered stores; drop completed prefix on failure; if taken at line 9", "ordered stores; drop completed prefix on failure; if taken at line 15", "return []String; value from line 8"},
 		"success/array_storage_snapshot":  {"generate per index; indexed stores; drop completed prefix", "construct []String; ordered stores", "capture value from line 10", "return []String; value from line 7"},
 		"success/array_storage_values":    {"bulk scalar data", "ordered stores; drop completed prefix", "fill 4 from one evaluation; repeat", "literal byte data", "empty; no stores"},
 		"success/array_apply_chain":       {"step 1: keep[Small]([]Small)", "step 2: keep[Small](step 1)", "inspect(step 2)"},
@@ -479,16 +480,27 @@ func (r reviewFile) annotate() {
 			}
 			r.note(edge.Origin.Primary, text)
 		}
-		var plans []ArrayStoragePlan
+		plans := make(map[Span]ArrayStoragePlan)
 		if len(fn.ArrayLocals) > 0 {
-			plans, _ = r.PlanArrayLocals(fn.ID)
+			straight, _ := r.PlanArrayLocals(fn.ID)
+			for _, a := range straight {
+				plans[a.Site] = a
+			}
+			for _, g := range fn.ArrayGuards {
+				taken, _ := r.PlanArrayGuard(fn.ID, g.Site, len(g.Blocks))
+				for _, a := range taken {
+					plans[a.Site] = a
+				}
+			}
 		}
 		for _, v := range fn.ArrayLocals {
 			if !v.Producer.Valid() {
 				text := fmt.Sprintf("line %d: construct %s%s", r.line(v.site().Start)+1, r.typ(v.Type), r.init(&v.Init, v.Type))
-				if len(plans) > 0 && plans[0].Site == v.site() {
-					text += reviewArrayPlan(plans[0])
-					plans = plans[1:]
+				if plan, ok := plans[v.site()]; ok {
+					text += reviewArrayPlan(plan)
+					if plan.Block.Valid() {
+						text += fmt.Sprintf("; if taken at line %d", r.line(plan.Block.Start)+1)
+					}
 				}
 				r.note(v.site(), text)
 			} else {

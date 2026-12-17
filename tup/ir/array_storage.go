@@ -23,6 +23,7 @@ const (
 type ArrayStoragePlan struct {
 	Owner            FunctionID
 	Site             Span // Evaluation site, not the template definition.
+	Guard, Block     Span // Enclosing exit and exact taken stage; zero outside guards.
 	Local            bool // Site.Start selects an ArrayLocal instead of BodyArray.
 	Array, Element   TypeID
 	Build            ArrayBuild
@@ -47,8 +48,8 @@ func (p IndexedProgram) PlanArrayReturn(owner FunctionID) (ArrayStoragePlan, boo
 
 // PlanArrayLocals lists constructions in source order for a straight-line
 // body. Existing calls produce their own values. Transfers and aliases refer
-// to the original site; they never add an evaluation. Decline guarded bodies
-// until construction can be scheduled separately on each path.
+// to the original site; they never add an evaluation. Guarded bodies
+// require path-specific scheduling; see PlanArrayGuard for branch locals.
 func (p IndexedProgram) PlanArrayLocals(owner FunctionID) ([]ArrayStoragePlan, bool) {
 	fn, ok := p.Functions.Find(owner)
 	if !ok || len(fn.ArrayGuards) != 0 {
@@ -71,6 +72,63 @@ func (p IndexedProgram) PlanArrayLocals(owner FunctionID) ([]ArrayStoragePlan, b
 		plans = append(plans, plan)
 	}
 	return plans, true
+}
+
+// PlanArrayGuard lists only local constructions reached in one guard.
+// entered counts successive taken blocks, not boolean operands within a
+// condition. An outer initializer runs even if the next condition fails.
+// The caller visits sibling guards separately, stopping at a taken return.
+// Return expressions, call results and aliases are not new local builds.
+func (p IndexedProgram) PlanArrayGuard(owner FunctionID, guard Span, entered int) ([]ArrayStoragePlan, bool) {
+	fn, ok := p.Functions.Find(owner)
+	if !ok || entered < 0 {
+		return nil, false
+	}
+	d, ok := p.Declarations.Find(fn.Declaration)
+	if !ok || !p.validArrayLocals(fn, d.Scope) || !p.validArrayGuards(fn, d.Scope) {
+		return nil, false
+	}
+	for _, g := range fn.ArrayGuards {
+		if g.Site != guard {
+			continue
+		}
+		if entered > len(g.Blocks) {
+			return nil, false
+		}
+		// Use the defining RHS, not containment: nested sites are also
+		// inside every enclosing block, and aliases name earlier sources.
+		stages := make(map[Span]int)
+		for j, block := range g.Blocks {
+			for _, binding := range block.Bindings {
+				if binding.RHS == binding.Source {
+					stages[binding.RHS] = j
+				}
+			}
+		}
+		var plans []ArrayStoragePlan
+		for i := range fn.ArrayLocals {
+			l := &fn.ArrayLocals[i]
+			site := l.site()
+			if !guard.contains(site) || l.Producer.Valid() {
+				continue
+			}
+			stage, found := stages[site]
+			if !found {
+				return nil, false
+			}
+			if stage >= entered {
+				continue
+			}
+			plan, ok := p.planArrayInit(owner, l.Type, &l.Init, site, true)
+			if !ok {
+				return nil, false
+			}
+			plan.Guard, plan.Block = guard, g.Blocks[stage].Site
+			plans = append(plans, plan)
+		}
+		return plans, true
+	}
+	return nil, false
 }
 
 func (p IndexedProgram) planArrayInit(owner FunctionID, id TypeID, a *ArrayInit, site Span, local bool) (ArrayStoragePlan, bool) {
@@ -130,6 +188,19 @@ func (p IndexedProgram) planArrayInit(owner FunctionID, id TypeID, a *ArrayInit,
 // ValidFor re-derives the plan against the source rather than trusting a
 // detached plan's element identity, copy mode, or cleanup policy.
 func (a ArrayStoragePlan) ValidFor(p IndexedProgram) bool {
+	if a.Guard != (Span{}) {
+		fn, ok := p.Functions.Find(a.Owner)
+		if !ok {
+			return false
+		}
+		for _, g := range fn.ArrayGuards {
+			if g.Site == a.Guard {
+				plans, ok := p.PlanArrayGuard(a.Owner, g.Site, len(g.Blocks))
+				return ok && slices.Contains(plans, a)
+			}
+		}
+		return false
+	}
 	if a.Local {
 		plans, ok := p.PlanArrayLocals(a.Owner)
 		return ok && slices.Contains(plans, a)

@@ -5,7 +5,7 @@ sample = fn(a: Bool, b: Bool, x: Small) []Int {
     if a {
         # => guard: a
         xs = array(Int, 3) { it }
-        # => line 6: construct []Int; generate per index
+        # => line 6: construct []Int; generate per index; indexed stores; if taken at line 5
         return xs
         # => return []Int; value from line 6
     }
