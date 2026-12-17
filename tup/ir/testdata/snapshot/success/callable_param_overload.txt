@@ -45,7 +45,7 @@ defaults:
 calls:
   parameter_call owner=2 slot=1 type=1929379840 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:callback={Function:3 Name:id Projection:0}]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:callback={Function:3 Name:id}]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+combine = fn(a: Int, b: Int, f: fn(Int, Int) Int) Int { f(a, b) }
+bad = fn() Int { combine(3, 4) { it.2 } }
+# => main.tup:3:34: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type

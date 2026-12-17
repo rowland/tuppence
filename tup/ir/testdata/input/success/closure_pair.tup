@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+Pair = type(a: Int, b: Int)
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+named = fn(p: Pair) Int { use(p) { it.a + it.b } }
+ordinal = fn(p: Pair) Int { use(p) { it.0 + it.1 } }
+bound = fn(p: Pair) Int { use(p) { |a, b| a + it.b } }

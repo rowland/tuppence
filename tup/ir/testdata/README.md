@@ -106,6 +106,20 @@ line identifies the winning declaration. See [required prefix](output/success/re
 [export](output/success/rest_overlap_export.txt), [body argument](output/success/rest_overlap_body.txt),
 [wrong element](output/error/rest_overlap_bad.txt) and [unresolved tie](output/error/rest_overlap_tie.txt).
 
+## Generic closures
+
+[The same multiplication](output/success/closure_equivalent.txt) compares a
+named generic reference with explicit and implicit trailing closures. The
+open declaration may still say `result pending`; the call shows the checked
+specialization. Compare [one tuple](output/success/closure_pair.txt),
+[two arguments](output/success/closure_multi.txt), [renaming](output/success/closure_rename.txt)
+and [ignored fields](output/success/closure_ignored.txt). `it.0` denotes the
+first logical member and `$1` the first parameter. A valid projection may
+[leave two candidates](output/error/closure_ambiguous.txt), whereas a named
+field can [select just one](output/success/closure_filtered.txt).
+The old `callable_param_block_pending` input lacks a multiplication provider;
+that failure is now [checked inside the closure](output/error/closure_missing_operator.txt).
+
 ## Ordinary callable parameters
 
 [Passing a function](output/success/callable_param_apply.txt) selects a declaration;

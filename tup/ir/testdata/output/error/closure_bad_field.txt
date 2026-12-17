@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Pair = type(a: Int, b: Int)
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+result = fn(p: Pair) Int { use(p) { it.c } }
+# => main.tup:4:37: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type

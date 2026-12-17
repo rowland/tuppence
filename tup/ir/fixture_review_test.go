@@ -544,9 +544,11 @@ func (r reviewFile) annotate() {
 				if cb.Function.Valid() {
 					text = cb.Name + ": " + text
 				} else if e := cb.Expression; e != nil {
-					text = "block " + text + " returns " + r.callbackBody(e)
-				} else {
-					text = fmt.Sprintf("block %s returns parameter %d", text, cb.Projection)
+					name := "closure"
+					if cb.Name != "" {
+						name = cb.Name
+					}
+					text = name + "[" + r.types(e.TypeArguments) + "] " + text + " returns " + r.callbackBody(e)
 				}
 			}
 			if a.Literal.Valid() {
@@ -767,15 +769,25 @@ func (r reviewFile) tailPos(at Span) uint32 {
 }
 
 func (r reviewFile) endLine(at Span) int { return r.line(r.tailPos(at)) }
-func (r reviewFile) callbackBody(e *CallbackExpression) string {
+func (r reviewFile) callbackBody(e *ScalarSpecialization) string {
 	var stack []string
 	for _, step := range e.Body {
 		var value string
 		switch {
 		case step.Literal != nil:
 			value = step.Literal.Text
+		case step.InputMember != 0:
+			value = fmt.Sprintf("it.%d", step.InputMember-1)
 		case step.Parameter != "":
 			value = "capture " + step.Parameter
+			for i, name := range e.Fields {
+				if name == step.Parameter {
+					value = fmt.Sprintf("it.%d", i)
+				}
+			}
+			if step.Parameter == "it" {
+				value = "it"
+			}
 			for i, name := range e.Parameters {
 				if name == step.Parameter {
 					value = fmt.Sprintf("$%d", i+1)

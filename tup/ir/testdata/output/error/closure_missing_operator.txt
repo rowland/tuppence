@@ -1,4 +1,4 @@
 Int = type(internal.I64)
 apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
 result = fn(x: Int) Int { apply(x) { it * 2 } }
-# => main.tup:3:27: error[CALLABLE_BLOCK_UNSUPPORTED]: trailing closures on ordinary calls are not yet checked
+# => main.tup:3:38: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type

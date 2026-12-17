@@ -37,7 +37,7 @@ expressions:
 defaults:
 intrinsic owner=1 internal.mul inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=56
 calls:
-  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:1929379841:literal=0:template=false:block owner=3 parameters=["x" "y"] body=[ parameter:y:2 parameter:x:2 mul:1:2]]
+  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:1929379841:literal=0:template=false:specialization owner=3 definition=0 site=1:168..184 types=[2 2] parameters=["x" "y"] fields=[] body=[ parameter:y:2 parameter:x:2 mul:1:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+id[t] = fn(x: t) t { x }
+named = fn() Int { apply(3, id) }
+block = fn() Int { apply(3) { it } }

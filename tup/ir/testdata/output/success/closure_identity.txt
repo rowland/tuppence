@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+id[t] = fn(x: t) t { x }
+named = fn() Int { apply(3, id) }
+# => apply(literal, id[Int] fn(Int) Int returns $1) -> Int
+block = fn() Int { apply(3) { it } }
+# => apply(literal, closure[Int] fn(Int) Int returns it) -> Int

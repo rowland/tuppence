@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+mul = fx(a: Int, b: Int) Int { a }
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+bad = fn() Int { apply(3) { it * 2 } }

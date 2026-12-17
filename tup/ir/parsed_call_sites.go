@@ -9,6 +9,7 @@ import (
 // Call collection appends constructor functions but never reorders the
 // installed declarations. Both passes use the same owner and lexical scope.
 type parsedCallBody struct {
+	definitions          map[FunctionID]*ast.BlockBody
 	index                int
 	declScope, callScope ScopeID
 	declaration          *ast.FunctionDeclaration
@@ -16,6 +17,7 @@ type parsedCallBody struct {
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
 	var bodies []parsedCallBody
+	definitions := make(map[FunctionID]*ast.BlockBody)
 	var collect func(ScopeID, *ast.FunctionDeclaration)
 	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
 		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
@@ -29,7 +31,8 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		if !ok {
 			inner = scope
 		}
-		bodies = append(bodies, parsedCallBody{index, scope, inner, decl})
+		definitions[p.Functions[index].ID] = decl.Body.Body
+		bodies = append(bodies, parsedCallBody{definitions, index, scope, inner, decl})
 		for _, stmt := range decl.Body.Body.Statements {
 			if local, ok := stmt.(*ast.FunctionDeclaration); ok {
 				collect(inner, local)
@@ -94,6 +97,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			site.locals = locals
 		}
 		site.infer = infer
+		site.definitions = body.definitions
 		// Already checked and retained on the generic owner. A concrete
 		// CallExpr cannot contain the caller's open type parameter.
 		if len(irFn.OpenCalls) > 0 {
@@ -189,6 +193,7 @@ func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declarat
 }
 
 type parsedCallSite struct {
+	definitions     map[FunctionID]*ast.BlockBody
 	infer           func() arrayContexts
 	locals          arrayLocals
 	direct          bool
@@ -241,7 +246,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
-		if !genericBody && (p.recordCallableArguments(head, node, enclosing) || p.recordRestCallback(head, node, enclosing)) {
+		if !genericBody && p.recordCallableArguments(head, node, enclosing, site.definitions) {
 			return
 		}
 		if !genericBody && p.recordArrayCall(head, site, enclosing) {

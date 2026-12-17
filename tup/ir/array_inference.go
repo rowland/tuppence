@@ -76,7 +76,7 @@ func (b arrayBuilder) element(node ast.Expression, target TypeID, owner Origin) 
 	}
 	switch node.(type) {
 	case *ast.Identifier, *ast.FunctionIdentifier, *ast.MulDivExpression, *ast.AddSubExpression:
-		g := generatorChecker{arrayBuilder: b, fn: b.owner}
+		g := scalarChecker{arrayBuilder: b, fn: b.owner}
 		e.Type = g.compile(node, e.Origin, &e.Computation)
 		return e, e.Type.Valid() && (!target.Valid() || b.p.arrayAccepts(target, e.Type))
 	}

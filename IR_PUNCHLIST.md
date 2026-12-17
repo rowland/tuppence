@@ -275,25 +275,25 @@ linked design/audit before choosing an answer.
   See `rest_tail_*` and `TestRestTailPlans`.
 - [x] Check pure scalar rest callback expressions and enclosing parameter
   references. See `rest_expr_*` and `TestRestExpressionEvidence`.
-- [ ] Normalize trailing callable arguments, with or without rest, to anonymous
-  generic functions. Reuse ordinary body checking and specialization instead
-  of expanding `CallbackExpression`. Retire the projection and expression
-  paths once `rest_tail_*` and `rest_expr_*` pass through shared checking.
-- [ ] Bind `it` with and without explicit closure parameters. Test empty,
-  scalar, tuple, array and multiple inputs. Use `examples/functions.tup`'s
-  `people.each()` cases: one `Person`, positional or named destructuring,
-  renaming and ignored fields, with the entire input still available as `it`.
-  Test tuple field aliases versus indexing, projection bounds, ambiguous
-  signatures, and an outer alias surviving branch-local `it` shadowing.
-- [ ] Compare equivalent named and trailing functions, including a rejected
-  operation, a captured snapshot, and an early return. Test both nesting
-  orders of loop and closure: only the function establishes a return target.
+- [x] Share scalar specialization between named generic references and trailing
+  blocks on concrete ordinary and rest calls. Replace the rest-only projection
+  and expression paths. Compare `closure_equivalent`, `closure_missing_operator`,
+  `closure_missing_named`, `closure_capture`, and `TestClosureSpecializations`.
+- [x] Bind `it` independently of explicit binders for single inputs and
+  projections of multiple inputs. Compare one tuple with two arguments,
+  renaming, ignored fields, out-of-range projections, ambiguity and fixed
+  priority in `closure_*`. Reject tuple selectors on an array.
+- [ ] Materialize whole multiple/empty input values when needed, check array
+  indexing and rest patterns, and extend beyond pure scalar expressions to
+  calls, including `examples/functions.tup`'s `people.each()` and effects.
+- [ ] Check local snapshots across branch-local `it`, guarded early returns
+  and both loop/closure nesting orders. Only a function sets a return target.
 - [x] Check concrete callable parameter invocation, explicit references and
   nested calls (`callable_param_*`, `TestParameterCallPlans`).
 - [ ] Extend to open generic signatures, inferred exports, block statements
   and captures of locals through the shared function path. Cover constructor
-  callbacks and partial application. Migrate `callable_param_block_pending`
-  to a positive fixture when implicit closure input is implemented.
+  callbacks and partial application. Extend named generic specialization to
+  field requirements, open calls and more general overload competition.
 - [ ] Check generic and inferred-result exports,
   and extend packed binding handling beyond direct argument references.
   Keep semantic plans distinct from runtime pack allocation and cleanup.

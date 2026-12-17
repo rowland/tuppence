@@ -306,7 +306,9 @@ func (ctx *parserContext) FunctionBlock(tokens []tok.Token) (expr *ast.FunctionB
 	}
 	// fmt.Println("FunctionBlock close brace", tok.Types(remainder))
 
-	return ast.NewFunctionBlock(parameters, body), remainder, nil
+	expr = ast.NewFunctionBlock(parameters, body)
+	ctx.setTypeSpan(expr, tokens, remainder)
+	return expr, remainder, nil
 }
 
 // block_parameters = "|" assignment_lhs "|" .

@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+Pair = type(a: Int, b: Int)
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+bound = fn(p: Pair) Int { use(p) { |q| q.a + it.b } }

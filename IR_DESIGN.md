@@ -445,8 +445,8 @@ If one required callable follows it, reserve the final positional argument
 or bind the callback by label. Never count the callable in the pack. Named
 callable types keep their nominal identity; inline signatures carry effect,
 parameter and result types. Contextual references retain the selected function
-ID. Direct projections identify a block parameter by position. Other pure
-scalar block expressions share the array initializer's typed postfix plan.
+ID. Named and anonymous scalar specializations share the typed postfix
+expression checker with array initializers.
 Resolve names against block parameters before enclosing function parameters.
 Retain the owner, literal constructors and operator declarations, and validate
 again against the selected signature. Only a winning candidate publishes
@@ -984,8 +984,13 @@ Normalize a trailing callable argument to an anonymous generic function at
 its lexical definition site. Give it its own identity, parameter scope and
 return target. Use the ordinary generic function machinery to check its body
 and specialize it against the expected callable signature. Only the capture
-environment varies with the captured values. The current rest-call projection
-and scalar-expression plans are transitional, not a separate body language.
+environment varies with the captured values. For single scalar expressions the same
+`ScalarSpecialization` now checks named generic references and trailing
+blocks. It uses ordinary generic argument binding and operation checks.
+A named reference records its definition; an anonymous one records its owner
+and brace span. Temporary generic terms do not enter user lookup. Parameter
+captures refer to the enclosing signature. Local snapshots, guarded returns,
+effectful blocks and runtime context construction remain separate work.
 Do not normalize every parser `FunctionBlock` this way. In particular, `for`
 bodies retain loop-carried control flow and inherit the current return target.
 

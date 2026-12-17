@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+run = fn(x: Int, f: fn(Int) Small) Small { f(x) }
+constant[t] = fn(x: t) _ { 127 }
+named = fn(x: Int) Small { run(x, constant) }
+block = fn(x: Int) Small { run(x) { 127 } }

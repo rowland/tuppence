@@ -341,10 +341,10 @@ func (p IndexedProgram) Dump() string {
 			if argument.Callback != nil {
 				cb := argument.Callback
 				if e := cb.Expression; e != nil {
-					fmt.Fprintf(&out, ":block owner=%d parameters=%q body=", e.Owner, e.Parameters)
+					fmt.Fprintf(&out, ":specialization owner=%d definition=%d site=%d:%d..%d types=%v parameters=%q fields=%q body=", e.Owner, e.Definition, e.Site.Primary.File, e.Site.Primary.Start, e.Site.Primary.End, e.TypeArguments, e.Parameters, e.Fields)
 					dumpArraySteps(&out, e.Body)
 				} else {
-					fmt.Fprintf(&out, ":callback={Function:%d Name:%s Projection:%d}", cb.Function, cb.Name, cb.Projection)
+					fmt.Fprintf(&out, ":callback={Function:%d Name:%s}", cb.Function, cb.Name)
 				}
 			}
 			if argument.FromCall.Valid() {
@@ -455,6 +455,8 @@ func dumpArraySteps(out *strings.Builder, steps []ArrayStep) {
 		switch {
 		case s.Literal != nil:
 			dumpArrayElement(out, *s.Literal)
+		case s.InputMember != 0:
+			fmt.Fprintf(out, " it.%d:%d", s.InputMember-1, s.Type)
 		case s.Index:
 			fmt.Fprintf(out, " index:%d", s.Type)
 		case s.Parameter != "":

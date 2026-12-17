@@ -37,7 +37,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false,:1929379841:literal=0:template=false:callback={Function:2 Name:identity Projection:0}]
+  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false,:1929379841:literal=0:template=false:callback={Function:2 Name:identity}]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

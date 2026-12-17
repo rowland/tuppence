@@ -52,8 +52,10 @@ func TestRestTailPlans(t *testing.T) {
 					t.Fatal("missing callback")
 				}
 				saved := *cb
-				if cb.Projection == 1 {
-					cb.Projection = 2
+				if cb.Expression != nil {
+					bad := *cb.Expression
+					bad.TypeArguments = nil
+					cb.Expression = &bad
 				} else if cb.Function.Valid() {
 					cb.Function = fn.ID
 				} else {

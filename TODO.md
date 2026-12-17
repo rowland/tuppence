@@ -6,7 +6,8 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 - [x] Reserve a callable after rest for explicit arguments and blocks returning a parameter.
 - [x] Check pure scalar expressions and enclosing parameter references in trailing rest blocks.
 - [x] Check concrete callback parameter invocation and explicit function references.
-- [ ] Share generic function checking for trailing closures, local captures and block statements.
+- [x] Share scalar specialization for named generic references and trailing closures.
+- [ ] Extend closure checking to local captures, calls, statements and guarded returns.
 
 - [x] Resolve local single-binder operation contract aliases and unions of requirements (E4d.2).
 - [x] Resolve generic tuple fields, applied signatures, concrete constructors and Range comparison requirements (E4d.3).

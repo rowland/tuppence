@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Small = type(internal.I8)
+run = fn(x: Int, f: fn(Int) Small) Small { f(x) }
+# => invoke parameter f(Int) -> Small
+constant[t] = fn(x: t) _ { 127 }
+# => result pending
+named = fn(x: Int) Small { run(x, constant) }
+# => run(Int, constant[Int] fn(Int) Small returns 127) -> Small
+block = fn(x: Int) Small { run(x) { 127 } }
+# => run(Int, closure[Int] fn(Int) Small returns 127) -> Small

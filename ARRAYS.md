@@ -154,7 +154,7 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   Accept callable parameters, named functions and parameter-returning blocks.
 - [x] A3z.2. Check pure scalar trailing expressions including `|x| x * 2`
   and references to enclosing parameters. Preserve the selected providers.
-- [ ] Move trailing callable arguments to shared generic closure checking
+- [x] Move pure scalar trailing arguments to shared generic closure checking
   (see `IR_PUNCHLIST.md`); keep `for` bodies on the loop path.
 - [x] Check direct references and indirect invocation of concrete callable parameters.
 - [ ] Check block statements, local captures,

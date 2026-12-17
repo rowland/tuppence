@@ -2,4 +2,4 @@ Int = type(internal.I64)
 Small = type(internal.I8)
 apply = fn(xs: ...Int, transform: fn(Int) Small) Int { 0 }
 use = fn() Int { apply(1, 2) { |x| 127 } }
-# => apply(literal, literal, block fn(Int) Small returns 127) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 3
+# => apply(literal, literal, closure[Int] fn(Int) Small returns 127) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 3

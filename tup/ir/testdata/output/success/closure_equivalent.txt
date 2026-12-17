@@ -1,0 +1,13 @@
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+# => internal.mul(a: I64, b: I64) -> I64
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+# => invoke parameter transform(Int) -> Int
+double[t] = fn(x: t) _ { x * 2 }
+# => result pending
+named = fn() Int { apply(3, double) }
+# => apply(literal, double[Int] fn(Int) Int returns mul($1, 2)) -> Int
+explicit = fn() Int { apply(3) { |x| x * 2 } }
+# => apply(literal, closure[Int] fn(Int) Int returns mul($1, 2)) -> Int
+implicit = fn() Int { apply(3) { it * 2 } }
+# => apply(literal, closure[Int] fn(Int) Int returns mul(it, 2)) -> Int

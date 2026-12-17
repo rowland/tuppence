@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+# => internal.add(a: I64, b: I64) -> I64
+Pair = type(a: Int, b: Int)
+# => Pair: a: Int, b: Int
+use = fn(p: Pair, f: fn(Pair) Int) Int { f(p) }
+# => invoke parameter f(Pair) -> Int
+result = fn(p: Pair) Int { use(p) { |x, _| x + it.b } }
+# => use(Pair, closure[Pair] fn(Pair) Int returns add(it.0, it.1)) -> Int

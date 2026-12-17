@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+double[t] = fn(x: t) _ { x * 2 }
+named = fn() Int { apply(3, double) }
+explicit = fn() Int { apply(3) { |x| x * 2 } }
+implicit = fn() Int { apply(3) { it * 2 } }

@@ -3,4 +3,4 @@ mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
 # => internal.mul(a: I64, b: I64) -> I64
 apply = fn(xs: ...Int, transform: fn(Int) Int) Int { 0 }
 use = fn(factor: Int) Int { apply(1, 2) { |x| factor * x } }
-# => apply(literal, literal, block fn(Int) Int returns mul(capture factor, $1)) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 3
+# => apply(literal, literal, closure[Int] fn(Int) Int returns mul(capture factor, $1)) -> Int; rest xs: 2; slots: xs, xs, transform; overload on line 3

@@ -34,8 +34,8 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:3:literal=0:template=false:callback={Function:0 Name: Projection:1}]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false,:3:literal=0:template=false:callback={Function:0 Name: Projection:1}]
+  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:3:literal=0:template=false:specialization owner=2 definition=0 site=1:130..139 types=[2] parameters=["v"] fields=[] body=[ parameter:v:2]]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false,:3:literal=0:template=false:specialization owner=3 definition=0 site=1:178..187 types=[2] parameters=["v"] fields=[] body=[ parameter:v:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

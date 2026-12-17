@@ -45,7 +45,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=REST_CALLBACK_MISMATCH message=arguments do not match a rest overload with a final callable origin_file=1 origin_path=main.tup origin_start=132 origin_end=149 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=REST_BLOCK_EXPRESSION message=expected a pure scalar expression matching the callback result type origin_file=1 origin_path=main.tup origin_start=146 origin_end=147 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:5:18: error[REST_CALLBACK_MISMATCH]: arguments do not match a rest overload with a final callable
+main.tup:5:32: error[REST_BLOCK_EXPRESSION]: expected a pure scalar expression matching the callback result type

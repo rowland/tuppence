@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+bad = fn() Int { apply(3) { |x, y| x } }
+# => main.tup:3:18: error[CLOSURE_SIGNATURE]: no unique matching trailing callable signature

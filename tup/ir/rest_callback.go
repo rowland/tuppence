@@ -36,23 +36,18 @@ func inlineCallableSpec(fn *ast.FunctionType, scope ScopeID, files SourceFileTab
 	return pendingFunctionType{structured: s}, true
 }
 
-// CallbackValue retains a resolved declaration, projection or checked expression.
-// A callable-typed formal already carries its type directly.
+// A concrete declaration reference or a checked scalar specialization.
 type CallbackValue struct {
-	Expression *CallbackExpression
+	Expression *ScalarSpecialization
 	Function   FunctionID
 	Name       string
-	Projection int // one-based block parameter
 }
 
 func (c CallbackValue) valid() bool {
 	if c.Expression != nil {
-		return !c.Function.Valid() && c.Name == "" && c.Projection == 0 && len(c.Expression.Body) > 0
+		return !c.Function.Valid() && len(c.Expression.Body) > 0 && (c.Name != "") == c.Expression.Definition.Valid()
 	}
-	if c.Function.Valid() {
-		return c.Name != "" && c.Projection == 0
-	}
-	return c.Name == "" && c.Projection > 0
+	return c.Function.Valid() && c.Name != ""
 }
 
 func (p IndexedProgram) callbackFunction(scope ScopeID, name string, sig *CallableSignature) FunctionID {
@@ -90,126 +85,5 @@ func (p IndexedProgram) validCallback(call CallExpr, a CallArgument) bool {
 	if c.Function.Valid() {
 		return p.callbackFunction(call.Scope, c.Name, sig) == c.Function
 	}
-	if e := c.Expression; e != nil {
-		g, ok := p.callbackChecker(call, sig, e)
-		return ok && g.validate(e.Body, call.Origin) == sig.Result
-	}
-	return c.Projection <= len(sig.Parameters) && sig.Parameters[c.Projection-1].Type == sig.Result
-}
-
-// Decode the binders once, before probing any candidate signatures.
-func callbackBinders(block *ast.FunctionBlock) ([]string, bool) {
-	if block.Parameters == nil {
-		return nil, false
-	}
-	lhs, ok := block.Parameters.Parameters.(*ast.OrdinalAssignmentLHS)
-	if !ok || lhs.RestOperator != nil {
-		return nil, false
-	}
-	var names []string
-	for _, id := range lhs.Identifiers {
-		if id == nil || id.Name == "" || slices.Contains(names, id.Name) {
-			return nil, false
-		}
-		names = append(names, id.Name)
-	}
-	return names, true
-}
-
-// Transitional projection/expression path for trailing blocks only.
-func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCall, owner FunctionID) bool {
-	block := node.FunctionBlock
-	if block == nil || !p.visibleRest(head) {
-		return false
-	}
-	if block.Body == nil || len(block.Body.Statements) != 0 || block.Body.Expression == nil {
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, "REST_BLOCK_BODY_UNSUPPORTED", "expected a single expression in the trailing block"))
-		return true
-	}
-	args, curry, ok := p.parsedCallArgumentsFromAST(head.Scope, head.Origin, node.Arguments, owner)
-	fail := func() bool {
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, "REST_CALLBACK_MISMATCH", "arguments do not match a rest overload with a final callable"))
-		return true
-	}
-	if !ok || curry {
-		return fail()
-	}
-	if d := applyASTCallSiteSelectors(*p, head.Scope, node, p.SourceFiles, &head); d != nil {
-		p.Diagnostics = append(p.Diagnostics, *d)
-		return true
-	}
-	var projection int
-	names, ok := callbackBinders(block)
-	if !ok {
-		return fail()
-	}
-	if result := parsedBareName(block.Body.Expression); result != "_" {
-		projection = slices.Index(names, result) + 1
-	}
-	args = append(args, CallArgument{})
-	var winner *IndexedProgram
-	var target TypeID
-	var checkedBody, failedBody bool
-	for _, fn := range p.Functions {
-		i := restSlot(fn.Parameters)
-		if i < 0 || i+2 != len(fn.Parameters) || !callMatchesOverloadSelectorPrefix(head, fn) {
-			continue
-		}
-		decl, _ := p.Declarations.Find(fn.Declaration)
-		if _, visible := p.callVisibilityDistance(head, decl); !visible {
-			continue
-		}
-		typ, _ := p.Types.Find(fn.Parameters[i+1].Type)
-		if typ.Callable == nil || target == typ.ID {
-			continue
-		}
-		trial := p.constructorProbe()
-		cb := &CallbackValue{}
-		if len(names) != len(typ.Callable.Parameters) {
-			continue
-		}
-		cb.Projection = projection
-		if projection == 0 {
-			cb.Expression = trial.callbackExpression(head, owner, names, block.Body.Expression, typ.Callable)
-			if cb.Expression == nil {
-				failedBody = true
-				continue
-			}
-		}
-		call := head
-		call.Arguments = slices.Clone(args)
-		last := &call.Arguments[len(args)-1]
-		last.Type, last.Callback = typ.ID, cb
-		if !trial.validCallback(call, *last) {
-			continue
-		}
-		checkedBody = true
-		trial.prepareRestLiterals(call)
-		if len(trial.FindCallCandidatesWithResolution(call).Functions) == 0 {
-			continue
-		}
-		if winner != nil {
-			return fail()
-		}
-		call.ID = trial.nextCallExprID()
-		trial.Calls = slices.Clip(trial.Calls)
-		if !trial.recordCallExpr(call, nil, nil) {
-			return fail()
-		}
-		winner = &trial
-		target = typ.ID
-	}
-	if winner == nil {
-		if failedBody && !checkedBody {
-			at := parsedFunctionOriginNode(block.Body.Expression, p.SourceFiles)
-			if !at.Valid() || !head.Origin.Primary.contains(at.Primary) {
-				at = head.Origin
-			}
-			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "REST_BLOCK_EXPRESSION", "expected a pure scalar expression matching the callback result type"))
-			return true
-		}
-		return fail()
-	}
-	*p = *winner
-	return true
+	return p.validSpecialization(call, sig, c)
 }

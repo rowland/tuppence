@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+apply = fn(xs: ...Int) Int { 0 }
+result = fn() Int { apply(1, 2) { |x| x } }
