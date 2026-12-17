@@ -60,10 +60,18 @@ format_int[a: IntegerFormat] = fn(x: a, base: Int) String {
     digits = "0123456789ABCDEF"
     neg = x < zero
     max_chars = max_digits(x, base) + if neg { 1 } else { 0 }
-    reversed, _ = for acc, n = (array(Byte, max_chars), x); n != zero {
+    reversed, _, count = for acc, n, size = (array(Byte, max_chars), x, 0); n != zero {
         digit = n.mod(base).abs().int()
         b = digits[digit] || { return "invalid digit access" }
-        (acc << b, n / base)
+        (acc << b, n / base, size + 1)
     }
-    reverse(if neg { reversed << Byte('-') } else { reversed })
+    # Only the ASCII digits are reversed. Copy them into the final byte order.
+    source = String(reversed)
+    ordered, _ = for out, remaining = (array(Byte, max_chars), count); remaining > 0 {
+        i = remaining - 1
+        next = source[i] || { return "invalid digit access" }
+        (out << next, i)
+    }
+    magnitude = String(ordered)
+    if neg { "-" + magnitude } else { magnitude }
 }

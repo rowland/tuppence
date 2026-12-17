@@ -78,7 +78,7 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 // bodies, but not private declarations in exported bodies. It binds generic
 // type references and collects supported body requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
-	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files))
+	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files), nil)
 }
 
 // numericTuplePreflight walks each top-level item exactly once, independently of
@@ -242,7 +242,7 @@ func tupleBodyMatchesResult(program *IndexedProgram, staged TypeTable, id TypeID
 	return ok && typ.Kind == TypeTuple && len(typ.Elements) == members
 }
 
-func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic) (installed bool, reported []Diagnostic) {
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic, rolledBackPredicates map[TypeID]bool) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
@@ -921,6 +921,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	// Resolve concrete operators only after all overloads, including later
 	// declarations, are visible. A failed body still rolls back the batch.
+	guardFailed := false
 	for i := range pending {
 		c := &pending[i]
 		var d *Diagnostic
@@ -930,12 +931,17 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			d = staged.checkIntegerSwitch(c)
 		} else if c.guardedTerm.Valid() {
 			d = staged.checkGuardedBody(c, bodyType)
+			guardFailed = guardFailed || d != nil
 		}
 		if d != nil {
+			c.invalidBody = true
 			diagnostics = append(diagnostics, *d)
 		}
 	}
 	if len(diagnostics) != 0 {
+		if guardFailed && rolledBackPredicates != nil {
+			staged.recordRolledBackPredicates(pending, rolledBackPredicates)
+		}
 		return false, diagnostics
 	}
 	*program = staged

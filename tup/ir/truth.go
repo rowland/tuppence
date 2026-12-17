@@ -102,13 +102,27 @@ func (p IndexedProgram) PlanTruthTest(id TypeID) (TruthPlan, bool) {
 	return plan, plan.Predicate.Valid()
 }
 
+// Keep only diagnostic evidence for predicates lost with this batch. Function
+// IDs can be reused after rollback; never carry a staged plan into the program.
+func (p IndexedProgram) recordRolledBackPredicates(pending []pendingFunction, lost map[TypeID]bool) {
+	for _, c := range pending {
+		if c.invalidBody || c.declaration.Name != "true?" || len(c.function.Parameters) != 1 {
+			continue
+		}
+		id := c.function.Parameters[0].Type
+		if plan, ok := p.PlanTruthTest(id); ok && plan.Mode == TruthPredicate && plan.Predicate == c.function.ID {
+			lost[id] = true
+		}
+	}
+}
+
 // Check predicates only after the complete function inventory is installed.
-func (p *IndexedProgram) checkTruthPredicates() {
+func (p *IndexedProgram) checkTruthPredicates(rolledBackPredicates map[TypeID]bool) {
 	for _, typ := range p.Types {
 		if typ.Truth != TruthPredicate {
 			continue
 		}
-		if _, ok := p.PlanTruthTest(typ.ID); !ok {
+		if _, ok := p.PlanTruthTest(typ.ID); !ok && !rolledBackPredicates[typ.ID] {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TRUTH_PREDICATE_REQUIRED", Message: "@bool requires one pure true? overload taking this type and returning Bool", Origin: typ.Origin})
 		}
 	}

@@ -159,12 +159,15 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] Check direct references and indirect invocation of concrete callable parameters.
 - [ ] Check block statements, local captures,
   generic and inferred-export rest signatures, and lower pack storage in B.
+- [x] Check dynamic single-element `<<`/`>>` in guarded generic bodies
+  (`format_array_*`). `format_int` uses two checked `String([]Byte)`
+  constructions and a backward copy. No storage policy is implied.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.
 - [ ] D. Core length, indexing, with, shifts, slices, concatenation, reverse,
-  multidimensional helpers and explicit string delegation. Resume format_int.
+  multidimensional helpers and explicit string delegation. Exercise format_int at runtime.
 - [ ] Stretch: mutable empty-array flow inference, broader proofs, compact strings.
 
 From the repo root run make test-goldens test, then go test ./... -count=1

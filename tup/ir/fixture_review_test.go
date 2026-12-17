@@ -451,8 +451,14 @@ func (r reviewFile) annotate() {
 		}
 		for _, edge := range fn.OpenCalls {
 			kind := "requires "
+			if !edge.UFCS && !edge.Callee.Valid() && (edge.Name == "shl" || edge.Name == "shr") {
+				kind = "array "
+			}
 			if edge.Callee.Valid() {
 				kind = "helper "
+			}
+			if edge.Qualifier != "" {
+				kind = "construct " + edge.Qualifier + "."
 			}
 			text := kind + edge.Name + "(" + r.types(edge.Arguments) + ") -> " + r.typ(edge.Result)
 			if edge.IndexFallback {

@@ -1,0 +1,14 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+Byte = type(internal.U8)
+String = type([]Byte)
+Digits[a] = contract(
+    eq?[a] = fn(a,a) Bool
+    div[a] = fn(a,Int) a
+)
+reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
+    result, _ = for acc, n = (array(Byte, base), x); n != x {
+        (acc << b, n / base)
+    }
+    String(base)
+}

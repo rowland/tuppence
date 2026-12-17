@@ -1,7 +1,7 @@
 # Compiler driver punch list
 
 Array semantics, implementation order and storage constraints: [ARRAYS.md](ARRAYS.md).
-Pause the formatter tail until the underlying array operations are available.
+Keep the full core type check clean. Formatter execution still needs array lowering.
 
 Baseline 480ef2b: main.go parses independent filenames. parse.Module appends
 items; the caller must add sources. The grammar permits import expressions
@@ -139,12 +139,12 @@ and inspect binding evidence before expanding support.
   comparisons and disjunction, and early String returns (`TestFormatIntGuards`).
 - [x] Preserve `!a` in checked `Numeric` requirements and reject plain or
   wrong-payload providers. `TestCoreIntegerFormatProviders` checks all eight
-  callers and their operation evidence with a prefix-only formatter.
+  callers and their operation evidence against the unmodified core sources.
 - [x] Check `max_chars`, including conditional addition and the open call to
   `max_digits`. Validate the target and substituted requirements on the owner.
 - [x] Check traditional loop bindings, Bool conditions, positional destructuring
   and header/body steps (`TestBoundedCarriedLoop`). The core provider fixture
-  uses the real loop header and a simplified step, not the complete formatter.
+  checks both the digit loop and the backward copy.
 - [x] Check `n.mod(base).abs()` on the open binder. TestBoundedMethodChain
   distinguishes contract operations from definition-site generic helpers;
   TestCoreIntegerFormatProviders retains the real digit expression.
@@ -153,9 +153,10 @@ and inspect binding evidence before expanding support.
   diagnostic and concrete lexical `index(String, Int) !Byte` lookup.
   The provider fixture checks all eight callers through the byte binding.
 - [ ] Confirm provisional saturation and NaN-to-zero conversion policy.
-- [ ] Check dynamic array append (`acc << b`) and the carried step, then
-  resolve `Byte('-')`, `reverse` and the array-to-String result boundary.
-  Check break/continue paths separately. Track per-use provider selection
+- [x] Check single-element append/prepend in bounded generic loops, unary
+  constructor lookup and `String(bytes)` in the formatter. Reverse ASCII
+  digits with a backward copy and add the sign to the finished magnitude.
+- [ ] Check break/continue paths separately. Track per-use provider selection
   when the same signature is used both lexically and via UFCS.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.
