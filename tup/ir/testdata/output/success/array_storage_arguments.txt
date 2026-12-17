@@ -1,0 +1,32 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+keep = fn(xs: []String) []String { xs }
+combine = fn(a: []String, b: []String, c: []String, d: []String, e: []String) Int { 1 }
+
+sample = fn(n: Int, x: String, input: []String) Int {
+    local = [x]
+    # => line 8: construct []String; ordered stores; drop completed prefix on failure
+    combine(d: [x], b: local, c: keep(input), a: input, e: array(String, n) { x })
+    # => step 1: keep([]String) -> []String
+    # => if argument 5 stops: discard partial array; release temporaries 3, 1
+    # => combine(d: []String, b: []String from line 8, c: step 1, a: []String, e: []String) -> Int; slots: d, b, c, a, e
+}
+Row = []String
+Grid = []Row
+consume = fn(a: []String, b: []String, c: Grid) Int { 1 }
+repeated = fn(x: String) Int {
+    template = ["shared"]
+    consume(template, template, [[x], [x, x]])
+    # => if argument 2 stops: discard partial array; release temporaries 1
+    # => if argument 3 stops: discard partial array; release temporaries 2, 1
+    # => consume([]String, []String, [][]String) -> Int
+}
+
+fixed = fn(x: String) Int {
+    consume([2]String[x], [x, x], [[x]])
+    # => if argument 2 stops: discard partial array; release temporaries 1
+    # => if argument 3 stops: discard partial array; release temporaries 2, 1
+    # => consume([2]String, []String, [][]String) -> Int; slice a: [2]String -> []String
+}

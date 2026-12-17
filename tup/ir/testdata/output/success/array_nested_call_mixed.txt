@@ -10,5 +10,6 @@ compare = fn(left: Pair, right: Pair) Int { 1 }
 sample = fn() Int {
     compare(transform([1, 2]), [3, 4])
     # => step 1: transform([2]Small) -> [2]Small
+    # => if argument 2 stops: discard partial array; release temporaries 1
     # => compare(step 1, [2]Small) -> Int
 }

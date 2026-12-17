@@ -184,7 +184,12 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   return builds (including guards). Unwind from the innermost destination
   to the root, then release earlier locals. Index source operands, not copies
   of a fixed fill. See `array_storage_nested` and `TestArrayNestedFailure`.
-- [ ] B7. Extend cleanup to call arguments, then rest packs. Exercise actual early
+- [x] B7. `PlanArrayArgumentFailure` handles interrupted array construction
+  in a resolved non-rest call. Discard nested prefixes, then release earlier
+  array temporaries by written position, not formal order. Borrowed locals
+  and parameters stay live. Enclosing call and scope cleanup are separate.
+  See `array_storage_arguments` and `TestArrayArgumentFailure`.
+- [ ] B8. Extend cleanup to rest packs. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.

@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_arguments": {"if argument 5 stops: discard partial array; release temporaries 3, 1"},
 		"success/array_storage_nested":    {"if [1][2] stops after 2 stores: drop prefixes 2, 2, 1; release locals: 9"},
 		"success/array_storage_failure":   {"on failure: discard partial array, then release 9, 8", "on failure: discard partial array, then release 12, 9, 8", "on failure: discard partial array, then release 14, 12, 9, 8", "on failure: discard partial array, then release 18, 9, 8"},
 		"success/array_storage_exit":      {"release locals: 11, 7", "release locals: 15, 7", "fallthrough releases: 9", "release locals: 15"},
@@ -585,7 +586,16 @@ func (r reviewFile) annotate() {
 			continue
 		}
 		var args []string
-		for _, a := range c.Arguments {
+		for i, a := range c.Arguments {
+			if i > 0 && a.Array != nil && a.Array.Init != nil {
+				if _, release, ok := r.argumentBuild(c, i); ok && len(release) > 0 {
+					var positions []string
+					for _, j := range release {
+						positions = append(positions, fmt.Sprint(j+1))
+					}
+					r.note(c.Origin.Primary, fmt.Sprintf("if argument %d stops: discard partial array; release temporaries %s", i+1, strings.Join(positions, ", ")))
+				}
+			}
 			text := r.typ(a.Type)
 			if cb := a.Callback; cb != nil {
 				if cb.Function.Valid() {

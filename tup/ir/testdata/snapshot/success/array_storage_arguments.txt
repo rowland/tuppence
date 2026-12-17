@@ -1,0 +1,95 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Byte declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
+  1610613761 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[1610613761] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+  5 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  6 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=5 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379843 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379844 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379845 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379846 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379847 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379848 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379849 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379850 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=true length=2
+type_references:
+  1358955521 scope=1 name=Byte type=3 origin_file=1 generic_declaration=0
+  2147483653 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  2147483654 scope=1 name=Row type=5 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612746 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612747 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612748 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612749 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612750 scope=1 name=Grid type=6 origin_file=1 generic_declaration=0
+  1610612751 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612752 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612753 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612754 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612755 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Byte:3,String:4,Row:5,Grid:6,new:7,keep:8,combine:9,sample:10,consume:11,repeated:12,fixed:13]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=49 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=50 declaration_origin_end=71 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=Row owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=356 declaration_origin_end=370 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=Grid owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=371 declaration_origin_end=383 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=63 declaration_origin_end=71 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=keep owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=72 declaration_origin_end=111 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=combine owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=112 declaration_origin_end=199 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=201 declaration_origin_end=355 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=consume owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=384 declaration_origin_end=441 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=repeated owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=442 declaration_origin_end=547 declaration_origin_derived_from=[]
+  13 scope=1 kind=2 name=fixed owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=549 declaration_origin_end=619 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=7 parameters=[{"" 1610613761 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4 1610613761] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=8 parameters=[{"xs" 1929379840 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 1929379840] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=9 parameters=[{"a" 1929379842 storage=0 default=0} {"b" 1929379843 storage=0 default=0} {"c" 1929379844 storage=0 default=0} {"d" 1929379845 storage=0 default=0} {"e" 1929379846 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379842 1929379843 1929379844 1929379845 1929379846] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=10 parameters=[{"n" 2 storage=0 default=0} {"x" 4 storage=0 default=0} {"input" 1929379847 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 4 1929379847] generic_parameters=[] any=false cast=false storage=0 array_local@267 type=1929379843 length=1 fill=false [4[ parameter:x:4]]
+  5 declaration=11 parameters=[{"a" 1929379848 storage=0 default=0} {"b" 1929379849 storage=0 default=0} {"c" 6 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379848 1929379849 6] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=12 parameters=[{"x" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
+  7 declaration=13 parameters=[{"x" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=4 target=4
+  declaration=5 target=5
+  declaration=6 target=6
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=keep curry=false overload_selectors=[] arguments=[:1929379847:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[d:1929379845:literal=0:template=false:array owner=4 length=1 fill=false [4[ parameter:x:4]],b:1929379843:literal=0:template=false:array_ref owner=4 local@267,c:1929379841:literal=0:template=false:from_call=1,a:1929379847:literal=0:template=false,e:1929379846:literal=0:template=false:array owner=4 length=0 fill=false capacity=[ parameter:n:2] binder="it" generator=[ parameter:x:4]]
+  3 scope=1 callee=0 qualifier= name=consume curry=false overload_selectors=[] arguments=[:1929379848:literal=0:template=false:array owner=6 length=1 fill=false [4 "\"shared\"" ctor=0],:1929379849:literal=0:template=false:array owner=6 length=1 fill=false [4 "\"shared\"" ctor=0],:6:literal=0:template=false:array owner=6 length=2 fill=false [5 array_init length=1 fill=false [4[ parameter:x:4]]] [5 array_init length=2 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]]]]
+  4 scope=1 callee=0 qualifier= name=consume curry=false overload_selectors=[] arguments=[:1929379850:literal=0:template=false:array owner=7 length=2 fill=true [4[ parameter:x:4]],:1929379849:literal=0:template=false:array owner=7 length=2 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]],:6:literal=0:template=false:array owner=7 length=1 fill=false [5 array_init length=1 fill=false [4[ parameter:x:4]]]]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

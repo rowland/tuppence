@@ -78,40 +78,48 @@ func (a ArrayStoragePlan) PlanNestedFailure(p IndexedProgram, path []int, comple
 	if !ok {
 		return ArrayFailurePlan{}, false
 	}
-	init := a.sourceInit(p)
+	failure.Inner, ok = p.nestedFailureFrames(a.Owner, a.sourceInit(p), path, completed)
+	if !ok {
+		return ArrayFailurePlan{}, false
+	}
+	return failure, true
+}
+
+func (p IndexedProgram) nestedFailureFrames(owner FunctionID, init *ArrayInit, path []int, completed uint64) ([]ArrayFailureFrame, bool) {
+	var frames []ArrayFailureFrame
 	for depth, index := range path {
 		if init == nil || index < 0 || index >= len(init.Elements) {
-			return ArrayFailurePlan{}, false
+			return nil, false
 		}
 		e := init.Elements[index]
 		init = e.Nested
 		if init == nil || init.Generator != nil {
-			return ArrayFailurePlan{}, false
+			return nil, false
 		}
-		child, ok := p.planArrayInit(a.Owner, e.Type, init, e.Origin.Primary, false)
+		child, ok := p.planArrayInit(owner, e.Type, init, e.Origin.Primary, false)
 		if !ok {
-			return ArrayFailurePlan{}, false
+			return nil, false
 		}
 		count := completed
 		if depth+1 < len(path) {
 			next := path[depth+1]
 			if next < 0 {
-				return ArrayFailurePlan{}, false
+				return nil, false
 			}
 			count = uint64(next)
 		}
 		bounds, ok := child.bindCounts(0, 0)
 		if !ok {
-			return ArrayFailurePlan{}, false
+			return nil, false
 		}
 		partial, ok := bounds.Exit(count, false)
 		if !ok {
-			return ArrayFailurePlan{}, false
+			return nil, false
 		}
-		failure.Inner = append(failure.Inner, ArrayFailureFrame{Site: child.Site, Array: e.Type, Partial: partial})
+		frames = append(frames, ArrayFailureFrame{Site: child.Site, Array: e.Type, Partial: partial})
 	}
-	slices.Reverse(failure.Inner)
-	return failure, true
+	slices.Reverse(frames)
+	return frames, true
 }
 
 // A checked plan's evaluation site may differ from its template origin.
