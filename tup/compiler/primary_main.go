@@ -95,11 +95,17 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 			calls = append(calls, call)
 		}
 	}
+	local, initializer := ir.LeadingIntegerLocal(body)
+	statements := body.Statements
+	if local != nil {
+		statements = statements[1:]
+	}
+	used := false
 	var entry ir.PrimaryMain
-	for i := 0; i <= len(body.Statements); i++ {
+	for i := 0; i <= len(statements); i++ {
 		var node ast.Node = body.Expression
-		if i < len(body.Statements) {
-			node = body.Statements[i]
+		if i < len(statements) {
+			node = statements[i]
 		}
 		call, ok := node.(*ast.FunctionCall)
 		if !ok || call == nil {
@@ -115,11 +121,30 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		if i >= len(calls) {
 			return ir.PrimaryMain{}, unsupported(call, "missing checked output call")
 		}
-		step, err := lowerOutputCall(p, call, calls[i])
+		var bound ast.Expression
+		container := calls[i].Origin
+		if use := ir.IntegerLocalUse(call, local); use != nil {
+			// Only the initializer is outside the call. Require its exact
+			// checked span before the first effect, inside this main.
+			lit := integerLiteralNode(initializer)
+			if lit == nil ||
+				call.Source == nil ||
+				!sourceNameMatches(call, local, local.Name, mainFunction.Origin) ||
+				!sourceNameMatches(call, use, local.Name, container) ||
+				local.End().Offset > int(lit.StartOffset) ||
+				int64(lit.StartOffset)+int64(lit.Length) > int64(calls[0].Origin.Primary.Start) {
+				return ir.PrimaryMain{}, unsupported(call, "invalid local integer binding or use")
+			}
+			bound, container, used = initializer, mainFunction.Origin, true
+		}
+		step, err := lowerOutputCall(p, call, calls[i], bound, container)
 		if err != nil {
 			return ir.PrimaryMain{}, err
 		}
 		entry.Steps = append(entry.Steps, step)
+	}
+	if local != nil && !used {
+		return ir.PrimaryMain{}, unsupported(local, "unused local integer binding")
 	}
 	if len(calls) != len(entry.Steps) {
 		return ir.PrimaryMain{}, unsupported(mainAST, "unmatched calls in checked main")
@@ -127,7 +152,18 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 	return entry, nil
 }
 
-func lowerOutputCall(p ir.IndexedProgram, callAST *ast.FunctionCall, recorded ir.CallExpr) (ir.MainStep, error) {
+func sourceNameMatches(call *ast.FunctionCall, node ast.Node, name string, owner ir.Origin) bool {
+	start, end := node.Pos(), node.End()
+	return start.Filename != "" &&
+		sameSourcePath(start.Filename, call.Source.Filename) &&
+		int64(start.Offset) >= int64(owner.Primary.Start) &&
+		end.Offset > start.Offset &&
+		int64(end.Offset) <= int64(owner.Primary.End) &&
+		int64(end.Offset) <= int64(len(call.Source.Contents)) &&
+		string(call.Source.Contents[start.Offset:end.Offset]) == name
+}
+
+func lowerOutputCall(p ir.IndexedProgram, callAST *ast.FunctionCall, recorded ir.CallExpr, bound ast.Expression, container ir.Origin) (ir.MainStep, error) {
 	callee, ok := callAST.Function.(*ast.FunctionIdentifier)
 	if !ok || callee == nil || callee.Name == "" || callAST.ParameterTypes != nil || callAST.FunctionBlock != nil {
 		return ir.MainStep{}, unsupported(callAST, "only a direct integer-literal call is supported")
@@ -138,6 +174,9 @@ func lowerOutputCall(p ir.IndexedProgram, callAST *ast.FunctionCall, recorded ir
 		return ir.MainStep{}, unsupported(callAST, "output requires one positional integer literal")
 	}
 	integerExpression := args.Args.Args[0].Expr
+	if bound != nil {
+		integerExpression = bound
+	}
 	integerLiteral := integerLiteralNode(integerExpression)
 	if integerLiteral == nil {
 		return ir.MainStep{}, unsupported(callAST, "output accepts only an integer literal")
@@ -153,7 +192,7 @@ func lowerOutputCall(p ir.IndexedProgram, callAST *ast.FunctionCall, recorded ir
 		return ir.MainStep{}, unsupported(callAST, "call did not lower to one integer literal argument")
 	}
 	argument := recorded.Arguments[0]
-	if !integerLiteralMatchesArgument(callAST, recorded, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
+	if !integerLiteralMatchesArgument(callAST, container, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
 		return ir.MainStep{}, unsupported(callAST, "output argument facts do not match the parsed integer literal")
 	}
 	// Lower the checked value, not a second interpretation of the AST spelling.
@@ -266,9 +305,9 @@ func integerLiteralSourceMatches(call *ast.FunctionCall, literal *ast.IntegerLit
 	return string(call.Source.Contents[int(start):int(end)]) == literal.Value
 }
 
-func integerLiteralMatchesArgument(call *ast.FunctionCall, semanticCall ir.CallExpr, argument ir.CallArgument, literal *ast.IntegerLiteral) bool {
+func integerLiteralMatchesArgument(call *ast.FunctionCall, container ir.Origin, argument ir.CallArgument, literal *ast.IntegerLiteral) bool {
 	template := argument.IntegerLiteral
-	if call == nil || call.Source == nil || literal == nil || template == nil || !template.Valid() || !semanticCall.Origin.Valid() {
+	if call == nil || call.Source == nil || literal == nil || template == nil || !template.Valid() || !container.Valid() {
 		return false
 	}
 	if literal.Source != nil && literal.Source.Filename != "" && !sameSourcePath(call.Source.Filename, literal.Source.Filename) {
@@ -280,7 +319,7 @@ func integerLiteralMatchesArgument(call *ast.FunctionCall, semanticCall ir.CallE
 		return false
 	}
 	span := template.Origin.Primary
-	return template.Text == literal.Value && template.Base == literal.Base && template.Sign == ir.IntegerLiteralSignPositive && span.File == semanticCall.Origin.Primary.File && span.Start == uint32(start) && span.End == uint32(end) && originContains(semanticCall.Origin, template.Origin)
+	return template.Text == literal.Value && template.Base == literal.Base && template.Sign == ir.IntegerLiteralSignPositive && span.File == container.Primary.File && span.Start == uint32(start) && span.End == uint32(end) && originContains(container, template.Origin)
 }
 
 func unsupported(node ast.Node, message string) error {

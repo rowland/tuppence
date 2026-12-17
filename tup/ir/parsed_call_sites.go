@@ -111,6 +111,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	enclosing := irFn.ID
 	genericBody := irFn.Generic
+	local, initializer := LeadingIntegerLocal(declaration.Body.Body)
+	if local != nil && (genericBody || namedParameterIndex(irFn.Parameters, local.Name) >= 0) {
+		local = nil
+	}
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	locals := arrayLocals{}
 	var contexts arrayContexts
@@ -124,6 +128,16 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var prefix []ast.Statement
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
+		if local != nil && len(prefix) > 0 {
+			block := declaration.Body.Body
+			var current ast.Node = block.Expression
+			if len(prefix) < len(block.Statements) {
+				current = block.Statements[len(prefix)]
+			}
+			if call, ok := site.expr.(*ast.FunctionCall); ok && call == current && IntegerLocalUse(call, local) != nil {
+				site.integerInitializer = initializer
+			}
+		}
 		if site.locals == nil {
 			site.locals = locals
 		}
@@ -219,14 +233,15 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
-	prefix          []ast.Statement
-	definitions     map[FunctionID]*ast.BlockBody
-	infer           func() arrayContexts
-	locals          arrayLocals
-	direct          bool
-	expr            ast.Expression
-	result          bool // final expression, including after local declarations
-	bracketOverload bool // overload selector brackets on any callable head (fn or type-ctor)
+	integerInitializer ast.Expression
+	prefix             []ast.Statement
+	definitions        map[FunctionID]*ast.BlockBody
+	infer              func() arrayContexts
+	locals             arrayLocals
+	direct             bool
+	expr               ast.Expression
+	result             bool // final expression, including after local declarations
+	bracketOverload    bool // overload selector brackets on any callable head (fn or type-ctor)
 }
 
 // Assignment locals without a lowered binding must not silently resolve
@@ -322,7 +337,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if !genericBody && p.recordArrayCall(head, site, enclosing) {
 			return
 		}
-		arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
+		var arguments []CallArgument
+		var curry, argsOK bool
+		if site.integerInitializer != nil {
+			// Instantiate at the use scope, retaining the initializer span.
+			arg, valid := p.parsedCallArgumentFromExpression(scope, origin, site.integerInitializer, enclosing)
+			arguments, argsOK = []CallArgument{arg}, valid
+		} else {
+			arguments, curry, argsOK = p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
+		}
 		if !argsOK {
 			if fn, found := p.Functions.Find(enclosing); found && len(fn.ArrayGuards) > 0 {
 				before := len(p.Diagnostics)

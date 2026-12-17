@@ -75,7 +75,19 @@ main = fx() _ {
 }
 ```
 
-Each call takes one positional signed 64-bit integer literal. Calls run in
+One leading immutable integer binding is also supported:
+
+```tuppence
+main = fx() _ {
+    x = 42
+    debug(x)
+    debug(x)
+}
+```
+
+Each call takes one positional signed 64-bit integer literal or a reference
+to that binding. The binding must be used. Both calls above print `42`;
+the value needs no separate C storage. Calls run in
 source order and stop on a reported output error. Additional declarations and
 unsupported bodies fail with a source-located diagnostic. No module
 initializers run. The C emitter receives only the ordered operations and

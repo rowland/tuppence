@@ -418,6 +418,17 @@ linked design/audit before choosing an answer.
 - [ ] Add dependency-graph/worklist handling for recursive signatures and inference variables.
 - [ ] Add direct pure/effectful call plans and explicit return constraints for the initial subset.
 - [ ] Add purity and cleanup-effect checks for the initial subset.
+- [ ] Reject calls from `fn` to `fx` during semantic checking, including a
+      pure caller of `debug`. Check the selected callee, not its spelling;
+      `-t` must catch this independently of entry-point lowering.
+- [ ] Diagnose unused pure computations and unused local assignments as
+      errors before optimization, tracking each assigned version. A final
+      result is a use. Preserve effects even when the result is not consumed;
+      settle explicit discard and export exemptions separately.
+- [ ] Unify identical pure calls when the earlier result is available on
+      every incoming path (same resolved function, context and argument
+      values). Do not speculate onto unexecuted paths or merge `fx` calls.
+      Test both shared pure results and two ordered `debug(x)` effects.
 - [ ] Test literal instantiation, mutable-binding fixed types, exact numeric handling, closure capture identities,
       purity violations, and recursive-inference diagnostics.
 

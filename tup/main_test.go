@@ -165,6 +165,31 @@ func TestCodeGenerationRejectsMismatchedMainAST(t *testing.T) {
 	}
 }
 
+func TestMainLocalIntegerChecks(t *testing.T) {
+	p, m := loadCheckedMain(t, "main = fx() _ {\n x = 42\n debug(1)\n debug(x)\n}")
+	e, err := compiler.LowerPrimaryMain(p, m)
+	if err != nil || len(e.Steps) != 2 || e.Steps[0].Value != 1 || e.Steps[1].Value != 42 {
+		t.Fatal(e, err)
+	}
+	body := m.TopLevelItems[0].(*ast.FunctionDeclaration).Body.Body
+	bind := body.Statements[0].(*ast.Assignment)
+	bind.Mut = true
+	if _, err := compiler.LowerPrimaryMain(p, m); err == nil {
+		t.Fatal("accepted mutable binding")
+	}
+	bind.Mut = false
+	lit := bind.Right.(*ast.IntegerLiteral)
+	lit.Value = "43"
+	copy(lit.Source.Contents[lit.StartOffset:], lit.Value)
+	if _, err := compiler.LowerPrimaryMain(p, m); err == nil {
+		t.Fatal("accepted changed initializer")
+	}
+	p, m = loadCheckedMain(t, "main = fx() _ {\n x = 42\n debug(1)\n}")
+	if _, err := compiler.LowerPrimaryMain(p, m); err == nil || !strings.Contains(err.Error(), "unused local") {
+		t.Fatal(err)
+	}
+}
+
 func TestCodeGenerationRejectsMismatchedIntegerLiteralAST(t *testing.T) {
 	program, module := loadCheckedCodegenFixture(t)
 	mainAST := module.TopLevelItems[0].(*ast.FunctionDeclaration)
