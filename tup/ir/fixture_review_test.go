@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_rest":      {"if argument 3 stops: discard partial array; drop 2 rest entries"},
 		"success/array_storage_arguments": {"if argument 5 stops: discard partial array; release temporaries 3, 1"},
 		"success/array_storage_nested":    {"if [1][2] stops after 2 stores: drop prefixes 2, 2, 1; release locals: 9"},
 		"success/array_storage_failure":   {"on failure: discard partial array, then release 9, 8", "on failure: discard partial array, then release 12, 9, 8", "on failure: discard partial array, then release 14, 12, 9, 8", "on failure: discard partial array, then release 18, 9, 8"},
@@ -588,12 +589,23 @@ func (r reviewFile) annotate() {
 		var args []string
 		for i, a := range c.Arguments {
 			if i > 0 && a.Array != nil && a.Array.Init != nil {
-				if _, release, ok := r.argumentBuild(c, i); ok && len(release) > 0 {
-					var positions []string
-					for _, j := range release {
-						positions = append(positions, fmt.Sprint(j+1))
+				if _, failure, ok := r.argumentBuild(c, i); ok && (failure.RestPrefix != nil || len(failure.Release) > 0) {
+					note := fmt.Sprintf("if argument %d stops: discard partial array", i+1)
+					if pack := failure.RestPrefix; pack != nil {
+						if pack.Count == 1 {
+							note += "; drop 1 rest entry"
+						} else {
+							note += fmt.Sprintf("; drop %d rest entries", pack.Count)
+						}
 					}
-					r.note(c.Origin.Primary, fmt.Sprintf("if argument %d stops: discard partial array; release temporaries %s", i+1, strings.Join(positions, ", ")))
+					if len(failure.Release) > 0 {
+						var positions []string
+						for _, j := range failure.Release {
+							positions = append(positions, fmt.Sprint(j+1))
+						}
+						note += "; release temporaries " + strings.Join(positions, ", ")
+					}
+					r.note(c.Origin.Primary, note)
 				}
 			}
 			text := r.typ(a.Type)

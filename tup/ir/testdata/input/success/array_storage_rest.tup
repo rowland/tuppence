@@ -1,0 +1,19 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+consume = fn(rows: ...[]String) Int { 1 }
+sample = fn(n: Int, x: String, existing: []String) Int {
+    consume(existing, [x, x], array(String, n) { x })
+}
+keep = fn(xs: []String) []String { xs }
+with_head = fn(head: []String, rows: ...[]String) Int { 1 }
+mixed = fn(x: String) Int {
+    local = [x]
+    with_head([x], local, keep(local), [x, x])
+}
+empty = fn(x: String) Int { with_head([x]) }
+Row = []String
+Grid = []Row
+nested = fn(grids: ...Grid) Int { 1 }
+deep = fn(x: String) Int { nested([[x]], [[x], [x, x]]) }
+named = fn(x: String) Int { with_head(rows: [x], head: [x, x]) }

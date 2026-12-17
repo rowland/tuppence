@@ -198,6 +198,7 @@ condition and its own return value; the final `array_init` is the fallback.
 Use explicit `return` before a bare fallback literal: after `}` the parser
 can treat `[` as indexing the preceding expression.
 
+- Cleanup: [rest entries and fixed temporaries](output/success/array_storage_rest.txt).
 - Construction: [empty](input/success/array_guard_empty.tup), [fixed fill](input/success/array_guard_fixed.tup),
   [generator](input/success/array_guard_generator.tup), [template](input/success/array_guard_template.tup),
   [inference](input/success/array_guard_inferred.tup).

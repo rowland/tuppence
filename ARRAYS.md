@@ -189,7 +189,12 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   array temporaries by written position, not formal order. Borrowed locals
   and parameters stay live. Enclosing call and scope cleanup are separate.
   See `array_storage_arguments` and `TestArrayArgumentFailure`.
-- [ ] B8. Extend cleanup to rest packs. Exercise actual early
+- [x] B8. For interrupted direct array arguments, `PlanArrayArgumentFailure`
+  drops the initialized rest prefix before earlier fixed temporaries. Each
+  packed entry takes its temporary or retains its borrowed source. See
+  `array_storage_rest` and `TestArrayRestFailure`. This is a plan, not ARC.
+  Array literals combined with a final callback still need call lowering.
+- [ ] B9. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.

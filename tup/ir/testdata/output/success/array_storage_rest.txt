@@ -1,0 +1,32 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+consume = fn(rows: ...[]String) Int { 1 }
+sample = fn(n: Int, x: String, existing: []String) Int {
+    consume(existing, [x, x], array(String, n) { x })
+    # => if argument 2 stops: discard partial array; drop 1 rest entry
+    # => if argument 3 stops: discard partial array; drop 2 rest entries
+    # => consume([]String, []String, []String) -> Int; rest rows: 3; slots: rows, rows, rows; overload on line 4
+}
+keep = fn(xs: []String) []String { xs }
+with_head = fn(head: []String, rows: ...[]String) Int { 1 }
+mixed = fn(x: String) Int {
+    local = [x]
+    # => line 11: construct []String; ordered stores; drop completed prefix on failure
+    with_head([x], local, keep(local), [x, x])
+    # => step 1: keep([]String from line 11) -> []String
+    # => if argument 4 stops: discard partial array; drop 2 rest entries; release temporaries 1
+    # => with_head([]String, []String from line 11, step 1, []String) -> Int; rest rows: 3; slots: head, rows, rows, rows; overload on line 9
+}
+empty = fn(x: String) Int { with_head([x]) }
+# => with_head([]String) -> Int; rest rows: 0; overload on line 9
+Row = []String
+Grid = []Row
+nested = fn(grids: ...Grid) Int { 1 }
+deep = fn(x: String) Int { nested([[x]], [[x], [x, x]]) }
+# => if argument 2 stops: discard partial array; drop 1 rest entry
+# => nested([][]String, [][]String) -> Int; rest grids: 2; slots: grids, grids; overload on line 17
+named = fn(x: String) Int { with_head(rows: [x], head: [x, x]) }
+# => if argument 2 stops: discard partial array; drop 1 rest entry
+# => with_head(rows: []String, head: []String) -> Int; rest rows: 1; slots: rows, head; overload on line 9
