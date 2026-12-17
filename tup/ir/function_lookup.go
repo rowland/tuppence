@@ -101,8 +101,40 @@ type GenericRequirementFailure struct {
 	RequiredAt Origin
 }
 
-// FindCallCandidatesWithResolution discovers candidates and marks literal
-// arguments ambiguous when more than one candidate remains.
+// A single integer argument can break a concrete overload tie through the
+// lexical Int constructor. Keep its ambiguity marker on the call copy so the
+// selected plan repeats default construction rather than contextual conversion.
+func (p IndexedProgram) defaultIntegerOverloads(call CallExpr, matches []FunctionID) []FunctionID {
+	if call.Curry || len(call.Arguments) != 1 || call.Arguments[0].Literal != LiteralInteger || call.Arguments[0].LiteralOutOfIntegerRange {
+		return matches
+	}
+	var exact, casts []FunctionID
+	for _, id := range matches {
+		fn, ok := p.Functions.Find(id)
+		if !ok || fn.Generic || fn.Any || fn.Storage.Valid() {
+			return matches
+		}
+		plan, ok := p.ResolveCallPlan(call, id)
+		if !ok || len(plan.Arguments) != 1 {
+			continue
+		}
+		switch plan.Arguments[0].Adaptation {
+		case AdaptLiteral:
+			exact = append(exact, id)
+		case AdaptCast:
+			casts = append(casts, id)
+		}
+	}
+	if len(exact) != 0 {
+		return exact
+	}
+	if len(casts) != 0 {
+		return casts
+	}
+	return matches
+}
+
+// FindCallCandidatesWithResolution ranks candidates without mutating the source call.
 func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCandidateResult {
 	result := p.findCallCandidates(call)
 	matches := p.selectCandidateTier(result.Functions)
@@ -113,6 +145,9 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 				call.Arguments[i].LiteralAmbiguous = true
 			}
 		}
+		matches = p.defaultIntegerOverloads(call, matches)
+	}
+	if len(matches) > 1 {
 		amb := Diagnostic{
 			Severity: SeverityError,
 			Code:     "OVERLOAD_CALL_AMBIGUOUS",

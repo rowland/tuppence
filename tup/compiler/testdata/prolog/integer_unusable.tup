@@ -1,0 +1,2 @@
+Int = type()
+use = fn() _ { pick(17) } # => OVERLOAD_CALL_AMBIGUOUS; no outer fallback

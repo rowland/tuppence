@@ -106,7 +106,14 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	}
 	// Retain competing integer constructors for the diagnostic pass. Dropping
 	// them can hide ambiguity or make an already materialized peer win.
-	matches := trial.FindCallCandidatesWithResolution(call).Functions
+	matches := trial.selectCandidateTier(trial.FindCallCandidates(call))
+	// The lexical default can be distinct from every formal. Make its
+	// constructor available before testing existing casts in the resolver.
+	if integer && len(matches) > 1 && !call.Arguments[0].LiteralOutOfIntegerRange {
+		if target, ok := trial.defaultLiteralType(call.Scope, call.Arguments[0]); ok {
+			trial.ensureStorageConstructor(target)
+		}
+	}
 	if len(matches) == 1 || (integer && len(matches) > 1) {
 		*p = trial
 	}

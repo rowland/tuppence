@@ -69,6 +69,56 @@ small = fn(a: UInt8, b: UInt8) Bool { eq?(a,b) }`})
 		})
 	}
 }
+
+func TestIntegerOverloadDefault(t *testing.T) {
+	for _, tc := range []struct{ name, want string }{
+		{"integer_default", "Word"}, {"integer_shadow", "Byte"}, {"integer_unusable", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := fixture(t, map[string]string{"app.tup": bodyFixture(t, tc.name), "provider.tup": bodyFixture(t, "integer_overloads") + "\nInt: Word\n"})
+			target.PrologPaths = []string{target.ModuleRoots.ProgramRoot + "/provider"}
+			target.PrologExclusions = target.PrologPaths
+			g, err := Load(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, report, err := g.Check()
+			calls := primaryCalls(p)
+			if err != nil || !p.Valid() || len(calls) != 1 {
+				t.Fatalf("%v %v calls=%d", err, report.Formatted, len(calls))
+			}
+			call := calls[0]
+			result := p.FindCallCandidatesWithResolution(call)
+			if len(p.FindCallCandidates(call)) != 2 || call.Arguments[0].LiteralAmbiguous {
+				t.Fatal("defaulting changed raw candidates or source argument")
+			}
+			if tc.want == "" {
+				if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "OVERLOAD_CALL_AMBIGUOUS" || len(result.Functions) != 2 {
+					t.Fatalf("hidden default used: %v %v", result.Functions, report.Formatted)
+				}
+				return
+			}
+			if len(report.Diagnostics) != 0 || result.OverloadAmbiguity != nil || len(result.Functions) != 1 {
+				t.Fatalf("%v %v", result.Functions, report.Formatted)
+			}
+			want, ok := p.ResolveTypeName(call.Scope, tc.want)
+			if !ok {
+				t.Fatal(tc.want)
+			}
+			plan, ok := p.ResolveCallPlan(result.Call, result.Functions[0])
+			if !ok || len(plan.Arguments) != 1 {
+				t.Fatal(plan)
+			}
+			arg := plan.Arguments[0]
+			ctor, ok := p.Functions.Find(arg.Constructor)
+			fn, _ := p.Functions.Find(plan.Function)
+			if !ok || ctor.Result != want || fn.Parameters[0].Type != want || arg.ResolvedType != want || arg.Adaptation != ir.AdaptLiteral || arg.Source.IntegerLiteral.Text != "17" {
+				t.Fatalf("wrong plan: %+v", plan)
+			}
+		})
+	}
+}
+
 func TestIntegerOverloads(t *testing.T) {
 	for _, name := range []string{"integer_signed", "integer_ambiguous"} {
 		t.Run(name, func(t *testing.T) {

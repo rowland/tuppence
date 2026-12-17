@@ -149,6 +149,11 @@ C and assert exact output when the test toolchain is available.
       signed 64-bit immediate; the emitter has no source-level name lookup.
 - [x] Bind output through `internal.print_i64_line(value.0)` on the selected
       exported prolog function, not by function or library type spelling.
+- [x] Break concrete overload ties for a single in-range integer argument
+      through lexical `Int` construction. Prefer exact matches to existing
+      casts; retain ambiguity without a usable plan. Raw lookup stays unranked
+      with respect to literal defaulting.
+- [ ] Extend integer overload defaulting to calls with multiple arguments.
 - [x] Resolve the original integer literal through ordinary candidate selection
       and `ResolveCallPlan` before checking the selected prolog intrinsic owner.
       Entry lowering accepts only direct I64 literal construction, not casts.
