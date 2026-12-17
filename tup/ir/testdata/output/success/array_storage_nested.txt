@@ -1,0 +1,49 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+Row = []String
+Grid = []Row
+Cube = []Grid
+
+sample = fn(x: String) Cube {
+    prior = [x]
+    # => line 9: construct []String; ordered stores; drop completed prefix on failure
+    return [
+        [[x]],
+        [[x, x], [], [x, x, x]]
+    ]
+    # => on failure: discard partial array, then release 9
+    # => if [1][2] stops after 2 stores: drop prefixes 2, 2, 1; release locals: 9
+    # => return [][][]String; row lengths: 1, 3; ordered stores; drop completed prefix on failure
+}
+Bool = type(internal.BOOL)
+Four = [4]Row
+repeated = fn(x: String) Four { [4]Row[[x, x]] }
+# => if [0] stops after 1 store: drop prefixes 1, 0
+# => return [4][]String; fill 4 from one evaluation; repeat; drop completed prefix on failure
+
+guarded = fn(a: Bool, x: String) Grid {
+    seed = [x]
+    # => line 20: construct []String
+    if a {
+        # => guard: a
+        rows = [[x], [x, x]]
+        # => on failure: discard partial array, then release 20
+        # => if [1] stops after 1 store: drop prefixes 1, 1; release locals: 20
+        # => line 22: construct [][]String; row lengths: 1, 2; ordered stores; drop completed prefix on failure; if taken at line 21
+        return rows
+        # => release locals: 20
+        # => return [][]String; value from line 22
+    }
+    return []
+    # => release locals: 20
+    # => return [][]String; empty; no stores
+}
+direct = fn(a: Bool, x: String) Grid {
+    if a { return [[x], [x, x]] }
+    # => if [1] stops after 1 store: drop prefixes 1, 1
+    # => return [][]String; row lengths: 1, 2
+    return []
+    # => return [][]String; empty; no stores
+}

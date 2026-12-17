@@ -4,6 +4,7 @@ fill = fn() [8]Int { [8]Int[0] }
 # => return [8]Int; fill 8 from one evaluation; repeat
 rows = fn() _ { [[1], [2, 3]] }
 # => result: [][]Int
+# => if [1] stops after 1 store: drop prefixes 0, 1
 # => return [][]Int; row lengths: 1, 2; ordered stores; drop completed prefix on failure
 reserve = fn(n: Int) []Int { array(Int, n) }
 # => return []Int; reserve only, length 0; reserve once

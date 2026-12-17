@@ -235,7 +235,16 @@ func (b ArrayBuildBounds) Evaluations() uint64 { return b.evaluations }
 // Bind takes the once-evaluated request (zero if absent). The target limit
 // only clamps dynamic requests, never a fixed shape or a literal's length.
 func (a ArrayStoragePlan) Bind(p IndexedProgram, request int64, limit uint64) (ArrayBuildBounds, bool) {
-	if !a.ValidFor(p) || !a.EvaluateCapacity && request != 0 {
+	if !a.ValidFor(p) {
+		return ArrayBuildBounds{}, false
+	}
+	return a.bindCounts(request, limit)
+}
+
+// Nested plans are derived inside a validated root and cannot be bound
+// independently by a caller.
+func (a ArrayStoragePlan) bindCounts(request int64, limit uint64) (ArrayBuildBounds, bool) {
+	if !a.EvaluateCapacity && request != 0 {
 		return ArrayBuildBounds{}, false
 	}
 	b := ArrayBuildBounds{bound: true, capacity: a.Count, slots: a.Count, dropPrefix: a.DropPrefix}

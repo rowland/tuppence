@@ -180,7 +180,11 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   initialized prefix with reverse-order release of still-live local values.
   `array_storage_failure` and `TestArrayFailure` cover interrupted builds, not
   emitted control flow. No already-exited branch or spare slot is released.
-- [ ] B6. Extend cleanup to nested initializers, then arguments and rest packs. Exercise actual early
+- [x] B6. `PlanNestedFailure` handles nested array literals in local and
+  return builds (including guards). Unwind from the innermost destination
+  to the root, then release earlier locals. Index source operands, not copies
+  of a fixed fill. See `array_storage_nested` and `TestArrayNestedFailure`.
+- [ ] B7. Extend cleanup to call arguments, then rest packs. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.

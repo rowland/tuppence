@@ -1,0 +1,30 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+Row = []String
+Grid = []Row
+Cube = []Grid
+
+sample = fn(x: String) Cube {
+    prior = [x]
+    return [
+        [[x]],
+        [[x, x], [], [x, x, x]]
+    ]
+}
+Bool = type(internal.BOOL)
+Four = [4]Row
+repeated = fn(x: String) Four { [4]Row[[x, x]] }
+
+guarded = fn(a: Bool, x: String) Grid {
+    seed = [x]
+    if a {
+        rows = [[x], [x, x]]
+        return rows
+    }
+    return []
+}
+direct = fn(a: Bool, x: String) Grid {
+    if a { return [[x], [x, x]] }
+    return []
+}

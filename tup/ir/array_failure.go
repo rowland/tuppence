@@ -1,12 +1,15 @@
 package ir
 
+import "slices"
+
 // ArrayFailurePlan describes abandonment before publication, with no
-// escaping array. First drop the initialized prefix and discard the current
-// destination, then end the listed local lifetimes in order. Release is not
+// escaping array. Discard inner destinations first, then the root, dropping
+// only completed prefixes. Finally end the listed local lifetimes. Release is not
 // a backing-store free: distinct values may still share storage.
 type ArrayFailurePlan struct {
 	Owner   FunctionID
 	Site    Span
+	Inner   []ArrayFailureFrame // Innermost first, before the root Partial.
 	Partial ArrayBuildExit
 	Release []Span
 }
@@ -55,4 +58,81 @@ func (a ArrayStoragePlan) failureLocals(p IndexedProgram) ([]Span, bool) {
 		release = append(release, site)
 	}
 	return release, true
+}
+
+// ArrayFailureFrame abandons one child before its parent has stored it.
+type ArrayFailureFrame struct {
+	Site    Span
+	Array   TypeID
+	Partial ArrayBuildExit
+}
+
+// PlanNestedFailure follows zero-based source operands, not expanded fill
+// slots. Each ancestor completed exactly the operands preceding the active
+// child. Completed counts stores in the innermost unpublished destination.
+func (a ArrayStoragePlan) PlanNestedFailure(p IndexedProgram, path []int, completed uint64) (ArrayFailurePlan, bool) {
+	if len(path) == 0 || path[0] < 0 {
+		return ArrayFailurePlan{}, false
+	}
+	failure, ok := a.PlanFailure(p, 0, 0, uint64(path[0]))
+	if !ok {
+		return ArrayFailurePlan{}, false
+	}
+	init := a.sourceInit(p)
+	for depth, index := range path {
+		if init == nil || index < 0 || index >= len(init.Elements) {
+			return ArrayFailurePlan{}, false
+		}
+		e := init.Elements[index]
+		init = e.Nested
+		if init == nil || init.Generator != nil {
+			return ArrayFailurePlan{}, false
+		}
+		child, ok := p.planArrayInit(a.Owner, e.Type, init, e.Origin.Primary, false)
+		if !ok {
+			return ArrayFailurePlan{}, false
+		}
+		count := completed
+		if depth+1 < len(path) {
+			next := path[depth+1]
+			if next < 0 {
+				return ArrayFailurePlan{}, false
+			}
+			count = uint64(next)
+		}
+		bounds, ok := child.bindCounts(0, 0)
+		if !ok {
+			return ArrayFailurePlan{}, false
+		}
+		partial, ok := bounds.Exit(count, false)
+		if !ok {
+			return ArrayFailurePlan{}, false
+		}
+		failure.Inner = append(failure.Inner, ArrayFailureFrame{Site: child.Site, Array: e.Type, Partial: partial})
+	}
+	slices.Reverse(failure.Inner)
+	return failure, true
+}
+
+// A checked plan's evaluation site may differ from its template origin.
+func (a ArrayStoragePlan) sourceInit(p IndexedProgram) *ArrayInit {
+	fn, ok := p.Functions.Find(a.Owner)
+	if !ok {
+		return nil
+	}
+	if a.Local {
+		if l := fn.arrayLocal(a.Site.Start); l != nil {
+			return &l.Init
+		}
+		return nil
+	}
+	if !a.Guard.Valid() {
+		return fn.BodyArray
+	}
+	for _, g := range fn.ArrayGuards {
+		if g.Site == a.Guard {
+			return g.Init
+		}
+	}
+	return nil
 }

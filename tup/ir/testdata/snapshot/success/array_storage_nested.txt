@@ -1,0 +1,76 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Byte declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
+  8 kind=1 name=Bool declaration=8 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=BOOL
+  1610613761 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=10 element=0 elements=[1610613761] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+  5 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  6 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=5 elements=[] error_placeholder=false fixed_length=false length=0
+  7 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=6 elements=[] error_placeholder=false fixed_length=false length=0
+  9 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=5 elements=[] error_placeholder=false fixed_length=true length=4
+type_references:
+  1358955521 scope=1 name=Byte type=3 origin_file=1 generic_declaration=0
+  2147483653 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  2147483654 scope=1 name=Row type=5 origin_file=1 generic_declaration=0
+  2147483655 scope=1 name=Grid type=6 origin_file=1 generic_declaration=0
+  2147483657 scope=1 name=Row type=5 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Cube type=7 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Four type=9 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Bool type=8 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Grid type=6 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Bool type=8 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=String type=4 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=Grid type=6 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Byte:3,String:4,Row:5,Grid:6,Cube:7,Bool:8,Four:9,new:10,sample:11,repeated:12,guarded:13,direct:14]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=49 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=50 declaration_origin_end=71 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=Row owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=72 declaration_origin_end=86 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=Grid owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=87 declaration_origin_end=99 declaration_origin_derived_from=[]
+  7 scope=1 kind=3 name=Cube owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=100 declaration_origin_end=113 declaration_origin_derived_from=[]
+  8 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=229 declaration_origin_end=255 declaration_origin_derived_from=[]
+  9 scope=1 kind=3 name=Four owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=256 declaration_origin_end=269 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=63 declaration_origin_end=71 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=115 declaration_origin_end=228 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=repeated owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=270 declaration_origin_end=318 declaration_origin_derived_from=[]
+  13 scope=1 kind=2 name=guarded owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=320 declaration_origin_end=456 declaration_origin_derived_from=[]
+  14 scope=1 kind=2 name=direct owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=457 declaration_origin_end=545 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=10 parameters=[{"" 1610613761 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4 1610613761] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=11 parameters=[{"x" 4 storage=0 default=0}] result=7 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[7 4] generic_parameters=[] any=false cast=false storage=0 array_local@157 type=5 length=1 fill=false [4[ parameter:x:4]] array_init length=2 fill=false [6 array_init length=1 fill=false [5 array_init length=1 fill=false [4[ parameter:x:4]]]] [6 array_init length=3 fill=false [5 array_init length=2 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]]] [5 array_init length=0 fill=false] [5 array_init length=3 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]] [4[ parameter:x:4]]]]
+  3 declaration=12 parameters=[{"x" 4 storage=0 default=0}] result=9 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[9 4] generic_parameters=[] any=false cast=false storage=0 array_init length=4 fill=true [5 array_init length=2 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]]]
+  4 declaration=13 parameters=[{"a" 8 storage=0 default=0} {"x" 4 storage=0 default=0}] result=6 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[6 8 4] generic_parameters=[] any=false cast=false storage=0 array_local@371 type=5 length=1 fill=false [4[ parameter:x:4]] array_local@401 type=6 length=2 fill=false [5 array_init length=1 fill=false [4[ parameter:x:4]]] [5 array_init length=2 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]]] guard@379 if=a return@430 type=6 blocks=[{Site:{File:1 Start:379 End:440} Bindings:[{Name:rows RHS:{File:1 Start:401 End:414} Source:{File:1 Start:401 End:414}}]}] local@401 array_init length=0 fill=false
+  5 declaration=14 parameters=[{"a" 8 storage=0 default=0} {"x" 4 storage=0 default=0}] result=6 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[6 8 4] generic_parameters=[] any=false cast=false storage=0 guard@500 if=a return@514 type=6 length=2 fill=false [5 array_init length=1 fill=false [4[ parameter:x:4]]] [5 array_init length=2 fill=false [4[ parameter:x:4]] [4[ parameter:x:4]]] array_init length=0 fill=false
+aliases:
+  declaration=4 target=4
+  declaration=5 target=5
+  declaration=6 target=6
+  declaration=7 target=7
+  declaration=9 target=9
+expressions:
+defaults:
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

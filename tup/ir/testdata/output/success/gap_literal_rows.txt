@@ -1,7 +1,10 @@
 Int = type(internal.I64)
 matrix = fn() [2][3]Int { [[1, 2, 3], [4, 5, 6]] }
+# => if [1] stops after 2 stores: drop prefixes 0, 1
 # => return [2][3]Int; row lengths: 3, 3; ordered stores; drop completed prefix on failure
 fixed_rows = fn() [][2]Int { [[1, 2], [3, 4]] }
+# => if [1] stops after 1 store: drop prefixes 0, 1
 # => return [][2]Int; row lengths: 2, 2; ordered stores; drop completed prefix on failure
 ragged = fn() [][]Int { [[], [1, 2], [3]] }
+# => if [2] stops after 0 stores: drop prefixes 0, 2
 # => return [][]Int; row lengths: 0, 2, 1; ordered stores; drop completed prefix on failure

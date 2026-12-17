@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_nested":    {"if [1][2] stops after 2 stores: drop prefixes 2, 2, 1; release locals: 9"},
 		"success/array_storage_failure":   {"on failure: discard partial array, then release 9, 8", "on failure: discard partial array, then release 12, 9, 8", "on failure: discard partial array, then release 14, 12, 9, 8", "on failure: discard partial array, then release 18, 9, 8"},
 		"success/array_storage_exit":      {"release locals: 11, 7", "release locals: 15, 7", "fallthrough releases: 9", "release locals: 15"},
 		"success/array_storage_parameter": {"return []Small; value from line 6", "keep parameter xs; release locals: 6"},
@@ -503,6 +504,7 @@ func (r reviewFile) annotate() {
 			if !v.Producer.Valid() {
 				text := fmt.Sprintf("line %d: construct %s%s", r.line(v.site().Start)+1, r.typ(v.Type), r.init(&v.Init, v.Type))
 				if plan, ok := plans[v.site()]; ok {
+					r.reviewNestedFailure(v.site(), plan)
 					text += reviewArrayPlan(plan)
 					if plan.Block.Valid() {
 						text += fmt.Sprintf("; if taken at line %d", r.line(plan.Block.Start)+1)
@@ -538,6 +540,11 @@ func (r reviewFile) annotate() {
 				continue
 			}
 			extra := r.init(g.Init, g.Type)
+			if g.Init != nil {
+				if plan, ok := r.guardReturnPlan(fn.ID, g); ok {
+					r.reviewNestedFailure(g.Value, plan)
+				}
+			}
 			if len(g.Blocks) > 0 && g.Parameter != "" {
 				extra += "; parameter " + g.Parameter
 			}
@@ -555,6 +562,7 @@ func (r reviewFile) annotate() {
 			}
 			text := tail + r.init(fn.BodyArray, fn.arrayTailType())
 			if plan, ok := r.PlanArrayReturn(fn.ID); ok {
+				r.reviewNestedFailure(site, plan)
 				text += reviewArrayPlan(plan)
 			}
 			r.note(site, text)
@@ -945,4 +953,50 @@ func (r reviewFile) reviewArrayExits(fn Function) {
 	at := fn.Origin.Primary
 	at.Start = r.tailPos(at)
 	note(len(depths), at, depths, "release locals: ")
+}
+
+// Show one hypothetical interruption along the last nested operand chain.
+// The source need not contain an actual early exit.
+func (r reviewFile) reviewNestedFailure(at Span, a ArrayStoragePlan) {
+	init := a.sourceInit(r.IndexedProgram)
+	var path []int
+	var label strings.Builder
+	for init != nil && len(init.Elements) > 0 {
+		i := len(init.Elements) - 1
+		child := init.Elements[i].Nested
+		if child == nil {
+			break
+		}
+		path = append(path, i)
+		fmt.Fprintf(&label, "[%d]", i)
+		init = child
+	}
+	if len(path) == 0 {
+		return
+	}
+	var done uint64
+	if init.Length > 0 {
+		done = init.Length - 1
+	}
+	failure, ok := a.PlanNestedFailure(r.IndexedProgram, path, done)
+	if !ok {
+		return
+	}
+	var drops, locals []string
+	for _, frame := range failure.Inner {
+		drops = append(drops, fmt.Sprint(frame.Partial.Drop))
+	}
+	drops = append(drops, fmt.Sprint(failure.Partial.Drop))
+	unit := "stores"
+	if done == 1 {
+		unit = "store"
+	}
+	text := fmt.Sprintf("if %s stops after %d %s: drop prefixes %s", label.String(), done, unit, strings.Join(drops, ", "))
+	for _, site := range failure.Release {
+		locals = append(locals, fmt.Sprint(r.line(site.Start)+1))
+	}
+	if len(locals) > 0 {
+		text += "; release locals: " + strings.Join(locals, ", ")
+	}
+	r.note(at, text)
 }
