@@ -18,9 +18,9 @@ join[Int, List, List] = fn(a: List, b: List) Int { 9 }
 
 sample = fn(x: Int) Int {
     a = [x, 1]
-    # => line 19: construct []Int
+    # => line 19: construct []Int; ordered stores
     b = [x, 2]
-    # => line 20: construct [2]Int
+    # => line 20: construct [2]Int; ordered stores
     first = link(a, b)
     # => link([]Int from line 19, [2]Int from line 20) -> Int
     join(a, b)

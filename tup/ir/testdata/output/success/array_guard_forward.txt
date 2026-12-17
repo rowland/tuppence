@@ -8,7 +8,7 @@ sample = fn(stop: Bool) []Small {
     if stop { return make_list() }
     # => return make_list() -> []Small
     return []
-    # => return []Small
+    # => return []Small; empty; no stores
 }
 make_list = fn() _ { keep(Small[1]) }
 # => result: []Small

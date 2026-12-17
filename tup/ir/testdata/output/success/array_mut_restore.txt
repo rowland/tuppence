@@ -4,10 +4,10 @@ inspect = fn(values: []Int) Int { 1 }
 
 sample = fn() []Int {
     values = mut [1]
-    # => line 6: construct []Int
+    # => line 6: construct []Int; bulk scalar data
     saved = values
     values = [2, 3]
-    # => line 8: construct []Int
+    # => line 8: construct []Int; bulk scalar data
     current = inspect(values)
     # => inspect([]Int from line 8) -> Int
     values = saved

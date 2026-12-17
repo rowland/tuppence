@@ -7,7 +7,7 @@ inspect = fn(values: Pair) Int { 1 }
 
 sample = fn(x: Small) Int {
     values = [x, 127]
-    # => line 9: construct [2]Small
+    # => line 9: construct [2]Small; ordered stores
     first = inspect(transform(values))
     # => step 1: transform([2]Small from line 9) -> [2]Small
     # => inspect(step 1) -> Int

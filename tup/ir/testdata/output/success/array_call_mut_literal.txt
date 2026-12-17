@@ -7,7 +7,7 @@ inspect = fn(values: Pair) Int { 1 }
 
 sample = fn() Pair {
     values = mut Pair[1, 2]
-    # => line 9: construct [2]Small
+    # => line 9: construct [2]Small; bulk scalar data
     values = transform(values)
     # => line 10: transform([2]Small from line 9) -> [2]Small
     values

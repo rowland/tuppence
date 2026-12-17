@@ -7,5 +7,5 @@ sample = fn(stop: Bool) Pair {
     if stop { return Pair[0] }
     # => return [2]Small; fill 2 from one evaluation
     return [1, 2]
-    # => return [2]Small
+    # => return [2]Small; bulk scalar data
 }

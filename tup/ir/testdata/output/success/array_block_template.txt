@@ -9,5 +9,5 @@ sample = fn(a: Bool, b: Bool, x: Small) []Small {
         # => return []Small
     }
     return []
-    # => return []Small
+    # => return []Small; empty; no stores
 }

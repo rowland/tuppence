@@ -7,5 +7,5 @@ sample = fn(stop: Bool) []Small {
     if stop { return [] }
     # => return []Small
     return [1, 127]
-    # => return []Small
+    # => return []Small; bulk scalar data
 }

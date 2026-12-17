@@ -5,13 +5,13 @@ inspect = fn(xs: []Int) Int { 1 }
 sample = fn(n: Int) _ {
     # => result: []Int
     indices = array(Int, n) { it }
-    # => line 6: construct []Int; generate per index
+    # => line 6: construct []Int; generate per index; indexed stores
     first = mut indices
     # => capture value from line 6
     second = mut first
     # => capture value from line 6
     first = [0]
-    # => line 9: construct []Int
+    # => line 9: construct []Int; bulk scalar data
     checked = inspect(second)
     # => inspect([]Int from line 6) -> Int
     second

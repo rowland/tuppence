@@ -6,7 +6,7 @@ transform = fn(values: Pair) Pair { values }
 inspect = fn(values: Pair) Int { 1 }
 
 make_pair = fn() Pair { [1, 2] }
-# => return [2]Small
+# => return [2]Small; bulk scalar data
 
 sample = fn() Pair {
     values = make_pair()

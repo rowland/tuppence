@@ -11,5 +11,5 @@ sample = fn(stop: Bool) (Pair | Triple) {
     if stop { return [1, 2, 3] }
     # => return [3]Small
     return [4, 5]
-    # => return [2]Small
+    # => return [2]Small; bulk scalar data
 }

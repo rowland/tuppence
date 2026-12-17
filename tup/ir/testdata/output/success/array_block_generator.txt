@@ -10,5 +10,5 @@ sample = fn(a: Bool, b: Bool, x: Small) []Int {
         # => return []Int; value from line 6
     }
     return []
-    # => return []Int
+    # => return []Int; empty; no stores
 }

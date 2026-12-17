@@ -4,7 +4,7 @@ Bag = type(items: []Small)
 # => Bag: items: []Small
 sample = fn(x: Small) Bag {
     xs = [x, 1]
-    # => line 5: construct []Small
+    # => line 5: construct []Small; ordered stores
     copy = xs
     Bag(copy)
     # => Bag([]Small from line 5) -> Bag

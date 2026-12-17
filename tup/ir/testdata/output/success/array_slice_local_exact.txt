@@ -6,7 +6,7 @@ pick[Int, List] = fn(values: List) Int { 2 }
 pick[Int, Pair] = fn(values: Pair) Int { 1 }
 sample = fn(xs: Pair, xs_item: Small) Int {
     values = Pair[xs_item, 2]
-    # => line 8: construct [2]Small
+    # => line 8: construct [2]Small; ordered stores
     pick(values)
     # => pick([2]Small from line 8) -> Int
 }

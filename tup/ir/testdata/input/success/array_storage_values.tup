@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+
+table = fn() []Int { [4, 9, 4] }
+ordered = fn(x: Int) []Int { [x, 2, x] }
+empty = fn() []String { [] }
+repeat = fn(value: String) [4]String { [4]String[value] }
+labels = fn() []String { ["a", "b"] }
+values = fn(a: String, b: String) []String { [a, b, a] }

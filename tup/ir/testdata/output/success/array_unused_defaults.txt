@@ -4,7 +4,7 @@ Int = type(internal.I64)
 
 sample = fn(x: Small) Small {
     values = [x, 1]
-    # => line 6: construct [](Small | Int); elements: Small, Int
+    # => line 6: construct [](Small | Int); elements: Small, Int; ordered stores; drop completed prefix on failure
     alias = values
     x
 }

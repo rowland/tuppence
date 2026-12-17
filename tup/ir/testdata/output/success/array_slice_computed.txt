@@ -5,7 +5,7 @@ List = []Small
 consume = fn(values: List) Int { 1 }
 sample = fn(x: Small) Int {
     values = Pair[x, 2]
-    # => line 7: construct [2]Small
+    # => line 7: construct [2]Small; ordered stores
     consume(values)
     # => consume([2]Small from line 7) -> Int; slice values: [2]Small -> []Small
 }

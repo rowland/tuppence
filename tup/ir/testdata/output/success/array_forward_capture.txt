@@ -11,7 +11,7 @@ sample = fn() _ {
     target = mut source
     # => capture value from line 8
     target = Small[3, 4]
-    # => line 10: construct []Small
+    # => line 10: construct []Small; bulk scalar data
     target
     # => return []Small; value from line 10
 }

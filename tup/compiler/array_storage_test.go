@@ -1,0 +1,207 @@
+package compiler
+
+import (
+	"os"
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+func TestArrayStorage(t *testing.T) {
+	if _, ok := (ir.ArrayBuildBounds{}).Exit(0, true); ok {
+		t.Fatal("published unbound destination")
+	}
+	type want struct {
+		mode                   ir.ArrayBuild
+		slots, capacity, evals uint64
+		drops                  bool
+	}
+	for group, cases := range map[string]map[string]want{
+		"values": {
+			"table":   {ir.ArrayBulkScalar, 3, 3, 0, false},
+			"ordered": {ir.ArrayStores, 3, 3, 3, false},
+			"empty":   {ir.ArrayEmpty, 0, 0, 0, false},
+			"repeat":  {ir.ArrayRepeat, 4, 4, 1, true},
+			"labels":  {ir.ArrayLiteralBytes, 2, 2, 0, true},
+			"values":  {ir.ArrayStores, 3, 3, 3, true},
+		},
+		"loops": {
+			"reserve": {ir.ArrayReserve, 0, 5, 0, false},
+			"fixed":   {ir.ArrayGenerate, 8, 8, 8, false},
+			"indices": {ir.ArrayGenerate, 5, 5, 5, false},
+			"labels":  {ir.ArrayGenerate, 5, 5, 5, true},
+			"repeat":  {ir.ArrayGenerate, 4, 4, 4, true},
+		}} {
+		src, err := os.ReadFile("../ir/testdata/input/success/array_storage_" + group + ".tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		graph, err := Load(fixture(t, map[string]string{"app.tup": string(src)}))
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, d, err := graph.Check()
+		if err != nil || !p.Valid() || len(d.Diagnostics) != 0 {
+			t.Fatal(err, d.Formatted)
+		}
+		for _, fn := range p.Functions {
+			decl, _ := p.Declarations.Find(fn.Declaration)
+			w, expected := cases[decl.Name]
+			plan, ok := p.PlanArrayReturn(fn.ID)
+			if ok != expected {
+				t.Fatal(decl.Name, plan)
+			}
+			if !ok {
+				continue
+			}
+			delete(cases, decl.Name)
+			if plan.Build != w.mode || plan.DropPrefix != w.drops || !plan.ValidFor(p) {
+				t.Fatal(decl.Name, plan)
+			}
+			var request int64
+			if plan.EvaluateCapacity {
+				request = 9
+			}
+			build, ok := plan.Bind(p, request, 5)
+			if !ok || build.Slots() != w.slots || build.Capacity() != w.capacity || build.Evaluations() != w.evals {
+				t.Fatal(decl.Name, build)
+			}
+			for k := uint64(0); k <= w.slots; k++ {
+				exit, ok := build.Exit(k, false)
+				drops := uint64(0)
+				if w.drops {
+					drops = k
+				}
+				if !ok || exit.Publish || exit.Drop != drops || !exit.Discard {
+					t.Fatal(decl.Name, k, exit)
+				}
+				exit, ok = build.Exit(k, true)
+				if ok != (k == w.slots) || ok && (!exit.Publish || exit.Discard || exit.Drop != 0) {
+					t.Fatal(decl.Name, k, exit)
+				}
+			}
+			if _, ok := build.Exit(w.slots+1, false); ok {
+				t.Fatal("accepted excess stores")
+			}
+			if plan.EvaluateCapacity {
+				for _, n := range []int64{-1 << 63, -1, 0, 1, 1<<63 - 1} {
+					b, ok := plan.Bind(p, n, 5)
+					if !ok || b.Capacity() != uint64(max(int64(0), min(n, int64(5)))) || b.Slots() > b.Capacity() || n <= 0 && b.Evaluations() != 0 {
+						t.Fatal(n, b)
+					}
+				}
+			}
+			bad := plan
+			bad.DropPrefix = !plan.DropPrefix
+			if _, ok := bad.Bind(p, request, 5); ok {
+				t.Fatal("forged cleanup")
+			}
+			bad = plan
+			bad.Element = 0
+			if bad.ValidFor(p) {
+				t.Fatal("forged element")
+			}
+			bad = plan
+			bad.Site.Start++
+			if bad.ValidFor(p) {
+				t.Fatal("forged source")
+			}
+			fn.BodyArray.Length++
+			if plan.ValidFor(p) {
+				t.Fatal("invalid source length")
+			}
+			fn.BodyArray.Length--
+		}
+		if len(cases) != 0 {
+			t.Fatal(cases)
+		}
+	}
+}
+func TestArrayLocalStorage(t *testing.T) {
+	for name, want := range map[string][]ir.ArrayBuild{
+		"storage_snapshot":    {ir.ArrayGenerate, ir.ArrayStores},
+		"computed_alias":      {ir.ArrayStores},
+		"capture_template":    {ir.ArrayBulkScalar, ir.ArrayEmpty},
+		"call_mut_restore":    {},
+		"call_mut_order":      {ir.ArrayBulkScalar},
+		"block_alias_context": nil,
+	} {
+		t.Run(name, func(t *testing.T) {
+			src, err := os.ReadFile("../ir/testdata/input/success/array_" + name + ".tup")
+			if err != nil {
+				t.Fatal(err)
+			}
+			g, err := Load(fixture(t, map[string]string{"app.tup": string(src)}))
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := g.Check()
+			if err != nil || len(d.Diagnostics) != 0 || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			for _, fn := range p.Functions {
+				decl, _ := p.Declarations.Find(fn.Declaration)
+				if decl.Name != "sample" {
+					continue
+				}
+				plans, ok := p.PlanArrayLocals(fn.ID)
+				if ok != (want != nil) || len(plans) != len(want) {
+					t.Fatal(ok, plans)
+				}
+				for i, a := range plans {
+					if a.Build != want[i] || a.Owner != fn.ID || !a.Local || !a.ValidFor(p) || i > 0 && plans[i-1].Site.End > a.Site.Start {
+						t.Fatal(a)
+					}
+					forged := a
+					forged.Local = false
+					if forged.ValidFor(p) {
+						t.Fatal("local treated as direct return")
+					}
+				}
+				switch name {
+				case "storage_snapshot":
+					if len(fn.ArrayTransfers) != 2 || fn.ReturnedArray != plans[0].Site.Start {
+						t.Fatal(fn.ArrayTransfers, fn.ReturnedArray)
+					}
+					for i, e := range fn.ArrayTransfers {
+						if e.Source != plans[i].Site.Start {
+							t.Fatal(e)
+						}
+					}
+					b, ok := plans[0].Bind(p, 12, 7)
+					if !ok || b.Evaluations() != 7 {
+						t.Fatal(b)
+					}
+					exit, ok := b.Exit(3, false)
+					if !ok || exit.Drop != 3 {
+						t.Fatal(exit)
+					}
+					fn.ArrayTransfers[1].Source = 0
+					if bad, ok := p.PlanArrayLocals(fn.ID); ok || len(bad) != 0 || plans[0].ValidFor(p) {
+						t.Fatal("partial plan after invalid transfer")
+					}
+				case "capture_template":
+					l := fn.ArrayLocals[0]
+					if plans[0].Site != l.TemplateUse || l.TemplateUse == l.Init.Origin.Primary {
+						t.Fatal(l)
+					}
+					bad := plans[0]
+					bad.Site = l.Init.Origin.Primary
+					if bad.ValidFor(p) {
+						t.Fatal("materialized at template definition")
+					}
+				case "call_mut_restore":
+					if len(fn.ArrayLocals) != 2 || !fn.ArrayLocals[0].Producer.Valid() || fn.ReturnedArray != fn.ArrayLocals[0].CallSite.Start {
+						t.Fatal(fn.ArrayLocals)
+					}
+				case "call_mut_order":
+					if len(fn.ArrayLocals) != 2 || plans[0].Site != fn.ArrayLocals[1].Init.Origin.Primary {
+						t.Fatal(plans)
+					}
+				}
+				return
+			}
+			t.Fatal("missing sample")
+		})
+	}
+}

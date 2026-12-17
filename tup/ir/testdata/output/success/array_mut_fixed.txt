@@ -6,9 +6,9 @@ Pair = [2]Int
 
 sample = fn() Pair {
     values = mut Pair { it }
-    # => line 8: construct [2]Int; generate per index
+    # => line 8: construct [2]Int; generate per index; indexed stores
     values = [3, 5]
-    # => line 9: construct [2]Int
+    # => line 9: construct [2]Int; bulk scalar data
     values
     # => return [2]Int; value from line 9
 }

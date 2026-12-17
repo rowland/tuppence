@@ -7,13 +7,13 @@ inspect = fn(values: []Small) Int { 1 }
 sample = fn() _ {
     # => result: []Small
     values = mut Small[]
-    # => line 8: construct []Small
+    # => line 8: construct []Small; empty; no stores
     values = [1, 127]
-    # => line 9: construct []Small
+    # => line 9: construct []Small; bulk scalar data
     checked = inspect(values)
     # => inspect([]Small from line 9) -> Int
     values = []
-    # => line 11: construct []Small
+    # => line 11: construct []Small; empty; no stores
     values
     # => return []Small; value from line 11
 }

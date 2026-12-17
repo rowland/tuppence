@@ -1,0 +1,17 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+Indices = [8]Int
+Labels = [4]String
+
+reserve = fn(n: Int) []String { array(String, n) }
+# => return []String; reserve only, length 0; reserve once
+indices = fn(n: Int) []Int { array(Int, n) { it } }
+# => return []Int; generate per index; indexed stores
+fixed = fn() Indices { Indices { it } }
+# => return [8]Int; generate per index; indexed stores
+labels = fn(n: Int, x: String) []String { array(String, n) { x } }
+# => return []String; generate per index; indexed stores; drop completed prefix on failure
+repeat = fn(x: String) Labels { Labels { x } }
+# => return [4]String; generate per index; indexed stores; drop completed prefix on failure

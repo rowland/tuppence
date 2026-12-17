@@ -17,9 +17,9 @@ link[Int, List, Pair] = fn(a: List, b: Pair) Int { 6 }
 
 sample = fn(x: Int) Int {
     a = [x, 1]
-    # => line 18: construct []Int
+    # => line 18: construct []Int; ordered stores
     b = [x, 2]
-    # => line 19: construct [2]Int
+    # => line 19: construct [2]Int; ordered stores
     first = pick(b)
     # => pick([2]Int from line 19) -> Int
     next = link(a, b)

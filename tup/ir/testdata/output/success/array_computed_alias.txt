@@ -7,7 +7,7 @@ inspect = fn(values: []Int) Int { 1 }
 
 sample = fn(n: Int) []Int {
     values = [n, n * 2, 3]
-    # => line 8: construct []Int; compute mul
+    # => line 8: construct []Int; compute mul; ordered stores
     alias = values
     first = inspect(alias)
     # => inspect([]Int from line 8) -> Int

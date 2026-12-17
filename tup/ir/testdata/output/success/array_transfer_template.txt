@@ -6,9 +6,9 @@ inspect = fn(xs: []Int) Int { 1 }
 sample = fn() []Small {
     seed = [1, 2]
     target = mut Small[]
-    # => line 8: construct []Small
+    # => line 8: construct []Small; empty; no stores
     target = seed
-    # => line 9: construct []Small
+    # => line 9: construct []Small; bulk scalar data
     other = inspect(seed)
     # => inspect([]Int) -> Int
     target

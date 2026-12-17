@@ -6,11 +6,11 @@ inspect = fn(xs: []Small) Int { 1 }
 sample = fn() []Int {
     seed = [1, 2]
     target = mut seed
-    # => line 8: construct []Int
+    # => line 8: construct []Int; bulk scalar data
     checked = inspect(seed)
     # => inspect([]Small) -> Int
     target = []
-    # => line 10: construct []Int
+    # => line 10: construct []Int; empty; no stores
     target
     # => return []Int; value from line 10
 }

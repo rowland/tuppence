@@ -5,7 +5,7 @@ List = []Small
 consume = fn(values: List) Int { 1 }
 sample = fn(xs: Pair, xs_item: Small) Int {
     values = [4]Small[xs_item]
-    # => line 7: construct [4]Small; fill 4 from one evaluation
+    # => line 7: construct [4]Small; fill 4 from one evaluation; repeat
     consume(values)
     # => consume([4]Small from line 7) -> Int; slice values: [4]Small -> []Small
 }

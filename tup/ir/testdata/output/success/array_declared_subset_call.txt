@@ -14,5 +14,5 @@ choose = fn(stop: Bool) _ {
     if stop { return Small[1] }
     # => return []Small
     Int[2]
-    # => return []Int
+    # => return []Int; bulk scalar data
 }

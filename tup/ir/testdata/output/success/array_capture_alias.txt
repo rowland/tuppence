@@ -4,12 +4,12 @@ Pair = [2]Int
 
 sample = fn() Pair {
     source = Pair { it }
-    # => line 6: construct [2]Int; generate per index
+    # => line 6: construct [2]Int; generate per index; indexed stores
     alias = source
     target = mut alias
     # => capture value from line 6
     target = [4, 5]
-    # => line 9: construct [2]Int
+    # => line 9: construct [2]Int; bulk scalar data
     target = source
     # => capture value from line 6
     target
