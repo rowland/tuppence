@@ -237,6 +237,12 @@ func (p IndexedProgram) parsedCallArgumentFromIdentifier(scope ScopeID, origin O
 	if typ, ok := p.bindingTypeAtScope(scope, name); ok {
 		return CallArgument{Type: typ}, true
 	}
+	// Empty constructors carry an exact result type, unlike untyped literals.
+	if id, ok := p.ResolveValueReference(scope, name); ok {
+		if decl, found := p.Declarations.Find(id); found && decl.EmptyConstructor != nil {
+			return CallArgument{Type: decl.EmptyConstructor.Result}, true
+		}
+	}
 	return CallArgument{}, false
 }
 

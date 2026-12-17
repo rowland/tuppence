@@ -102,6 +102,13 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	for _, module := range program.Modules {
 		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], CollectedTypeDeclarations{}, true)
 	}
+	// Resolve bodies only after module declarations and explicit selections
+	// are in place. Prolog names live in the outer lexical scope.
+	if plan != nil {
+		if err := program.installPrologExports(plan.exclusions, false); err != nil {
+			return err
+		}
+	}
 	program.lowerParsedValueBodyReferences(bodies)
 	program.lowerParsedPositionalTupleBodies(tupleBodies)
 	program.reconcileParsedPositionalTupleBodies(parsed)
@@ -113,9 +120,6 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.appendRecordedCallOverloadDiagnostics()
 	program.checkTruthPredicates()
 	program.checkTupleBounds()
-	if plan != nil {
-		return program.installPrologExports(plan.exclusions, false)
-	}
 	return nil
 }
 

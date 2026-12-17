@@ -352,6 +352,10 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 			if alias.Scope != caller.ID {
 				continue
 			}
+			if declaration.Kind == DeclFunction && alias.Source == ImportAliasSourceProlog && alias.Declaration == declaration.ID &&
+				(alias.LocalName != name || p.shadowsProlog(callScope, caller.ID, name)) {
+				continue
+			}
 			if (alias.Source != ImportAliasSourceSelective && alias.Declaration == declaration.ID &&
 				(canonical || declaration.Kind == DeclFunction && alias.LocalName == name) &&
 				(declaration.Kind != DeclFunction || p.validImportAliasBinding(alias))) ||
@@ -368,6 +372,31 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 		}
 		caller = next
 	}
+}
+
+// Non-callable bindings hide a prolog function. Nearer overload sets
+// participate in normal applicability and distance ranking.
+func (p IndexedProgram) shadowsProlog(scope, prolog ScopeID, name string) bool {
+	for current, ok := p.Scopes.Find(scope); ok && current.ID != prolog; current, ok = p.Scopes.Find(current.Parent) {
+		count, _, alias := p.lexicalNameBindings(current, name)
+		for _, entry := range current.Entries {
+			if entry.Name == name {
+				if decl, ok := p.Declarations.Find(entry.Declaration); ok && decl.Kind == DeclFunction {
+					count--
+				}
+			}
+		}
+		if len(alias.Overloads) > 0 && p.validSelectiveFunctionAlias(current, alias) {
+			count--
+		}
+		if count != 0 {
+			return true
+		}
+		if fn, found := p.bodyScopeFunction(current); found && namedParameterIndex(fn.Parameters, name) >= 0 {
+			return true
+		}
+	}
+	return false
 }
 
 func (p IndexedProgram) functionCandidateVisibilityDistance(scope ScopeID, declaration Declaration) (int, bool) {

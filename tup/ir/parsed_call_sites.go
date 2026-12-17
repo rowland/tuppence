@@ -16,6 +16,7 @@ type parsedCallBody struct {
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
 	var bodies []parsedCallBody
+	var nextScope ScopeID = 1
 	var collect func(ScopeID, *ast.FunctionDeclaration)
 	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
 		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
@@ -28,6 +29,14 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		inner, ok := p.functionBodyScope(p.Functions[index].ID)
 		if !ok {
 			inner = scope
+			// A module scope alone loses the parameter bindings that can
+			// shadow prolog names during deferred candidate lookup.
+			fn := &p.Functions[index]
+			if p.Prolog.Enabled && len(fn.Parameters) > 0 {
+				if body, added := p.addFunctionBodyScope(fn, &nextScope); added {
+					inner = body.ID
+				}
+			}
 		}
 		bodies = append(bodies, parsedCallBody{index, scope, inner, decl})
 		for _, stmt := range decl.Body.Body.Statements {
@@ -197,6 +206,36 @@ type parsedCallSite struct {
 	bracketOverload bool // overload selector brackets on any callable head (fn or type-ctor)
 }
 
+// Assignment locals without a lowered binding must not silently resolve
+// to the prolog. Leave modeled array operands to array call lowering.
+func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, locals arrayLocals, qualifier, name string, args *ast.FunctionArguments) string {
+	caller, _ := p.Scopes.Find(scope)
+	module, _ := p.Scopes.Find(ScopeID(caller.Module))
+	hidden := func(n string) bool {
+		if _, exists := locals[n]; !exists {
+			return false
+		}
+		for _, alias := range p.ImportAliases {
+			if alias.Scope == module.Parent && alias.Source == ImportAliasSourceProlog && alias.LocalName == n {
+				return true
+			}
+		}
+		return false
+	}
+	if qualifier == "" && hidden(name) {
+		return name
+	}
+	var shadow string
+	lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
+		if n := parsedBareName(e); hidden(n) && locals.source(e) == nil {
+			shadow = n
+			return CallArgument{}, false
+		}
+		return CallArgument{}, true
+	})
+	return shadow
+}
+
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
 	if p.recordConcreteConstructor(scope, site, enclosing, genericBody) {
 		return
@@ -236,6 +275,19 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, headCode,
 				"overload-bracket call has unsupported callee expression"))
 			return
+		}
+		if len(site.locals) > 0 && p.Prolog.Enabled {
+			// Nested calls are visited first. Do not reconstruct a rejected
+			// child through module lookup when lowering its parent.
+			for _, d := range p.Diagnostics {
+				if d.Code == "PARSED_CALL_LOCAL_UNSUPPORTED" && origin.Primary.contains(d.Origin.Primary) {
+					return
+				}
+			}
+			if local := p.unindexedPrologLocal(scope, site.locals, qualifier, name, node.Arguments); local != "" {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", fmt.Sprintf("local %q shadows a prolog binding; local call lowering is unsupported", local)))
+				return
+			}
 		}
 		if !genericBody && p.recordArrayCall(CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}, site, enclosing) {
 			return

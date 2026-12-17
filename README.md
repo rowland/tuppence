@@ -78,8 +78,11 @@ embedded default. Repeat `-no-prolog path/to/module` to exclude individual
 modules from implicit prolog lookup. Exported prolog types are available in
 function signatures, tuple fields and type aliases. Local types shadow them.
 For example, `tup -t` accepts `convert = fn(x: Int) Nil { nil }`; this does not
-expand the C backend's entry-point subset. Value and function exports are
-still installed after semantic collection.
+expand the C backend's entry-point subset. The compiler installs prolog values
+and functions before lowering direct body references and collecting calls.
+For example, `nil` refers to the provider's value, and `debug(x)` can supply
+a `Nil` argument to another call when `x` has type `Int`. This does not
+imply general local binding or expression support.
 `lib/coremin.tup` declares I64-backed `Int` and effectful `debug(Int) -> Nil`;
 the C backend supplies the current integer-printing implementation. After editing
 that source, run `go generate ./compiler` from `tup/` and rebuild. A test checks

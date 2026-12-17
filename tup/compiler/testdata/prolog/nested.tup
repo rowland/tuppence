@@ -1,0 +1,2 @@
+take = fn(value: Nil) Nil { value }
+show = fx(x: Int) Nil { take(debug(x)) } # => take receives Nil

@@ -1,0 +1,4 @@
+debugger = fx(x: Int) Nil {
+    debug = 7
+    debug(x) # => PARSED_CALL_LOCAL_UNSUPPORTED
+}

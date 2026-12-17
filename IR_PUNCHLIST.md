@@ -154,6 +154,10 @@ C and assert exact output when the test toolchain is available.
       receives no aliases. Install provider type batches first, after reserving
       declaration IDs, so consumer aliases, fields and function signatures can
       resolve exported prolog types through the lexical parent.
+- [x] Resolve direct prolog value references and nested calls after explicit
+      selections. Preserve the defining declaration and empty-constructor type.
+- [ ] Lower ordinary assignment locals in calls. Until then, diagnose a direct
+      unmodeled local callee or argument that would capture a prolog name.
 - [x] Implement compiler-supplied integer `debug(value)` for this backend slice:
       only the selected exported effectful prolog `debug(Int) -> Nil` is lowered
       to a C `printf` helper; the eventual IO library remains separate.
