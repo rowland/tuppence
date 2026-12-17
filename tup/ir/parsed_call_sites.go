@@ -111,9 +111,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	enclosing := irFn.ID
 	genericBody := irFn.Generic
-	var integers []IntegerLocal
+	var integers integerEnvironment
 	if !genericBody {
-		integers = LeadingIntegerLocals(declaration.Body.Body)
+		integers = integerEnvironment{}
 	}
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	locals := arrayLocals{}
@@ -126,22 +126,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	// A closure in an initializer sees only earlier statements.
 	var prefix []ast.Statement
+	var current ast.Node
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
-		if len(integers) > 0 && len(prefix) >= len(integers) {
-			block := declaration.Body.Body
-			var current ast.Node = block.Expression
-			if len(prefix) < len(block.Statements) {
-				current = block.Statements[len(prefix)]
-			}
-			if call, ok := site.expr.(*ast.FunctionCall); ok && call == current {
-				for _, b := range integers {
-					if IntegerLocalUse(call, b.Name) != nil && namedParameterIndex(irFn.Parameters, b.Name.Name) < 0 {
-						site.integerInitializer = b.Initializer
-						break
-					}
-				}
-			}
+		if call, ok := site.expr.(*ast.FunctionCall); ok && call == current {
+			site.integer = integers.lookup(call)
 		}
 		if site.locals == nil {
 			site.locals = locals
@@ -162,18 +151,22 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	for index, stmt := range declaration.Body.Body.Statements {
+		current = stmt
 		prefix = declaration.Body.Body.Statements[:index]
 		before := len(p.Diagnostics)
 		if !genericBody && p.collectArrayGuard(body, stmt, locals, visit) {
+			integers = nil
 			continue
 		}
 		walkParsedCallSites(stmt, visit)
+		integers = integers.after(stmt, irFn)
 		if !p.observeArrayCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:]) {
 			locals.observe(stmt, irFn)
 		}
 	}
 	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
+	current = tail
 	if ret, ok := tail.(*ast.ReturnExpression); ok {
 		tail = ret.Expression
 	}
@@ -242,15 +235,15 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
-	integerInitializer ast.Expression
-	prefix             []ast.Statement
-	definitions        map[FunctionID]*ast.BlockBody
-	infer              func() arrayContexts
-	locals             arrayLocals
-	direct             bool
-	expr               ast.Expression
-	result             bool // final expression, including after local declarations
-	bracketOverload    bool // overload selector brackets on any callable head (fn or type-ctor)
+	integer         integerLocalRef
+	prefix          []ast.Statement
+	definitions     map[FunctionID]*ast.BlockBody
+	infer           func() arrayContexts
+	locals          arrayLocals
+	direct          bool
+	expr            ast.Expression
+	result          bool // final expression, including after local declarations
+	bracketOverload bool // overload selector brackets on any callable head (fn or type-ctor)
 }
 
 // Assignment locals without a lowered binding must not silently resolve
@@ -348,9 +341,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		var arguments []CallArgument
 		var curry, argsOK bool
-		if site.integerInitializer != nil {
+		if site.integer.use != nil {
 			// Instantiate at the use scope, retaining the initializer span.
-			arg, valid := p.parsedCallArgumentFromExpression(scope, origin, site.integerInitializer, enclosing)
+			arg, valid := p.parsedCallArgumentFromExpression(scope, origin, site.integer.definition.Initializer, enclosing)
 			arguments, argsOK = []CallArgument{arg}, valid
 		} else {
 			arguments, curry, argsOK = p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)

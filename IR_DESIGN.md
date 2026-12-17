@@ -814,6 +814,54 @@ are removed. Publish only shapes on which the surviving rows agree. An empty
 set yields a conflict, not a fallback to a default or a less visible candidate.
 This is pairwise consistency, not exhaustive search over cyclic constraints.
 
+### Checked straight-line bodies (proposed contract)
+
+`Graph.Check` compiles parsed modules, then formats the snapshot's diagnostics.
+Signature collection precedes local value checking. `collectBodyCalls` visits
+statements before the block's terminal expression. For this subset, extend the
+local value environment only after visiting the initializer. Call discovery
+already keeps a bare operand and its integer definition separate during this
+walk; the snapshot retains the call and literal origins, not a body or a
+persistent use-to-definition link.
+
+The proposed builder should retain the `CallTable` `ExprID` when
+`recordParsedCallSiteExpression` records each direct call. Table order also
+includes nested calls, constructor sites and other functions; it is not an
+execution schedule. Reuse the recorded-call overload pass's
+`FindCallCandidatesWithResolution` result for selection and `ResolveCallPlan`
+for source-ordered adaptations.
+
+One `FunctionID` owns one authoritative ordered sequence, including a distinct
+terminal result. A definition's position within its owner identifies it;
+record name, scope, definition origin and exact signed template separately
+from each operand's use origin and link. These are not module `BindingTable`
+versions or `ExpressionTable` reference expressions. Instantiation at a use
+does not allocate storage. A call operation retains its selected function
+(hence its declaration), scope, plan, effect and result. Keep repeated
+occurrences even when these facts agree. No body attempted, unsupported or
+incomplete analysis, and a fully checked sequence are distinct states. Only
+the last can drive emission. Partial call discovery remains useful for
+unrelated library code.
+
+Validate links, origins, order and plans against the complete snapshot;
+check syntax and original bytes at the source boundary, not in C. Replace
+`LowerPrimaryMain`'s prefix recognition and positional matching against
+filtered calls with eligibility checks and translation of checked operations
+to `MainStep`s. `cgen.EmitPrimaryMain` already consumes just those steps,
+preserving early failure and final flush. Array locals and guard joins still
+depend on the statement prefix and forward inference passes; `ScalarStatement`
+and array cleanup plans retain their own branch and lifetime ordering. None
+is reconstructed from this sequence or scheduled by global call order.
+
+**Reproduction:** At `c5f06fb`, `TestInterleavedIntegerLocals/interleaved`
+using `tup/compiler/testdata/prolog/local_interleaved.tup` reached `Graph.Check`
+with a structurally valid snapshot but `PARSED_CALL_ARGS_UNSUPPORTED` at
+3:5, 5:5 and 6:5. The bindings-first reverse-use control passed. With
+incremental discovery, `go run . -t compiler/testdata/prolog/local_interleaved`
+from `tup/` succeeds and the three I64 plans carry 42, -17, 42 in order.
+`-c` still reports `CGEN_UNSUPPORTED` at 2:9. These are semantic checks,
+not execution evidence.
+
 ## 7. Call resolution and generic elaboration
 
 ```go

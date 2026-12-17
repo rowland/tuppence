@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"os"
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ir"
@@ -175,6 +176,99 @@ func TestMultipleIntegerBindings(t *testing.T) {
 	}
 	if spans[0] != spans[2] || spans[0].End > spans[1].Start || spans[1].End > calls[0].Origin.Primary.Start {
 		t.Fatal(spans)
+	}
+}
+
+func TestInterleavedIntegerLocals(t *testing.T) {
+	for _, tc := range []struct {
+		name, src    string
+		uses, values []string
+	}{
+		{"interleaved", bodyFixture(t, "local_interleaved"), []string{"x", "y", "x"}, []string{"42", "-17", "42"}},
+		{"reverse", "main = fx() _ {\n x = 42\n y = -17\n debug(y)\n debug(x)\n debug(y)\n}", []string{"y", "x", "y"}, []string{"-17", "42", "-17"}},
+		{"non-entry", "show = fx() Nil {\n debug(1)\n x = +42\n debug(x)\n}", []string{"1", "x"}, []string{"1", "42"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p := checkPrologBody(t, tc.src, false)
+			calls := primaryCalls(p)
+			if len(calls) != len(tc.uses) {
+				t.Fatal(calls)
+			}
+			var end uint32
+			defs := map[string]ir.Span{}
+			for i, c := range calls {
+				span := c.Origin.Primary
+				use := tc.uses[i]
+				if span.Start < end || tc.src[span.Start:span.End] != "debug("+use+")" {
+					t.Fatal(span)
+				}
+				end = span.End
+				result := p.FindCallCandidatesWithResolution(c)
+				if len(result.Functions) != 1 {
+					t.Fatal(result.Functions)
+				}
+				plan, ok := p.ResolveCallPlan(result.Call, result.Functions[0])
+				if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Storage != ir.StorageI64 {
+					t.Fatal(plan)
+				}
+				arg := plan.Arguments[0].Source
+				lit := arg.IntegerLiteral
+				if lit == nil || !lit.Valid() || lit.Text != strings.TrimPrefix(tc.values[i], "-") || arg.LiteralNegated != strings.HasPrefix(tc.values[i], "-") {
+					t.Fatalf("call %d: %+v", i, arg)
+				}
+				def := lit.Origin.Primary
+				if def.File != span.File || tc.src[def.Start:def.End] != lit.Text || (use != lit.Text && def.End > span.Start) {
+					t.Fatal(def)
+				}
+				if prev, seen := defs[use]; seen && prev != def {
+					t.Fatal(prev, def)
+				}
+				defs[use] = def
+			}
+		})
+	}
+}
+
+func TestIntegerLocalVisibility(t *testing.T) {
+	for _, body := range []string{
+		"debug(x)\n x = 42\n debug(x)",
+		"x = 42\n debug(x)\n x = 17\n debug(x)",
+		"x = 42\n debug(x)\n x = nil\n debug(x)",
+	} {
+		src := "main = fx() _ {\n " + body + "\n}"
+		target := fixture(t, map[string]string{"app.tup": src})
+		target.PrologPaths = []string{DefaultProlog}
+		target.PrologExclusions = []string{DefaultProlog}
+		g, err := Load(target)
+		if err != nil {
+			t.Fatal(err)
+		}
+		p, report, err := g.Check()
+		calls := primaryCalls(p)
+		bad, good := strings.Index(src, "debug"), strings.LastIndex(src, "debug")
+		if strings.HasPrefix(body, "x =") {
+			bad, good = good, bad
+		}
+		if err != nil || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" || int(report.Diagnostics[0].Origin.Primary.Start) != bad {
+			t.Errorf("%s: %v %v", body, err, report.Formatted)
+		}
+		if len(calls) != 1 || int(calls[0].Origin.Primary.Start) != good || len(calls[0].Arguments) != 1 || calls[0].Arguments[0].IntegerLiteral == nil || calls[0].Arguments[0].IntegerLiteral.Text != "42" {
+			t.Errorf("%s: calls=%v", body, calls)
+		}
+	}
+}
+
+func TestIntegerLocalParameter(t *testing.T) {
+	p := checkPrologBody(t, "show = fx(x: Int) Nil {\n debug(x)\n x = 42\n debug(x)\n}", false)
+	calls := primaryCalls(p)
+	types := p.FindTypeCandidates(ir.ScopeID(p.PrimaryModule), "Int")
+	if len(calls) != 2 || len(types) != 1 {
+		t.Fatal(calls, types)
+	}
+	for _, c := range calls {
+		if len(c.Arguments) != 1 || c.Arguments[0].Type != types[0] || c.Arguments[0].IntegerLiteral != nil {
+			t.Fatal(c)
+		}
 	}
 }
 

@@ -9,7 +9,7 @@ type IntegerLocal struct {
 }
 
 // LeadingIntegerLocals accepts only a prefix of distinct immutable integer
-// bindings followed by calls. Never expose a partially valid prefix.
+// bindings followed by calls. Only entry lowering needs this legacy shape.
 func LeadingIntegerLocals(body *ast.BlockBody) []IntegerLocal {
 	if body == nil {
 		return nil
@@ -62,9 +62,56 @@ func integerBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
 	return id, bind.Right
 }
 
+// integerLocalRef keeps the operand's source separate from its definition.
+type integerLocalRef struct {
+	use        ast.Expression
+	definition IntegerLocal
+}
+
+type integerEnvironment map[string]IntegerLocal
+
+// Observe only after walking the RHS. Outside the straight-line subset we
+// cannot prove which names remain visible; leave subsequent sites to the
+// ordinary call and array walkers. Never undo an already recorded call.
+func (env integerEnvironment) after(stmt ast.Statement, owner Function) integerEnvironment {
+	if env == nil {
+		return nil
+	}
+	if _, ok := stmt.(*ast.FunctionCall); ok {
+		return env
+	}
+	id, init := integerBinding(stmt)
+	if id == nil {
+		return nil
+	}
+	if _, seen := env[id.Name]; seen || namedParameterIndex(owner.Parameters, id.Name) >= 0 {
+		// A duplicate must not reuse the old definition or introduce a new one.
+		env[id.Name] = IntegerLocal{}
+	} else {
+		env[id.Name] = IntegerLocal{id, init}
+	}
+	return env
+}
+
+func (env integerEnvironment) lookup(call *ast.FunctionCall) integerLocalRef {
+	use := bareIntegerOperand(call)
+	if def := env[parsedCallArgumentValueName(use)]; def.Name != nil {
+		return integerLocalRef{use, def}
+	}
+	return integerLocalRef{}
+}
+
 // IntegerLocalUse returns the bare positional use, not its initializer.
 func IntegerLocalUse(call *ast.FunctionCall, local *ast.Identifier) ast.Expression {
-	if local == nil || call == nil || call.ParameterTypes != nil || call.FunctionBlock != nil {
+	use := bareIntegerOperand(call)
+	if local == nil || parsedCallArgumentValueName(use) != local.Name {
+		return nil
+	}
+	return use
+}
+
+func bareIntegerOperand(call *ast.FunctionCall) ast.Expression {
+	if call == nil || call.ParameterTypes != nil || call.FunctionBlock != nil {
 		return nil
 	}
 	if _, ok := call.Function.(*ast.FunctionIdentifier); !ok {
@@ -75,7 +122,7 @@ func IntegerLocalUse(call *ast.FunctionCall, local *ast.Identifier) ast.Expressi
 		return nil
 	}
 	arg := args.Args.Args[0]
-	if arg == nil || arg.Spread || parsedCallArgumentValueName(arg.Expr) != local.Name {
+	if arg == nil || arg.Spread {
 		return nil
 	}
 	return arg.Expr
