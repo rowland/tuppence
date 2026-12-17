@@ -140,11 +140,16 @@ limited to the currently implemented code-generation subset; compile/run emitted
 C and assert exact output when the test toolchain is available.
 
 - [x] Verify the checked IR path for locating the exact `main` owned by
-      `PrimaryModule` and its recorded `debug` call. `cgen.EmitPrimaryMain`
+      `PrimaryModule` and its recorded `debug` call. `compiler.LowerPrimaryMain`
       cross-checks the parsed body against declaration/function origins, the
       primary-module declaration and signature, call origin and containment,
       exact integer argument text/radix/magnitude/span and applicability,
       visible `Int`/`debug` candidates, and prolog provenance before emission.
+- [x] Pass a lowered `ir.PrimaryMain` to C emission. `ir.PrintI64Line` takes a
+      signed 64-bit immediate; the emitter has no source-level name lookup.
+- [ ] Replace the compiler's bootstrap signature binding with a declared
+      intrinsic and ordinary literal adaptation. The checked literal alone
+      does not yet yield a `debug` candidate without a typed argument copy.
 - [x] Embed the default minimal integer prolog (`lib/coremin.tup`)
       exposing `Int: type(internal.I64)` and effectful `debug(Int) -> Nil`.
       Install its unique exports in each included module's synthetic prolog

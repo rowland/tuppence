@@ -69,6 +69,9 @@ same form with another signed integer literal. The result must be inferred
 (`_`), and the selected prolog must provide effectful `debug(Int) -> Nil`. `Int`
 must be backed by `internal.I64`. Additional declarations and unsupported
 bodies fail with a source-located diagnostic. No module initializers run.
+The compiler checks this bootstrap contract and lowers the call to a signed
+64-bit decimal output operation. The C emitter receives only that operation
+and its integer operand, not the source AST or library names.
 Semantic checks remain incomplete, so success does not
 establish that every function body is well typed.
 

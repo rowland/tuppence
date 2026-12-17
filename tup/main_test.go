@@ -10,7 +10,6 @@ import (
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
-	"github.com/rowland/tuppence/tup/cgen"
 	"github.com/rowland/tuppence/tup/compiler"
 	"github.com/rowland/tuppence/tup/ir"
 )
@@ -98,6 +97,24 @@ func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	return program, module
 }
 
+func TestLowerPrimaryMainOperation(t *testing.T) {
+	program, module := loadCheckedCodegenFixture(t)
+	entry, err := compiler.LowerPrimaryMain(program, module)
+	if err != nil || entry.Operation != ir.PrintI64Line || entry.Value != 42 {
+		t.Fatalf("lowered entry: %+v, %v", entry, err)
+	}
+	// The bootstrap adaptation must not replace the checked literal with a typed operand.
+	for _, call := range program.Calls {
+		if call.Name == "debug" {
+			if len(call.Arguments) != 1 || call.Arguments[0].IntegerLiteral == nil || call.Arguments[0].Type.Valid() {
+				t.Fatal("lowering changed checked argument")
+			}
+			return
+		}
+	}
+	t.Fatal("missing checked call")
+}
+
 func TestCodeGenerationRejectsMismatchedMainAST(t *testing.T) {
 	program, module := loadCheckedCodegenFixture(t)
 	mainAST, ok := module.TopLevelItems[0].(*ast.FunctionDeclaration)
@@ -109,7 +126,7 @@ func TestCodeGenerationRejectsMismatchedMainAST(t *testing.T) {
 	staleModule := *module
 	staleModule.TopLevelItems = append([]ast.TopLevelItem(nil), module.TopLevelItems...)
 	staleModule.TopLevelItems[0] = &staleMain
-	if _, err := cgen.EmitPrimaryMain(program, &staleModule); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
+	if _, err := compiler.LowerPrimaryMain(program, &staleModule); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
 		t.Fatalf("mismatched AST main was not rejected: err=%v", err)
 	}
 }
@@ -123,7 +140,7 @@ func TestCodeGenerationRejectsMismatchedIntegerLiteralAST(t *testing.T) {
 	start := int(literal.StartOffset)
 	end := start + int(literal.Length)
 	copy(callAST.Source.Contents[start:end], literal.Value)
-	if _, err := cgen.EmitPrimaryMain(program, module); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
+	if _, err := compiler.LowerPrimaryMain(program, module); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
 		t.Fatalf("mismatched integer literal AST was not rejected: err=%v", err)
 	}
 }
@@ -138,7 +155,7 @@ func TestCodeGenerationRejectsMissingCallNodes(t *testing.T) {
 			} else {
 				call.Arguments.Args.Args[0] = nil
 			}
-			if _, err := cgen.EmitPrimaryMain(program, module); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
+			if _, err := compiler.LowerPrimaryMain(program, module); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
 				t.Fatalf("missing %s: %v", missing, err)
 			}
 		})
@@ -160,7 +177,7 @@ func TestCodeGenerationMatchesRelativeASTSourcePath(t *testing.T) {
 		t.Fatal(err)
 	}
 	mainAST.Source.Filename = relativePath
-	if _, err := cgen.EmitPrimaryMain(program, module); err != nil {
+	if _, err := compiler.LowerPrimaryMain(program, module); err != nil {
 		t.Fatalf("relative AST source path did not match indexed source: %v", err)
 	}
 }
@@ -191,7 +208,7 @@ func TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger(t *testing.T) {
 	if err != nil {
 		t.Fatalf("read generated C: %v", err)
 	}
-	if !strings.Contains(string(cSource), "tu_user_main();") || !strings.Contains(string(cSource), "tu_debug_i64(INT64_C(42));") {
+	if !strings.Contains(string(cSource), "tu_user_main();") || !strings.Contains(string(cSource), "tu_print_i64_line(INT64_C(42));") {
 		t.Fatalf("generated C does not call Tuppence main and debug: %s", cSource)
 	}
 	for _, tc := range []struct{ literal, want string }{

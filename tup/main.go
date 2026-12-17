@@ -131,7 +131,12 @@ func run(args []string, stderr io.Writer) int {
 	if *typeOnly {
 		return 0
 	}
-	cSource, err := cgen.EmitPrimaryMain(program, graph.Modules[primary])
+	entry, err := compiler.LowerPrimaryMain(program, graph.Modules[primary])
+	if err != nil {
+		fmt.Fprintln(stderr, err)
+		return 1
+	}
+	cSource, err := cgen.EmitPrimaryMain(entry)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1
