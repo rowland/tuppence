@@ -1717,7 +1717,7 @@ introduced it. For example, an argument of type `T` without a suitable
 
 A `for` loop may be a little unusual in a functional language, but consider this: In a functional language with tail call optimization, the recursive calls are transformed into a loop under the hood. The functional semantics of immutable values are preserved without creating a dangerous number of stack frames.
 
-Tuppece `for` loops also preserve functional semantics while providing familiar syntax
+Tuppence `for` loops also preserve functional semantics while providing familiar syntax
 and, at least in some cases, improved readability.
 
 Tuppence supports several forms of `for` loops:
