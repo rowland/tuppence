@@ -75,20 +75,22 @@ main = fx() _ {
 }
 ```
 
-One leading immutable integer binding is also supported:
+Direct output calls can follow a block of immutable integer bindings:
 
 ```tuppence
 main = fx() _ {
     x = 42
+    y = -17
     debug(x)
+    debug(y)
     debug(x)
 }
 ```
 
 Each call takes one positional signed 64-bit integer literal or a reference
-to that binding. The binding must be used. Both calls above print `42`;
-the value needs no separate C storage. Calls run in
-source order and stop on a reported output error. Additional declarations and
+to a leading binding. Each binding must have a distinct name and be used.
+The example prints `42`, `-17`, then `42`, without separate C storage for
+the bindings. Calls run in source order and stop on a reported output error. Additional declarations and
 unsupported bodies fail with a source-located diagnostic. No module
 initializers run. The C emitter receives only the ordered operations and
 their signed 64-bit operands, not the source AST or library names.

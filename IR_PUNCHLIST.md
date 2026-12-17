@@ -178,7 +178,9 @@ C and assert exact output when the test toolchain is available.
       to a C `printf` helper; the eventual IO library remains separate.
 - [x] Generate C for a primary module containing only one zero-argument,
       effectful `main` with inferred result (`_`) containing one or more positional
-      signed-I64 integer-literal `debug` calls. Match each statement and the final
+      signed-I64 `debug` calls accepting literals or references to distinct leading
+      immutable integer literals. Reject unused bindings in entry lowering.
+      Match each call statement and the final
       expression to checked calls in source order. Stop on output failure and
       reject unsupported statements before staging C. The C wrapper calls the lowered
       Tuppence main. Other primary declarations and unsupported bodies fail with

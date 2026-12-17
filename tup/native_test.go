@@ -28,6 +28,14 @@ func TestNativeLocalIntegerEffects(t *testing.T) {
 	checkNativeOutput(t, string(src), "42\n42\n")
 }
 
+func TestNativeMultipleIntegerBindings(t *testing.T) {
+	src, err := os.ReadFile("compiler/testdata/prolog/local_integers.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkNativeOutput(t, string(src), "42\n-17\n42\n")
+}
+
 func TestNativeOutputSequence(t *testing.T) {
 	checkNativeOutput(t, `main = fx() _ {
     debug(42)

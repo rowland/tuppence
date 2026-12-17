@@ -165,6 +165,18 @@ func TestCodeGenerationRejectsMismatchedMainAST(t *testing.T) {
 	}
 }
 
+func TestMainUnusedSecondBinding(t *testing.T) {
+	src, err := os.ReadFile("compiler/testdata/prolog/local_unused.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, m := loadCheckedMain(t, string(src))
+	e, err := compiler.LowerPrimaryMain(p, m)
+	if err == nil || !strings.Contains(err.Error(), "app.tup:3:5: CGEN_UNSUPPORTED: unused local") || len(e.Steps) != 0 {
+		t.Fatal(e, err)
+	}
+}
+
 func TestMainLocalIntegerChecks(t *testing.T) {
 	p, m := loadCheckedMain(t, "main = fx() _ {\n x = 42\n debug(1)\n debug(x)\n}")
 	e, err := compiler.LowerPrimaryMain(p, m)

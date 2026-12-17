@@ -111,9 +111,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	enclosing := irFn.ID
 	genericBody := irFn.Generic
-	local, initializer := LeadingIntegerLocal(declaration.Body.Body)
-	if local != nil && (genericBody || namedParameterIndex(irFn.Parameters, local.Name) >= 0) {
-		local = nil
+	var integers []IntegerLocal
+	if !genericBody {
+		integers = LeadingIntegerLocals(declaration.Body.Body)
 	}
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	locals := arrayLocals{}
@@ -128,14 +128,19 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var prefix []ast.Statement
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
-		if local != nil && len(prefix) > 0 {
+		if len(integers) > 0 && len(prefix) >= len(integers) {
 			block := declaration.Body.Body
 			var current ast.Node = block.Expression
 			if len(prefix) < len(block.Statements) {
 				current = block.Statements[len(prefix)]
 			}
-			if call, ok := site.expr.(*ast.FunctionCall); ok && call == current && IntegerLocalUse(call, local) != nil {
-				site.integerInitializer = initializer
+			if call, ok := site.expr.(*ast.FunctionCall); ok && call == current {
+				for _, b := range integers {
+					if IntegerLocalUse(call, b.Name) != nil && namedParameterIndex(irFn.Parameters, b.Name.Name) < 0 {
+						site.integerInitializer = b.Initializer
+						break
+					}
+				}
 			}
 		}
 		if site.locals == nil {

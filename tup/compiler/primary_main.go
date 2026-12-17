@@ -95,12 +95,9 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 			calls = append(calls, call)
 		}
 	}
-	local, initializer := ir.LeadingIntegerLocal(body)
-	statements := body.Statements
-	if local != nil {
-		statements = statements[1:]
-	}
-	used := false
+	bindings := ir.LeadingIntegerLocals(body)
+	statements := body.Statements[len(bindings):]
+	used := make([]bool, len(bindings))
 	var entry ir.PrimaryMain
 	for i := 0; i <= len(statements); i++ {
 		var node ast.Node = body.Expression
@@ -123,7 +120,12 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		}
 		var bound ast.Expression
 		container := calls[i].Origin
-		if use := ir.IntegerLocalUse(call, local); use != nil {
+		for j, binding := range bindings {
+			local, initializer := binding.Name, binding.Initializer
+			use := ir.IntegerLocalUse(call, local)
+			if use == nil {
+				continue
+			}
 			// Only the initializer is outside the call. Require its exact
 			// checked span before the first effect, inside this main.
 			lit := integerLiteralNode(initializer)
@@ -135,7 +137,8 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 				int64(lit.StartOffset)+int64(lit.Length) > int64(calls[0].Origin.Primary.Start) {
 				return ir.PrimaryMain{}, unsupported(call, "invalid local integer binding or use")
 			}
-			bound, container, used = initializer, mainFunction.Origin, true
+			bound, container, used[j] = initializer, mainFunction.Origin, true
+			break
 		}
 		step, err := lowerOutputCall(p, call, calls[i], bound, container)
 		if err != nil {
@@ -143,8 +146,10 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		}
 		entry.Steps = append(entry.Steps, step)
 	}
-	if local != nil && !used {
-		return ir.PrimaryMain{}, unsupported(local, "unused local integer binding")
+	for j, binding := range bindings {
+		if !used[j] {
+			return ir.PrimaryMain{}, unsupported(binding.Name, "unused local integer binding")
+		}
 	}
 	if len(calls) != len(entry.Steps) {
 		return ir.PrimaryMain{}, unsupported(mainAST, "unmatched calls in checked main")

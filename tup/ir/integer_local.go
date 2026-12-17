@@ -2,13 +2,45 @@ package ir
 
 import "github.com/rowland/tuppence/tup/ast"
 
-// LeadingIntegerLocal recognizes one immutable template followed solely by
-// calls. No other assignment or inner statement can change the binding.
-func LeadingIntegerLocal(body *ast.BlockBody) (*ast.Identifier, ast.Expression) {
-	if body == nil || len(body.Statements) == 0 {
-		return nil, nil
+// IntegerLocal retains the source of one immutable integer template.
+type IntegerLocal struct {
+	Name        *ast.Identifier
+	Initializer ast.Expression
+}
+
+// LeadingIntegerLocals accepts only a prefix of distinct immutable integer
+// bindings followed by calls. Never expose a partially valid prefix.
+func LeadingIntegerLocals(body *ast.BlockBody) []IntegerLocal {
+	if body == nil {
+		return nil
 	}
-	bind, ok := body.Statements[0].(*ast.Assignment)
+	if _, ok := body.Expression.(*ast.FunctionCall); !ok {
+		return nil
+	}
+	var bindings []IntegerLocal
+	for i, stmt := range body.Statements {
+		if _, ok := stmt.(*ast.FunctionCall); ok {
+			continue
+		}
+		if i != len(bindings) {
+			return nil
+		}
+		id, expr := integerBinding(stmt)
+		if id == nil {
+			return nil
+		}
+		for _, b := range bindings {
+			if b.Name.Name == id.Name {
+				return nil
+			}
+		}
+		bindings = append(bindings, IntegerLocal{id, expr})
+	}
+	return bindings
+}
+
+func integerBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
+	bind, ok := stmt.(*ast.Assignment)
 	if !ok || bind == nil || bind.Mut {
 		return nil, nil
 	}
@@ -25,14 +57,6 @@ func LeadingIntegerLocal(body *ast.BlockBody) (*ast.Identifier, ast.Expression) 
 		value = sign.Expression
 	}
 	if lit, ok := value.(*ast.IntegerLiteral); !ok || lit == nil {
-		return nil, nil
-	}
-	for _, stmt := range body.Statements[1:] {
-		if _, ok := stmt.(*ast.FunctionCall); !ok {
-			return nil, nil
-		}
-	}
-	if _, ok := body.Expression.(*ast.FunctionCall); !ok {
 		return nil, nil
 	}
 	return id, bind.Right

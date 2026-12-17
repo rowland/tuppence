@@ -156,6 +156,28 @@ func TestLocalIntegerEffects(t *testing.T) {
 	}
 }
 
+func TestMultipleIntegerBindings(t *testing.T) {
+	p := checkPrologBody(t, bodyFixture(t, "local_integers"), false)
+	calls := primaryCalls(p)
+	if len(calls) != 3 {
+		t.Fatal(calls)
+	}
+	var spans [3]ir.Span
+	for i, c := range calls {
+		if len(c.Arguments) != 1 {
+			t.Fatal(c)
+		}
+		lit := c.Arguments[0].IntegerLiteral
+		if lit == nil || lit.Text != []string{"42", "17", "42"}[i] {
+			t.Fatalf("call %d: %+v", i, lit)
+		}
+		spans[i] = lit.Origin.Primary
+	}
+	if spans[0] != spans[2] || spans[0].End > spans[1].Start || spans[1].End > calls[0].Origin.Primary.Start {
+		t.Fatal(spans)
+	}
+}
+
 func TestPrologUnindexedLocals(t *testing.T) {
 	const prefix = "take = fn(a: Nil) Nil { a }\nshow = fx(x: Int) Nil {\n "
 	for _, body := range []string{bodyFixture(t, "shadow"), prefix + "nil = 7\n take(nil)\n}", prefix + "debug = 7\n take(debug(x))\n}"} {
