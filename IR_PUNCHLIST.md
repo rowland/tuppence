@@ -275,8 +275,15 @@ linked design/audit before choosing an answer.
   See `rest_tail_*` and `TestRestTailPlans`.
 - [x] Check pure scalar rest callback expressions and enclosing parameter
   references. See `rest_expr_*` and `TestRestExpressionEvidence`.
+- [ ] Normalize trailing callable arguments, with or without rest, to anonymous
+  generic functions. Reuse ordinary body checking and specialization instead
+  of expanding `CallbackExpression`. Retire the projection and expression
+  paths once `rest_tail_*` and `rest_expr_*` pass through shared checking.
+- [ ] Compare equivalent named and trailing functions, including a rejected
+  operation, a captured snapshot, and an early return. Test both nesting
+  orders of loop and closure: only the function establishes a return target.
 - [ ] Check invocation of a callback parameter, block statements and captures
-  of local bindings.
+  of local bindings through the shared function path.
   Cover nested calls, constructor callbacks and partial application.
 - [ ] Check generic and inferred-result exports,
   and extend packed binding handling beyond direct argument references.

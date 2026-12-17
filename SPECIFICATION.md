@@ -467,6 +467,11 @@ return-type analysis, not to the evaluated type of an enclosing block or
 conditional expression. Only paths that complete normally contribute values to
 the evaluated type of the block or conditional.
 
+Ordinary lexical blocks, conditionals, and `for` loops do not introduce a
+function boundary. A [trailing closure](#trailing-closures) does. The role of
+the block, not the use of braces or a parameter list, determines which rules
+apply.
+
 ## Conditional Tests
 
 Every expression can be tested in a conditional. Logical operations use the same
@@ -1369,6 +1374,47 @@ match that candidate. Arguments are evaluated in source order, not slot order.
 These rules apply to constructor calls as well as ordinary calls, and do not
 otherwise change overload selection, generic binding, defaults, or currying.
 
+### Trailing closures
+
+A block supplied as the final callable argument of a call is an anonymous
+generic closure. This syntax is not specific to rest parameters. If a rest
+parameter precedes the callable, the closure is not part of the rest arguments.
+
+For example, given `apply`, the two calls below have the same semantics:
+
+    apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+    double[t] = fn(x: t) _ { x * 2 }
+    a = apply(3, double)
+    b = apply(3) { |x| x * 2 }
+
+The callable parameter supplies the expected signature. In this example `x`
+is `Int`, and the result must be compatible with `Int`. The closure follows
+the same rules as a named generic function for inference, operation
+requirements, overload resolution, effects, result checking, and compile-time
+specialization. The call receives a concrete function reference, not a
+runtime generic function.
+
+Names in the closure resolve where the block is written, not where the
+callee invokes it. Block parameters shadow outer bindings. Captures preserve
+the values of outer bindings when the closure is formed; rebinding a name
+later does not change the captured value. Forming the closure does not
+execute its body.
+
+An explicit `return` exits the innermost function, including a trailing
+closure. The returned value contributes to that function's result type.
+The final expression supplies the result on paths that complete normally.
+
+    adjust = fn(n: Int) Int {
+        value = apply(n) { |x|
+            if x < 0 { return 0 }
+            x
+        }
+        value + 1
+    }
+
+For `adjust(-3)`, `return 0` returns from the closure to `apply`. Execution
+of `adjust` continues after the call, so its result is `1`.
+
 ## Scope Resolution
 
 Unqualified names are looked up in the current lexical scope, then in
@@ -1714,6 +1760,11 @@ introduced it. For example, an argument of type `T` without a suitable
 `add(T, T) -> T` should fail at the call to `double`, not inside its specialized body.
 
 ## For Loops
+
+A `for` body is loop control flow, not a trailing closure. Its iteration
+bindings, carried values, steps, and `break` results follow the loop rules
+below. A `return` inside the loop exits the function containing it. If that
+function is itself a trailing closure, the `return` exits that closure.
 
 A `for` loop may be a little unusual in a functional language, but consider this: In a functional language with tail call optimization, the recursive calls are transformed into a loop under the hood. The functional semantics of immutable values are preserved without creating a dangerous number of stack frames.
 

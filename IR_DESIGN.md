@@ -972,6 +972,15 @@ Repeated partial application composes the slot mappings. Equivalent generated
 shapes may share types; schemas with distinct defaults/environments must not be
 conflated. Neither tuple necessarily requires a heap allocation.
 
+Normalize a trailing callable argument to an anonymous generic function at
+its lexical definition site. Give it its own identity, parameter scope and
+return target. Use the ordinary generic function machinery to check its body
+and specialize it against the expected callable signature. Only the capture
+environment varies with the captured values. The current rest-call projection
+and scalar-expression plans are transitional, not a separate body language.
+Do not normalize every parser `FunctionBlock` this way. In particular, `for`
+bodies retain loop-carried control flow and inherit the current return target.
+
 Closures explicitly list captured value identities. Early SSA may retain
 `closure.make` and `call.indirect`; closure conversion later creates a generated
 environment tuple plus code reference. Every function reference carries a context
