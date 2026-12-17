@@ -164,6 +164,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		site.result = site.expr == tail
 		visit(site)
 	})
+	var parameter string
+	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
+		parameter = guardTailParameter(irFn, prefix, tail)
+	}
 	if node, ok := tail.(*ast.FunctionCall); ok && !irFn.Generic && len(p.Calls) > first {
 		last := len(p.Calls) - 1
 		call := p.Calls[last]
@@ -174,7 +178,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			}
 		}
 	} else {
-		if name := parsedBareName(tail); name != "" && locals[name].source == nil && namedParameterIndex(irFn.Parameters, name) < 0 && p.Functions[body.index].guardName(name) {
+		if name := parsedBareName(tail); name != "" && parameter == "" && locals[name].source == nil && namedParameterIndex(irFn.Parameters, name) < 0 && p.Functions[body.index].guardName(name) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(parsedFunctionOriginNode(tail, p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard"))
 			return
 		}
@@ -184,10 +188,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if irFn.DeclaredArrayUnion {
 			p.checkDeclaredArrayTail(body.index, tail)
 		} else {
-			p.checkGuardTail(p.Functions[body.index], tail, callScope)
+			p.checkGuardTail(&p.Functions[body.index], tail, callScope, parameter)
 		}
 		if !genericBody && declaration.Type.InferredReturn {
-			p.joinArrayGuards(body.index, parsedBareName(tail))
+			p.joinArrayGuards(body.index)
 		}
 	}
 }

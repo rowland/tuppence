@@ -16,6 +16,7 @@ sample = fn(stop: Bool) _ {
     if stop { return values }
     # => return []Small; value from line 12
     keep([1])
+    # => release locals: 12
     # => return keep[Int]([]Int) -> []Int
 }
 make_list = fn() _ { keep(Small[2]) }

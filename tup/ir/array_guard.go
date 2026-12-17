@@ -248,8 +248,38 @@ func arrayGuardReturn(stmt ast.Statement) ([]*ast.IfExpression, *ast.ReturnExpre
 	return nil, nil
 }
 
+// Follow immutable aliases at their definition sites. Only assignments in
+// the enclosing block can shadow a formal on the fallthrough path.
+func guardTailParameter(fn Function, statements []ast.Statement, tail ast.Expression) string {
+	name := parsedBareName(tail)
+	for i := len(statements) - 1; i >= 0 && name != ""; i-- {
+		bind, ok := statements[i].(*ast.Assignment)
+		if !ok {
+			continue
+		}
+		switch lhs := bind.Left.(type) {
+		case *ast.OrdinalAssignmentLHS:
+			if !slices.ContainsFunc(lhs.Identifiers, func(id *ast.Identifier) bool { return id.Name == name }) {
+				continue
+			}
+			if bind.Mut || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
+				return ""
+			}
+			name = parsedBareName(bind.Right)
+		case *ast.LabeledAssignmentLHS:
+			if slices.ContainsFunc(lhs.Renames, func(r ast.Rename) bool { return r.Name() == name }) {
+				return ""
+			}
+		}
+	}
+	if namedParameterIndex(fn.Parameters, name) < 0 {
+		return ""
+	}
+	return name
+}
+
 // Do not let a valid early return hide an incompatible normal exit.
-func (p *IndexedProgram) checkGuardTail(fn Function, tail ast.Expression, scope ScopeID) {
+func (p *IndexedProgram) checkGuardTail(fn *Function, tail ast.Expression, scope ScopeID, parameter string) {
 	if len(fn.ArrayGuards) == 0 || fn.BodyArray != nil || fn.ArrayReturn != nil || fn.ReturnedArray != 0 {
 		return
 	}
@@ -257,8 +287,16 @@ func (p *IndexedProgram) checkGuardTail(fn Function, tail ast.Expression, scope 
 	if _, _, ok := arrayScalar(tail); ok {
 		bad = true
 	}
-	if i := namedParameterIndex(fn.Parameters, parsedBareName(tail)); i >= 0 && parsedBareName(tail) != "" {
-		bad = !p.sameArrayShape(fn.Parameters[i].Type, fn.arrayTailType())
+	if i := namedParameterIndex(fn.Parameters, parameter); i >= 0 && parameter != "" {
+		id := fn.Parameters[i].Type
+		bad = !p.sameArrayShape(id, fn.arrayTailType())
+		if !bad {
+			fn.ArrayTailParameter = parameter
+			// Separate signature annotations can allocate distinct array IDs.
+			if id != fn.Result {
+				fn.ArrayTail = id
+			}
+		}
 	}
 	if node, ok := tail.(*ast.FunctionCall); ok {
 		at := parsedFunctionOriginNode(node, p.SourceFiles).Primary

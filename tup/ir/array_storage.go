@@ -95,16 +95,7 @@ func (p IndexedProgram) PlanArrayGuard(owner FunctionID, guard Span, entered int
 		if entered > len(g.Blocks) {
 			return nil, false
 		}
-		// Use the defining RHS, not containment: nested sites are also
-		// inside every enclosing block, and aliases name earlier sources.
-		stages := make(map[Span]int)
-		for j, block := range g.Blocks {
-			for _, binding := range block.Bindings {
-				if binding.RHS == binding.Source {
-					stages[binding.RHS] = j
-				}
-			}
-		}
+		stages := g.producerStages()
 		var plans []ArrayStoragePlan
 		for i := range fn.ArrayLocals {
 			l := &fn.ArrayLocals[i]
@@ -195,6 +186,14 @@ func (a ArrayStoragePlan) ValidFor(p IndexedProgram) bool {
 		}
 		for _, g := range fn.ArrayGuards {
 			if g.Site == a.Guard {
+				if !a.Local {
+					d, ok := p.Declarations.Find(fn.Declaration)
+					if !ok || !p.validArrayGuards(fn, d.Scope) {
+						return false
+					}
+					want, ok := p.guardReturnPlan(a.Owner, g)
+					return ok && want == a
+				}
 				plans, ok := p.PlanArrayGuard(a.Owner, g.Site, len(g.Blocks))
 				return ok && slices.Contains(plans, a)
 			}
@@ -202,8 +201,20 @@ func (a ArrayStoragePlan) ValidFor(p IndexedProgram) bool {
 		return false
 	}
 	if a.Local {
-		plans, ok := p.PlanArrayLocals(a.Owner)
-		return ok && slices.Contains(plans, a)
+		fn, ok := p.Functions.Find(a.Owner)
+		if !ok || fn.inGuard(a.Site) {
+			return false
+		}
+		d, ok := p.Declarations.Find(fn.Declaration)
+		if !ok || !p.validArrayLocals(fn, d.Scope) {
+			return false
+		}
+		l := fn.arrayLocal(a.Site.Start)
+		if l == nil || l.Producer.Valid() {
+			return false
+		}
+		want, ok := p.planArrayInit(fn.ID, l.Type, &l.Init, l.site(), true)
+		return ok && want == a
 	}
 	want, ok := p.PlanArrayReturn(a.Owner)
 	return ok && a == want
@@ -259,4 +270,18 @@ func (b ArrayBuildBounds) Exit(completed uint64, success bool) (ArrayBuildExit, 
 		e.Drop = completed
 	}
 	return e, true
+}
+
+func (g ArrayGuard) producerStages() map[Span]int {
+	// Use the defining RHS, not containment: nested sites are also
+	// inside every enclosing block, and aliases name earlier sources.
+	stages := make(map[Span]int)
+	for j, block := range g.Blocks {
+		for _, binding := range block.Bindings {
+			if binding.RHS == binding.Source {
+				stages[binding.RHS] = j
+			}
+		}
+	}
+	return stages
 }

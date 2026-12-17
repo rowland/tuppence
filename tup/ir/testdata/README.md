@@ -202,6 +202,7 @@ can treat `[` as indexing the preceding expression.
   [generator](input/success/array_guard_generator.tup), [template](input/success/array_guard_template.tup),
   [inference](input/success/array_guard_inferred.tup).
 - Identity: [parameter](input/success/array_guard_parameter.tup), [computed](input/success/array_guard_computed.tup),
+  [parameter fallthrough after alias shadowing](output/success/array_storage_parameter.txt),
   [snapshot](input/success/array_guard_snapshot.tup), [nested call](input/success/array_guard_call.tup),
   [prior producer](input/success/array_guard_call_local.tup), [forward call](input/success/array_guard_forward.tup).
 - Errors: [condition](input/error/array_guard_condition.tup), [bare return](input/error/array_guard_bare.tup),

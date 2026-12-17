@@ -9,6 +9,7 @@ sample = fn(a: Bool, b: Bool, x: Small) []Small {
         xs = Small[x]
         # => line 7: construct []Small; ordered stores; if taken at line 6
         return xs
+        # => release locals: 5
         # => return []Small; value from line 7
     }
     return xs

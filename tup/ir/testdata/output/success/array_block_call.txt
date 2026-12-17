@@ -10,6 +10,7 @@ sample = fn(a: Bool, b: Bool, x: Small) []Small {
         ys = keep(xs)
         # => line 8: keep[Small]([]Small from line 7) -> []Small
         return ys
+        # => release locals: 7
         # => return []Small; value from line 8
     }
     return []

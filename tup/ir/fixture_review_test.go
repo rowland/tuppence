@@ -71,6 +71,8 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_exit":      {"release locals: 11, 7", "release locals: 15, 7", "fallthrough releases: 9", "release locals: 15"},
+		"success/array_storage_parameter": {"return []Small; value from line 6", "keep parameter xs; release locals: 6"},
 		"success/array_storage_guard":     {"indexed stores; drop completed prefix on failure; if taken at line 7", "ordered stores; drop completed prefix on failure; if taken at line 9", "ordered stores; drop completed prefix on failure; if taken at line 15", "return []String; value from line 8"},
 		"success/array_storage_snapshot":  {"generate per index; indexed stores; drop completed prefix", "construct []String; ordered stores", "capture value from line 10", "return []String; value from line 7"},
 		"success/array_storage_values":    {"bulk scalar data", "ordered stores; drop completed prefix", "fill 4 from one evaluation; repeat", "literal byte data", "empty; no stores"},
@@ -480,6 +482,9 @@ func (r reviewFile) annotate() {
 			}
 			r.note(edge.Origin.Primary, text)
 		}
+		if len(fn.ArrayGuards) > 0 && len(fn.ArrayLocals) > 0 {
+			r.reviewArrayExits(fn)
+		}
 		plans := make(map[Span]ArrayStoragePlan)
 		if len(fn.ArrayLocals) > 0 {
 			straight, _ := r.PlanArrayLocals(fn.ID)
@@ -878,4 +883,38 @@ func reviewArrayPlan(plan ArrayStoragePlan) string {
 		text += "; drop completed prefix on failure"
 	}
 	return text
+}
+
+// Show the exit obligations for each alternative without enumerating the
+// cross product of prior fallthroughs. Earlier branch locals are already gone.
+func (r reviewFile) reviewArrayExits(fn Function) {
+	depths := make([]int, len(fn.ArrayGuards))
+	note := func(i int, at Span, trace []int, label string) {
+		plan, ok := r.PlanArrayExit(fn.ID, trace)
+		if !ok {
+			return
+		}
+		var lines []string
+		for _, site := range plan.Steps[i].Release {
+			lines = append(lines, fmt.Sprint(r.line(site.Start)+1))
+		}
+		if len(lines) > 0 {
+			if i == len(fn.ArrayGuards) && plan.Parameter != "" {
+				label = "keep parameter " + plan.Parameter + "; " + label
+			}
+			r.note(at, label+strings.Join(lines, ", "))
+		}
+	}
+	for i, g := range fn.ArrayGuards {
+		depths[i] = g.depth()
+		note(i, g.Value, depths[:i+1], "release locals: ")
+		for j := 1; j < len(g.Blocks); j++ {
+			depths[i] = j
+			note(i, g.Blocks[j].Site, depths, "fallthrough releases: ")
+		}
+		depths[i] = 0
+	}
+	at := fn.Origin.Primary
+	at.Start = r.tailPos(at)
+	note(len(depths), at, depths, "release locals: ")
 }

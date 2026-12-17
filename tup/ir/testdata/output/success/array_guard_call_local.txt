@@ -10,5 +10,6 @@ sample = fn(stop: Bool) []Small {
     if stop { return values }
     # => return []Small; value from line 8
     keep(values)
+    # => release locals: 8
     # => return keep[Small]([]Small from line 8) -> []Small
 }

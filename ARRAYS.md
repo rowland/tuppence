@@ -172,9 +172,12 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] B3. `PlanArrayGuard` selects local constructions for the entered prefix
   of one guard. `array_storage_guard` and `TestArrayGuardStorage` distinguish
   outer-only, nested and sibling paths without replaying aliases.
-- [ ] B4. Combine top-level locals and guarded exits, including direct return
-  initializers and cleanup of completed locals on fallthrough or return.
-  Then cover nested initializers, arguments and rest packs. Exercise actual early
+- [x] B4. `PlanArrayExit` combines completed top-level and branch producers
+  for a supplied sequence of guard outcomes. Preserve the escaping value;
+  end other local lifetimes on fallthrough or return (`array_storage_exit`).
+  These are logical releases, not backing-store frees or emitted ARC.
+- [ ] B5. Combine a failed build's initialized prefix with cleanup of earlier
+  completed locals. Cover nested initializers, arguments and rest packs. Exercise actual early
   exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.

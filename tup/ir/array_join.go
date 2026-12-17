@@ -27,17 +27,9 @@ func (p IndexedProgram) arrayExitTypes(fn Function) []TypeID {
 	return members
 }
 
-func (p *IndexedProgram) joinArrayGuards(index int, name string) {
+func (p *IndexedProgram) joinArrayGuards(index int) {
 	fn := &p.Functions[index]
-	if len(fn.ArrayGuards) == 0 || fn.ResultPending {
-		return
-	}
-	if name != "" && fn.ReturnedArray == 0 && fn.BodyArray == nil && fn.ArrayReturn == nil {
-		if i := namedParameterIndex(fn.Parameters, name); i >= 0 && fn.Parameters[i].Type == fn.arrayTailType() {
-			fn.ArrayTailParameter = name
-		}
-	}
-	if fn.ArrayTail.Valid() {
+	if len(fn.ArrayGuards) == 0 || fn.ResultPending || fn.ArrayTail.Valid() {
 		return
 	}
 	members := p.arrayExitTypes(*fn)
@@ -78,7 +70,10 @@ func (p IndexedProgram) validArrayJoin(fn Function) bool {
 	}
 	members := p.arrayExitTypes(fn)
 	if len(members) == 1 {
-		return !fn.ArrayTail.Valid() && p.sameArrayShape(fn.Result, members[0])
+		if fn.ArrayTail.Valid() && (fn.ArrayTailParameter == "" || fn.ArrayTail == fn.Result) {
+			return false
+		}
+		return p.sameArrayShape(fn.Result, members[0])
 	}
 	if fn.ArrayTailParameter == "" && fn.ArrayReturn == nil && fn.ReturnedArray == 0 && fn.BodyArray == nil {
 		return false

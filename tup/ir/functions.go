@@ -117,8 +117,8 @@ type Function struct {
 	ArrayTransfers     []ArrayTransfer
 	ArrayGuards        []ArrayGuard
 	DeclaredArrayUnion bool             // The signature permits a subset of its alternatives.
-	ArrayTailParameter string           // Bare formal on the normal path of a guarded body.
-	ArrayTail          TypeID           // Concrete normal exit when guards widen the inferred result.
+	ArrayTailParameter string           // Formal returned directly or through an immutable alias.
+	ArrayTail          TypeID           // Concrete normal exit when its type ID differs from the result.
 	ArrayReturn        *ArrayCallReturn // Direct call, not a named local or a constructor.
 	ReturnedArray      uint32           // Initializer offset within this function, zero for non-local results.
 	BodyArray          *ArrayInit       // Direct array construction, not a sequence of appends.

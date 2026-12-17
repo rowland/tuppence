@@ -1,0 +1,19 @@
+Bool = type(internal.BOOL)
+Small = type(internal.I8)
+
+sample = fn(a: Bool, x: Small, xs: []Small) []Small {
+    # => result: []Small
+    saved = xs
+    ys = Small[x]
+    # => line 6: construct []Small
+    if a {
+        # => guard: a
+        saved = ys
+        # => saved: value from line 6
+        return saved
+        # => return []Small; value from line 6
+    }
+    return saved
+    # => keep parameter xs; release locals: 6
+    # => return []Small
+}

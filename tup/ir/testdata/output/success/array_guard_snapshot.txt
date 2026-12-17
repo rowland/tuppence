@@ -11,5 +11,6 @@ sample = fn(stop: Bool) []Small {
     values = [2]
     # => line 9: construct []Small
     values
+    # => release locals: 7
     # => return []Small; value from line 9
 }

@@ -8,6 +8,7 @@ sample = fn(a: Bool, b: Bool, x: Small) _ {
         xs = Small[x]
         # => line 6: construct []Small; ordered stores; if taken at line 5
         if b {
+            # => fallthrough releases: 6
             # => guard: b
             saved = xs
             # => saved: value from line 6

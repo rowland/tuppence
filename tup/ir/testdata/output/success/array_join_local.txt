@@ -12,9 +12,11 @@ sample = fn(stop: Bool) _ {
     xs = mut Small[1]
     # => line 10: construct []Small
     if stop { return Int[2] }
+    # => release locals: 10
     # => return []Int
     xs = [3]
     # => line 12: construct []Small
     xs
+    # => release locals: 10
     # => return []Small; value from line 12
 }
