@@ -1394,6 +1394,29 @@ requirements, overload resolution, effects, result checking, and compile-time
 specialization. The call receives a concrete function reference, not a
 runtime generic function.
 
+#### Implicit block argument `it`
+
+Omitting the block parameter list does not imply a zero-argument closure.
+The expected callable signature at the call site determines what the closure
+receives. With one parameter, `it` denotes that parameter's value, including
+when the value is itself a tuple. With multiple parameters, `it` denotes the
+whole parameter tuple in formal order.
+
+    apply(3) { it * 2 }                 # equivalent to { |x| x * 2 }
+    combine(3, 4) { it.0 + it.1 }      # equivalent to { |x, y| x + y }
+
+Here `combine` expects a final callable of type `fn(Int, Int) Int`. The
+arguments of the closure are the values supplied when it is invoked, not
+the arguments passed to `combine` itself. Accessing `it.1` requires a value
+with a second member; it does not establish that the closure takes exactly
+two arguments. The same expression can work with one tuple-valued parameter.
+
+When several overloads are possible, check the block against each candidate's
+callable signature using ordinary generic inference. A use of `it` can rule
+out a candidate but does not introduce a new overload preference.
+
+#### Scope and return
+
 Names in the closure resolve where the block is written, not where the
 callee invokes it. Block parameters shadow outer bindings. Captures preserve
 the values of outer bindings when the closure is formed; rebinding a name

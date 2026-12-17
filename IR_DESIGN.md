@@ -981,6 +981,14 @@ and scalar-expression plans are transitional, not a separate body language.
 Do not normalize every parser `FunctionBlock` this way. In particular, `for`
 bodies retain loop-carried control flow and inherit the current return target.
 
+For a trailing closure without explicit binders, resolve `it` against each
+candidate's callable parameter schema, not the outer call's argument list.
+Bind the sole value for one parameter or the logical tuple for multiple
+parameters. Keep a single tuple-valued parameter distinct from multiple
+parameters even when the same projections are valid. Do not infer arity by
+counting projections or allocate a tuple solely to bind `it`. Apply normal
+lexical shadowing before collecting captures.
+
 Closures explicitly list captured value identities. Early SSA may retain
 `closure.make` and `call.indirect`; closure conversion later creates a generated
 environment tuple plus code reference. Every function reference carries a context
