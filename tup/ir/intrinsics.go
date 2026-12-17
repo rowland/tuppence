@@ -28,7 +28,15 @@ type IntrinsicCall struct {
 
 var signatures = coreIntrinsics()
 
-// IntrinsicSignatures returns a copy in stable inventory order.
+const printI64LineName = "print_i64_line"
+
+// IsPrintI64Line identifies the effect-only signature. Unlike scalar
+// operations it has no storage result or output pointer.
+func (s IntrinsicSignature) IsPrintI64Line() bool {
+	return s == (IntrinsicSignature{Name: printI64LineName, Inputs: [3]StorageKind{StorageI64}})
+}
+
+// IntrinsicSignatures returns the value-producing inventory in stable order.
 func IntrinsicSignatures() []IntrinsicSignature { return slices.Clone(signatures) }
 
 func coreIntrinsics() []IntrinsicSignature {
@@ -162,7 +170,16 @@ func (p IndexedProgram) intrinsicResult(fn Function) (StorageKind, bool) {
 
 func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 	fn, ok := p.Functions.Find(call.Owner)
-	if !ok || fn.BodyCall.Valid() || fn.BodyReference.Valid() || fn.BodyTuple != nil || !call.Origin.Valid() || !fn.Origin.Primary.contains(call.Origin.Primary) || !slices.Contains(signatures, call.Signature) {
+	if !ok || fn.BodyCall.Valid() || fn.BodyReference.Valid() || fn.BodyTuple != nil || !call.Origin.Valid() || !fn.Origin.Primary.contains(call.Origin.Primary) {
+		return false
+	}
+	if call.Signature.IsPrintI64Line() {
+		result, found := p.Types.Find(fn.Result)
+		return found && result.Kind == TypeTuple && len(result.Elements) == 0 && !result.IsError && result.DefaultConstructor.Valid() &&
+			fn.Effect == Effectful && !fn.Generic && !fn.ResultPending && len(fn.Parameters) == 1 && fn.Parameters[0].Default == 0 &&
+			p.IntrinsicStorage(fn.Parameters[0].Type) == StorageI64 && call.Operands == [3]int{}
+	}
+	if !slices.Contains(signatures, call.Signature) {
 		return false
 	}
 	result, checked := p.intrinsicResult(fn)
@@ -227,6 +244,10 @@ func (p *IndexedProgram) lowerIntrinsic(fn Function, node *ast.FunctionCall, nam
 		call.Operands[i] = index
 		sig.Inputs[i] = storage
 	}
+	if sig.Name == printI64LineName && (node.ParameterTypes != nil || len(args.Args.Args) != 1) {
+		fail("expected one I64 operand and no selectors")
+		return
+	}
 	if node.ParameterTypes != nil {
 		selectors := node.ParameterTypes.Parameters
 		want := [4]StorageKind{sig.Result, sig.Inputs[0], sig.Inputs[1], sig.Inputs[2]}
@@ -243,6 +264,10 @@ func (p *IndexedProgram) lowerIntrinsic(fn Function, node *ast.FunctionCall, nam
 	}
 	call.Signature = sig
 	if !p.validIntrinsic(call) {
+		if name == printI64LineName {
+			fail("expected an effectful I64 wrapper with an empty tuple result")
+			return
+		}
 		fail("no matching storage signature for operands and declared result")
 		return
 	}

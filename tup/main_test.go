@@ -57,7 +57,7 @@ func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	core := filepath.Join(d, "coremin")
 	for path, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
+		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -188,7 +188,7 @@ func TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger(t *testing.T) {
 	core := filepath.Join(d, "coremin")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
+		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -281,7 +281,7 @@ func TestCodeGenerationRejectsUnsupportedDebugArgument(t *testing.T) {
 	core := filepath.Join(d, "coremin")
 	for name, text := range map[string]string{
 		app + ".tup":  `main = fx() _ { debug("not an integer") }`,
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
+		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -306,7 +306,7 @@ func TestCodeGenerationRequiresI64BackedInt(t *testing.T) {
 	core := filepath.Join(d, "coremin")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
-		core + ".tup": "Int: type(internal.I32)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
+		core + ".tup": "Int: type(internal.I32)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -317,7 +317,7 @@ func TestCodeGenerationRequiresI64BackedInt(t *testing.T) {
 	if code := run([]string{"-c", "-prolog", core, app}, &stderr); code != 1 {
 		t.Fatalf("code generation returned %d, want 1 (stderr: %s)", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "I64") {
+	if !strings.Contains(stderr.String(), "INVALID_INTRINSIC") || !strings.Contains(stderr.String(), "I64") {
 		t.Fatalf("non-I64 Int did not receive a useful diagnostic: %s", stderr.String())
 	}
 	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
@@ -331,7 +331,7 @@ func TestCodeGenerationRejectsUnemittedPrimaryDeclarations(t *testing.T) {
 	core := filepath.Join(d, "coremin")
 	for name, text := range map[string]string{
 		app + ".tup":  "helper = fn() _ { nil }\nmain = fx() _ { debug(42) }",
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
+		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -356,7 +356,7 @@ func TestCodeGenerationRejectsDebugWithNonNilResult(t *testing.T) {
 	core := filepath.Join(d, "coremin")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Int { value }",
+		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Int { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -367,7 +367,7 @@ func TestCodeGenerationRejectsDebugWithNonNilResult(t *testing.T) {
 	if code := run([]string{"-c", "-prolog", core, app}, &stderr); code != 1 {
 		t.Fatalf("code generation returned %d, want 1 (stderr: %s)", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "Nil") {
+	if !strings.Contains(stderr.String(), "INVALID_INTRINSIC") || !strings.Contains(stderr.String(), "empty tuple") {
 		t.Fatalf("debug with a non-Nil result did not receive a useful diagnostic: %s", stderr.String())
 	}
 	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
@@ -381,7 +381,7 @@ func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 	core := filepath.Join(d, "coremin")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(9223372036854775808) }",
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
+		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
 			t.Fatal(err)
@@ -392,7 +392,7 @@ func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 	if code := run([]string{"-c", "-prolog", core, app}, &stderr); code != 1 {
 		t.Fatalf("code generation returned %d, want 1 (stderr: %s)", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "does not fit Int") {
+	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "does not fit internal.I64") {
 		t.Fatalf("out-of-range integer did not receive a useful diagnostic: %s", stderr.String())
 	}
 	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
@@ -406,7 +406,7 @@ func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 	if code := run([]string{"-c", "-prolog", core, app}, &stderr); code != 1 {
 		t.Fatalf("code generation returned %d for I64 underflow, want 1 (stderr: %s)", code, stderr.String())
 	}
-	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "does not fit Int") {
+	if !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") || !strings.Contains(stderr.String(), "does not fit internal.I64") {
 		t.Fatalf("I64 underflow did not receive a useful diagnostic: %s", stderr.String())
 	}
 	if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
@@ -445,5 +445,36 @@ func TestDefaultPrologSelection(t *testing.T) {
 				t.Fatal("failed build wrote C")
 			}
 		}
+	}
+}
+func TestEntryUsesIntrinsicOwner(t *testing.T) {
+	const core = "Word: type(internal.I64)\nDone: type()\ndone: Done()\n"
+	for _, tc := range []struct {
+		name, callee, provider string
+		ok                     bool
+	}{
+		{"renamed", "say", core + `say: fx(n: Word) Done { internal.print_i64_line(n.0) }`, true},
+		{"same spelling without intrinsic", "debug", "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }", false},
+		{"different owner", "debug", core + "say: fx(n: Word) Done { internal.print_i64_line(n.0) }\ndebug: fx(n: Word) Done { done }", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			d := t.TempDir()
+			app, provider := filepath.Join(d, "app"), filepath.Join(d, "provider")
+			for path, src := range map[string]string{app: "main = fx() _ { " + tc.callee + "(-17) }", provider: tc.provider} {
+				if err := os.WriteFile(path+".tup", []byte(src+"\n"), 0600); err != nil {
+					t.Fatal(err)
+				}
+			}
+			var out bytes.Buffer
+			code := run([]string{"-c", "-prolog", provider, app}, &out)
+			source, err := os.ReadFile(stagedC(app))
+			if tc.ok {
+				if code != 0 || err != nil || !strings.Contains(string(source), "tu_print_i64_line(-INT64_C(17))") {
+					t.Fatalf("%d %s %v", code, out.String(), err)
+				}
+			} else if code != 1 || !strings.Contains(out.String(), "CGEN_UNSUPPORTED") || !os.IsNotExist(err) {
+				t.Fatalf("%d %s %v", code, out.String(), err)
+			}
+		})
 	}
 }

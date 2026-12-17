@@ -283,3 +283,42 @@ func TestIntrinsicShapeErrors(t *testing.T) {
 		}
 	}
 }
+
+func TestPrintI64Intrinsic(t *testing.T) {
+	const unit = "Done: type()\n"
+	p, d := checkSource(t, unit+`say: fx(n: Word) Done { internal.print_i64_line(n.0) }`)
+	if len(d.Diagnostics) != 0 || len(p.Intrinsics) != 1 || !p.Valid() {
+		t.Fatalf("%v\n%s", d.Formatted, p.Dump())
+	}
+	call := p.Intrinsics[0]
+	if call.Signature.Name != "print_i64_line" || call.Signature.Inputs[0] != ir.StorageI64 || call.Signature.Result != 0 {
+		t.Fatal(call)
+	}
+	p.Intrinsics[0].Operands[0] = 1
+	if p.Valid() {
+		t.Fatal("accepted invalid operand")
+	}
+	p.Intrinsics[0] = call
+	for j := range p.Functions {
+		if p.Functions[j].ID == call.Owner {
+			p.Functions[j].Effect = ir.EffectPure
+		}
+	}
+	if p.Valid() {
+		t.Fatal("accepted pure output")
+	}
+	for _, src := range []string{
+		`say = fn(n: Word) Done { internal.print_i64_line(n.0) }`,
+		`say = fx(n: Half) Done { internal.print_i64_line(n.0) }`,
+		`say = fx(n: Word) Word { internal.print_i64_line(n.0) }`,
+		`say = fx(n: Word) _ { internal.print_i64_line(n.0) }`,
+		`say = fx(n: Word) Done { internal.print_i64_line(n) }`,
+		`say = fx(n: Word, x: Word) Done { internal.print_i64_line(n.0) }`,
+		`say = fx(n: Word) Done { internal.print_i64_line[Done, Word](n.0) }`,
+	} {
+		p, d := checkSource(t, unit+src)
+		if len(p.Intrinsics) != 0 || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "INVALID_INTRINSIC" {
+			t.Errorf("%s: %v", src, d.Formatted)
+		}
+	}
+}

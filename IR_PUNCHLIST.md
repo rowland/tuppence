@@ -129,7 +129,7 @@ coverage are not prerequisites unless this minimal path demonstrably needs them.
 ## C backend: primary-module entry point (approved direction)
 
 The first backend milestone is whole-program C generation and execution for the
-primary module's Tuppence `main`. The compiler-supplied debug operation is named
+primary module's Tuppence `main`. The default prolog exports
 `debug(value)` and initially accepts/prints integers. Generated source files may
 be separate, but they are unified through headers/includes; use include guards or
 an equivalent once-only policy so repeated transitive includes do not cause
@@ -144,12 +144,13 @@ C and assert exact output when the test toolchain is available.
       cross-checks the parsed body against declaration/function origins, the
       primary-module declaration and signature, call origin and containment,
       exact integer argument text/radix/magnitude/span and applicability,
-      visible `Int`/`debug` candidates, and prolog provenance before emission.
+      the selected intrinsic owner and prolog provenance before emission.
 - [x] Pass a lowered `ir.PrimaryMain` to C emission. `ir.PrintI64Line` takes a
       signed 64-bit immediate; the emitter has no source-level name lookup.
-- [ ] Replace the compiler's bootstrap signature binding with a declared
-      intrinsic and ordinary literal adaptation. The checked literal alone
-      does not yet yield a `debug` candidate without a typed argument copy.
+- [x] Bind output through `internal.print_i64_line(value.0)` on the selected
+      exported prolog function, not by function or library type spelling.
+- [ ] Replace the entry-specific typed argument copy with ordinary integer
+      literal adaptation during semantic call resolution.
 - [x] Embed the default minimal integer prolog (`lib/coremin.tup`)
       exposing `Int: type(internal.I64)` and effectful `debug(Int) -> Nil`.
       Install its unique exports in each included module's synthetic prolog
@@ -164,14 +165,14 @@ C and assert exact output when the test toolchain is available.
 - [ ] Lower ordinary assignment locals in calls. Until then, diagnose a direct
       unmodeled local callee or argument that would capture a prolog name.
 - [x] Implement compiler-supplied integer `debug(value)` for this backend slice:
-      only the selected exported effectful prolog `debug(Int) -> Nil` is lowered
+      only a selected exported prolog wrapper of `internal.print_i64_line` is lowered
       to a C `printf` helper; the eventual IO library remains separate.
 - [x] Generate C for a primary module containing only one zero-argument,
       effectful `main` with inferred result (`_`) whose only expression is one positional signed-I64
       integer-literal `debug` call. The generated C wrapper calls the lowered
       Tuppence main. Other primary declarations and unsupported bodies fail with
-      source-located `CGEN_UNSUPPORTED`; non-I64 `Int` and non-integer arguments
-      are rejected.
+      source-located `CGEN_UNSUPPORTED`; malformed intrinsic signatures fail
+      semantic checking with `INVALID_INTRINSIC`.
 - [x] Add `-s` and `-t` aliases (preserving the long flag names), verify their
       stopping boundaries, and keep `-c` codegen-only. Default runs all currently
       implemented stages through native linking.

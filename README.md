@@ -64,14 +64,12 @@ The driver checks for symlinks and refuses ordinary text files; an existing
 native binary at the destination can be replaced. It links a private candidate
 beside the destination and publishes it only on success.
 
-The primary module must contain just `main = fx() _ { debug(42) }` or the
-same form with another signed integer literal. The result must be inferred
-(`_`), and the selected prolog must provide effectful `debug(Int) -> Nil`. `Int`
-must be backed by `internal.I64`. Additional declarations and unsupported
-bodies fail with a source-located diagnostic. No module initializers run.
-The compiler checks this bootstrap contract and lowers the call to a signed
-64-bit decimal output operation. The C emitter receives only that operation
-and its integer operand, not the source AST or library names.
+With the default prolog, the primary module must contain just
+`main = fx() _ { debug(42) }` or the same form with another signed integer
+literal. The result must be inferred (`_`). Additional declarations and
+unsupported bodies fail with a source-located diagnostic. No module
+initializers run. The C emitter receives only the output operation and
+its signed 64-bit operand, not the source AST or library names.
 Semantic checks remain incomplete, so success does not
 establish that every function body is well typed.
 
@@ -86,9 +84,18 @@ and functions before lowering direct body references and collecting calls.
 For example, `nil` refers to the provider's value, and `debug(x)` can supply
 a `Nil` argument to another call when `x` has type `Int`. This does not
 imply general local binding or expression support.
-`lib/coremin.tup` declares I64-backed `Int` and effectful `debug(Int) -> Nil`;
-the C backend supplies the current integer-printing implementation. After editing
-that source, run `go generate ./compiler` from `tup/` and rebuild. A test checks
+`lib/coremin.tup` implements integer output explicitly:
+
+```tuppence
+debug: fx(value: Int) Nil { internal.print_i64_line(value.0) }
+```
+
+A replacement prolog may rename the exported function and types. The selected
+function must wrap this intrinsic, take one I64-backed argument and return an
+empty tuple type. A function named `debug` with a `{ nil }` body no longer
+prints anything and is rejected by this entry-point subset.
+
+After editing `lib/coremin.tup`, run `go generate ./compiler` from `tup/` and rebuild. A test checks
 that the embedded copy matches the library. Exit codes:
 0 for success, 1 for compilation failure, 2 for usage errors.
 

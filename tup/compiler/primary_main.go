@@ -4,14 +4,13 @@ import (
 	"fmt"
 	"math/big"
 	"path/filepath"
-	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
 )
 
 // LowerPrimaryMain checks the current entry-point subset and binds the
-// bootstrap prolog call to an explicit operation before target emission.
+// selected intrinsic owner to an explicit operation before target emission.
 func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, error) {
 	if !p.Valid() {
 		return ir.PrimaryMain{}, fmt.Errorf("invalid semantic snapshot")
@@ -81,46 +80,46 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		return ir.PrimaryMain{}, unsupported(mainAST, "main AST does not match the checked semantic function")
 	}
 	if mainAST.Body == nil || mainAST.Body.Body == nil || len(mainAST.Body.Body.Statements) != 0 {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main must contain only one final debug call")
+		return ir.PrimaryMain{}, unsupported(mainAST, "main must contain only one final call")
 	}
 	callAST, ok := mainAST.Body.Body.Expression.(*ast.FunctionCall)
 	if !ok || callAST == nil {
-		return ir.PrimaryMain{}, unsupported(mainAST.Body, "main must end with a direct debug call")
+		return ir.PrimaryMain{}, unsupported(mainAST.Body, "main must end with a direct call")
 	}
 	callee, ok := callAST.Function.(*ast.FunctionIdentifier)
-	if !ok || callee == nil || callee.Name != "debug" || callAST.ParameterTypes != nil || callAST.FunctionBlock != nil {
-		return ir.PrimaryMain{}, unsupported(callAST, "only a direct debug(Int-literal) call is supported")
+	if !ok || callee == nil || callee.Name == "" || callAST.ParameterTypes != nil || callAST.FunctionBlock != nil {
+		return ir.PrimaryMain{}, unsupported(callAST, "only a direct integer-literal call is supported")
 	}
 	args := callAST.Arguments
 	if args == nil || args.PartialApplication || args.Args == nil || len(args.Args.Args) != 1 ||
 		args.LabeledArgs != nil || args.Args.Args[0] == nil || args.Args.Args[0].Spread {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug requires one positional integer literal")
+		return ir.PrimaryMain{}, unsupported(callAST, "output requires one positional integer literal")
 	}
 	integerExpression := args.Args.Args[0].Expr
 	integerLiteral := integerLiteralNode(integerExpression)
 	if integerLiteral == nil {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug accepts only an integer literal")
+		return ir.PrimaryMain{}, unsupported(callAST, "output accepts only an integer literal")
 	}
 	if !integerLiteralSourceMatches(callAST, integerLiteral) {
 		return ir.PrimaryMain{}, unsupported(callAST, "integer literal does not match its parsed source span")
 	}
 
-	var debugCall *ir.CallExpr
+	var recorded *ir.CallExpr
 	for i := range p.Calls {
 		call := &p.Calls[i]
-		if call.Name == "debug" && nodeOriginMatches(p, callAST, call.Origin) {
-			if debugCall != nil {
-				return ir.PrimaryMain{}, unsupported(callAST, "main contains multiple recorded debug calls")
+		if call.Name == callee.Name && call.Qualifier == "" && call.Scope == mainDeclaration.Scope && nodeOriginMatches(p, callAST, call.Origin) {
+			if recorded != nil {
+				return ir.PrimaryMain{}, unsupported(callAST, "main contains multiple recorded calls")
 			}
-			debugCall = call
+			recorded = call
 		}
 	}
-	if debugCall == nil || len(debugCall.Arguments) != 1 || debugCall.Arguments[0].Literal != ir.LiteralInteger || !debugCall.Arguments[0].LiteralTemplate {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug call did not lower to one integer literal argument")
+	if recorded == nil || len(recorded.Arguments) != 1 || recorded.Arguments[0].Literal != ir.LiteralInteger || !recorded.Arguments[0].LiteralTemplate {
+		return ir.PrimaryMain{}, unsupported(callAST, "call did not lower to one integer literal argument")
 	}
-	argument := debugCall.Arguments[0]
-	if !integerLiteralMatchesArgument(callAST, *debugCall, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug argument facts do not match the parsed integer literal")
+	argument := recorded.Arguments[0]
+	if !integerLiteralMatchesArgument(callAST, *recorded, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
+		return ir.PrimaryMain{}, unsupported(callAST, "output argument facts do not match the parsed integer literal")
 	}
 	// Lower the checked value, not a second interpretation of the AST spelling.
 	value := new(big.Int).SetBytes(argument.IntegerLiteral.Magnitude)
@@ -128,38 +127,44 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		value.Neg(value)
 	}
 	if !value.IsInt64() {
-		return ir.PrimaryMain{}, unsupported(integerLiteral, "integer literal does not fit Int (internal.I64)")
+		return ir.PrimaryMain{}, unsupported(integerLiteral, "integer literal does not fit internal.I64")
 	}
-	if !originContains(mainFunction.Origin, debugCall.Origin) {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug call is not contained in the checked main function")
+	if !originContains(mainFunction.Origin, recorded.Origin) {
+		return ir.PrimaryMain{}, unsupported(callAST, "call is not contained in the checked main function")
 	}
-	intTypes := p.FindTypeCandidates(debugCall.Scope, "Int")
-	if len(intTypes) != 1 {
-		return ir.PrimaryMain{}, unsupported(callAST, "the visible prolog must provide one Int type")
-	}
-	if p.IntrinsicStorage(intTypes[0]) != ir.StorageI64 {
-		return ir.PrimaryMain{}, unsupported(callAST, "the visible Int type must use internal.I64")
-	}
-	resolvedCall := *debugCall
-	resolvedCall.Arguments = []ir.CallArgument{{Type: intTypes[0]}}
-	candidates := p.FindCallCandidates(resolvedCall)
-	if len(candidates) != 1 {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug(Int) must resolve to one visible prolog function")
-	}
-	debugFunction, exists := p.Functions.Find(candidates[0])
-	if !exists || len(debugFunction.Parameters) != 1 || debugFunction.Parameters[0].Type != intTypes[0] || debugFunction.Effect != ir.Effectful {
-		return ir.PrimaryMain{}, unsupported(callAST, "the selected debug function must be effectful and accept exactly one Int")
-	}
-	debugDeclaration, exists := p.Declarations.Find(debugFunction.Declaration)
-	if !exists || !debugDeclaration.Exported || !slices.Contains(p.Prolog.Modules, ir.ModuleID(debugDeclaration.Scope)) {
-		return ir.PrimaryMain{}, unsupported(callAST, "debug must be an exported function from the selected prolog")
-	}
-	nilTypes := p.FindTypeCandidates(debugCall.Scope, "Nil")
-	if len(nilTypes) != 1 || debugFunction.ResultPending || debugFunction.Result != nilTypes[0] {
-		return ir.PrimaryMain{}, unsupported(callAST, "the selected debug function must return Nil")
+	if !isOutputCall(p, *recorded) {
+		return ir.PrimaryMain{}, unsupported(callAST, "expected an exported prolog function backed by internal.print_i64_line")
 	}
 
 	return ir.PrimaryMain{Operation: ir.PrintI64Line, Value: value.Int64()}, nil
+}
+
+// isOutputCall binds an integer literal only to the formal of the visible
+// intrinsic owner. The typed copy must select that same function. Neither
+// the wrapper names nor the spelling of the exported function confer effects.
+func isOutputCall(p ir.IndexedProgram, call ir.CallExpr) bool {
+	scope, ok := p.Scopes.Find(call.Scope)
+	if !ok || scope.Module != p.PrimaryModule {
+		return false
+	}
+	for _, alias := range p.ImportAliases {
+		if alias.Scope != scope.Parent || alias.Source != ir.ImportAliasSourceProlog || alias.LocalName != call.Name {
+			continue
+		}
+		for _, body := range p.Intrinsics {
+			if !body.Signature.IsPrintI64Line() {
+				continue
+			}
+			fn, found := p.Functions.Find(body.Owner)
+			if !found || fn.Declaration != alias.Declaration {
+				continue
+			}
+			call.Arguments = []ir.CallArgument{{Type: fn.Parameters[0].Type}}
+			candidates := p.FindCallCandidates(call)
+			return len(candidates) == 1 && candidates[0] == body.Owner
+		}
+	}
+	return false
 }
 
 func nodeOriginMatches(p ir.IndexedProgram, node ast.Node, origin ir.Origin) bool {
