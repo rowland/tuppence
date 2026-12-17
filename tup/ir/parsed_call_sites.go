@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"crypto/sha256"
 	"fmt"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -133,6 +134,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var pending *CheckedBody
 	if returns != nil && p.straightLineSignature(irFn) {
 		pending = &CheckedBody{Owner: enclosing, Scope: callScope}
+		// Only the primary entry crosses the AST/checked-body boundary.
+		// Bind the whole file (including gaps between operations), not its path.
+		if declScope == ScopeID(p.PrimaryModule) && declaration.Source != nil &&
+			declaration.LHS != nil && declaration.LHS.Name != nil && declaration.LHS.Name.Name == "main" {
+			pending.EntrySourceSHA256 = sha256.Sum256(declaration.Source.Contents)
+		}
 	}
 	var recorded ExprID
 	visit := func(site parsedCallSite) {

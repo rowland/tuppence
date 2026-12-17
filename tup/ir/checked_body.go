@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"reflect"
 	"slices"
@@ -13,11 +14,13 @@ import (
 // zero means absent. Unsupported identifies a failed attempt, never a prefix
 // that a consumer could execute. Result is the final operation's position.
 type CheckedBody struct {
-	Owner       FunctionID
-	Scope       ScopeID
-	Unsupported Span
-	Operations  []BodyOperation
-	Result      int
+	Owner             FunctionID
+	Scope             ScopeID
+	Unsupported       Span
+	UnsupportedCall   ExprID            // diagnostic only: failed selection, never executable
+	EntrySourceSHA256 [sha256.Size]byte // primary main only; no source buffers in IR
+	Operations        []BodyOperation
+	Result            int
 }
 
 type BodyOperation struct {
@@ -233,6 +236,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			plan, f, ok := p.checkedPlan(selected[op.Call])
 			if !ok || j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
 				b.Unsupported = op.Origin
+				b.UnsupportedCall = op.Call
 				break
 			}
 			// Keep plan evidence independent of mutable CallTable payloads.
@@ -304,6 +308,12 @@ func (b *CheckedBody) effectOrUseError(caller EffectKind) *Diagnostic {
 
 func (b CheckedBody) dump(out *strings.Builder) {
 	fmt.Fprintf(out, "  checked_body owner=%d scope=%d result=%d unsupported=%v\n", b.Owner, b.Scope, b.Result, b.Unsupported)
+	if b.EntrySourceSHA256 != [sha256.Size]byte{} {
+		fmt.Fprintf(out, "    entry_source_sha256=%x\n", b.EntrySourceSHA256)
+	}
+	if b.UnsupportedCall.Valid() {
+		fmt.Fprintf(out, "    unsupported_call=%d\n", b.UnsupportedCall)
+	}
 	for i, op := range b.Operations {
 		fmt.Fprintf(out, "    %d at=%v", i+1, op.Origin)
 		if op.Name != "" {

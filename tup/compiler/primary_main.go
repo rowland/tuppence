@@ -1,6 +1,7 @@
 package compiler
 
 import (
+	"crypto/sha256"
 	"fmt"
 	"math/big"
 	"path/filepath"
@@ -8,6 +9,8 @@ import (
 
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
+	"github.com/rowland/tuppence/tup/source"
+	"github.com/rowland/tuppence/tup/tok"
 )
 
 // LowerPrimaryMain checks the current entry-point subset and binds the
@@ -35,7 +38,9 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		case *ast.FunctionDeclaration:
 			function = declaration
 		case *ast.ExportFunctionDeclaration:
-			function = declaration.Function
+			if declaration != nil {
+				function = declaration.Function
+			}
 		}
 		if function != nil && function.LHS != nil && function.LHS.Name != nil && function.LHS.Name.Name == "main" {
 			if mainAST != nil {
@@ -46,6 +51,10 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 	}
 	if mainAST == nil {
 		return ir.PrimaryMain{}, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module %q does not declare main", module.Name)
+	}
+	if mainAST.Source == nil || mainAST.StartOffset < 0 || mainAST.Length <= 0 ||
+		int64(mainAST.StartOffset)+int64(mainAST.Length) > int64(len(mainAST.Source.Contents)) {
+		return ir.PrimaryMain{}, unsupported(nil, "invalid main source span")
 	}
 	if len(module.TopLevelItems) != 1 {
 		return ir.PrimaryMain{}, unsupported(mainAST, "other primary-module declarations are not emitted yet")
@@ -74,164 +83,72 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 	if mainFunction == nil || len(mainFunction.Parameters) != 0 || mainFunction.Generic || mainFunction.Effect != ir.Effectful {
 		return ir.PrimaryMain{}, unsupported(mainAST, "main must be an effectful, non-generic function with no parameters")
 	}
-	if mainAST.Type == nil || !mainAST.Type.InferredReturn {
+	if mainAST.Type == nil || !mainAST.Type.InferredReturn || mainAST.Type.ReturnType != nil {
 		return ir.PrimaryMain{}, unsupported(mainAST, "main result must be inferred with _")
 	}
-	if !nodeOriginMatches(p, mainAST, mainDeclaration.Origin) || !nodeOriginMatches(p, mainAST, mainFunction.Origin) {
+	// A non-generic main with an inferred result has neither binders nor return selectors.
+	_, exported := module.TopLevelItems[0].(*ast.ExportFunctionDeclaration)
+	if exported != mainDeclaration.Exported || mainAST.LHS.ParameterTypes != nil || mainAST.LHS.BoundedTypeParameter != nil ||
+		!mainAST.Type.HasSideEffects || len(mainAST.Type.Parameters) != 0 ||
+		!nodeOriginMatches(p, mainAST, mainDeclaration.Origin) || !nodeOriginMatches(p, mainAST, mainFunction.Origin) {
 		return ir.PrimaryMain{}, unsupported(mainAST, "main AST does not match the checked semantic function")
 	}
-	if mainAST.Body == nil || mainAST.Body.Body == nil {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main requires an output call")
+	body := mainFunction.StraightLine
+	if mainAST.Body == nil || mainAST.Body.Body == nil || body == nil {
+		return ir.PrimaryMain{}, unsupported(mainAST, "main requires a checked output call")
 	}
-	body := mainAST.Body.Body
-	// Match statements one-to-one in source order. Missing, duplicated or
-	// reordered syntax must not silently change the checked effects.
-	var calls []ir.CallExpr
-	for _, call := range p.Calls {
-		if call.Scope == mainDeclaration.Scope && originContains(mainFunction.Origin, call.Origin) {
-			if len(calls) > 0 && calls[len(calls)-1].Origin.Primary.End > call.Origin.Primary.Start {
-				return ir.PrimaryMain{}, unsupported(mainAST, "overlapping or out-of-order calls in main")
+	if body.Unsupported.Valid() {
+		// No plan exists for an out-of-range literal. Follow the failed site's
+		// diagnostic link to the original magnitude, including a bound initializer.
+		if body.UnsupportedCall.Valid() {
+			call, _ := p.Calls.Find(body.UnsupportedCall)
+			if len(call.Arguments) == 1 {
+				arg := call.Arguments[0]
+				if lit := arg.IntegerLiteral; lit != nil && !lit.Applicability().Allows(arg.LiteralNegated, ir.StorageI64) {
+					span, owner := lit.Origin.Primary, mainFunction.Origin.Primary
+					if span.File == owner.File && span.Start >= owner.Start && span.End <= owner.End {
+						return ir.PrimaryMain{}, unsupportedAt(mainAST, span, integerRangeError)
+					}
+				}
 			}
-			calls = append(calls, call)
 		}
+		return ir.PrimaryMain{}, unsupportedAt(mainAST, body.Unsupported, "main supports only direct output calls and immutable integer bindings")
 	}
-	bindings := ir.LeadingIntegerLocals(body)
-	statements := body.Statements[len(bindings):]
-	used := make([]bool, len(bindings))
+	if err := checkMainSource(p, mainAST, body); err != nil {
+		return ir.PrimaryMain{}, err
+	}
+	return lowerMainOperations(mainAST, body)
+}
+
+const integerRangeError = "integer literal does not fit internal.I64"
+
+// The syntax tree supplies diagnostic positions, never values or scheduling.
+func lowerMainOperations(main *ast.FunctionDeclaration, body *ir.CheckedBody) (ir.PrimaryMain, error) {
 	var entry ir.PrimaryMain
-	for i := 0; i <= len(statements); i++ {
-		var node ast.Node = body.Expression
-		if i < len(statements) {
-			node = statements[i]
+	for _, op := range body.Operations {
+		if op.Integer != nil {
+			continue
 		}
-		call, ok := node.(*ast.FunctionCall)
-		if !ok || call == nil {
-			// Assignment itself may have no source span; point to its value.
-			if assignment, isAssignment := node.(*ast.Assignment); isAssignment && assignment != nil {
-				node = assignment.Right
-			}
-			if node == nil || ok || node.Pos().Filename == "" {
-				node = mainAST
-			}
-			return ir.PrimaryMain{}, unsupported(node, "main supports only direct output calls")
+		arg := op.Plan.Arguments[0].Source
+		value := new(big.Int).SetBytes(arg.IntegerLiteral.Magnitude)
+		if arg.LiteralNegated {
+			value.Neg(value)
 		}
-		if i >= len(calls) {
-			return ir.PrimaryMain{}, unsupported(call, "missing checked output call")
+		if !value.IsInt64() {
+			return ir.PrimaryMain{}, unsupportedAt(main, arg.IntegerLiteral.Origin.Primary, integerRangeError)
 		}
-		var bound ast.Expression
-		container := calls[i].Origin
-		for j, binding := range bindings {
-			local, initializer := binding.Name, binding.Initializer
-			use := ir.IntegerLocalUse(call, local)
-			if use == nil {
-				continue
-			}
-			// Only the initializer is outside the call. Require its exact
-			// checked span before the first effect, inside this main.
-			lit := integerLiteralNode(initializer)
-			if lit == nil ||
-				call.Source == nil ||
-				!sourceNameMatches(call, local, local.Name, mainFunction.Origin) ||
-				!sourceNameMatches(call, use, local.Name, container) ||
-				local.End().Offset > int(lit.StartOffset) ||
-				int64(lit.StartOffset)+int64(lit.Length) > int64(calls[0].Origin.Primary.Start) {
-				return ir.PrimaryMain{}, unsupported(call, "invalid local integer binding or use")
-			}
-			bound, container, used[j] = initializer, mainFunction.Origin, true
-			break
-		}
-		step, err := lowerOutputCall(p, call, calls[i], bound, container)
-		if err != nil {
-			return ir.PrimaryMain{}, err
-		}
-		entry.Steps = append(entry.Steps, step)
-	}
-	for j, binding := range bindings {
-		if !used[j] {
-			return ir.PrimaryMain{}, unsupported(binding.Name, "unused local integer binding")
-		}
-	}
-	if len(calls) != len(entry.Steps) {
-		return ir.PrimaryMain{}, unsupported(mainAST, "unmatched calls in checked main")
+		entry.Steps = append(entry.Steps, ir.MainStep{Operation: ir.PrintI64Line, Value: value.Int64()})
 	}
 	return entry, nil
 }
 
-func sourceNameMatches(call *ast.FunctionCall, node ast.Node, name string, owner ir.Origin) bool {
-	start, end := node.Pos(), node.End()
-	return start.Filename != "" &&
-		sameSourcePath(start.Filename, call.Source.Filename) &&
-		int64(start.Offset) >= int64(owner.Primary.Start) &&
-		end.Offset > start.Offset &&
-		int64(end.Offset) <= int64(owner.Primary.End) &&
-		int64(end.Offset) <= int64(len(call.Source.Contents)) &&
-		string(call.Source.Contents[start.Offset:end.Offset]) == name
-}
-
-func lowerOutputCall(p ir.IndexedProgram, callAST *ast.FunctionCall, recorded ir.CallExpr, bound ast.Expression, container ir.Origin) (ir.MainStep, error) {
-	callee, ok := callAST.Function.(*ast.FunctionIdentifier)
-	if !ok || callee == nil || callee.Name == "" || callAST.ParameterTypes != nil || callAST.FunctionBlock != nil {
-		return ir.MainStep{}, unsupported(callAST, "only a direct integer-literal call is supported")
-	}
-	args := callAST.Arguments
-	if args == nil || args.PartialApplication || args.Args == nil || len(args.Args.Args) != 1 ||
-		args.LabeledArgs != nil || args.Args.Args[0] == nil || args.Args.Args[0].Spread {
-		return ir.MainStep{}, unsupported(callAST, "output requires one positional integer literal")
-	}
-	integerExpression := args.Args.Args[0].Expr
-	if bound != nil {
-		integerExpression = bound
-	}
-	integerLiteral := integerLiteralNode(integerExpression)
-	if integerLiteral == nil {
-		return ir.MainStep{}, unsupported(callAST, "output accepts only an integer literal")
-	}
-	if !integerLiteralSourceMatches(callAST, integerLiteral) {
-		return ir.MainStep{}, unsupported(callAST, "integer literal does not match its parsed source span")
-	}
-
-	if recorded.Name != callee.Name || recorded.Qualifier != "" || !nodeOriginMatches(p, callAST, recorded.Origin) {
-		return ir.MainStep{}, unsupported(callAST, "call does not match the checked main sequence")
-	}
-	if len(recorded.Arguments) != 1 || recorded.Arguments[0].Literal != ir.LiteralInteger || !recorded.Arguments[0].LiteralTemplate {
-		return ir.MainStep{}, unsupported(callAST, "call did not lower to one integer literal argument")
-	}
-	argument := recorded.Arguments[0]
-	if !integerLiteralMatchesArgument(callAST, container, argument, integerLiteral) || argument.LiteralNegated != integerLiteralNegated(integerExpression) {
-		return ir.MainStep{}, unsupported(callAST, "output argument facts do not match the parsed integer literal")
-	}
-	// Lower the checked value, not a second interpretation of the AST spelling.
-	value := new(big.Int).SetBytes(argument.IntegerLiteral.Magnitude)
-	if argument.LiteralNegated {
-		value.Neg(value)
-	}
-	if !value.IsInt64() {
-		return ir.MainStep{}, unsupported(integerLiteral, "integer literal does not fit internal.I64")
-	}
-	if !isOutputCall(p, recorded) {
-		return ir.MainStep{}, unsupported(callAST, "expected an exported prolog function backed by internal.print_i64_line")
-	}
-
-	return ir.MainStep{Operation: ir.PrintI64Line, Value: value.Int64()}, nil
-}
-
-// Resolve the original literal before checking whether the selected function
-// implements output. An intrinsic must never influence overload selection.
-func isOutputCall(p ir.IndexedProgram, call ir.CallExpr) bool {
+func isOutputPlan(p ir.IndexedProgram, call ir.CallExpr, plan ir.ResolvedCallPlan) bool {
 	scope, ok := p.Scopes.Find(call.Scope)
-	if !ok || scope.Module != p.PrimaryModule {
-		return false
-	}
-	result := p.FindCallCandidatesWithResolution(call)
-	if len(result.Functions) != 1 {
-		return false
-	}
-	plan, ok := p.ResolveCallPlan(result.Call, result.Functions[0])
-	if !ok || len(plan.Arguments) != 1 {
+	if !ok || scope.Module != p.PrimaryModule || len(plan.Arguments) != 1 {
 		return false
 	}
 	arg := plan.Arguments[0]
-	if arg.Adaptation != ir.AdaptLiteral || arg.Storage != ir.StorageI64 || !arg.Constructor.Valid() {
+	if arg.Adaptation != ir.AdaptLiteral || arg.Storage != ir.StorageI64 || !arg.Constructor.Valid() || arg.Source.IntegerLiteral == nil {
 		return false
 	}
 	fn, ok := p.Functions.Find(plan.Function)
@@ -252,17 +169,158 @@ func isOutputCall(p ir.IndexedProgram, call ir.CallExpr) bool {
 	return false
 }
 
-func nodeOriginMatches(p ir.IndexedProgram, node ast.Node, origin ir.Origin) bool {
-	if node == nil || !origin.Primary.Valid() {
+// Check bytes once, then compare each operation with the corresponding syntax.
+// Neither the digest nor the AST can supply a missing operation or plan.
+func checkMainSource(p ir.IndexedProgram, main *ast.FunctionDeclaration, body *ir.CheckedBody) error {
+	src := main.Source
+	start := int64(main.Body.StartOffset)
+	end := start + int64(main.Body.Length)
+	if sha256.Sum256(src.Contents) != body.EntrySourceSHA256 ||
+		!matchesFunctionName(src, main.LHS.Name, "main", main.StartOffset, start) || main.Body.Source != src ||
+		end <= start || end != int64(main.StartOffset)+int64(main.Length) ||
+		src.Contents[start] != '{' || src.Contents[end-1] != '}' {
+		return unsupported(main, "main AST does not match its source")
+	}
+	block := main.Body.Body
+	if len(block.Statements)+1 != body.Result {
+		return unsupported(main, "main does not match its checked operations")
+	}
+	for i, op := range body.Operations {
+		var node ast.Node = block.Expression
+		if i < len(block.Statements) {
+			node = block.Statements[i]
+		}
+		if op.Integer != nil {
+			if !matchesBinding(src, node, op) {
+				return unsupportedAt(main, op.Definition, "invalid local integer binding")
+			}
+			continue
+		}
+		recorded, _ := p.Calls.Find(op.Call)
+		if !matchesOutputCall(src, node, op, recorded) {
+			return unsupportedAt(main, op.Origin, "expected a direct output call with one positional integer")
+		}
+		if !isOutputPlan(p, recorded, op.Plan) {
+			return unsupportedAt(main, op.Origin, "expected an exported prolog function backed by internal.print_i64_line")
+		}
+	}
+	return nil
+}
+
+func matchesBinding(src *source.Source, node ast.Node, op ir.BodyOperation) bool {
+	bind, ok := node.(*ast.Assignment)
+	if !ok || bind == nil || bind.Mut {
 		return false
 	}
-	start, end := node.Pos(), node.End()
-	if start.Filename == "" || start.Offset < 0 || end.Offset < 0 {
+	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
+	if !ok || lhs == nil || lhs.RestOperator != nil || len(lhs.Identifiers) != 1 {
+		return false
+	}
+	id := lhs.Identifiers[0]
+	return id != nil && id.Name == op.Name && matchesSpan(src, id.BaseNode, op.Definition) &&
+		matchesToken(src, id.BaseNode, op.Name) && matchesInteger(src, bind.Right, op.Origin, *op.Integer)
+}
+
+func matchesOutputCall(src *source.Source, node ast.Node, op ir.BodyOperation, recorded ir.CallExpr) bool {
+	call, ok := node.(*ast.FunctionCall)
+	if !ok || call == nil || op.Name != "" || !matchesSpan(src, call.BaseNode, op.Origin) ||
+		call.ParameterTypes != nil || call.FunctionBlock != nil || len(op.Uses) != 1 {
+		return false
+	}
+	callee, ok := call.Function.(*ast.FunctionIdentifier)
+	if !ok || callee == nil || recorded.Qualifier != "" || len(recorded.SelectorTypes) != 0 ||
+		!matchesFunctionName(src, callee, recorded.Name, call.StartOffset, int64(op.Uses[0].Origin.Start)) {
+		return false
+	}
+	args := call.Arguments
+	if len(recorded.Arguments) != 1 || recorded.Arguments[0].Name != "" || recorded.Arguments[0].Ordinal != nil ||
+		args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil ||
+		len(args.Args.Args) != 1 || args.Args.Args[0] == nil || args.Args.Args[0].Spread {
+		return false
+	}
+	operand := args.Args.Args[0].Expr
+	use := op.Uses[0]
+	if use.Definition == 0 {
+		return matchesInteger(src, operand, use.Origin, op.Plan.Arguments[0].Source)
+	}
+	switch id := operand.(type) {
+	case *ast.FunctionIdentifier:
+		return id != nil && id.Name == use.Name && matchesSpan(src, id.BaseNode, use.Origin) && matchesToken(src, id.BaseNode, use.Name)
+	case *ast.Identifier:
+		return id != nil && id.Name == use.Name && matchesSpan(src, id.BaseNode, use.Origin) && matchesToken(src, id.BaseNode, use.Name)
+	default:
+		return false
+	}
+}
+
+func matchesInteger(src *source.Source, expr ast.Expression, span ir.Span, arg ir.CallArgument) bool {
+	template := arg.IntegerLiteral
+	if template == nil || template.Sign != ir.IntegerLiteralSignPositive {
+		return false
+	}
+	if sign, ok := expr.(*ast.UnaryExpression); ok {
+		if sign == nil || !matchesSpan(src, sign.BaseNode, span) {
+			return false
+		}
+		op, token := ast.OpPosSign, byte('+')
+		if arg.LiteralNegated {
+			op, token = ast.OpNegSign, '-'
+		}
+		if sign.Operator != op || src.Contents[span.Start] != token || span.Start >= template.Origin.Primary.Start {
+			return false
+		}
+		expr = sign.Expression
+	} else if arg.LiteralNegated || span != template.Origin.Primary {
+		return false
+	}
+	lit, ok := expr.(*ast.IntegerLiteral)
+	return ok && lit != nil && lit.Value == template.Text && lit.Base == template.Base &&
+		matchesSpan(src, lit.BaseNode, template.Origin.Primary) && matchesToken(src, lit.BaseNode, template.Text)
+}
+
+// Parsed nodes in one file share a token source. Compare raw offsets before
+// calling Pos: a forged negative offset is not a valid source location.
+func matchesSpan(src *source.Source, node ast.BaseNode, span ir.Span) bool {
+	return node.Source == src && int64(node.StartOffset) == int64(span.Start) &&
+		int64(node.Length) == int64(span.End)-int64(span.Start) && span.Start < span.End && int64(span.End) <= int64(len(src.Contents))
+}
+
+// Grouping and annotations can precede the identifier. In that case verify
+// the token boundary too: identical bytes inside a comment are not a name.
+func matchesFunctionName(src *source.Source, id *ast.FunctionIdentifier, name string, start int32, end int64) bool {
+	if start < 0 || end > int64(len(src.Contents)) || id.Name != name || id.StartOffset < start ||
+		int64(id.StartOffset)+int64(id.Length) > end || !matchesToken(src, id.BaseNode, name) {
+		return false
+	}
+	if id.StartOffset == start {
+		return true
+	}
+	lexer := tok.NewTokenizer(src.Contents[start:end], src.Filename)
+	for {
+		token := lexer.Next()
+		if token.Type == tok.TokEOF || token.Offset >= id.StartOffset-start {
+			return (token.Type == tok.TokID || token.Type == tok.TokFuncID) &&
+				token.Offset == id.StartOffset-start && token.Length == id.Length
+		}
+	}
+}
+
+func matchesToken(src *source.Source, node ast.BaseNode, text string) bool {
+	start, end := int64(node.StartOffset), int64(node.StartOffset)+int64(node.Length)
+	return node.Source == src && start >= 0 && end > start && end <= int64(len(src.Contents)) && string(src.Contents[start:end]) == text
+}
+
+func nodeOriginMatches(p ir.IndexedProgram, node *ast.FunctionDeclaration, origin ir.Origin) bool {
+	if !origin.Primary.Valid() {
+		return false
+	}
+	start := node.Pos()
+	if start.Filename == "" {
 		return false
 	}
 	for _, file := range p.SourceFiles {
 		if file.ID == origin.Primary.File && sameSourcePath(file.Path, start.Filename) {
-			return uint32(start.Offset) == origin.Primary.Start && uint32(end.Offset) == origin.Primary.End
+			return matchesSpan(node.Source, node.BaseNode, origin.Primary)
 		}
 	}
 	return false
@@ -277,54 +335,8 @@ func sameSourcePath(left, right string) bool {
 	return err == nil && left == right
 }
 
-func originContains(container, contained ir.Origin) bool {
-	outer, inner := container.Primary, contained.Primary
-	return outer.Valid() && inner.Valid() && outer.File == inner.File && outer.Start <= inner.Start && inner.End <= outer.End
-}
-
-func integerLiteralNode(expression ast.Expression) *ast.IntegerLiteral {
-	if unary, ok := expression.(*ast.UnaryExpression); ok && unary != nil {
-		if unary.Operator != ast.OpNegSign && unary.Operator != ast.OpPosSign {
-			return nil
-		}
-		expression = unary.Expression
-	}
-	literal, _ := expression.(*ast.IntegerLiteral)
-	return literal
-}
-
-func integerLiteralNegated(expression ast.Expression) bool {
-	unary, ok := expression.(*ast.UnaryExpression)
-	return ok && unary != nil && unary.Operator == ast.OpNegSign
-}
-
-func integerLiteralSourceMatches(call *ast.FunctionCall, literal *ast.IntegerLiteral) bool {
-	if call == nil || call.Source == nil || literal == nil || literal.StartOffset < 0 || literal.Length <= 0 {
-		return false
-	}
-	start := int64(literal.StartOffset)
-	end := start + int64(literal.Length)
-	if end < start || end > int64(len(call.Source.Contents)) {
-		return false
-	}
-	return string(call.Source.Contents[int(start):int(end)]) == literal.Value
-}
-
-func integerLiteralMatchesArgument(call *ast.FunctionCall, container ir.Origin, argument ir.CallArgument, literal *ast.IntegerLiteral) bool {
-	template := argument.IntegerLiteral
-	if call == nil || call.Source == nil || literal == nil || template == nil || !template.Valid() || !container.Valid() {
-		return false
-	}
-	if literal.Source != nil && literal.Source.Filename != "" && !sameSourcePath(call.Source.Filename, literal.Source.Filename) {
-		return false
-	}
-	start := int64(literal.StartOffset)
-	end := start + int64(literal.Length)
-	if start < 0 || end <= start || end > int64(^uint32(0)) {
-		return false
-	}
-	span := template.Origin.Primary
-	return template.Text == literal.Value && template.Base == literal.Base && template.Sign == ir.IntegerLiteralSignPositive && span.File == container.Primary.File && span.Start == uint32(start) && span.End == uint32(end) && originContains(container, template.Origin)
+func unsupportedAt(main *ast.FunctionDeclaration, span ir.Span, message string) error {
+	return unsupported(&ast.BaseNode{Source: main.Source, StartOffset: int32(span.Start)}, message)
 }
 
 func unsupported(node ast.Node, message string) error {

@@ -2,49 +2,9 @@ package ir
 
 import "github.com/rowland/tuppence/tup/ast"
 
-// IntegerLocal retains the source of one immutable integer template.
-type IntegerLocal struct {
+type integerLocal struct {
 	Name        *ast.Identifier
 	Initializer ast.Expression
-}
-
-// LeadingIntegerLocals accepts only a prefix of distinct immutable integer
-// bindings followed by calls. Only entry lowering needs this legacy shape.
-func LeadingIntegerLocals(body *ast.BlockBody) []IntegerLocal {
-	if body == nil {
-		return nil
-	}
-	if _, ok := body.Expression.(*ast.FunctionCall); !ok {
-		return nil
-	}
-	var bindings []IntegerLocal
-	for i, stmt := range body.Statements {
-		if _, ok := stmt.(*ast.FunctionCall); ok {
-			continue
-		}
-		if i != len(bindings) {
-			return nil
-		}
-		id, expr := integerBinding(stmt)
-		if id == nil {
-			return nil
-		}
-		for _, b := range bindings {
-			if b.Name.Name == id.Name {
-				return nil
-			}
-		}
-		bindings = append(bindings, IntegerLocal{id, expr})
-	}
-	return bindings
-}
-
-func integerBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
-	id, expr := immutableBinding(stmt)
-	if !signedInteger(expr) {
-		return nil, nil
-	}
-	return id, expr
 }
 
 func immutableBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
@@ -71,7 +31,7 @@ func signedInteger(value ast.Expression) bool {
 	return ok && lit != nil
 }
 
-type integerEnvironment map[string]IntegerLocal
+type integerEnvironment map[string]integerLocal
 
 // Observe only after walking the RHS. Outside the straight-line subset we
 // cannot prove which names remain visible; leave subsequent sites to the
@@ -85,7 +45,7 @@ func (env integerEnvironment) after(stmt ast.Statement, owner Function) integerE
 	}
 	id, init := immutableBinding(stmt)
 	if _, call := init.(*ast.FunctionCall); call && id != nil {
-		env[id.Name] = IntegerLocal{}
+		env[id.Name] = integerLocal{}
 		return env
 	}
 	if id == nil || !signedInteger(init) {
@@ -93,36 +53,9 @@ func (env integerEnvironment) after(stmt ast.Statement, owner Function) integerE
 	}
 	if _, seen := env[id.Name]; seen || namedParameterIndex(owner.Parameters, id.Name) >= 0 {
 		// A duplicate must not reuse the old definition or introduce a new one.
-		env[id.Name] = IntegerLocal{}
+		env[id.Name] = integerLocal{}
 	} else {
-		env[id.Name] = IntegerLocal{id, init}
+		env[id.Name] = integerLocal{id, init}
 	}
 	return env
-}
-
-// IntegerLocalUse returns the bare positional use, not its initializer.
-func IntegerLocalUse(call *ast.FunctionCall, local *ast.Identifier) ast.Expression {
-	use := bareIntegerOperand(call)
-	if local == nil || parsedCallArgumentValueName(use) != local.Name {
-		return nil
-	}
-	return use
-}
-
-func bareIntegerOperand(call *ast.FunctionCall) ast.Expression {
-	if call == nil || call.ParameterTypes != nil || call.FunctionBlock != nil {
-		return nil
-	}
-	if _, ok := call.Function.(*ast.FunctionIdentifier); !ok {
-		return nil
-	}
-	args := call.Arguments
-	if args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 1 {
-		return nil
-	}
-	arg := args.Args.Args[0]
-	if arg == nil || arg.Spread {
-		return nil
-	}
-	return arg.Expr
 }

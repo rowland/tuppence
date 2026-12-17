@@ -1,6 +1,9 @@
 package ir
 
-import "reflect"
+import (
+	"crypto/sha256"
+	"reflect"
+)
 
 // Recheck the stored links against the completed snapshot. Syntax and the
 // original bytes are not available here; those belong to the source boundary.
@@ -27,6 +30,10 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 	if !ok || b.Owner != fn.ID || fn.GeneratedConstructor || !p.straightLineSignature(fn) {
 		return false
 	}
+	entry := decl.Scope == ScopeID(p.PrimaryModule) && decl.Name == "main"
+	if entry != (b.EntrySourceSHA256 != [sha256.Size]byte{}) {
+		return false
+	}
 	scope, found := p.functionBodyScope(fn.ID)
 	if !found {
 		scope = decl.Scope
@@ -35,6 +42,12 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 		return false
 	}
 	owner := fn.Origin.Primary
+	if b.UnsupportedCall.Valid() {
+		call, ok := p.Calls.Find(b.UnsupportedCall)
+		if !ok || call.Scope != b.Scope || call.Origin.Primary != b.Unsupported {
+			return false
+		}
+	}
 	if b.Unsupported != (Span{}) {
 		return b.Unsupported.Valid() && owner.contains(b.Unsupported) && b.Unsupported.Start < b.Unsupported.End && b.Result == 0 && len(b.Operations) == 0
 	}
