@@ -33,6 +33,14 @@ func run(args []string, stderr io.Writer) int {
 	typeOnly := flags.Bool("t", false, "stop after current semantic checks (partial coverage)")
 	flags.BoolVar(typeOnly, "type-check-only", false, "alias for -t")
 	codegenOnly := flags.Bool("c", false, "generate C source and stop (writes .tup/build/<module>/<module>.c)")
+	var destination string
+	flags.Func("o", "write executable to a file or existing directory", func(path string) error {
+		if path == "" {
+			return fmt.Errorf("empty executable path")
+		}
+		destination = path
+		return nil
+	})
 	target := ir.CompilationTarget{OS: runtime.GOOS, Architecture: runtime.GOARCH}
 	flags.Func("I", "add a module search directory (repeatable)", func(arg string) error {
 		dir, err := filepath.Abs(arg)
@@ -72,6 +80,10 @@ func run(args []string, stderr io.Writer) int {
 	}
 	if (*syntaxOnly && *typeOnly) || (*syntaxOnly && *codegenOnly) || (*typeOnly && *codegenOnly) {
 		fmt.Fprintln(stderr, "-s/-syntax-check-only, -t/-type-check-only, and -c are mutually exclusive")
+		return 2
+	}
+	if destination != "" && (*syntaxOnly || *typeOnly || *codegenOnly) {
+		fmt.Fprintln(stderr, "-o requires a native build; cannot combine with -s, -t or -c")
 		return 2
 	}
 	if flags.NArg() != 1 {
@@ -130,6 +142,9 @@ func run(args []string, stderr io.Writer) int {
 	if *codegenOnly {
 		return 0
 	}
-	// C generation is currently the last implemented pipeline stage.
+	if err := buildNative(name, destination, cSource, stderr); err != nil {
+		fmt.Fprintf(stderr, "native build: %v\n", err)
+		return 1
+	}
 	return 0
 }

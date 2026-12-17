@@ -46,7 +46,7 @@ func TestStageC(t *testing.T) {
 	}
 	write(app+".tup", "main = fx() _ { debug(43) }\n")
 	var stderr bytes.Buffer
-	if run([]string{"-prolog", "../lib/coremin", app}, &stderr) != 0 {
+	if run([]string{"-c", "-prolog", "../lib/coremin", app}, &stderr) != 0 {
 		t.Fatal(stderr.String())
 	}
 	for path, want := range map[string]string{alias: "unmarked", app + ".c": "handwritten"} {

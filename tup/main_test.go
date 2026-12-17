@@ -240,27 +240,6 @@ func TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger(t *testing.T) {
 	}
 }
 
-func TestDefaultPipelineGeneratesC(t *testing.T) {
-	d := t.TempDir()
-	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
-	for name, text := range map[string]string{
-		app + ".tup":  "main = fx() _ { debug(7) }",
-		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }",
-	} {
-		if err := os.WriteFile(name, []byte(text+"\n"), 0o600); err != nil {
-			t.Fatal(err)
-		}
-	}
-	var stderr bytes.Buffer
-	if code := run([]string{"-prolog", core, app}, &stderr); code != 0 {
-		t.Fatalf("default pipeline failed: code=%d stderr=%s", code, stderr.String())
-	}
-	if _, err := os.Stat(stagedC(app)); err != nil {
-		t.Fatalf("default pipeline did not generate C: %v", err)
-	}
-}
-
 func TestCodeGenerationRejectsIncompatibleMainResults(t *testing.T) {
 	for _, result := range []string{"((), ())", "error"} {
 		t.Run(result, func(t *testing.T) {

@@ -43,14 +43,32 @@ refuses symlinks in the staging path and replaces regular outputs regardless of
 contents, without modifying hard-linked copies. Unix hosts publish by atomic
 rename; other hosts remove and exclusively recreate the output.
 
-Without a stop flag, all implemented stages run, currently through C generation.
+Without a stop flag, `tup` also compiles and links with the host `cc` on
+`PATH` (C11, GCC/Clang-style flags). It passes the same generated C on stdin,
+so another build replacing the staged file cannot change this build's input.
+The compiler **does not run** the program.
+
+```sh
+./tup -prolog ../lib/coremin src/hello    # produces ./hello
+./hello                                  # runs it
+./tup -o bin/greeting -prolog ../lib/coremin src/hello
+```
+
+`-o` accepts a filename or an existing directory; parent directories must
+already exist. Leading `../` is allowed, but `dir/../file` is rejected to
+avoid silently bypassing a missing or linked directory. The default name is
+the primary module name (`.exe` added on
+Windows). The default directory is the working directory. `-o` cannot be
+combined with a stop flag. Use a trusted output directory outside `.tup`.
+The driver checks for symlinks and refuses ordinary text files; an existing
+native binary at the destination can be replaced. It links a private candidate
+beside the destination and publishes it only on success.
+
 The primary module must contain just `main = fx() _ { debug(42) }` or the
 same form with another signed integer literal. The result must be inferred
 (`_`), and the selected prolog must provide effectful `debug(Int) -> Nil`. `Int`
 must be backed by `internal.I64`. Additional declarations and unsupported
-bodies fail with a source-located diagnostic. The emitted C can be compiled
-separately; the `tup` command does not yet compile/link or run it, and no module
-initializers run. Semantic checks remain incomplete, so success does not
+bodies fail with a source-located diagnostic. No module initializers run. Semantic checks remain incomplete, so success does not
 establish that every function body is well typed. Use `-prolog path/to/module`
 to select a prolog, and repeatable `-no-prolog path/to/module` exclusions when
 compiling a prolog module itself. Prolog exports are installed after semantic

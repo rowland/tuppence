@@ -16,7 +16,8 @@ Provisional CLI policy (not language rules): host target, primary directory as
 program root, repeatable -I, explicit -prolog module path while bundled core
 still fails parsing. All modes require a loadable DAG. `-s` and `-t` can check a
 library without `main`; default compilation and `-c` run C generation and require
-the current supported primary-module entry point. Type checking still does not
+the current supported primary-module entry point. Default builds also link with
+host `cc`; `-o` selects a file or existing directory. Type checking still does not
 implicitly call `main` or establish a language-wide entry signature.
 
 Work top to bottom. For each item add a failing focused Go test, implement,

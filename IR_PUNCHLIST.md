@@ -102,9 +102,8 @@ A parser probe at `63b1a6d` accepted `main = fn() _ { print(42) }` via
 syntax acceptance and did not establish a `print` API. The current contract uses
 `main = fx() _ { debug(42) }`; selected prolog `debug(Int) -> Nil` is lowered to
 an integer-printing C helper, with `Int` backed by `internal.I64`. A test compiles
-and runs the emitted C and checks exact output. The `tup` driver currently stops
-after C generation by default; native compilation/execution is still a later
-pipeline stage.
+and runs the emitted C and checks exact output. The `tup` driver compiles and
+links by default but leaves execution to the caller.
 
 - [x] Establish the initial source/output contract: primary-module effectful
       `main`, compiler-supplied effectful `debug(Int) -> Nil`, signed I64-backed
@@ -114,8 +113,8 @@ pipeline stage.
 - [x] Reject unsupported bodies, extra primary declarations, wrong `Int` storage,
       wrong `debug` signature/result, non-integer arguments, and out-of-range
       integers; diagnostics fail before writing a new C output.
-- [ ] Add native compile/link and execution as default CLI stages after C
-      generation; keep `-c` stopping after the C source stage.
+- [x] Compile/link via host `cc` by default. Keep `-c` stopping after C
+      generation; test execution separately without running code during builds.
 - [x] Add an end-to-end integration test that compiles and runs generated C,
       asserts exact output and successful exit, and verifies unsupported inputs
       fail diagnostically without producing C. Keep parser, IR and runtime tests
@@ -164,13 +163,12 @@ C and assert exact output when the test toolchain is available.
       are rejected.
 - [x] Add `-s` and `-t` aliases (preserving the long flag names), verify their
       stopping boundaries, and keep `-c` codegen-only. Default runs all currently
-      implemented stages through C generation; the CLI does not compile or run
-      the emitted C yet.
+      implemented stages through native linking.
 - [x] Stage C under `.tup/build/<primary>/<primary>.c` in the primary module's
       directory. Exclude `.tup` paths from discovery. Replace disposable output
       without following links; preserve adjacent sources and hard-linked copies.
       Build caching is deferred indefinitely.
-- [ ] Place the eventual executable in the working directory unless the caller
+- [x] Place the executable in the working directory unless the caller
       specifies a destination. Keep it separate from compiler staging.
 - [ ] Emit multiple C source/header files with one-time include behavior; cover
       declarations/prototypes before implementations, including mutual recursion
@@ -178,7 +176,7 @@ C and assert exact output when the test toolchain is available.
 - [x] Add narrow integration coverage: `TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger`
       compiles/runs C for both signs, zero, leading-zero decimal, binary, octal,
       hexadecimal and both I64 limits. Linux tests check stdout flush failure.
-      The driver protects handwritten C and symlinks on output; `TestDefaultPipelineGeneratesC` checks the default
+      The driver protects handwritten C and symlinks on output; `TestNativeBuild` checks the default
       path. Rejections cover non-integer arguments, non-I64 `Int`, un-emitted
       primary declarations, non-Nil `debug` results, and signed I64 overflow and
       underflow. Driver tests cover `-s`, `-t`, `-c`, long aliases, stopping
