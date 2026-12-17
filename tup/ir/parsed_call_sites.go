@@ -208,6 +208,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if !origin.Valid() {
 			origin = fallbackOrigin
 		}
+		if ok && qualifier == "" && !genericBody && p.recordParameterCall(CallExpr{Scope: scope, Name: name, Origin: origin}, enclosing, node, site.result || site.direct) {
+			return
+		}
 		if call, diag, handled := p.contextualBracketCall(scope, origin, node, enclosing); handled {
 			if diag == nil && site.direct && call.Indexed != nil && !call.DeferredOwner.Valid() && !call.Curry {
 				if fn, found := p.Functions.Find(enclosing); found && fn.Result.Valid() && fn.Result != call.Indexed.Result {
@@ -238,7 +241,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
-		if !genericBody && p.recordRestCallback(head, node, enclosing) {
+		if !genericBody && (p.recordCallableArguments(head, node, enclosing) || p.recordRestCallback(head, node, enclosing)) {
 			return
 		}
 		if !genericBody && p.recordArrayCall(head, site, enclosing) {
@@ -264,10 +267,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				return
 			}
 			// Do not report an unsupported parent for an already diagnosed argument.
-			for _, d := range p.Diagnostics {
-				if d.Severity == SeverityError && origin.Primary != d.Origin.Primary && origin.Primary.contains(d.Origin.Primary) {
-					return
-				}
+			if p.diagnosedChild(origin) {
+				return
 			}
 			if !site.bracketOverload && genericBody {
 				return
@@ -447,6 +448,15 @@ func walkParsedArguments(args *ast.FunctionArguments, visit func(parsedCallSite)
 			}
 		}
 	}
+}
+
+func (p IndexedProgram) diagnosedChild(origin Origin) bool {
+	for _, d := range p.Diagnostics {
+		if d.Severity == SeverityError && origin.Primary != d.Origin.Primary && origin.Primary.contains(d.Origin.Primary) {
+			return true
+		}
+	}
+	return false
 }
 
 func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {

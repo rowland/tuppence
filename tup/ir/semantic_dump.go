@@ -320,6 +320,9 @@ func (p IndexedProgram) Dump() string {
 		if call.Constructed.Valid() {
 			fmt.Fprintf(&out, " constructed=%d", call.Constructed)
 		}
+		if c := call.Indirect; c != nil {
+			fmt.Fprintf(&out, "  parameter_call owner=%d slot=%d type=%d result=%d\n", c.Owner, c.Position, c.Type, c.Result)
+		}
 		if c := call.Indexed; c != nil {
 			fmt.Fprintf(&out, "  indexed_call owner=%d array=%d key=%s element=%d result=%d\n", c.Owner, c.Array, c.Key, c.Element, c.Result)
 		}

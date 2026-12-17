@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+run = fn(f: fn(a: Int) Int, x: Int) Int { f(b: x) }
+# => main.tup:2:43: error[CALLABLE_ARGUMENTS]: arguments do not match the callable parameter signature

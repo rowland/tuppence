@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+double = fn(x: Int) Int { x * 2 }
+result = fn(double: Int) Int { apply(3, double) }
+# => main.tup:5:32: error[CALLABLE_REFERENCE]: expected a unique compatible function reference

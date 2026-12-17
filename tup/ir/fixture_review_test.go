@@ -565,6 +565,14 @@ func (r reviewFile) annotate() {
 			args = append(args, text)
 		}
 		name := callLabel(c)
+		if callee := c.Indirect; callee != nil {
+			text := "invoke parameter " + name + "(" + strings.Join(args, ", ") + ") -> " + r.typ(callee.Result)
+			if step := nested[c.ID]; step != "" {
+				text = step + ": " + text
+			}
+			r.note(c.Origin.Primary, text)
+			continue
+		}
 		if idx := c.Indexed; idx != nil {
 			key := idx.Key
 			if idx.KeyArgument.Type.Valid() {

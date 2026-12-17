@@ -64,10 +64,11 @@ func (a CallArgument) Valid() bool {
 
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
-	Shorthand     bool           // Source used T(...) for a resolved T.new invocation.
-	Constructed   TypeID         // Applied type head, distinct from function overload selectors.
-	Indexed       *IndexedCallee // invoke the function value at Name[Key], not Name
-	DeferredOwner FunctionID     // selector is a type parameter awaiting specialization
+	Indirect      *ParameterCallee // Call through a lexical parameter, never a named declaration.
+	Shorthand     bool             // Source used T(...) for a resolved T.new invocation.
+	Constructed   TypeID           // Applied type head, distinct from function overload selectors.
+	Indexed       *IndexedCallee   // invoke the function value at Name[Key], not Name
+	DeferredOwner FunctionID       // selector is a type parameter awaiting specialization
 	ID            ExprID
 	Scope         ScopeID
 	Callee        ExprID
@@ -92,6 +93,9 @@ func (c CallExpr) Valid() bool {
 		return false
 	}
 	if c.Shorthand && (c.Name != "new" || c.Qualifier == "" || c.Constructed.Valid() || c.Callee.Valid() || c.Indexed != nil || len(c.SelectorTypes) > 0) {
+		return false
+	}
+	if v := c.Indirect; v != nil && (!v.Owner.Valid() || v.Position < 0 || !v.Type.Valid() || !v.Result.Valid() || c.Callee.Valid() || c.Shorthand || c.Qualifier != "" || c.Indexed != nil || c.DeferredOwner.Valid() || c.Constructed.Valid() || len(c.SelectorTypes) != 0 || c.Curry) {
 		return false
 	}
 	if !c.validSelectorRest() || c.Callee == c.ID {

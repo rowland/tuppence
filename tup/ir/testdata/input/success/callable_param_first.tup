@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+double = fn(x: Int) Int { x * 2 }
+apply = fn(f: fn(Int) Int, x: Int) Int { f(x) }
+result = fn(x: Int) Int { apply(double, x) }

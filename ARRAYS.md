@@ -156,7 +156,8 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
   and references to enclosing parameters. Preserve the selected providers.
 - [ ] Move trailing callable arguments to shared generic closure checking
   (see `IR_PUNCHLIST.md`); keep `for` bodies on the loop path.
-- [ ] Check block statements, local captures, indirect calls,
+- [x] Check direct references and indirect invocation of concrete callable parameters.
+- [ ] Check block statements, local captures,
   generic and inferred-export rest signatures, and lower pack storage in B.
 - [ ] B. Lower initialization to storage plans by managedness, constant data and
   exits. Test early returns at each slot and in loops before enabling reuse.

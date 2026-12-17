@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+run = fn(f: fn() Int) Int { f() }
+answer = fn() Int { 42 }
+result = fn() Int { run(answer) }

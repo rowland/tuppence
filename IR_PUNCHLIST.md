@@ -288,9 +288,12 @@ linked design/audit before choosing an answer.
 - [ ] Compare equivalent named and trailing functions, including a rejected
   operation, a captured snapshot, and an early return. Test both nesting
   orders of loop and closure: only the function establishes a return target.
-- [ ] Check invocation of a callback parameter, block statements and captures
-  of local bindings through the shared function path.
-  Cover nested calls, constructor callbacks and partial application.
+- [x] Check concrete callable parameter invocation, explicit references and
+  nested calls (`callable_param_*`, `TestParameterCallPlans`).
+- [ ] Extend to open generic signatures, inferred exports, block statements
+  and captures of locals through the shared function path. Cover constructor
+  callbacks and partial application. Migrate `callable_param_block_pending`
+  to a positive fixture when implicit closure input is implemented.
 - [ ] Check generic and inferred-result exports,
   and extend packed binding handling beyond direct argument references.
   Keep semantic plans distinct from runtime pack allocation and cleanup.

@@ -130,7 +130,7 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 	}
 	seen := make(map[ExprID]struct{}, len(p.Calls))
 	for _, call := range p.Calls {
-		if !call.Valid() || call.Indexed != nil || call.DeferredOwner.Valid() {
+		if !call.Valid() || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() {
 			continue
 		}
 		if _, exists := seen[call.ID]; exists {

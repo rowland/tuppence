@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+mul = fn(a: Int, b: Int) Int { internal.mul(a.0, b.0) }
+double = fn(x: Int) Int { x * 2 }
+compose = fn(f: fn(Int) Int, g: fn(Int) Int, x: Int) Int { f(g(x)) }
+result = fn(x: Int) Int { compose(double, double, x) }

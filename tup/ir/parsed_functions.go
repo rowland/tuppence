@@ -572,8 +572,8 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					continue
 				}
 				spec, ok := parsedFunctionTypeSpec(node, scope, files)
-				if callback, isFn := node.(*ast.FunctionType); isFn && len(candidate.parameters) > 0 && candidate.parameters[len(candidate.parameters)-1].rest {
-					spec, ok = restCallbackSpec(callback, scope, files, candidate.function.Origin)
+				if callback, isFn := node.(*ast.FunctionType); isFn && !candidate.function.Generic {
+					spec, ok = inlineCallableSpec(callback, scope, files, candidate.function.Origin)
 				}
 				if !ok {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
@@ -980,7 +980,7 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 	if signature == nil {
 		return false
 	}
-	for i, parameter := range signature.Parameters {
+	for _, parameter := range signature.Parameters {
 		switch parameter.(type) {
 		case *ast.RestParameter, *ast.LabeledRestParameter:
 			if signature.InferredReturn {
@@ -991,8 +991,11 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 		if _, ok := node.(*ast.IntegerLiteral); ok && name != "" {
 			continue
 		}
-		if cb, ok := node.(*ast.FunctionType); ok && i > 0 && isRestFormal(signature.Parameters[i-1]) {
-			if _, valid := restCallbackSpec(cb, scope, files, Origin{}); !valid {
+		if cb, ok := node.(*ast.FunctionType); ok {
+			if signature.InferredReturn {
+				return true
+			}
+			if _, valid := inlineCallableSpec(cb, scope, files, Origin{}); !valid {
 				return true
 			}
 			continue

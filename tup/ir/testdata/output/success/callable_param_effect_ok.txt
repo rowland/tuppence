@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+run = fx(f: fx(Int) Int, x: Int) Int { f(x) }
+# => invoke parameter f(Int) -> Int
+noise = fx(x: Int) Int { x }
+result = fx(x: Int) Int { run(noise, x) }
+# => run(noise: fx(Int) Int, Int) -> Int

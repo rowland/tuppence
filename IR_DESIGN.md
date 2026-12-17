@@ -432,6 +432,14 @@ RHS binding is rejected with the same diagnostic.
 
 Function selections such as `(pick: take, drop) = import("lib")` bind each
 name to its complete exported overload set after all module signature batches.
+A concrete callable parameter may have a named or inline signature. Contextualize
+bare function references after mapping labels and positions, so the expected
+signature selects a declaration even when the reference is overloaded.
+`CallExpr.Indirect` identifies an invocation through the enclosing function and
+formal slot, not a direct overload. `ResolveParameterCall` checks that identity,
+scope, signature and effects, then shares direct call argument planning. A
+nested invocation retains its producer edge. This does not emit a runtime call.
+
 A rest formal retains its element type and a distinct rest marker.
 If one required callable follows it, reserve the final positional argument
 or bind the callback by label. Never count the callable in the pack. Named

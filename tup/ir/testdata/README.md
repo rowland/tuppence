@@ -106,6 +106,15 @@ line identifies the winning declaration. See [required prefix](output/success/re
 [export](output/success/rest_overlap_export.txt), [body argument](output/success/rest_overlap_body.txt),
 [wrong element](output/error/rest_overlap_bad.txt) and [unresolved tie](output/error/rest_overlap_tie.txt).
 
+## Ordinary callable parameters
+
+[Passing a function](output/success/callable_param_apply.txt) selects a declaration;
+[invoking a parameter](output/success/callable_param_shadow.txt) bypasses named overloads.
+Compare [composition](output/success/callable_param_compose.txt),
+[label order](output/success/callable_param_export.txt) and
+[effect rejection](output/error/callable_param_effect.txt). The numbered steps
+show a producer and its consumer, not repeated execution.
+
 ## Callable after rest
 
 Compare [typed and labeled arguments](output/success/rest_tail_formal.txt),

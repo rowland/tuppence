@@ -1,0 +1,2 @@
+Int = type(internal.I64)
+run = fn(f: fx(Int) Int, x: Int) Int { f(x) }

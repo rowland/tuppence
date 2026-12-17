@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+Other = type()
+run = fn(f: fn(Int) Other, x: Int) Int { f(x) }
+# => main.tup:3:42: error[CALLABLE_RESULT]: callable result does not match the enclosing function result

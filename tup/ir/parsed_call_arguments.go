@@ -181,6 +181,16 @@ func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin
 	if o := parsedFunctionOriginNode(node, p.SourceFiles); o.Valid() {
 		exprOrigin = o
 	}
+	// A callable argument may depend on its expected signature. Reuse the
+	// checked child instead of trying to resolve its bare references again.
+	if a, ok := p.nestedArrayArgument(scope, node); ok && a.FromCall.Valid() {
+		return a, true
+	}
+	if qualifier == "" {
+		if _, ok := p.parameterCallee(enclosing, name); ok {
+			return CallArgument{}, false
+		}
+	}
 	arguments, curry, argsOK := p.parsedCallArgumentsFromAST(scope, exprOrigin, node.Arguments, enclosing)
 	if !argsOK || curry {
 		return CallArgument{}, false

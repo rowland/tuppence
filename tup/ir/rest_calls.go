@@ -100,12 +100,7 @@ func (p *IndexedProgram) prepareRestLiterals(call CallExpr) {
 		if _, visible := p.callVisibilityDistance(call, d); !visible {
 			continue
 		}
-		mapCallArgumentSlots(call, fn.Parameters, func(a CallArgument, i int) bool {
-			if a.Literal.Valid() {
-				trial.ensureStorageConstructor(fn.Parameters[i].Type)
-			}
-			return true
-		})
+		trial.provideCallLiterals(call, fn.Parameters)
 	}
 	if len(trial.FindCallCandidatesWithResolution(call).Functions) == 1 {
 		*p = trial

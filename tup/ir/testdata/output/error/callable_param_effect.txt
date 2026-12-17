@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+run = fn(f: fx(Int) Int, x: Int) Int { f(x) }
+# => main.tup:2:40: error[CALLABLE_EFFECT]: a pure function cannot invoke an effectful parameter

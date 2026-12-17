@@ -742,6 +742,11 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 		}
+		if call.Indirect != nil {
+			if _, ok := p.ResolveParameterCall(call); !ok {
+				return false
+			}
+		}
 		if c := call.Indexed; c != nil {
 			if call.Callee.Valid() || call.DeferredOwner.Valid() && c.Owner != call.DeferredOwner || !call.DeferredOwner.Valid() && len(call.SelectorTypes) != 0 || call.Qualifier != "" || p.checkIndexedCall(call) != nil {
 				return false

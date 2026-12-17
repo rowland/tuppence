@@ -11,7 +11,7 @@ func sameCallback(a, b *CallableSignature) bool {
 }
 
 // Collect all references before resolving any part of the signature.
-func restCallbackSpec(fn *ast.FunctionType, scope ScopeID, files SourceFileTable, origin Origin) (pendingFunctionType, bool) {
+func inlineCallableSpec(fn *ast.FunctionType, scope ScopeID, files SourceFileTable, origin Origin) (pendingFunctionType, bool) {
 	if fn == nil || fn.ReturnType == nil {
 		return pendingFunctionType{}, false
 	}
@@ -116,32 +116,17 @@ func callbackBinders(block *ast.FunctionBlock) ([]string, bool) {
 	return names, true
 }
 
-// Contextualize a reference or trailing block against visible signatures.
-// Commit only a unique interpretation; ordinary overload ranking still
-// decides between functions accepting that same callable type.
+// Transitional projection/expression path for trailing blocks only.
 func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCall, owner FunctionID) bool {
-	if !p.visibleRest(head) {
+	block := node.FunctionBlock
+	if block == nil || !p.visibleRest(head) {
 		return false
 	}
-	var ref string
-	block := node.FunctionBlock
-	if block != nil && (block.Body == nil || len(block.Body.Statements) != 0 || block.Body.Expression == nil) {
+	if block.Body == nil || len(block.Body.Statements) != 0 || block.Body.Expression == nil {
 		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, "REST_BLOCK_BODY_UNSUPPORTED", "expected a single expression in the trailing block"))
 		return true
 	}
-	args, curry, ok := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
-		a, ok := p.parsedCallArgumentFromExpression(head.Scope, head.Origin, expr, owner)
-		if !ok && block == nil && ref == "" {
-			ref = parsedBareName(expr)
-			if ref != "" {
-				return CallArgument{}, true
-			}
-		}
-		return a, ok
-	})
-	if block == nil && (ref == "" || !ok || len(args) == 0 || args[len(args)-1].Valid()) {
-		return false
-	}
+	args, curry, ok := p.parsedCallArgumentsFromAST(head.Scope, head.Origin, node.Arguments, owner)
 	fail := func() bool {
 		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(head.Origin, "REST_CALLBACK_MISMATCH", "arguments do not match a rest overload with a final callable"))
 		return true
@@ -153,18 +138,15 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 		p.Diagnostics = append(p.Diagnostics, *d)
 		return true
 	}
-	var names []string
 	var projection int
-	if block != nil {
-		names, ok = callbackBinders(block)
-		if !ok {
-			return fail()
-		}
-		if result := parsedBareName(block.Body.Expression); result != "_" {
-			projection = slices.Index(names, result) + 1
-		}
-		args = append(args, CallArgument{})
+	names, ok := callbackBinders(block)
+	if !ok {
+		return fail()
 	}
+	if result := parsedBareName(block.Body.Expression); result != "_" {
+		projection = slices.Index(names, result) + 1
+	}
+	args = append(args, CallArgument{})
 	var winner *IndexedProgram
 	var target TypeID
 	var checkedBody, failedBody bool
@@ -182,21 +164,17 @@ func (p *IndexedProgram) recordRestCallback(head CallExpr, node *ast.FunctionCal
 			continue
 		}
 		trial := p.constructorProbe()
-		cb := &CallbackValue{Name: ref}
-		if block != nil {
-			if len(names) != len(typ.Callable.Parameters) {
+		cb := &CallbackValue{}
+		if len(names) != len(typ.Callable.Parameters) {
+			continue
+		}
+		cb.Projection = projection
+		if projection == 0 {
+			cb.Expression = trial.callbackExpression(head, owner, names, block.Body.Expression, typ.Callable)
+			if cb.Expression == nil {
+				failedBody = true
 				continue
 			}
-			cb.Projection = projection
-			if projection == 0 {
-				cb.Expression = trial.callbackExpression(head, owner, names, block.Body.Expression, typ.Callable)
-				if cb.Expression == nil {
-					failedBody = true
-					continue
-				}
-			}
-		} else {
-			cb.Function = p.callbackFunction(head.Scope, ref, typ.Callable)
 		}
 		call := head
 		call.Arguments = slices.Clone(args)
