@@ -8,4 +8,4 @@ Pair = [2]Small
 Triple = [3]Small
 sample = fn() ([]Small | []Medium) { [1, 128] }
 # => result: []Small | []Medium
-# => return []Medium
+# => return []Medium; bulk scalar data

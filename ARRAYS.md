@@ -162,8 +162,13 @@ the visible range. See IR_OWNERSHIP.md for the prepare/write distinction.
 - [x] Check dynamic single-element `<<`/`>>` in guarded generic bodies
   (`format_array_*`). `format_int` uses two checked `String([]Byte)`
   constructions and a backward copy. No storage policy is implied.
-- [ ] B. Lower initialization to storage plans by managedness, constant data and
-  exits. Test early returns at each slot and in loops before enabling reuse.
+- [x] B1. Plan direct return initializers by element representation and source
+  (`PlanArrayReturn`, `array_storage_*`). Bind logical counts with a supplied
+  dynamic limit. Test publication and abandoned prefixes at every slot in
+  `TestArrayStorage`. These are plan queries, not emitted cleanup or allocation.
+- [ ] B2. Plan local producers once across aliases and snapshots. Then cover
+  nested initializers, arguments, guards and rest packs. Exercise actual early
+  exits in loops before enabling reuse.
 - [ ] C. Backing ownership, static data, views, layout decisions and C emission.
   Exercise alias retention, element destruction and overflow under sanitizers.
 - [ ] D. Core length, indexing, with, shifts, slices, concatenation, reverse,

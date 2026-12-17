@@ -14,5 +14,5 @@ sample = fn(a: Bool, b: Bool) _ {
     if b { return Triple[3] }
     # => return [3]Small; fill 3 from one evaluation
     Small[4, 5]
-    # => return []Small
+    # => return []Small; bulk scalar data
 }

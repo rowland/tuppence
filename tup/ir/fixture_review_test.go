@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/array_storage_values":    {"bulk scalar data", "ordered stores; drop completed prefix", "fill 4 from one evaluation; repeat", "literal byte data", "empty; no stores"},
 		"success/array_apply_chain":       {"step 1: keep[Small]([]Small)", "step 2: keep[Small](step 1)", "inspect(step 2)"},
 		"success/array_call_mut_snapshot": {"inspect([2]Small from line 9)", "inspect([2]Small from line 11)", "return [2]Small; value from line 9"},
 		"error/array_declared_ambiguous":  {"{ [1] }\n# => main.tup:9:37: error[ARRAY_RESULT_AMBIGUOUS]"},
@@ -524,7 +525,14 @@ func (r reviewFile) annotate() {
 			if site.Start < at.Start || r.line(site.Start) < r.endLine(at) {
 				site.Start = r.tailPos(at)
 			}
-			r.note(site, tail+r.init(fn.BodyArray, fn.arrayTailType()))
+			text := tail + r.init(fn.BodyArray, fn.arrayTailType())
+			if plan, ok := r.PlanArrayReturn(fn.ID); ok {
+				text += "; " + map[ArrayBuild]string{ArrayEmpty: "empty; no stores", ArrayReserve: "reserve once", ArrayBulkScalar: "bulk scalar data", ArrayLiteralBytes: "literal byte data", ArrayStores: "ordered stores", ArrayRepeat: "repeat", ArrayGenerate: "indexed stores"}[plan.Build]
+				if plan.DropPrefix {
+					text += "; drop completed prefix on failure"
+				}
+			}
+			r.note(site, text)
 		case fn.ReturnedArray != 0, fn.ArrayTailParameter != "":
 			site := at
 			site.Start = r.tailPos(at)

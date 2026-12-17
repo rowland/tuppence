@@ -10,4 +10,4 @@ Choices = Pair | Triple
 # => alternatives: [2]Small | [3]Small
 sample = fn() Choices { Triple[1] }
 # => result: [2]Small | [3]Small
-# => return [3]Small; fill 3 from one evaluation
+# => return [3]Small; fill 3 from one evaluation; repeat

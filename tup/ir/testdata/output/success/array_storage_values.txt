@@ -1,0 +1,17 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+# => String: []Byte
+
+table = fn() []Int { [4, 9, 4] }
+# => return []Int; bulk scalar data
+ordered = fn(x: Int) []Int { [x, 2, x] }
+# => return []Int; ordered stores
+empty = fn() []String { [] }
+# => return []String; empty; no stores
+repeat = fn(value: String) [4]String { [4]String[value] }
+# => return [4]String; fill 4 from one evaluation; repeat; drop completed prefix on failure
+labels = fn() []String { ["a", "b"] }
+# => return []String; literal byte data; drop completed prefix on failure
+values = fn(a: String, b: String) []String { [a, b, a] }
+# => return []String; ordered stores; drop completed prefix on failure

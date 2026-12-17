@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+String = type([]Byte)
+Indices = [8]Int
+Labels = [4]String
+
+reserve = fn(n: Int) []String { array(String, n) }
+indices = fn(n: Int) []Int { array(Int, n) { it } }
+fixed = fn() Indices { Indices { it } }
+labels = fn(n: Int, x: String) []String { array(String, n) { x } }
+repeat = fn(x: String) Labels { Labels { x } }

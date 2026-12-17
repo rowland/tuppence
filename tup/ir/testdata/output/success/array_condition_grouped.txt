@@ -6,5 +6,5 @@ sample = fn(a: Bool, b: Bool, c: Bool) []Int {
     # => guard: (!(a || b) && c)
     # => return []Int
     return []
-    # => return []Int
+    # => return []Int; empty; no stores
 }

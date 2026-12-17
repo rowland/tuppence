@@ -14,5 +14,5 @@ sample = fn(a: Bool, b: Bool, xs: []Small, ys: []Small) _ {
     if b { return ys }
     # => return []Small
     Int[4]
-    # => return []Int
+    # => return []Int; bulk scalar data
 }

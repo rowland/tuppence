@@ -8,4 +8,4 @@ Pair = [2]Small
 Triple = [3]Small
 sample = fn(n: Int) (Pair | []Small) { array(Small, n) }
 # => result: [2]Small | []Small
-# => return []Small; reserve only, length 0
+# => return []Small; reserve only, length 0; reserve once

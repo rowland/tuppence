@@ -9,5 +9,5 @@ sample = fn(first: Bool, second: Bool) []Small {
     if second { return [2] }
     # => return []Small
     return [3]
-    # => return []Small
+    # => return []Small; bulk scalar data
 }

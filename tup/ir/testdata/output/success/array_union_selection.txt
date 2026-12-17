@@ -7,6 +7,6 @@ Defaultable = Wide | Int
 # => alternatives: Wide | Int
 
 unique = fn() []Choice { [-129, 256] }
-# => return [](Small | Wide); elements: Wide, Wide
+# => return [](Small | Wide); elements: Wide, Wide; ordered stores; drop completed prefix on failure
 defaulted = fn(x: Wide) []Defaultable { [x, 1] }
-# => return [](Wide | Int); elements: Wide, Int
+# => return [](Wide | Int); elements: Wide, Int; ordered stores; drop completed prefix on failure

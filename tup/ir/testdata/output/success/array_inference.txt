@@ -8,9 +8,9 @@ String = type([]Byte)
 
 inferred = fn(x: Small) _ { [x, 1, 2] }
 # => result: [](Small | Int)
-# => return [](Small | Int); elements: Small, Int, Int
+# => return [](Small | Int); elements: Small, Int, Int; ordered stores; drop completed prefix on failure
 contextual = fn(x: Small) []Small { [x, 1, 2] }
-# => return []Small
+# => return []Small; ordered stores
 mixed = fn() _ { [1, "x", 123.456, (foo: "foo", bar: "bar")] }
 # => result: [](Int | String | Float | (foo: String, bar: String))
-# => return [](Int | String | Float | (foo: String, bar: String)); elements: Int, String, Float, (foo: String, bar: String)
+# => return [](Int | String | Float | (foo: String, bar: String)); elements: Int, String, Float, (foo: String, bar: String); ordered stores; drop completed prefix on failure

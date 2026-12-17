@@ -12,12 +12,12 @@ sample = fn(stop: Bool) _ {
     if stop { return Int[1] }
     # => return []Int
     Small[2]
-    # => return []Small
+    # => return []Small; bulk scalar data
 }
 reverse = fn(stop: Bool) _ {
     # => result: []Int | []Small
     if stop { return Small[2] }
     # => return []Small
     Int[1]
-    # => return []Int
+    # => return []Int; bulk scalar data
 }

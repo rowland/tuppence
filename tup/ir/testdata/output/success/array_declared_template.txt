@@ -12,5 +12,5 @@ sample = fn(stop: Bool) ([]Small | []Medium) {
     if stop { return seed }
     # => return []Medium
     seed
-    # => return []Medium
+    # => return []Medium; bulk scalar data
 }

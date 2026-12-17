@@ -7,5 +7,5 @@ sample = fn(stop: Bool, n: Int) []Int {
     if stop { return array(Int, n) { it } }
     # => return []Int; generate per index
     return []
-    # => return []Int
+    # => return []Int; empty; no stores
 }

@@ -7,5 +7,5 @@ sample = fn(stop: Bool, xs: []Small) []Small {
     if stop { return xs }
     # => return []Small
     return []
-    # => return []Small
+    # => return []Small; empty; no stores
 }

@@ -13,5 +13,5 @@ sample = fn(a: Bool, b: Bool, x: Small) []Small {
         # => return []Small; value from line 8
     }
     return []
-    # => return []Small
+    # => return []Small; empty; no stores
 }

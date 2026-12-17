@@ -8,5 +8,5 @@ sample = fn(stop: Bool) []Small {
     if stop { return seed }
     # => return []Small
     seed
-    # => return []Small
+    # => return []Small; bulk scalar data
 }
