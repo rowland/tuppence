@@ -75,20 +75,20 @@ main = fx() _ {
 }
 ```
 
-Direct output calls can follow a block of immutable integer bindings:
+Direct output calls can be interleaved with immutable integer bindings:
 
 ```tuppence
 main = fx() _ {
     x = 42
-    y = -17
     debug(x)
+    y = -17
     debug(y)
     debug(x)
 }
 ```
 
 Each call takes one positional signed 64-bit integer literal or a reference
-to a leading binding. Each binding must have a distinct name and be used.
+to an earlier binding. Each binding must have a distinct name and be used.
 The example prints `42`, `-17`, then `42`, without separate C storage for
 the bindings. Calls run in source order and stop on a reported output error. Additional declarations and
 unsupported bodies fail with a source-located diagnostic. No module

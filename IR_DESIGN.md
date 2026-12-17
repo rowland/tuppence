@@ -814,53 +814,43 @@ are removed. Publish only shapes on which the surviving rows agree. An empty
 set yields a conflict, not a fallback to a default or a less visible candidate.
 This is pairwise consistency, not exhaustive search over cyclic constraints.
 
-### Checked straight-line bodies (proposed contract)
+### Checked straight-line bodies
 
-`Graph.Check` compiles parsed modules, then formats the snapshot's diagnostics.
-Signature collection precedes local value checking. `collectBodyCalls` visits
-statements before the block's terminal expression. For this subset, extend the
-local value environment only after visiting the initializer. Call discovery
-already keeps a bare operand and its integer definition separate during this
-walk; the snapshot retains the call and literal origins, not a body or a
-persistent use-to-definition link.
+`Function.StraightLine` is an optional `*CheckedBody`, not an index into a
+global schedule. `collectBodyCalls` visits statements and then the terminal
+expression, observing each initializer before introducing its binding.
+`publishCheckedBodies` uses the recorded call's `ExprID`, the overload pass's
+selection and `ResolveCallPlan`. `CallTable` also contains unrelated calls;
+neither row order nor source containment establishes execution order.
 
-The proposed builder should retain the `CallTable` `ExprID` when
-`recordParsedCallSiteExpression` records each direct call. Table order also
-includes nested calls, constructor sites and other functions; it is not an
-execution schedule. Reuse the recorded-call overload pass's
-`FindCallCandidatesWithResolution` result for selection and `ResolveCallPlan`
-for source-ordered adaptations.
+- **Absent:** this analysis did not attempt an eligible body or withheld it
+  after an error. Recorded calls can survive independently.
+- **Unsupported:** an attempted entry or eligible non-entry direct-call body
+  retains an `Unsupported` span locating rejection;
+  `UnsupportedCall`, when present, is diagnostic only. Operations are cleared
+  and `Result` is zero. `-t` can succeed without an executable entry.
+- **Complete:** `Owner` and `Scope` identify the ordered operations. Positions
+  are one-based; `CheckedBody.Result` points to the terminal operation, while
+  `BodyOperation.Result` is a type ID. Entry eligibility is a separate check.
 
-One `FunctionID` owns one authoritative ordered sequence, including a distinct
-terminal result. A definition's position within its owner identifies it;
-record name, scope, definition origin and exact signed template separately
-from each operand's use origin and link. These are not module `BindingTable`
-versions or `ExpressionTable` reference expressions. Instantiation at a use
-does not allocate storage. A call operation retains its selected function
-(hence its declaration), scope, plan, effect and result. Keep repeated
-occurrences even when these facts agree. No body attempted, unsupported or
-incomplete analysis, and a fully checked sequence are distinct states. Only
-the last can drive emission. Partial call discovery remains useful for
-unrelated library code.
+An immutable integer definition keeps its name, definition span, RHS origin
+and exact signed template. Each `BodyUse` keeps its own origin and links to
+an earlier definition or a formal position (neither for an inline integer).
+Instantiation does not allocate a C local or a module binding version. Calls
+retain source-ordered arguments, formal mapping, adaptations, selected function,
+result and effect. Check pure callers against selected effects before looking
+for unused bindings or discarded pure statements. A terminal result is used;
+an unused assignment of an effectful result is still an unused binding.
+This does not establish general computed-local or nested-call checking.
+Repeated effects remain distinct; pure-call sharing is deferred.
 
-Validate links, origins, order and plans against the complete snapshot;
-check syntax and original bytes at the source boundary, not in C. Replace
-`LowerPrimaryMain`'s prefix recognition and positional matching against
-filtered calls with eligibility checks and translation of checked operations
-to `MainStep`s. `cgen.EmitPrimaryMain` already consumes just those steps,
-preserving early failure and final flush. Array locals and guard joins still
-depend on the statement prefix and forward inference passes; `ScalarStatement`
-and array cleanup plans retain their own branch and lifetime ordering. None
-is reconstructed from this sequence or scheduled by global call order.
-
-**Reproduction:** At `c5f06fb`, `TestInterleavedIntegerLocals/interleaved`
-using `tup/compiler/testdata/prolog/local_interleaved.tup` reached `Graph.Check`
-with a structurally valid snapshot but `PARSED_CALL_ARGS_UNSUPPORTED` at
-3:5, 5:5 and 6:5. The bindings-first reverse-use control passed. With
-incremental discovery, `go run . -t compiler/testdata/prolog/local_interleaved`
-from `tup/` succeeds and the three I64 plans carry 42, -17, 42 in order.
-`-c` still reports `CGEN_UNSUPPORTED` at 2:9. These are semantic checks,
-not execution evidence.
+Snapshot validation checks ownership, order, links, origins and plan agreement.
+`LowerPrimaryMain` checks the entry contract, source digest and AST correspondence
+and requires the selected prolog output intrinsic and an I64-compatible operand.
+It translates the checked calls to `MainStep`s; the AST is not the schedule.
+`cgen.EmitPrimaryMain` consumes those steps with early failure and final flush.
+Array locals, guards, `ScalarStatement` and cleanup retain their own planning.
+See the [stage matrix](BODY_FOUNDATION.md#milestone-4--switch-the-backend-boundary-and-prove-composition).
 
 ## 7. Call resolution and generic elaboration
 

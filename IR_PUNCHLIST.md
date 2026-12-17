@@ -1,7 +1,10 @@
 # IR implementation punch list
 
-- [ ] [Straight-line function bodies: project and acceptance checklist](BODY_FOUNDATION.md).
-  Replace entry-specific body recognition with checked operations before widening C support.
+- [x] Publish ordered `Function.StraightLine` operations, use links and selected plans
+  (`TestCheckedBodyPublication`, `tup/ir/testdata/snapshot/success/checked_body.txt`).
+  Partial discovery is not a body; an unsupported entry has no executable prefix.
+- [x] [Hand back checked bodies](BODY_FOUNDATION.md#handback-gate) after status
+  and corruption tests. General effect analysis and pure-call sharing remain separate work.
 
 This is the implementation checklist for the intermediate representation described in
 [IR_DESIGN.md](IR_DESIGN.md) and [IR_OWNERSHIP.md](IR_OWNERSHIP.md). It is ordered by
@@ -181,10 +184,10 @@ C and assert exact output when the test toolchain is available.
       to a C `printf` helper; the eventual IO library remains separate.
 - [x] Generate C for a primary module containing only one zero-argument,
       effectful `main` with inferred result (`_`) containing one or more positional
-      signed-I64 `debug` calls accepting literals or references to distinct leading
-      immutable integer literals. Reject unused bindings in entry lowering.
-      Match each call statement and the final
-      expression to checked calls in source order. Stop on output failure and
+      signed-I64 `debug` calls accepting literals or references to earlier distinct
+      immutable integer bindings. Allow interleaving. Diagnose unused bindings
+      during semantic checking of complete bodies. Translate checked operations
+      in order, including the terminal call. Stop on output failure and
       reject unsupported statements before staging C. The C wrapper calls the lowered
       Tuppence main. Other primary declarations and unsupported bodies fail with
       source-located `CGEN_UNSUPPORTED`; malformed intrinsic signatures fail
