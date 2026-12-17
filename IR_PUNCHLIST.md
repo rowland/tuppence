@@ -279,9 +279,12 @@ linked design/audit before choosing an answer.
   generic functions. Reuse ordinary body checking and specialization instead
   of expanding `CallbackExpression`. Retire the projection and expression
   paths once `rest_tail_*` and `rest_expr_*` pass through shared checking.
-- [ ] Bind implicit `it` during closure inference. Compare scalar, single tuple,
-  and multiple parameters with explicit binders. Test projection bounds,
-  ambiguous signatures, and branch-local `it` shadowing the closure argument.
+- [ ] Bind `it` with and without explicit closure parameters. Test empty,
+  scalar, tuple, array and multiple inputs. Use `examples/functions.tup`'s
+  `people.each()` cases: one `Person`, positional or named destructuring,
+  renaming and ignored fields, with the entire input still available as `it`.
+  Test tuple field aliases versus indexing, projection bounds, ambiguous
+  signatures, and an outer alias surviving branch-local `it` shadowing.
 - [ ] Compare equivalent named and trailing functions, including a rejected
   operation, a captured snapshot, and an early return. Test both nesting
   orders of loop and closure: only the function establishes a return target.

@@ -981,11 +981,13 @@ and scalar-expression plans are transitional, not a separate body language.
 Do not normalize every parser `FunctionBlock` this way. In particular, `for`
 bodies retain loop-carried control flow and inherit the current return target.
 
-For a trailing closure without explicit binders, resolve `it` against each
-candidate's callable parameter schema, not the outer call's argument list.
-Bind the sole value for one parameter or the logical tuple for multiple
-parameters. Keep a single tuple-valued parameter distinct from multiple
-parameters even when the same projections are valid. Do not infer arity by
+Bind `it` for every trailing closure, before applying any explicit binder
+pattern. Use each candidate's callable parameter schema, not the outer call's
+argument list or the number of names in the pattern. Bind the sole value for
+one parameter or the logical parameter tuple otherwise. Shallow destructuring,
+renaming and ignored fields leave that value intact. Keep one tuple-valued
+parameter distinct from multiple parameters even when the same projections
+are valid. Do not infer arity by
 counting projections or allocate a tuple solely to bind `it`. Apply normal
 lexical shadowing before collecting captures.
 

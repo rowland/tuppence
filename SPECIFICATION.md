@@ -1396,20 +1396,47 @@ runtime generic function.
 
 #### Implicit block argument `it`
 
-Omitting the block parameter list does not imply a zero-argument closure.
-The expected callable signature at the call site determines what the closure
-receives. With one parameter, `it` denotes that parameter's value, including
-when the value is itself a tuple. With multiple parameters, `it` denotes the
-whole parameter tuple in formal order.
+Every trailing closure binds `it` to its complete input, whether or not it
+declares block parameters. The expected callable signature determines the
+shape of that input. With one parameter, `it` is the parameter's value,
+including when that value is itself a tuple or array. With multiple parameters,
+`it` is the whole parameter tuple in formal order. With no parameters, it is
+the empty parameter tuple. Omitting the parameter list does not imply zero
+parameters.
 
     apply(3) { it * 2 }                 # equivalent to { |x| x * 2 }
     combine(3, 4) { it.0 + it.1 }      # equivalent to { |x, y| x + y }
+    combine(3, 4) { |x, y| x + it.1 }  # y and it.1 denote the same value
 
 Here `combine` expects a final callable of type `fn(Int, Int) Int`. The
 arguments of the closure are the values supplied when it is invoked, not
 the arguments passed to `combine` itself. Accessing `it.1` requires a value
 with a second member; it does not establish that the closure takes exactly
 two arguments. The same expression can work with one tuple-valued parameter.
+
+Explicit block parameters bind names by the ordinary shallow destructuring
+rules. They do not replace or narrow `it`. For example, `each` in
+`examples/functions.tup` invokes its closure with one `Person`. Even when the
+block ignores the third field or renames a field, `it` still denotes the
+entire person:
+
+    people.each() { |id, name, _| print(id, name, it.address) }
+    people.each() { |(n: name)| print(n, it.id) }
+
+For a single argument of type `Pair = type(a: Int, b: Int)`, `it.a + it.b`
+and `it.0 + it.1` access the same fields. For `Pair = [2]Int`, use `it[0]`
+and `it[1]` instead. Normal indexing rules still apply: `[]` is fallible;
+`[]!` requires a proof that the index is in bounds.
+
+An inner binding of `it` shadows the outer one. Bind an alias before entering
+the inner scope to keep access to the outer value:
+
+    people.each() { |id, name, _|
+        person = it
+        if id > 0 { print(person.address, name) }
+    }
+
+Inside the `if` branch, `it` denotes the condition's value, not the person.
 
 When several overloads are possible, check the block against each candidate's
 callable signature using ordinary generic inference. A use of `it` can rule
