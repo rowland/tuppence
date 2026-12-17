@@ -1,5 +1,8 @@
 # IR implementation punch list
 
+- [ ] [Straight-line function bodies: project and acceptance checklist](BODY_FOUNDATION.md).
+  Replace entry-specific body recognition with checked operations before widening C support.
+
 This is the implementation checklist for the intermediate representation described in
 [IR_DESIGN.md](IR_DESIGN.md) and [IR_OWNERSHIP.md](IR_OWNERSHIP.md). It is ordered by
 dependencies rather than by document section. A box should be checked only when the
