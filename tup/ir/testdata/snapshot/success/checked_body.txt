@@ -26,10 +26,10 @@ declarations:
   6 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
 bindings:
 functions:
-  1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  1 declaration=3 parameters=[] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
   2 declaration=4 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0} {"c" 2 storage=0 default=0}] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2 2 2 2] generic_parameters=[] any=false cast=false storage=0
   checked_body owner=3 scope=1 result=5 unsupported={0 0 0}
-    1 at={1 126 132} call=1 function=1 result=2 effect=1 defaults=[] rest=<nil>
+    1 at={1 126 132} call=1 function=1 result=2 effect=2 defaults=[] rest=<nil>
     2 at={1 141 144} define=x@{1 137 138} integer="17" sign=1 negated=true base=10 magnitude=11 at={1 142 144}
     3 at={1 149 163} call=2 function=2 result=2 effect=2 defaults=[] rest=<nil>
       use="p"@{1 154 155} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false

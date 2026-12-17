@@ -1,5 +1,5 @@
 Word = type(internal.I64)
-zero = fn() Word { 0 }
+zero = fx() Word { 0 }
 show = fx(a: Word, b: Word, c: Word) Word { a }
 run = fx(p: Word) Word {
     zero()

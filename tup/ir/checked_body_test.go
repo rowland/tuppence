@@ -16,7 +16,7 @@ func TestCheckedBodyOperations(t *testing.T) {
 		t.Fatalf("body %+v", b)
 	}
 	ops := b.Operations
-	if ops[0].Effect != EffectPure || len(ops[0].Uses) != 0 || ops[2].Effect != Effectful || ops[2].Uses[0].Parameter != 1 || ops[2].Uses[1].Definition != 2 || ops[4].Uses[0].Definition != 4 || ops[4].Uses[1].Definition != 2 || ops[4].Uses[2].Parameter != 1 {
+	if ops[0].Effect != Effectful || len(ops[0].Uses) != 0 || ops[2].Effect != Effectful || ops[2].Uses[0].Parameter != 1 || ops[2].Uses[1].Definition != 2 || ops[4].Uses[0].Definition != 4 || ops[4].Uses[1].Definition != 2 || ops[4].Uses[2].Parameter != 1 {
 		t.Fatal(ops)
 	}
 	for _, op := range ops {
@@ -29,7 +29,7 @@ func TestCheckedBodyOperations(t *testing.T) {
 }
 
 func TestCheckedBodyCallDefinition(t *testing.T) {
-	p := buildParsedSignatureTestProgram(t, `Word = type(internal.I64)
+	p, report := buildSelectiveFunctions(t, "lib", "", `Word = type(internal.I64)
 get = fx() Word { 1 }
 main = fx() _ {
  x = -7
@@ -37,9 +37,33 @@ main = fx() _ {
  put(x)
 }
 put = fx(x: Word) Word { x }`)
+	if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_UNUSED_BINDING" || p.Functions[1].StraightLine != nil || len(p.Calls) != 2 || !p.Valid() {
+		t.Fatalf("%v\n%s", report.Formatted, p.Dump())
+	}
+}
+
+func TestCheckedBodyRepeatedEffects(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, `Word = type(internal.I64)
+put = fx(x: Word) Word { x }
+run = fx() Word {
+ x = 7
+ put(x)
+ put(x)
+ put(x)
+}`)
 	b := p.Functions[1].StraightLine
-	if b == nil || b.Result != 3 || b.Operations[1].Name != "unused" || !b.Operations[1].Call.Valid() || b.Operations[1].Effect != Effectful || b.Operations[2].Uses[0].Definition != 1 || !p.Valid() {
-		t.Fatalf("%+v", b)
+	if b == nil || b.Result != 4 || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	for i, op := range b.Operations[1:] {
+		prev := b.Operations[i]
+		if op.Call == prev.Call || op.Origin.Start <= prev.Origin.Start || op.Plan.Function != p.Functions[0].ID || op.Effect != Effectful || op.Uses[0].Definition != 1 {
+			t.Fatal(op)
+		}
+	}
+	p.Functions[1].Effect = EffectPure
+	if p.Valid() {
+		t.Fatal("accepted a pure owner of effectful calls")
 	}
 }
 
@@ -49,6 +73,51 @@ get = fx() Word { 1 }
 run = fx(get: Word) Word { get() }`)
 	if p.Functions[1].StraightLine != nil {
 		t.Fatal("captured outer get through parameter")
+	}
+}
+
+func TestCheckedBodyDuplicateArguments(t *testing.T) {
+	const prefix = `Word = type(internal.I64)
+keep = fn(a: Word, b: Word) Word { a }
+work = fn() Word {
+ x = 1
+ x = 2
+ `
+	for _, tc := range []struct{ body, code string }{
+		{"keep(x, missing)", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(missing, x)", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(a: x, b: missing)", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(x, 1)\n 42", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(x, 1)\n if x { 1 } else { 2 }", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(x, 1)", "BODY_DUPLICATE_BINDING"},
+		{"keep(1, x)", "BODY_DUPLICATE_BINDING"},
+		{"keep(x, x)", "BODY_DUPLICATE_BINDING"},
+		{"keep(x, 1)\n keep(2, x)", "BODY_DUPLICATE_BINDING"},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			p, report := buildSelectiveFunctions(t, "lib", "", prefix+tc.body+"\n}\n")
+			if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != tc.code || len(p.Calls) != 0 || !p.Valid() {
+				t.Fatalf("want only %s and no calls, got %v, calls=%v", tc.code, report.Formatted, p.Calls)
+			}
+		})
+	}
+}
+
+func TestCheckedBodyPartialDuplicate(t *testing.T) {
+	for _, tc := range []struct{ name, body string }{
+		{"branch", "x = 1\n x = 2\n if x { 1 } else { 2 }"},
+		{"literal", "x = 1\n x = 2\n 42"},
+		{"nested RHS", "x = 1\n x = keep(keep(1))\n keep(2)"},
+		{"unrelated call before branch", "x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }"},
+		{"unresolved terminal", "x = 1\n x = 2\n missing()"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := "Word = type(internal.I64)\nwork = fn() Word {\n " + tc.body + "\n}\nkeep = fn(v: Word) Word { v }"
+			p, report := buildSelectiveFunctions(t, "lib", "", src)
+			if len(report.Diagnostics) != 0 || len(p.Functions) < 2 || p.Functions[0].StraightLine != nil || !p.Valid() {
+				t.Fatalf("%v\n%s", report.Formatted, p.Dump())
+			}
+		})
 	}
 }
 

@@ -79,7 +79,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			op.Definition = bindingSite(n, p.SourceFiles).Primary
 		}
 		name, expr := immutableBinding(n)
-		if name == nil || b.definition(name.Name) != 0 || namedParameterIndex(fn.Parameters, name.Name) >= 0 {
+		if name == nil || namedParameterIndex(fn.Parameters, name.Name) >= 0 {
 			b.Unsupported = op.Definition
 			if !b.Unsupported.Valid() {
 				b.Unsupported = fn.Origin.Primary
@@ -113,7 +113,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 		op.Integer = &arg
 	} else {
 		qualifier, head, valid := parsedCallExpressionHead(n.Function)
-		if !valid || !id.Valid() || n.FunctionBlock != nil || b.shadowsHead(fn, len(b.Operations), qualifier, head) {
+		if !valid || n.FunctionBlock != nil || b.shadowsHead(fn, len(b.Operations), qualifier, head) {
 			b.Unsupported = span
 			return
 		}
@@ -125,7 +125,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			use := BodyUse{Origin: parsedFunctionOriginNode(e, p.SourceFiles).Primary, Name: parsedCallArgumentValueName(e)}
 			if use.Name != "" {
 				use.Definition = b.definition(use.Name)
-				if use.Definition != 0 && b.Operations[use.Definition-1].Integer == nil {
+				if use.Definition != 0 && b.Operations[use.Definition-1].Integer == nil && !b.duplicated(use) {
 					// A computed result is not a reusable integer template.
 					return CallArgument{}, false
 				}
@@ -141,7 +141,9 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			op.Uses = append(op.Uses, use)
 			return CallArgument{}, true
 		})
-		if !ok || curry {
+		// Keep an unrecorded duplicate consumer pending only if every
+		// other operand is supported. Never publish it as a call.
+		if !ok || curry || !id.Valid() && !slices.ContainsFunc(op.Uses, b.duplicated) {
 			b.Unsupported = span
 			return
 		}
@@ -150,6 +152,41 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 	if terminal {
 		b.Result = len(b.Operations)
 	}
+}
+
+func (b *CheckedBody) duplicated(use BodyUse) bool {
+	return use.Definition != 0 && slices.ContainsFunc(b.Operations[use.Definition:], func(op BodyOperation) bool {
+		return op.Name == use.Name
+	})
+}
+
+// Require a one-to-one match between unrecorded duplicate consumers and
+// argument errors. An independent error leaves every diagnostic intact.
+func (p *IndexedProgram) diagnoseDuplicate(fn Function, b *CheckedBody, duplicate *BodyOperation) {
+	consumers := make(map[Span]bool)
+	for _, op := range b.Operations {
+		if !op.Call.Valid() && op.Integer == nil {
+			consumers[op.Origin] = false
+		}
+	}
+	matched := 0
+	for _, d := range p.Diagnostics {
+		span := d.Origin.Primary
+		if seen, ok := consumers[span]; ok && !seen && d.Code == "PARSED_CALL_ARGS_UNSUPPORTED" {
+			consumers[span] = true
+			matched++
+		} else if d.Severity == SeverityError && fn.Origin.Primary.contains(span) {
+			return
+		}
+	}
+	if matched != len(consumers) {
+		return
+	}
+	p.Diagnostics = slices.DeleteFunc(p.Diagnostics, func(d Diagnostic) bool {
+		return consumers[d.Origin.Primary] && d.Code == "PARSED_CALL_ARGS_UNSUPPORTED"
+	})
+	at := Origin{Primary: duplicate.Definition}
+	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", fmt.Sprintf("duplicate local binding %q", duplicate.Name)))
 }
 
 func (p IndexedProgram) straightLineSignature(f Function) bool {
@@ -184,8 +221,12 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 		if b == nil || !p.straightLineSignature(*fn) {
 			continue
 		}
+		var duplicate *BodyOperation
 		for j := range b.Operations {
 			op := &b.Operations[j]
+			if duplicate == nil && op.Name != "" && b.definition(op.Name) != j+1 {
+				duplicate = op
+			}
 			if !op.Call.Valid() {
 				continue
 			}
@@ -209,6 +250,10 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			}
 			op.Plan, op.Result, op.Effect = plan, f.Result, f.Effect
 		}
+		if !b.Unsupported.Valid() && duplicate != nil {
+			p.diagnoseDuplicate(*fn, b, duplicate)
+			continue
+		}
 		if b.Unsupported.Valid() {
 			// Preserve ordinary partial discovery for library functions. Only entry
 			// needs a rejection location when there is no complete body to consume.
@@ -220,10 +265,41 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			b.Result = 0
 		}
 		// Plans already came from the selected candidates above.
-		if p.validCheckedBodyStructure(*fn, b) {
-			fn.StraightLine = b
+		if !p.validCheckedBodyStructure(*fn, b) || p.diagnosedChild(fn.Origin) {
+			continue
+		}
+		if d := b.effectOrUseError(fn.Effect); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			continue
+		}
+		fn.StraightLine = b
+	}
+}
+
+// Only a complete, structurally checked body can establish absence of a use.
+// Diagnose an invalid consumer before considering any unused definitions.
+func (b *CheckedBody) effectOrUseError(caller EffectKind) *Diagnostic {
+	used := make([]bool, len(b.Operations)+1)
+	for _, op := range b.Operations {
+		if caller == EffectPure && op.Effect == Effectful {
+			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_EFFECT", "a pure function cannot call an effectful function")
+			return &d
+		}
+		for _, use := range op.Uses {
+			used[use.Definition] = true
 		}
 	}
+	for i, op := range b.Operations {
+		if op.Name != "" && !used[i+1] {
+			d := parsedCallDiagnostic(Origin{Primary: op.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", op.Name))
+			return &d
+		}
+		if op.Name == "" && i+1 != b.Result && op.Effect == EffectPure {
+			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_UNUSED_PURE_CALL", "unused result of a pure call")
+			return &d
+		}
+	}
+	return nil
 }
 
 func (b CheckedBody) dump(out *strings.Builder) {

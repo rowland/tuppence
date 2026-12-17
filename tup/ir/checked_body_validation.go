@@ -19,7 +19,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 			return false
 		}
 	}
-	return true
+	return b.effectOrUseError(fn.Effect) == nil
 }
 
 func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) bool {

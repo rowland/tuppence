@@ -10,10 +10,10 @@ import (
 )
 
 const checkedBodySource = `Word = type(internal.I64)
-get = fx() Word { 1 }
+get = fx(n: Word) Word { n }
 run = fx() Word {
  abc = 1
- get()
+ get(abc)
 }`
 
 func TestCheckedBodyHeadVisibility(t *testing.T) {
@@ -23,6 +23,7 @@ func TestCheckedBodyHeadVisibility(t *testing.T) {
 			t.Fatal("invalid control")
 		}
 		p.Functions[1].StraightLine.Operations[0].Name = "get"
+		p.Functions[1].StraightLine.Operations[1].Uses[0].Name = "get"
 		if p.Valid() {
 			t.Fatal("accepted shadowed get")
 		}
@@ -42,15 +43,19 @@ run = fx(abc: Word) Word { get() }`)
 	t.Run("qualifier not member", func(t *testing.T) {
 		p, _ := buildSelectiveFunctions(t, "lib", `Word: type(internal.I64)
 get: fx() Word { 1 }`, `lib = import("lib")
+Word = type(internal.I64)
 run = fx() _ {
  get = 1
  lib.get()
-}`)
+ put(get)
+}
+put = fx(n: Word) Word { n }`)
 		b := p.Functions[1].StraightLine
 		if b == nil {
 			t.Fatal("local member spelling hid qualified call")
 		}
 		b.Operations[0].Name = "lib"
+		b.Operations[2].Uses[0].Name = "lib"
 		if p.Valid() {
 			t.Fatal("accepted shadowed qualifier")
 		}
@@ -58,12 +63,13 @@ run = fx() _ {
 	t.Run("later local", func(t *testing.T) {
 		p := buildParsedSignatureTestProgram(t, `Word = type(internal.I64)
 get = fx() Word { 1 }
+put = fx(n: Word) Word { n }
 run = fx() Word {
  get()
  get = 1
- run()
+ put(get)
 }`)
-		if !p.Valid() || p.Functions[1].StraightLine == nil {
+		if !p.Valid() || p.Functions[2].StraightLine == nil {
 			t.Fatal("later local hid earlier call")
 		}
 	})
@@ -75,12 +81,12 @@ func TestCheckedBodyMalformedDefinition(t *testing.T) {
 		t.Fatal(err)
 	}
 	stmt := m.TopLevelItems[2].(*ast.FunctionDeclaration).Body.Body.Statements[0].(*ast.Assignment)
-	stmt.Left.(*ast.OrdinalAssignmentLHS).Identifiers[0].Name = "longer"
+	stmt.Left.(*ast.OrdinalAssignmentLHS).Identifiers[0].Length--
 	p, report, invalid := BuildIndexedProgramWithParsedModulesReport(
 		[]string{"main.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "main"}, PrologConfig{},
 		map[ModuleID]*ast.Module{1: m}, nil,
 	)
-	if len(invalid) != 0 || len(report.Diagnostics) != 0 || len(p.Functions) != 2 || len(p.Calls) != 1 || !p.Valid() || p.Functions[1].StraightLine != nil {
+	if len(invalid) != 0 || len(report.Diagnostics) != 0 || len(p.Functions) != 3 || len(p.Calls) != 1 || !p.Valid() || p.Functions[1].StraightLine != nil {
 		t.Fatalf("malformed body publication: %v %v\n%s", invalid, report.Formatted, p.Dump())
 	}
 }

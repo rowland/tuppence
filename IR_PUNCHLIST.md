@@ -423,17 +423,23 @@ linked design/audit before choosing an answer.
 - [ ] Add dependency-graph/worklist handling for recursive signatures and inference variables.
 - [ ] Add direct pure/effectful call plans and explicit return constraints for the initial subset.
 - [ ] Add purity and cleanup-effect checks for the initial subset.
-- [ ] Reject calls from `fn` to `fx` during semantic checking, including a
-      pure caller of `debug`. Check the selected callee, not its spelling;
-      `-t` must catch this independently of entry-point lowering.
-- [ ] Diagnose unused pure computations and unused local assignments as
-      errors before optimization, tracking each assigned version. A final
-      result is a use. Preserve effects even when the result is not consumed;
-      settle explicit discard and export exemptions separately.
+- [x] Check complete straight-line bodies after selection and before entry
+      lowering. `TestBodyEffectsAndUse` and `error/body_effects.tup` cover
+      `BODY_EFFECT` (`fn` calling `fx`), `BODY_UNUSED_PURE_CALL` (statement,
+      not terminal result) and `BODY_UNUSED_BINDING` (including an assigned
+      effect result). Check immutable duplicates at the second definition.
+- [ ] Extend effect and use checks beyond direct calls with integer templates
+      and parameter operands. Partial discovery is not proof of non-use.
+      Cover nested calls, computed result consumers, branches and mutable
+      versions; settle explicit discard and export policy separately.
 - [ ] Unify identical pure calls when the earlier result is available on
       every incoming path (same resolved function, context and argument
       values). Do not speculate onto unexecuted paths or merge `fx` calls.
-      Test both shared pure results and two ordered `debug(x)` effects.
+      Test two consumed identical pure results with distinct use origins,
+      different overloads, adaptations and input versions, and a branch
+      where only one path computes the value. `TestCheckedBodyRepeatedEffects`
+      pins three ordered calls with the same operand; `TestNativeLocalIntegerEffects`
+      checks two `debug(x)` effects. Neither is evidence of pure-call sharing.
 - [ ] Test literal instantiation, mutable-binding fixed types, exact numeric handling, closure capture identities,
       purity violations, and recursive-inference diagnostics.
 

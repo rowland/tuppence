@@ -122,7 +122,11 @@ func TestMainSequenceRejectsUnsupportedMiddle(t *testing.T) {
 			t.Fatal(err)
 		}
 		var stderr bytes.Buffer
-		if code := run([]string{"-c", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "app.tup:3:") || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") {
+		want := "CGEN_UNSUPPORTED"
+		if middle == "x = 7" {
+			want = "app.tup:3:2: error[BODY_UNUSED_BINDING]"
+		}
+		if code := run([]string{"-c", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "app.tup:3:") || !strings.Contains(stderr.String(), want) {
 			t.Fatalf("%s: %d %s", middle, code, stderr.String())
 		}
 		if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
@@ -170,10 +174,19 @@ func TestMainUnusedSecondBinding(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	p, m := loadCheckedMain(t, string(src))
-	e, err := compiler.LowerPrimaryMain(p, m)
-	if err == nil || !strings.Contains(err.Error(), "app.tup:3:5: CGEN_UNSUPPORTED: unused local") || len(e.Steps) != 0 {
-		t.Fatal(e, err)
+	checkUnusedMainBinding(t, src, "3:5")
+}
+
+func checkUnusedMainBinding(t *testing.T, src []byte, location string) {
+	t.Helper()
+	app := filepath.Join(t.TempDir(), "app")
+	if err := os.WriteFile(app+".tup", src, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	want := app + ".tup:" + location + ": error[BODY_UNUSED_BINDING]: "
+	if code := run([]string{"-t", app}, &out); code != 1 || !strings.HasPrefix(out.String(), want) || strings.Count(out.String(), "\n") != 1 {
+		t.Fatal(code, out.String())
 	}
 }
 
@@ -196,10 +209,7 @@ func TestMainLocalIntegerChecks(t *testing.T) {
 	if _, err := compiler.LowerPrimaryMain(p, m); err == nil {
 		t.Fatal("accepted changed initializer")
 	}
-	p, m = loadCheckedMain(t, "main = fx() _ {\n x = 42\n debug(1)\n}")
-	if _, err := compiler.LowerPrimaryMain(p, m); err == nil || !strings.Contains(err.Error(), "unused local") {
-		t.Fatal(err)
-	}
+	checkUnusedMainBinding(t, []byte("main = fx() _ {\n x = 42\n debug(1)\n}"), "2:2")
 }
 
 func TestCodeGenerationRejectsMismatchedIntegerLiteralAST(t *testing.T) {
