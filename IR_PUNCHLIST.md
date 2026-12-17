@@ -151,9 +151,9 @@ C and assert exact output when the test toolchain is available.
       exported prolog function, not by function or library type spelling.
 - [ ] Replace the entry-specific typed argument copy with ordinary integer
       literal adaptation during semantic call resolution.
-- [x] Embed the default minimal integer prolog (`lib/coremin.tup`)
-      exposing `Int: type(internal.I64)` and effectful `debug(Int) -> Nil`.
-      Install its unique exports in each included module's synthetic prolog
+- [x] Embed the full core module (`lib/core-*.tup`), including `Int: Int64`
+      and effectful `debug(Int) -> Nil` from `core-debug.tup`. Install its
+      exports (one binding per overload set) in each included module's synthetic prolog
       scope; `-no-prolog <module-path>` excludes modules while bootstrapping.
       `TestCheckExposesPrologIntegerDebug` verifies `Int` lookup, typed `debug`
       candidate lookup, snapshot validity, and that the excluded core module

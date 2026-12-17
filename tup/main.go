@@ -52,7 +52,7 @@ func run(args []string, stderr io.Writer) int {
 		}
 		return nil
 	})
-	flags.Func("prolog", "replace the embedded integer prolog with explicit core module(s) (repeatable)", func(arg string) error {
+	flags.Func("prolog", "replace the embedded core prolog with explicit core module(s) (repeatable)", func(arg string) error {
 		p, err := modulePath(arg)
 		if err != nil {
 			return err

@@ -96,31 +96,34 @@ func TestPrologValueProvenance(t *testing.T) {
 
 func TestPrologNestedCallBody(t *testing.T) {
 	p := checkPrologBody(t, bodyFixture(t, "nested"), false)
+	calls := primaryCalls(p)
 	nilTypes := p.FindTypeCandidates(ir.ScopeID(p.PrimaryModule), "Nil")
 	if len(nilTypes) != 1 {
 		t.Fatal(nilTypes)
 	}
-	for _, call := range p.Calls {
+	for _, call := range calls {
 		if call.Name == "take" && len(call.Arguments) == 1 && call.Arguments[0].Type == nilTypes[0] {
 			return
 		}
 	}
-	t.Fatalf("nested debug result not resolved: %+v", p.Calls)
+	t.Fatalf("nested debug result not resolved: %+v", calls)
 }
 
 func TestPrologNilArgument(t *testing.T) {
 	p := checkPrologBody(t, `take = fn(value: Nil) Nil { value }
 read = fn() Nil { take(nil) }`, false)
+	calls := primaryCalls(p)
 	nilTypes := p.FindTypeCandidates(ir.ScopeID(p.PrimaryModule), "Nil")
-	if len(nilTypes) != 1 || len(p.Calls) != 1 || len(p.Calls[0].Arguments) != 1 || p.Calls[0].Arguments[0].Type != nilTypes[0] {
-		t.Fatalf("nil argument: %+v", p.Calls)
+	if len(nilTypes) != 1 || len(calls) != 1 || len(calls[0].Arguments) != 1 || calls[0].Arguments[0].Type != nilTypes[0] {
+		t.Fatalf("nil argument: %+v", calls)
 	}
 }
 
 func TestPrologOuterOverload(t *testing.T) {
 	p := checkPrologBody(t, `debug = fx(x: Nil) Nil { x }
 show = fx(x: Int) Nil { debug(x) }`, false)
-	if len(p.Calls) != 1 || len(p.FindCallCandidates(p.Calls[0])) != 1 {
+	calls := primaryCalls(p)
+	if len(calls) != 1 || len(p.FindCallCandidates(calls[0])) != 1 {
 		t.Fatal("missing applicable outer overload")
 	}
 }
@@ -136,8 +139,9 @@ func TestPrologUnindexedLocals(t *testing.T) {
 			t.Fatal(err)
 		}
 		p, report, err := g.Check()
-		if err != nil || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(p.Calls) != 0 {
-			t.Errorf("%s: %v %v calls=%d", body, err, report.Formatted, len(p.Calls))
+		calls := primaryCalls(p)
+		if err != nil || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(calls) != 0 {
+			t.Errorf("%s: %v %v calls=%d", body, err, report.Formatted, len(calls))
 		}
 	}
 }
@@ -151,10 +155,11 @@ show = fx(x: Int) Nil { debug(x) }`,
 		`show = fx(debug: Int, x: Int) Nil { debug(x) }`,
 	} {
 		p := checkPrologBody(t, src, false)
-		if len(p.Calls) != 1 || p.Calls[0].Name != "debug" {
+		calls := primaryCalls(p)
+		if len(calls) != 1 || calls[0].Name != "debug" {
 			t.Fatalf("missing debug call: %s", src)
 		}
-		if ids := p.FindCallCandidates(p.Calls[0]); len(ids) != 0 {
+		if ids := p.FindCallCandidates(calls[0]); len(ids) != 0 {
 			t.Errorf("shadowed debug resolved to %v: %s", ids, src)
 		}
 	}

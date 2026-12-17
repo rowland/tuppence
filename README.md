@@ -73,7 +73,7 @@ its signed 64-bit operand, not the source AST or library names.
 Semantic checks remain incomplete, so success does not
 establish that every function body is well typed.
 
-The driver embeds the minimal integer prolog, so `tup hello` needs no checkout
+The driver embeds the full `lib/core-*.tup` module, so `tup hello` needs no checkout
 or library search path. One or more `-prolog path/to/module` flags replace the
 embedded default. Repeat `-no-prolog path/to/module` to exclude individual
 modules from implicit prolog lookup. Exported prolog types are available in
@@ -84,19 +84,26 @@ and functions before lowering direct body references and collecting calls.
 For example, `nil` refers to the provider's value, and `debug(x)` can supply
 a `Nil` argument to another call when `x` has type `Int`. This does not
 imply general local binding or expression support.
-`lib/coremin.tup` implements integer output explicitly:
+
+Overloads from one prolog module form a single binding. For example, `tup -t`
+resolves `eq?(a, b)` for two `Int` parameters or two `UInt8` parameters.
+This is semantic support, not general code generation. Exports with the same
+name from different prolog modules are rejected.
+
+`lib/core-debug.tup` implements integer output explicitly:
 
 ```tuppence
 debug: fx(value: Int) Nil { internal.print_i64_line(value.0) }
 ```
 
 A replacement prolog may rename the exported function and types. The selected
-function must wrap this intrinsic, take one I64-backed argument and return an
-empty tuple type. A function named `debug` with a `{ nil }` body no longer
+function must wrap this intrinsic, take one I64-backed argument and return a
+declared non-error empty tuple with a default constructor. A function named `debug` with a `{ nil }` body no longer
 prints anything and is rejected by this entry-point subset.
 
-After editing `lib/coremin.tup`, run `go generate ./compiler` from `tup/` and rebuild. A test checks
-that the embedded copy matches the library. Exit codes:
+Rebuild `tup` after editing core. The local `lib` Go module embeds the original
+sources directly; there is no generated copy. To check core in isolation, run
+`tup -t -no-prolog lib/core lib/core` from the repository root. Exit codes:
 0 for success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.

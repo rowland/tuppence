@@ -1,4 +1,0 @@
-Int: type(internal.I64)
-Nil: type()
-nil: Nil()
-debug: fx(value: Int) Nil { internal.print_i64_line(value.0) }

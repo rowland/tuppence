@@ -84,7 +84,7 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   single-binder operation contracts and the current single-field bound.
 - [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
   Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
-- [x] E5a. Embed the minimal `lib/coremin.tup` prolog in the driver by default.
+- [x] E5a. Embed the full `lib/core-*.tup` module in the driver by default.
   Explicit `-prolog` modules replace it; `-no-prolog <module-path>` excludes
   individual consumers from implicit edges and aliases. No checkout required.
 - [x] E5b. Install exported prolog types before consumer type resolution.
@@ -92,6 +92,8 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   excluded dependencies. Ambiguous exports still fail closed.
 - [x] E5c. Publish prolog values and functions before direct body reference
   and call collection. Cover `nil`, nested `debug`, exclusions and shadowing.
+- [x] E5d. Publish complete same-provider function overload sets. Reject
+  mixed-kind collisions and ambiguous names across prolog providers.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

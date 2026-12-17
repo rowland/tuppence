@@ -146,13 +146,14 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 		return result
 	}
 	bestDistance := int(^uint(0) >> 1)
+	ownerType := p.callConstructorType(call)
 candidates:
 	for _, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
 		if !ok {
 			continue
 		}
-		distance, visible := p.callVisibilityDistance(call, declaration)
+		distance, visible := p.callVisibilityForOwner(call, declaration, ownerType)
 		if !visible || distance > bestDistance {
 			continue
 		}
@@ -282,7 +283,7 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 				continue
 			}
 			if (alias.Source != ImportAliasSourceSelective && alias.Declaration == declaration && p.validImportAliasBinding(alias)) ||
-				(slices.Contains(alias.Overloads, declaration) && p.validSelectiveFunctionAlias(current, alias)) {
+				(slices.Contains(alias.Overloads, declaration) && p.validImportAliasBinding(alias)) {
 				return true
 			}
 		}
@@ -308,11 +309,17 @@ func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
 }
 
 func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declaration) (int, bool) {
+	return p.callVisibilityForOwner(call, declaration, p.callConstructorType(call))
+}
+
+// Constructor lookup depends on the call, not the candidate. Resolve it
+// once when scanning all functions in a full-core snapshot.
+func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declaration, owner TypeID) (int, bool) {
 	if call.Constructed.Valid() {
 		v, ok := p.Types.Find(call.Constructed)
-		return 0, ok && v.Application != nil && v.Application.Base == p.callConstructorType(call) && v.DefaultConstructor == declaration.ID
+		return 0, ok && v.Application != nil && v.Application.Base == owner && v.DefaultConstructor == declaration.ID
 	}
-	if owner := p.callConstructorType(call); owner.Valid() {
+	if owner.Valid() {
 		typ, ok := p.Types.Find(owner)
 		name := call.Name
 		if call.Qualifier == "" {
@@ -349,18 +356,19 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 		if sameModule && canonical && caller.ID == declScope.ID {
 			return distance, true
 		}
-		for _, alias := range p.ImportAliases {
-			if alias.Scope != caller.ID {
+		for i := range p.ImportAliases {
+			if p.ImportAliases[i].Scope != caller.ID {
 				continue
 			}
-			if declaration.Kind == DeclFunction && alias.Source == ImportAliasSourceProlog && alias.Declaration == declaration.ID &&
+			alias := p.ImportAliases[i]
+			if declaration.Kind == DeclFunction && alias.Source == ImportAliasSourceProlog && (alias.Declaration == declaration.ID || slices.Contains(alias.Overloads, declaration.ID)) &&
 				(alias.LocalName != name || p.shadowsProlog(callScope, caller.ID, name)) {
 				continue
 			}
 			if (alias.Source != ImportAliasSourceSelective && alias.Declaration == declaration.ID &&
 				(canonical || declaration.Kind == DeclFunction && alias.LocalName == name) &&
 				(declaration.Kind != DeclFunction || p.validImportAliasBinding(alias))) ||
-				(alias.LocalName == name && slices.Contains(alias.Overloads, declaration.ID) && p.validSelectiveFunctionAlias(caller, alias)) {
+				(alias.LocalName == name && slices.Contains(alias.Overloads, declaration.ID) && p.validImportAliasBinding(alias)) {
 				return distance, true
 			}
 		}
@@ -387,7 +395,7 @@ func (p IndexedProgram) shadowsProlog(scope, prolog ScopeID, name string) bool {
 				}
 			}
 		}
-		if len(alias.Overloads) > 0 && p.validSelectiveFunctionAlias(current, alias) {
+		if len(alias.Overloads) > 0 && p.validImportAliasBinding(alias) {
 			count--
 		}
 		if count != 0 {

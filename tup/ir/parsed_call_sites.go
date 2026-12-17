@@ -18,6 +18,12 @@ type parsedCallBody struct {
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
 	var bodies []parsedCallBody
 	var nextScope ScopeID = 1
+	prologScopes := make(map[ScopeID]bool)
+	for _, alias := range p.ImportAliases {
+		if alias.Source == ImportAliasSourceProlog {
+			prologScopes[alias.Scope] = true
+		}
+	}
 	definitions := make(map[FunctionID]*ast.BlockBody)
 	var collect func(ScopeID, *ast.FunctionDeclaration)
 	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
@@ -34,7 +40,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			// A module scope alone loses the parameter bindings that can
 			// shadow prolog names during deferred candidate lookup.
 			fn := &p.Functions[index]
-			if p.Prolog.Enabled && len(fn.Parameters) > 0 {
+			if parent, found := p.Scopes.Find(scope); found && prologScopes[parent.Parent] && len(fn.Parameters) > 0 {
 				if body, added := p.addFunctionBodyScope(fn, &nextScope); added {
 					inner = body.ID
 				}

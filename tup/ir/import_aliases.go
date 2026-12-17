@@ -15,7 +15,7 @@ type ImportAlias struct {
 	Origin      Origin
 	ImportPath  string   // Decoded path, for a selective import.
 	ExportName  string   // Source member spelling, before local renaming.
-	Overloads   []DeclID // Canonical declarations of a selective function import, in declaration order.
+	Overloads   []DeclID // Canonical declarations of a selective or prolog overload set, in declaration order.
 }
 
 // Valid reports whether the alias has valid identity and provenance.
@@ -23,18 +23,23 @@ func (a ImportAlias) Valid() bool {
 	if !a.Scope.Valid() || strings.TrimSpace(a.LocalName) == "" || !a.Module.Valid() || !a.Source.Valid() || !a.Origin.Valid() {
 		return false
 	}
-	if a.Source == ImportAliasSourceSelective {
+	if a.Source == ImportAliasSourceProlog && len(a.Overloads) > 0 {
+		if len(a.Overloads) < 2 || a.Declaration.Valid() || a.ImportPath != "" || a.ExportName != "" {
+			return false
+		}
+	} else if a.Source == ImportAliasSourceSelective {
 		if a.Declaration.Valid() == (len(a.Overloads) != 0) || strings.TrimSpace(a.ImportPath) == "" || strings.TrimSpace(a.ExportName) == "" || a.Origin.Primary.Start >= a.Origin.Primary.End {
 			return false
 		}
-		for i, id := range a.Overloads {
-			if !id.Valid() || slices.Contains(a.Overloads[:i], id) {
-				return false
-			}
-		}
-		return true
+	} else {
+		return a.Declaration.Valid() && len(a.Overloads) == 0 && a.ImportPath == "" && a.ExportName == ""
 	}
-	return a.Declaration.Valid() && len(a.Overloads) == 0 && a.ImportPath == "" && a.ExportName == ""
+	for i, id := range a.Overloads {
+		if !id.Valid() || slices.Contains(a.Overloads[:i], id) {
+			return false
+		}
+	}
+	return true
 }
 
 func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
@@ -64,12 +69,24 @@ func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
 		if !p.Prolog.Enabled || !p.Prolog.Includes(alias.Module) || scope.Kind != ScopeProlog {
 			return false
 		}
+		if len(alias.Overloads) > 0 {
+			members, complete := p.findExportedModuleFunctionDeclarations(alias.Module, alias.LocalName)
+			return complete && slices.Equal(alias.Overloads, members) && moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin)
+		}
 	} else if !moduleImports(p.Modules, scope.Module, alias.Module) {
 		return false
 	}
 	declaration, ok := p.Declarations.Find(alias.Declaration)
 	if !ok || !declaration.Exported {
 		return false
+	}
+	// A single declaration may not stand in for a whole overload set.
+	if alias.Source == ImportAliasSourceProlog && declaration.Kind == DeclFunction {
+		for _, other := range p.Declarations {
+			if other.ID != declaration.ID && other.Scope == declaration.Scope && other.Name == declaration.Name && other.Exported && other.Kind == DeclFunction {
+				return false
+			}
+		}
 	}
 	owner, ok := p.Scopes.Find(declaration.Scope)
 	return ok && owner.Module == alias.Module && moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin)

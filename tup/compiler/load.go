@@ -2,7 +2,6 @@
 package compiler
 
 import (
-	_ "embed"
 	"errors"
 	"fmt"
 	"os"
@@ -11,6 +10,7 @@ import (
 	"slices"
 	"strings"
 
+	"github.com/rowland/tuppence/lib"
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
 	"github.com/rowland/tuppence/tup/parse"
@@ -18,13 +18,7 @@ import (
 )
 
 // DefaultProlog is a virtual module identity, distinct from absolute disk paths.
-const DefaultProlog = "builtin/coremin"
-
-// Keep the standalone driver independent of the checkout and working directory.
-//
-//go:generate cp ../../lib/coremin.tup coremin.tup
-//go:embed coremin.tup
-var embeddedCore string
+const DefaultProlog = "builtin/core"
 
 // Graph uses resolved module paths, not local names or provisional IR IDs.
 type Graph struct {
@@ -54,10 +48,27 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 				continue
 			}
 			mod := ast.NewModule(path.Base(p))
-			src := source.NewSource([]byte(embeddedCore), p+".tup")
-			mod.AddSource(src)
-			if _, err := parse.Module(src, mod); err != nil {
+			entries, err := lib.Core.ReadDir(".")
+			if err != nil {
 				return nil, err
+			}
+			for _, entry := range entries {
+				file, ok := ir.ParseModuleFileName(entry.Name())
+				if !ok || file.ModuleName != mod.Name || !file.Matches(target.OS, target.Architecture) {
+					continue
+				}
+				contents, err := lib.Core.ReadFile(entry.Name())
+				if err != nil {
+					return nil, err
+				}
+				src := source.NewSource(contents, path.Join(path.Dir(p), entry.Name()))
+				mod.AddSource(src)
+				if _, err := parse.Module(src, mod); err != nil {
+					return nil, fmt.Errorf("%s: %w", src.Filename, err)
+				}
+			}
+			if len(mod.Sources) == 0 {
+				return nil, fmt.Errorf("embedded core has no matching files")
 			}
 			if len(ir.ImportPaths(mod)) != 0 {
 				return nil, fmt.Errorf("embedded prolog must be self-contained")

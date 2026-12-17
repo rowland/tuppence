@@ -27,7 +27,7 @@ func TestStageC(t *testing.T) {
 	write(app+".c", "handwritten")
 	for _, flag := range []string{"-s", "-t", "-c"} {
 		var stderr bytes.Buffer
-		if run([]string{flag, "-prolog", "../lib/coremin", app}, &stderr) != 0 {
+		if run([]string{flag, app}, &stderr) != 0 {
 			t.Fatal(stderr.String())
 		}
 		if flag != "-c" {
@@ -46,7 +46,7 @@ func TestStageC(t *testing.T) {
 	}
 	write(app+".tup", "main = fx() _ { debug(43) }\n")
 	var stderr bytes.Buffer
-	if run([]string{"-c", "-prolog", "../lib/coremin", app}, &stderr) != 0 {
+	if run([]string{"-c", app}, &stderr) != 0 {
 		t.Fatal(stderr.String())
 	}
 	for path, want := range map[string]string{alias: "unmarked", app + ".c": "handwritten"} {
@@ -85,7 +85,7 @@ func TestStageRefusesLinks(t *testing.T) {
 				t.Skip(err)
 			}
 			var stderr bytes.Buffer
-			if run([]string{"-c", "-prolog", "../lib/coremin", app}, &stderr) != 1 || !strings.Contains(stderr.String(), "write generated C") {
+			if run([]string{"-c", app}, &stderr) != 1 || !strings.Contains(stderr.String(), "write generated C") {
 				t.Fatalf("link not rejected: %s", stderr.String())
 			}
 			if got, err := os.Readlink(link); err != nil || got != target {

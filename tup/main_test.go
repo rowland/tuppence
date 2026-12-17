@@ -54,7 +54,7 @@ func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	t.Helper()
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for path, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
@@ -185,7 +185,7 @@ func TestCodeGenerationMatchesRelativeASTSourcePath(t *testing.T) {
 func TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
@@ -265,7 +265,7 @@ func TestCodeGenerationRejectsIncompatibleMainResults(t *testing.T) {
 				t.Fatal(err)
 			}
 			var stderr bytes.Buffer
-			if code := run([]string{"-c", "-prolog", "../lib/coremin", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED: main result") {
+			if code := run([]string{"-c", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED: main result") {
 				t.Fatalf("incompatible main result: exit=%d stderr=%s", code, stderr.String())
 			}
 			if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
@@ -278,7 +278,7 @@ func TestCodeGenerationRejectsIncompatibleMainResults(t *testing.T) {
 func TestCodeGenerationRejectsUnsupportedDebugArgument(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for name, text := range map[string]string{
 		app + ".tup":  `main = fx() _ { debug("not an integer") }`,
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
@@ -303,7 +303,7 @@ func TestCodeGenerationRejectsUnsupportedDebugArgument(t *testing.T) {
 func TestCodeGenerationRequiresI64BackedInt(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
 		core + ".tup": "Int: type(internal.I32)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
@@ -328,7 +328,7 @@ func TestCodeGenerationRequiresI64BackedInt(t *testing.T) {
 func TestCodeGenerationRejectsUnemittedPrimaryDeclarations(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for name, text := range map[string]string{
 		app + ".tup":  "helper = fn() _ { nil }\nmain = fx() _ { debug(42) }",
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
@@ -353,7 +353,7 @@ func TestCodeGenerationRejectsUnemittedPrimaryDeclarations(t *testing.T) {
 func TestCodeGenerationRejectsDebugWithNonNilResult(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(42) }",
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Int { internal.print_i64_line(value.0) }",
@@ -378,7 +378,7 @@ func TestCodeGenerationRejectsDebugWithNonNilResult(t *testing.T) {
 func TestCodeGenerationRejectsIntegerOutsideI64(t *testing.T) {
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
-	core := filepath.Join(d, "coremin")
+	core := filepath.Join(d, "core")
 	for name, text := range map[string]string{
 		app + ".tup":  "main = fx() _ { debug(9223372036854775808) }",
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
@@ -417,9 +417,9 @@ func TestDefaultPrologSelection(t *testing.T) {
 	dir := t.TempDir()
 	t.Chdir(dir)
 	for name, source := range map[string]string{
-		"hello":   "main = fx() _ { debug(42) }",
-		"coremin": "@",
-		"other":   "Other: type()",
+		"hello": "main = fx() _ { debug(42) }",
+		"core":  "@",
+		"other": "Other: type()",
 	} {
 		if err := os.WriteFile(name+".tup", []byte(source+"\n"), 0600); err != nil {
 			t.Fatal(err)

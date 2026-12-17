@@ -4,6 +4,8 @@ go 1.24.7
 
 replace github.com/rowland/tuppence/tup => ../../tup
 
+replace github.com/rowland/tuppence/lib => ../../lib
+
 require (
 	github.com/rowland/tuppence/tup v0.0.0-00010101000000-000000000000
 	github.com/tliron/glsp v0.2.2

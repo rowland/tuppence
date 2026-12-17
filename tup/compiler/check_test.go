@@ -1,7 +1,6 @@
 package compiler
 
 import (
-	"os"
 	"slices"
 	"strings"
 	"testing"
@@ -67,19 +66,9 @@ func TestCheckDiagnostic(t *testing.T) {
 }
 
 func TestCheckExposesPrologIntegerDebug(t *testing.T) {
-	coreSource, err := os.ReadFile("../../lib/coremin.tup")
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(coreSource) != embeddedCore {
-		t.Fatal("embedded coremin is stale: run go generate ./compiler from tup/")
-	}
-	target := fixture(t, map[string]string{
-		"app.tup":     `main = fn() _ { debug(42) }`,
-		"coremin.tup": string(coreSource),
-	})
-	target.PrologPaths = []string{target.ModuleRoots.ProgramRoot + "/coremin"}
-	target.PrologExclusions = []string{target.ModuleRoots.ProgramRoot + "/coremin"}
+	target := fixture(t, map[string]string{"app.tup": `main = fx() _ { debug(42) }`})
+	target.PrologPaths = []string{DefaultProlog}
+	target.PrologExclusions = []string{DefaultProlog}
 	graph, err := Load(target)
 	if err != nil {
 		t.Fatal(err)
@@ -114,11 +103,12 @@ func TestCheckExposesPrologIntegerDebug(t *testing.T) {
 	if len(intTypes) != 1 {
 		t.Fatalf("prolog Int candidates = %v, want one", intTypes)
 	}
-	if len(program.Calls) != 1 {
-		t.Fatalf("calls = %+v, want debug call", program.Calls)
+	calls := primaryCalls(program)
+	if len(calls) != 1 {
+		t.Fatalf("calls = %+v, want debug call", calls)
 	}
-	call := program.Calls[0]
-	call.Arguments[0] = ir.CallArgument{Type: intTypes[0]}
+	call := calls[0]
+	call.Arguments = []ir.CallArgument{{Type: intTypes[0]}}
 	if got := program.FindCallCandidates(call); len(got) != 1 {
 		t.Fatalf("debug candidates = %v, want one", got)
 	}

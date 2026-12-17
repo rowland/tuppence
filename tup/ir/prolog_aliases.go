@@ -49,18 +49,32 @@ func (p *IndexedProgram) installPrologExports(exclusions []string, typesOnly boo
 			return fmt.Errorf("module %q has no prolog scope", consumer.Path)
 		}
 		var aliases []ImportAlias
-		seen := make(map[string]bool)
+		// A nonnegative entry indexes a function row in this batch. Other
+		// names are reserved, including types installed in the first pass.
+		seen := make(map[string]int)
 		for _, providerID := range p.Prolog.Modules {
 			for _, declaration := range p.Declarations {
 				if !declaration.Exported || declaration.Scope != ScopeID(providerID) {
 					continue
 				}
-				if seen[declaration.Name] {
-					return fmt.Errorf("prolog name %q is overloaded or ambiguous; unsupported in this initial prolog slice", declaration.Name)
+				if index, found := seen[declaration.Name]; found {
+					if index < 0 || declaration.Kind != DeclFunction || aliases[index].Module != providerID {
+						return fmt.Errorf("ambiguous prolog name %q", declaration.Name)
+					}
+					alias := &aliases[index]
+					if alias.Declaration.Valid() {
+						alias.Overloads = []DeclID{alias.Declaration}
+						alias.Declaration = 0
+					}
+					alias.Overloads = append(alias.Overloads, declaration.ID)
+					continue
 				}
-				seen[declaration.Name] = true
+				seen[declaration.Name] = -1
 				if (declaration.Kind == DeclType) != typesOnly {
 					continue
+				}
+				if declaration.Kind == DeclFunction {
+					seen[declaration.Name] = len(aliases)
 				}
 				aliases = append(aliases, ImportAlias{
 					Scope: moduleScope.Parent, LocalName: declaration.Name,
