@@ -6,14 +6,19 @@ import (
 	"fmt"
 	"os"
 	"path"
+	"path/filepath"
 	"slices"
 	"strings"
 
+	"github.com/rowland/tuppence/lib"
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
 	"github.com/rowland/tuppence/tup/parse"
 	"github.com/rowland/tuppence/tup/source"
 )
+
+// DefaultProlog is a virtual module identity, distinct from absolute disk paths.
+const DefaultProlog = "builtin/core"
 
 // Graph uses resolved module paths, not local names or provisional IR IDs.
 type Graph struct {
@@ -38,6 +43,40 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 	l := loader{Graph: g, dirs: make(map[string]map[string][]string)}
 	// Bootstrap the prolog and its dependencies without implicit self-edges.
 	for _, p := range target.PrologPaths {
+		if p == DefaultProlog {
+			if g.Modules[p] != nil {
+				continue
+			}
+			mod := ast.NewModule(path.Base(p))
+			entries, err := lib.Core.ReadDir(".")
+			if err != nil {
+				return nil, err
+			}
+			for _, entry := range entries {
+				file, ok := ir.ParseModuleFileName(entry.Name())
+				if !ok || file.ModuleName != mod.Name || !file.Matches(target.OS, target.Architecture) {
+					continue
+				}
+				contents, err := lib.Core.ReadFile(entry.Name())
+				if err != nil {
+					return nil, err
+				}
+				src := source.NewSource(contents, path.Join(path.Dir(p), entry.Name()))
+				mod.AddSource(src)
+				if _, err := parse.Module(src, mod); err != nil {
+					return nil, fmt.Errorf("%s: %w", src.Filename, err)
+				}
+			}
+			if len(mod.Sources) == 0 {
+				return nil, fmt.Errorf("embedded core has no matching files")
+			}
+			if len(ir.ImportPaths(mod)) != 0 {
+				return nil, fmt.Errorf("embedded prolog must be self-contained")
+			}
+			g.Modules[p] = mod
+			g.Order = append(g.Order, p)
+			continue
+		}
 		if err := l.visit(p); err != nil {
 			return nil, err
 		}
@@ -47,6 +86,9 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 		return nil, err
 	}
 	for _, name := range g.Order[bootstrap:] {
+		if slices.Contains(target.PrologExclusions, name) {
+			continue
+		}
 		for _, p := range target.PrologPaths {
 			if !slices.Contains(g.Dependencies[name], p) {
 				g.Dependencies[name] = append(g.Dependencies[name], p)
@@ -58,6 +100,11 @@ func Load(target ir.CompilationTarget) (*Graph, error) {
 
 func (l *loader) files(name string) ([]string, error) {
 	dir := path.Dir(name)
+	// The compiler owns .tup directories; even explicit imports and search
+	// roots must not make a previous build part of the source inventory.
+	if slices.Contains(strings.Split(filepath.ToSlash(name), "/"), ".tup") {
+		return nil, nil
+	}
 	if _, ok := l.dirs[dir]; !ok {
 		entries, err := os.ReadDir(dir)
 		if err != nil && !errors.Is(err, os.ErrNotExist) {

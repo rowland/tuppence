@@ -49,9 +49,9 @@ intrinsic owner=1 internal.mul inputs=I64,I64, operands=[0 1 0] result=I64 check
 calls:
   parameter_call owner=2 slot=1 type=1929379841 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=3 definition=3 site=1:153..185 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=7] mul:1:2]]
-  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=5 definition=0 site=1:255..268 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=7] mul:1:2]]
-  4 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=6 definition=0 site=1:302..312 types=[2] parameters=[""] fields=[] body=[ parameter:it:2 [2 "2" ctor=7] mul:1:2]]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=211:literal_origin_end=212,:1929379841:literal=0:template=false:specialization owner=3 definition=3 site=1:153..185 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=7] mul:1:2]]
+  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=252:literal_origin_end=253,:1929379841:literal=0:template=false:specialization owner=5 definition=0 site=1:255..268 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=7] mul:1:2]]
+  4 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=299:literal_origin_end=300,:1929379841:literal=0:template=false:specialization owner=6 definition=0 site=1:302..312 types=[2] parameters=[""] fields=[] body=[ parameter:it:2 [2 "2" ctor=7] mul:1:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

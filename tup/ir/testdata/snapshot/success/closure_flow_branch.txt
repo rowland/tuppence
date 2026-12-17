@@ -40,7 +40,7 @@ defaults:
 intrinsic owner=1 internal.lt? inputs=I64,I64, operands=[0 1 0] result=BOOL checked=false file=1 start=84
 calls:
   parameter_call owner=2 slot=0 type=1929379840 result=3
-  1 scope=1 callee=0 qualifier= name=f curry=false overload_selectors=[] arguments=[:0:literal=1:template=true]
+  1 scope=1 callee=0 qualifier= name=f curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=146:literal_origin_end=147]
   2 scope=1 callee=0 qualifier= name=check curry=false overload_selectors=[] arguments=[:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:194..246 types=[2] parameters=[""] fields=[] body=stmt:@204..227=[ parameter:it:2 [2 "0" ctor=4] lt?:1:3] return=[ guard-it:3]; [ parameter:flag:3]]
 import_aliases:
 literal_defaults:

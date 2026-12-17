@@ -149,6 +149,9 @@ func TestEmitIntrinsicBodies(t *testing.T) {
 	dir := t.TempDir()
 	const src = `Real = type(internal.F16)
 Flag = type(internal.BOOL)
+Word = type(internal.I64)
+Done = type()
+say = fx(n: Word) Done { internal.print_i64_line(n.0) }
 reverse = fn(a: Real, b: Real) Flag { internal.lt?(b.0,a.0) }
 forward = fn(a: Real, b: Real) Flag { internal.lt?[internal.BOOL,internal.F16,internal.F16](a.0,b.0) }
 `
@@ -160,7 +163,7 @@ forward = fn(a: Real, b: Real) Flag { internal.lt?[internal.BOOL,internal.F16,in
 		t.Fatal(err)
 	}
 	p, d, err := g.Check()
-	if err != nil || len(d.Diagnostics) != 0 || len(p.Intrinsics) != 2 {
+	if err != nil || len(d.Diagnostics) != 0 || len(p.Intrinsics) != 3 {
 		t.Fatal(err, d.Formatted)
 	}
 	code, err := EmitIntrinsicBodies(p)
@@ -170,10 +173,11 @@ forward = fn(a: Real, b: Real) Flag { internal.lt?[internal.BOOL,internal.F16,in
 	runC(t, code+fmt.Sprintf(`
 #include <assert.h>
 int main(void){ uint8_t v;
+ assert(tu_body_%d(-17)==TU_OK);
  assert(tu_body_%d(3,2,&v)==TU_OK && v==1);
  assert(tu_body_%d(3,2,&v)==TU_OK && v==0);
  return 0; }
-`, p.Intrinsics[0].Owner, p.Intrinsics[1].Owner))
+`, p.Intrinsics[0].Owner, p.Intrinsics[1].Owner, p.Intrinsics[2].Owner))
 	p.Intrinsics[0].Operands[0] = -1
 	if _, err := EmitIntrinsicBodies(p); err == nil {
 		t.Fatal("emitted corrupt snapshot")

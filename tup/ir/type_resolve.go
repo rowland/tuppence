@@ -11,10 +11,10 @@ func (p IndexedProgram) lexicalNameBindings(scope Scope, name string) (int, Scop
 			entry = candidate
 		}
 	}
-	for _, candidate := range p.ImportAliases {
-		if candidate.Scope == scope.ID && candidate.LocalName == name {
+	for i := range p.ImportAliases {
+		if p.ImportAliases[i].Scope == scope.ID && p.ImportAliases[i].LocalName == name {
 			count++
-			imported = candidate
+			imported = p.ImportAliases[i]
 		}
 	}
 	if scope.Kind == ScopeModule && scope.Initial {

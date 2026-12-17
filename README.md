@@ -18,9 +18,9 @@ The Tuppence Programming Language
 ```sh
 cd tup
 go build -o tup .
-./tup -syntax-check-only ../examples/fib
-./tup -type-check-only path/to/app
-./tup -I path/to/library app
+./tup -s ../examples/fib
+./tup -t path/to/app
+./tup -c path/to/app
 ```
 
 Pass one module path **without** `.tup`. Options precede the module. The
@@ -30,15 +30,81 @@ importer's directory, the primary module's directory, then `-I` directories in
 order. A leading `/` in an import searches only `-I` directories. Missing
 modules and cycles fail even in syntax-only mode.
 
-The stop flags are mutually exclusive. Without one, all implemented stages run.
-Currently that ends at semantic IR construction, just like `-type-check-only`.
-Checks are incomplete: success does not establish that every expression or
-function body is well typed. No executable is emitted, no initializer runs,
-and libraries need not define `main`. Use `-prolog path/to/core` to opt into a
-core module for loading and IR indexing only. Automatic selection of its
-exports is not implemented, so names such as `Int` can still be unresolved.
-The bundled core also does not yet parse. Exit codes: 0 for
-success, 1 for compilation failure, 2 for usage errors.
+The stop flags are mutually exclusive. `-s` (`-syntax-check-only`) stops after
+loading and parsing dependencies; `-t` (`-type-check-only`) stops after current
+semantic checks. Neither creates build files. `-c` writes C source to
+`.tup/build/<module>/<module>.c` relative to the primary module's directory,
+not the working directory. For example, `tup -c src/hello`
+writes `src/.tup/build/hello/hello.c` and leaves `src/hello.c` alone.
+
+Reserve `.tup/` for compiler output. Module discovery skips paths containing
+that directory component. Build files are disposable, not a cache. The driver
+refuses symlinks in the staging path and replaces regular outputs regardless of
+contents, without modifying hard-linked copies. Unix hosts publish by atomic
+rename; other hosts remove and exclusively recreate the output.
+
+Without a stop flag, `tup` also compiles and links with the host `cc` on
+`PATH` (C11, GCC/Clang-style flags). It passes the same generated C on stdin,
+so another build replacing the staged file cannot change this build's input.
+The compiler **does not run** the program.
+
+```sh
+./tup src/hello    # produces ./hello
+./hello                                  # runs it
+./tup -o bin/greeting src/hello
+```
+
+`-o` accepts a filename or an existing directory; parent directories must
+already exist. Leading `../` is allowed, but `dir/../file` is rejected to
+avoid silently bypassing a missing or linked directory. The default name is
+the primary module name (`.exe` added on
+Windows). The default directory is the working directory. `-o` cannot be
+combined with a stop flag. Use a trusted output directory outside `.tup`.
+The driver checks for symlinks and refuses ordinary text files; an existing
+native binary at the destination can be replaced. It links a private candidate
+beside the destination and publishes it only on success.
+
+With the default prolog, the primary module must contain just
+`main = fx() _ { debug(42) }` or the same form with another signed integer
+literal. The result must be inferred (`_`). Additional declarations and
+unsupported bodies fail with a source-located diagnostic. No module
+initializers run. The C emitter receives only the output operation and
+its signed 64-bit operand, not the source AST or library names.
+Semantic checks remain incomplete, so success does not
+establish that every function body is well typed.
+
+The driver embeds the full `lib/core-*.tup` module, so `tup hello` needs no checkout
+or library search path. One or more `-prolog path/to/module` flags replace the
+embedded default. Repeat `-no-prolog path/to/module` to exclude individual
+modules from implicit prolog lookup. Exported prolog types are available in
+function signatures, tuple fields and type aliases. Local types shadow them.
+For example, `tup -t` accepts `convert = fn(x: Int) Nil { nil }`; this does not
+expand the C backend's entry-point subset. The compiler installs prolog values
+and functions before lowering direct body references and collecting calls.
+For example, `nil` refers to the provider's value, and `debug(x)` can supply
+a `Nil` argument to another call when `x` has type `Int`. This does not
+imply general local binding or expression support.
+
+Overloads from one prolog module form a single binding. For example, `tup -t`
+resolves `eq?(a, b)` for two `Int` parameters or two `UInt8` parameters.
+This is semantic support, not general code generation. Exports with the same
+name from different prolog modules are rejected.
+
+`lib/core-debug.tup` implements integer output explicitly:
+
+```tuppence
+debug: fx(value: Int) Nil { internal.print_i64_line(value.0) }
+```
+
+A replacement prolog may rename the exported function and types. The selected
+function must wrap this intrinsic, take one I64-backed argument and return a
+declared non-error empty tuple with a default constructor. A function named `debug` with a `{ nil }` body no longer
+prints anything and is rejected by this entry-point subset.
+
+Rebuild `tup` after editing core. The local `lib` Go module embeds the original
+sources directly; there is no generated copy. To check core in isolation, run
+`tup -t -no-prolog lib/core lib/core` from the repository root. Exit codes:
+0 for success, 1 for compilation failure, 2 for usage errors.
 
 See [compiler punch list](COMPILER_PUNCHLIST.md) for remaining work.
 

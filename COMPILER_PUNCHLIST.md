@@ -13,9 +13,12 @@ index. IndexedProgram.Valid checks consistency, not semantic success. Neither
 alias dependency handling nor the parsed import table is a startup graph.
 
 Provisional CLI policy (not language rules): host target, primary directory as
-program root, repeatable -I, explicit -prolog module path while bundled core
-still fails parsing. Both modes require a loadable DAG. Checking a library
-needs no main. No implicit call or entry signature decision at check time.
+program root, repeatable -I, embedded minimal prolog by default, overridden
+by explicit -prolog modules. All modes require a loadable DAG. `-s` and `-t` can check a
+library without `main`; default compilation and `-c` run C generation and require
+the current supported primary-module entry point. Default builds also link with
+host `cc`; `-o` selects a file or existing directory. Type checking still does not
+implicitly call `main` or establish a language-wide entry signature.
 
 Work top to bottom. For each item add a failing focused Go test, implement,
 gofmt and run it, then make test and test/vet both Go modules before commit.
@@ -81,12 +84,16 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
   single-binder operation contracts and the current single-field bound.
 - [ ] E4e. Test `core = import("core")` with `get = fn() core.Nil { core.nil }`.
   Resolve exported structured result types (currently `TYPE_NOT_FOUND`).
-- [ ] E5. Choose the target-specific prolog selection. `-prolog` loads the
-  graph and configures IDs only. Even `Int: type()` in a test provider does not
-  resolve `ident = fn(x: Int) Int { x }`. Install selected AddPrologAliases
-  before consumer type resolution, not after Check. Test provider sorting both
-  ways, shadowing and disabled mode. No blanket imports. Enable core by default
-  only after those gates and a bootstrap escape hatch work.
+- [x] E5a. Embed the full `lib/core-*.tup` module in the driver by default.
+  Explicit `-prolog` modules replace it; `-no-prolog <module-path>` excludes
+  individual consumers from implicit edges and aliases. No checkout required.
+- [x] E5b. Install exported prolog types before consumer type resolution.
+  Cover local shadowing, tuple fields, aliases, signatures, private types and
+  excluded dependencies. Ambiguous exports still fail closed.
+- [x] E5c. Publish prolog values and functions before direct body reference
+  and call collection. Cover `nil`, nested `debug`, exclusions and shadowing.
+- [x] E5d. Publish complete same-provider function overload sets. Reject
+  mixed-kind collisions and ambiguous names across prolog providers.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

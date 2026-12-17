@@ -16,20 +16,48 @@ type parsedCallBody struct {
 }
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) {
+	// Match each syntax node only against its own overloads, retaining
+	// function table order for the exact-origin check.
+	groups := make(map[scopedFunctionName][]int)
+	for i := range p.Functions {
+		fn := &p.Functions[i]
+		if fn.GeneratedConstructor {
+			continue
+		}
+		if decl, ok := p.Declarations.Find(fn.Declaration); ok && decl.Kind == DeclFunction {
+			key := scopedFunctionName{decl.Scope, decl.Name}
+			groups[key] = append(groups[key], i)
+		}
+	}
 	var bodies []parsedCallBody
+	var nextScope ScopeID = 1
+	prologScopes := make(map[ScopeID]bool)
+	for _, alias := range p.ImportAliases {
+		if alias.Source == ImportAliasSourceProlog {
+			prologScopes[alias.Scope] = true
+		}
+	}
 	definitions := make(map[FunctionID]*ast.BlockBody)
 	var collect func(ScopeID, *ast.FunctionDeclaration)
 	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
 		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
 			return
 		}
-		index, ok := p.functionForParsedDeclaration(scope, decl)
+		index, ok := p.functionForParsedDeclaration(groups, scope, decl)
 		if !ok {
 			return
 		}
 		inner, ok := p.functionBodyScope(p.Functions[index].ID)
 		if !ok {
 			inner = scope
+			// A module scope alone loses the parameter bindings that can
+			// shadow prolog names during deferred candidate lookup.
+			fn := &p.Functions[index]
+			if parent, found := p.Scopes.Find(scope); found && prologScopes[parent.Parent] && len(fn.Parameters) > 0 {
+				if body, added := p.addFunctionBodyScope(fn, &nextScope); added {
+					inner = body.ID
+				}
+			}
 		}
 		definitions[p.Functions[index].ID] = decl.Body.Body
 		bodies = append(bodies, parsedCallBody{definitions, index, scope, inner, decl})
@@ -164,26 +192,19 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 }
 
-func (p IndexedProgram) functionForParsedDeclaration(declScope ScopeID, declaration *ast.FunctionDeclaration) (int, bool) {
+func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionName][]int, declScope ScopeID, declaration *ast.FunctionDeclaration) (int, bool) {
 	if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil || !declScope.Valid() {
 		return 0, false
 	}
 	name := declaration.LHS.Name.Name
-	wantOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
-	var matches []int
-	for i, fn := range p.Functions {
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok || fn.GeneratedConstructor || decl.Kind != DeclFunction || decl.Scope != declScope || decl.Name != name {
-			continue
-		}
-		matches = append(matches, i)
-	}
+	matches := groups[scopedFunctionName{declScope, name}]
 	switch len(matches) {
 	case 0:
 		return 0, false
 	case 1:
 		return matches[0], true
 	default:
+		wantOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
 		if !wantOrigin.Valid() {
 			return 0, false
 		}
@@ -206,6 +227,36 @@ type parsedCallSite struct {
 	expr            ast.Expression
 	result          bool // final expression, including after local declarations
 	bracketOverload bool // overload selector brackets on any callable head (fn or type-ctor)
+}
+
+// Assignment locals without a lowered binding must not silently resolve
+// to the prolog. Leave modeled array operands to array call lowering.
+func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, locals arrayLocals, qualifier, name string, args *ast.FunctionArguments) string {
+	caller, _ := p.Scopes.Find(scope)
+	module, _ := p.Scopes.Find(ScopeID(caller.Module))
+	hidden := func(n string) bool {
+		if _, exists := locals[n]; !exists {
+			return false
+		}
+		for _, alias := range p.ImportAliases {
+			if alias.Scope == module.Parent && alias.Source == ImportAliasSourceProlog && alias.LocalName == n {
+				return true
+			}
+		}
+		return false
+	}
+	if qualifier == "" && hidden(name) {
+		return name
+	}
+	var shadow string
+	lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
+		if n := parsedBareName(e); hidden(n) && locals.source(e) == nil {
+			shadow = n
+			return CallArgument{}, false
+		}
+		return CallArgument{}, true
+	})
+	return shadow
 }
 
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
@@ -250,6 +301,19 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, headCode,
 				"overload-bracket call has unsupported callee expression"))
 			return
+		}
+		if len(site.locals) > 0 && p.Prolog.Enabled {
+			// Nested calls are visited first. Do not reconstruct a rejected
+			// child through module lookup when lowering its parent.
+			for _, d := range p.Diagnostics {
+				if d.Code == "PARSED_CALL_LOCAL_UNSUPPORTED" && origin.Primary.contains(d.Origin.Primary) {
+					return
+				}
+			}
+			if local := p.unindexedPrologLocal(scope, site.locals, qualifier, name, node.Arguments); local != "" {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", fmt.Sprintf("local %q shadows a prolog binding; local call lowering is unsupported", local)))
+				return
+			}
 		}
 		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
 		if !genericBody && p.recordCallableArguments(head, node, enclosing, site) {
@@ -297,7 +361,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			Arguments: arguments, Curry: curry,
 		}
 		if p.recordCallExpr(call, node, nil) {
-			p.prepareRestLiterals(p.Calls[len(p.Calls)-1])
+			p.prepareCallLiterals(p.Calls[len(p.Calls)-1])
 		}
 	case *ast.TypeConstructorCall:
 		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {

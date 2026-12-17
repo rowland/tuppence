@@ -45,7 +45,7 @@ defaults:
 intrinsic owner=1 internal.mul inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=56
 intrinsic owner=2 internal.add inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=112
 calls:
-  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=4 definition=0 site=1:232..252 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=5] mul:1:2 parameter:bias:2 add:2:2]]
+  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=226:literal_origin_end=227,:0:literal=1:template=true:integer="2":sign=1:base=10:magnitude=02:literal_origin_file=1:literal_origin_start=229:literal_origin_end=230,:1929379841:literal=0:template=false:specialization owner=4 definition=0 site=1:232..252 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=5] mul:1:2 parameter:bias:2 add:2:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

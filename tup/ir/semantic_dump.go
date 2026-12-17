@@ -341,6 +341,10 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
+			if literal := argument.IntegerLiteral; literal != nil {
+				span := literal.Origin.Primary
+				fmt.Fprintf(&out, ":integer=%q:sign=%d:base=%d:magnitude=%x:literal_origin_file=%d:literal_origin_start=%d:literal_origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)
+			}
 			if argument.Callback != nil {
 				cb := argument.Callback
 				if e := cb.Expression; e != nil {

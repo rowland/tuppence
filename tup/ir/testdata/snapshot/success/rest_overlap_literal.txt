@@ -36,8 +36,8 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:0:literal=1:template=true]
-  2 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:0:literal=1:template=true]
+  1 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=138:literal_origin_end=139]
+  2 scope=1 callee=0 qualifier= name=pick curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=166:literal_origin_end=167,:0:literal=1:template=true:integer="2":sign=1:base=10:magnitude=02:literal_origin_file=1:literal_origin_start=169:literal_origin_end=170]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

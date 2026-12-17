@@ -712,6 +712,13 @@ Generated field constructors share that set with user declarations; generated
 functions never own parsed bodies. A shorter full selector list is not a
 duplicate of a longer signature with the same prefix.
 
+A parsed integer-literal call argument retains its exact spelling, radix,
+magnitude and source span in `CallArgument.IntegerLiteral`, alongside its
+storage-applicability and negation facts. This remains an untyped literal
+template; it does not assign runtime storage. A backend consuming parsed
+syntax must match that template to the same argument node before emitting a
+value.
+
 This applies to concrete declared tuples and storage wrappers. Generic type
 applications retain their distinct type-argument and specialization step.
 

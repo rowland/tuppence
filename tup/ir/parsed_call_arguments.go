@@ -85,14 +85,22 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		if node == nil {
 			return CallArgument{}, false
 		}
-		sign, _, magnitude, factsOK := integerLiteralFacts(node.Value)
+		sign, base, magnitude, factsOK := integerLiteralFacts(node.Value)
 		if !factsOK {
 			return CallArgument{}, false
 		}
+		start := int64(node.StartOffset)
+		end := start + int64(node.Length)
+		if !origin.Primary.Valid() || start < 0 || end <= start || end > int64(^uint32(0)) {
+			return CallArgument{}, false
+		}
+		literalOrigin := Origin{Primary: Span{File: origin.Primary.File, Start: uint32(start), End: uint32(end)}}
+		literalTemplate := &IntegerLiteralTemplate{Text: node.Value, Origin: literalOrigin, Sign: sign, Base: base, Magnitude: magnitude}
 		arg := CallArgument{
 			Literal:              LiteralInteger,
 			LiteralTemplate:      true,
 			LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude),
+			IntegerLiteral:       literalTemplate,
 		}
 		if sign == IntegerLiteralSignNegative {
 			arg.LiteralNegated = true
@@ -112,14 +120,16 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		}
 		return CallArgument{Literal: LiteralFloat, LiteralTemplate: true}, true
 	case *ast.UnaryExpression:
-		if node == nil || node.Operator != ast.OpNegSign {
+		if node == nil || (node.Operator != ast.OpNegSign && node.Operator != ast.OpPosSign) {
 			return CallArgument{}, false
 		}
 		inner, ok := p.parsedCallArgumentFromExpression(scope, origin, node.Expression, enclosing)
 		if !ok || inner.Literal != LiteralInteger {
 			return CallArgument{}, false
 		}
-		inner.LiteralNegated = !inner.LiteralNegated
+		if node.Operator == ast.OpNegSign {
+			inner.LiteralNegated = !inner.LiteralNegated
+		}
 		return inner, inner.Valid()
 	case *ast.Identifier, *ast.FunctionIdentifier:
 		name := parsedCallArgumentValueName(expr)
@@ -232,6 +242,12 @@ func (p IndexedProgram) parsedCallArgumentFromIdentifier(scope ScopeID, origin O
 	}
 	if typ, ok := p.bindingTypeAtScope(scope, name); ok {
 		return CallArgument{Type: typ}, true
+	}
+	// Empty constructors carry an exact result type, unlike untyped literals.
+	if id, ok := p.ResolveValueReference(scope, name); ok {
+		if decl, found := p.Declarations.Find(id); found && decl.EmptyConstructor != nil {
+			return CallArgument{Type: decl.EmptyConstructor.Result}, true
+		}
 	}
 	return CallArgument{}, false
 }

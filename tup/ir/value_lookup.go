@@ -11,7 +11,7 @@ func (p IndexedProgram) bodyScopeFunction(scope Scope) (Function, bool) {
 }
 
 // ResolveValueReference resolves a bare value name in the indexed lexical
-// environment. A selective import returns the original declaration, not a
+// environment. A selective or prolog import returns the original declaration, not a
 // consumer binding. A nearer indexed name blocks lookup in parent scopes.
 func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclID, bool) {
 	if name == "" {
@@ -48,10 +48,23 @@ func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclI
 			if alias.Scope != current.ID || alias.LocalName != name {
 				continue
 			}
+			if alias.Source == ImportAliasSourceProlog && p.validImportAliasBinding(alias) {
+				decl, found := p.Declarations.Find(alias.Declaration)
+				if !found || decl.Kind != DeclValue || !decl.Valid() || !decl.hasSupportedValueTemplate() || !moduleOwnsOrigin(p.Modules, alias.Module, decl.Origin) {
+					return 0, false
+				}
+				return decl.ID, true
+			}
 			if alias.Source == ImportAliasSourceSelective && p.validSelectiveValueAlias(current, alias) {
 				return alias.Declaration, true
 			}
 			return 0, false
+		}
+		// A named module import also shadows the outer value.
+		if current.Initial {
+			if count, _, _ := p.lexicalNameBindings(current, name); count != 0 {
+				return 0, false
+			}
 		}
 		current, ok = p.Scopes.Find(current.Parent)
 	}

@@ -36,7 +36,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=2 definition=0 site=1:139..150 types=[2] parameters=["x"] fields=[] body=[ [3 "127" ctor=3]]]
+  1 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=133:literal_origin_end=134,:0:literal=1:template=true:integer="2":sign=1:base=10:magnitude=02:literal_origin_file=1:literal_origin_start=136:literal_origin_end=137,:1929379841:literal=0:template=false:specialization owner=2 definition=0 site=1:139..150 types=[2] parameters=["x"] fields=[] body=[ [3 "127" ctor=3]]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

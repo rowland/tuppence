@@ -44,8 +44,8 @@ intrinsic owner=1 internal.add inputs=I64,I64, operands=[0 1 0] result=I64 check
 calls:
   parameter_call owner=2 slot=2 type=1929379840 result=2
   1 scope=1 callee=0 qualifier= name=f curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:0:literal=1:template=true,:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:183..198 types=[2 2] parameters=["" ""] fields=[] body=[ it.0:2 it.1:2 add:1:2]]
-  3 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:0:literal=1:template=true,:1929379840:literal=0:template=false:specialization owner=4 definition=0 site=1:237..256 types=[2 2] parameters=["x" "y"] fields=[] body=[ parameter:x:2 it.1:2 add:1:2]]
+  2 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=177:literal_origin_end=178,:0:literal=1:template=true:integer="4":sign=1:base=10:magnitude=04:literal_origin_file=1:literal_origin_start=180:literal_origin_end=181,:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:183..198 types=[2 2] parameters=["" ""] fields=[] body=[ it.0:2 it.1:2 add:1:2]]
+  3 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=231:literal_origin_end=232,:0:literal=1:template=true:integer="4":sign=1:base=10:magnitude=04:literal_origin_file=1:literal_origin_start=234:literal_origin_end=235,:1929379840:literal=0:template=false:specialization owner=4 definition=0 site=1:237..256 types=[2 2] parameters=["x" "y"] fields=[] body=[ parameter:x:2 it.1:2 add:1:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

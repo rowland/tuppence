@@ -1,0 +1,4 @@
+Word: type(internal.I64)
+Byte: type(internal.U8)
+pick[Byte, Byte]: fn(n: Byte) Byte { n }
+pick[Word, Word]: fn(n: Word) Word { n }

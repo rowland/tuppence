@@ -31,7 +31,7 @@ aliases:
 expressions:
 defaults:
 calls:
- constructed=1962934272  1 scope=1 callee=0 qualifier= name=Range curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:2:literal=0:template=false]
+ constructed=1962934272  1 scope=1 callee=0 qualifier= name=Range curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="10":sign=1:base=10:magnitude=0a:literal_origin_file=1:literal_origin_start=100:literal_origin_end=102,:2:literal=0:template=false]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

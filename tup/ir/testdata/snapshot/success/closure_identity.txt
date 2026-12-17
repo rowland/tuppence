@@ -41,8 +41,8 @@ defaults:
 calls:
   parameter_call owner=1 slot=1 type=1929379841 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=2 definition=2 site=1:97..121 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2]]
-  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=4 definition=0 site=1:184..190 types=[2] parameters=[""] fields=[] body=[ parameter:it:2]]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=147:literal_origin_end=148,:1929379841:literal=0:template=false:specialization owner=2 definition=2 site=1:97..121 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2]]
+  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=181:literal_origin_end=182,:1929379841:literal=0:template=false:specialization owner=4 definition=0 site=1:184..190 types=[2] parameters=[""] fields=[] body=[ parameter:it:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

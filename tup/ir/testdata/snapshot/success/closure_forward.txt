@@ -43,7 +43,7 @@ intrinsic owner=1 internal.mul inputs=I64,I64, operands=[0 1 0] result=I64 check
 calls:
   parameter_call owner=2 slot=1 type=1929379841 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=4 definition=4 site=1:193..225 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=5] mul:1:2]]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=180:literal_origin_end=181,:1929379841:literal=0:template=false:specialization owner=4 definition=4 site=1:193..225 types=[2] parameters=["x"] fields=[] body=[ parameter:x:2 [2 "2" ctor=5] mul:1:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

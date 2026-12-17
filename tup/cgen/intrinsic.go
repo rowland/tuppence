@@ -18,8 +18,16 @@ const Preamble = `#include <stdint.h>
 #include <stdio.h>
 typedef struct { char data[48]; } tu_float_buffer;
 typedef struct { const uint8_t *data; size_t len; } tu_bytes;
-typedef enum { TU_OK, TU_ERROR, TU_POLICY } tu_status;
+` + statusType + `
 _Static_assert(sizeof(_Float16)==2 && sizeof(float)==4 && sizeof(double)==8, "unsupported scalar layout");
+`
+
+const statusType = `typedef enum { TU_OK, TU_ERROR, TU_POLICY } tu_status;`
+
+const printI64Line = `#include <inttypes.h>
+static inline tu_status tu_print_i64_line(int64_t value) {
+    return printf("%" PRId64 "\n", value) < 0 ? TU_ERROR : TU_OK;
+}
 `
 
 type Template struct{ Symbol, Code string }
@@ -47,6 +55,9 @@ func ctype(k ir.StorageKind) string {
 // TemplateFor emits a typed helper, not an expression macro: each argument
 // is evaluated once, and output storage is written only on success.
 func TemplateFor(s ir.IntrinsicSignature) (Template, error) {
+	if s.IsPrintI64Line() {
+		return Template{Symbol: "tu_print_i64_line", Code: printI64Line}, nil
+	}
 	if !slices.Contains(ir.IntrinsicSignatures(), s) {
 		return Template{}, fmt.Errorf("unknown intrinsic: %v", s)
 	}

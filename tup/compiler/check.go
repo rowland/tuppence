@@ -31,6 +31,6 @@ func (g *Graph) Check() (ir.IndexedProgram, ir.DiagnosticReport, error) {
 	for _, f := range p.SourceFiles {
 		sources[f.ID] = byPath[f.Path]
 	}
-	report := p.CompileParsedModulesReport(parsed, sources)
-	return p, report, nil
+	err := p.CompileParsedModulesWithProlog(parsed, g.target.PrologExclusions)
+	return p, p.DiagnosticReport(sources), err
 }

@@ -98,33 +98,104 @@ all other existing IR work should be discarded or that the whole language subset
 is fixed in advance.
 
 A parser probe at `63b1a6d` accepted `main = fn() _ { print(42) }` via
-`go run . <file>` from `tup/`, exiting successfully with **no output**. This
-only demonstrated syntax acceptance. The [current driver](COMPILER_PUNCHLIST.md)
-selects a primary module and runs partial semantic checks by default; it still
-does not execute code. The spelling is a
-candidate probe, not a settled entry-point, `print` API, or integer-type contract.
-Examples use `print(...)`, but no print implementation was found in `lib/`.
+`go run . <file>`, exiting successfully with **no output**. That only demonstrated
+syntax acceptance and did not establish a `print` API. The current contract uses
+`main = fx() _ { debug(42) }`; selected prolog `debug(Int) -> Nil` is lowered to
+an integer-printing C helper, with `Int` backed by `internal.I64`. A test compiles
+and runs the emitted C and checks exact output. The `tup` driver compiles and
+links by default but leaves execution to the caller.
 
-- [ ] Establish the smallest source/entry-point and integer-output contract,
-      including output bytes and integer bounds; do not infer semantics from a
-      parser success. Decide how `print` is declared and provided to the program.
-- [ ] Trace the accepted source through semantic indexing and call resolution;
-      identify and cover the exact existing and missing paths for the chosen form.
-- [ ] Reject unsupported constructs explicitly with a source-located diagnostic
-      rather than silently dropping them. Reporting one useful error is acceptable
-      initially; multi-error recovery is a later improvement.
-- [ ] Implement the smallest checked-to-executable path, including the required
-      output/runtime interface and build/run integration. Reuse existing semantic
-      work where applicable; do not treat a parser or IR unit test as execution.
-- [ ] Add an end-to-end test that compiles and runs the chosen source, asserts exact
-      output and exit status, and proves unsupported input fails diagnostically.
-      Keep parser, IR and runtime tests distinct.
+- [x] Establish the initial source/output contract: primary-module effectful
+      `main`, compiler-supplied effectful `debug(Int) -> Nil`, signed I64-backed
+      `Int`, and exact decimal output with a trailing newline.
+- [x] Trace the supported source through parsing, semantic collection, call
+      recording, prolog candidate resolution, C emission, and native execution.
+- [x] Reject unsupported bodies, extra primary declarations, wrong `Int` storage,
+      wrong `debug` signature/result, non-integer arguments, and out-of-range
+      integers; diagnostics fail before writing a new C output.
+- [x] Compile/link via host `cc` by default. Keep `-c` stopping after C
+      generation; test execution separately without running code during builds.
+- [x] Add an end-to-end integration test that compiles and runs generated C,
+      asserts exact output and successful exit, and verifies unsupported inputs
+      fail diagnostically without producing C. Keep parser, IR and runtime tests
+      distinct.
 
 The current design direction has no labeled or multi-level `break` feature.
 Avoid inventing one; separately establish the existing rules for ordinary loop
 exits and function `return` before implementing them. Multi-error accumulation,
 complex control flow, general generics, ownership optimization and broad runtime
 coverage are not prerequisites unless this minimal path demonstrably needs them.
+
+## C backend: primary-module entry point (approved direction)
+
+The first backend milestone is whole-program C generation and execution for the
+primary module's Tuppence `main`. The default prolog exports
+`debug(value)` and initially accepts/prints integers. Generated source files may
+be separate, but they are unified through headers/includes; use include guards or
+an equivalent once-only policy so repeated transitive includes do not cause
+redefinition. `-c` means code generation only. `-s` means syntax checking only,
+`-t` means type checking only, and no stage switch means complete all available
+stages by default. These switches are mutually exclusive. Keep integration tests
+limited to the currently implemented code-generation subset; compile/run emitted
+C and assert exact output when the test toolchain is available.
+
+- [x] Verify the checked IR path for locating the exact `main` owned by
+      `PrimaryModule` and its recorded `debug` call. `compiler.LowerPrimaryMain`
+      cross-checks the parsed body against declaration/function origins, the
+      primary-module declaration and signature, call origin and containment,
+      exact integer argument text/radix/magnitude/span and applicability,
+      the selected intrinsic owner and prolog provenance before emission.
+- [x] Pass a lowered `ir.PrimaryMain` to C emission. `ir.PrintI64Line` takes a
+      signed 64-bit immediate; the emitter has no source-level name lookup.
+- [x] Bind output through `internal.print_i64_line(value.0)` on the selected
+      exported prolog function, not by function or library type spelling.
+- [x] Resolve the original integer literal through ordinary candidate selection
+      and `ResolveCallPlan` before checking the selected prolog intrinsic owner.
+      Entry lowering accepts only direct I64 literal construction, not casts.
+- [x] Embed the full core module (`lib/core-*.tup`), including `Int: Int64`
+      and effectful `debug(Int) -> Nil` from `core-debug.tup`. Install its
+      exports (one binding per overload set) in each included module's synthetic prolog
+      scope; `-no-prolog <module-path>` excludes modules while bootstrapping.
+      `TestCheckExposesPrologIntegerDebug` verifies `Int` lookup, typed `debug`
+      candidate lookup, snapshot validity, and that the excluded core module
+      receives no aliases. Install provider type batches first, after reserving
+      declaration IDs, so consumer aliases, fields and function signatures can
+      resolve exported prolog types through the lexical parent.
+- [x] Resolve direct prolog value references and nested calls after explicit
+      selections. Preserve the defining declaration and empty-constructor type.
+- [ ] Lower ordinary assignment locals in calls. Until then, diagnose a direct
+      unmodeled local callee or argument that would capture a prolog name.
+- [x] Implement compiler-supplied integer `debug(value)` for this backend slice:
+      only a selected exported prolog wrapper of `internal.print_i64_line` is lowered
+      to a C `printf` helper; the eventual IO library remains separate.
+- [x] Generate C for a primary module containing only one zero-argument,
+      effectful `main` with inferred result (`_`) whose only expression is one positional signed-I64
+      integer-literal `debug` call. The generated C wrapper calls the lowered
+      Tuppence main. Other primary declarations and unsupported bodies fail with
+      source-located `CGEN_UNSUPPORTED`; malformed intrinsic signatures fail
+      semantic checking with `INVALID_INTRINSIC`.
+- [x] Add `-s` and `-t` aliases (preserving the long flag names), verify their
+      stopping boundaries, and keep `-c` codegen-only. Default runs all currently
+      implemented stages through native linking.
+- [x] Stage C under `.tup/build/<primary>/<primary>.c` in the primary module's
+      directory. Exclude `.tup` paths from discovery. Replace disposable output
+      without following links; preserve adjacent sources and hard-linked copies.
+      Build caching is deferred indefinitely.
+- [x] Place the executable in the working directory unless the caller
+      specifies a destination. Keep it separate from compiler staging.
+- [ ] Emit multiple C source/header files with one-time include behavior; cover
+      declarations/prototypes before implementations, including mutual recursion
+      across headers, only as soon as those forms are supported by the backend.
+- [x] Add narrow integration coverage: `TestCodeGenerationOnlyRunsPrimaryMainAndPrintsInteger`
+      compiles/runs C for both signs, zero, leading-zero decimal, binary, octal,
+      hexadecimal and both I64 limits. Linux tests check stdout flush failure.
+      The driver protects handwritten C and symlinks on output; `TestNativeBuild` checks the default
+      path. Rejections cover non-integer arguments, non-I64 `Int`, un-emitted
+      primary declarations, non-Nil `debug` results, and signed I64 overflow and
+      underflow. Driver tests cover `-s`, `-t`, `-c`, long aliases, stopping
+      boundaries and mutual exclusion. Main-AST and same-span argument-literal
+      mismatches are rejected; relative AST paths match indexed absolute paths.
+      Full Go and repository gates are run before delivery.
 
 ## IR fixture coverage and follow-ups
 

@@ -35,7 +35,7 @@ aliases:
 expressions:
 defaults:
 calls:
-  1 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[:0:literal=1:template=true,:0:literal=1:template=true,:0:literal=1:template=true,:1929379841:literal=0:template=false:specialization owner=2 definition=0 site=1:143..155 types=[2 2] parameters=["x" "y"] fields=[] body=[ parameter:y:2]]
+  1 scope=1 callee=0 qualifier= name=combine curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=134:literal_origin_end=135,:0:literal=1:template=true:integer="2":sign=1:base=10:magnitude=02:literal_origin_file=1:literal_origin_start=137:literal_origin_end=138,:0:literal=1:template=true:integer="3":sign=1:base=10:magnitude=03:literal_origin_file=1:literal_origin_start=140:literal_origin_end=141,:1929379841:literal=0:template=false:specialization owner=2 definition=0 site=1:143..155 types=[2 2] parameters=["x" "y"] fields=[] body=[ parameter:y:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

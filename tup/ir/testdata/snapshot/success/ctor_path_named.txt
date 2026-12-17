@@ -45,8 +45,8 @@ defaults:
 calls:
   1 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613505:literal=0:template=false:array owner=2 length=0 fill=false] shorthand=true
   2 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[:1610613505:literal=0:template=false:array owner=3 length=1 fill=false [2[ parameter:item:2]]] shorthand=true
-  3 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[item:0:literal=1:template=true] shorthand=true
-  4 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[item:0:literal=1:template=true]
+  3 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[item:0:literal=1:template=true:integer="4":sign=1:base=10:magnitude=04:literal_origin_file=1:literal_origin_start=175:literal_origin_end=176] shorthand=true
+  4 scope=1 callee=0 qualifier=Bag name=new curry=false overload_selectors=[] arguments=[item:0:literal=1:template=true:integer="4":sign=1:base=10:magnitude=04:literal_origin_file=1:literal_origin_start=220:literal_origin_end=221]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0
