@@ -151,7 +151,9 @@ C and assert exact output when the test toolchain is available.
       scope; `-no-prolog <module-path>` excludes modules while bootstrapping.
       `TestCheckExposesPrologIntegerDebug` verifies `Int` lookup, typed `debug`
       candidate lookup, snapshot validity, and that the excluded core module
-      receives no aliases.
+      receives no aliases. Install provider type batches first, after reserving
+      declaration IDs, so consumer aliases, fields and function signatures can
+      resolve exported prolog types through the lexical parent.
 - [x] Implement compiler-supplied integer `debug(value)` for this backend slice:
       only the selected exported effectful prolog `debug(Int) -> Nil` is lowered
       to a C `printf` helper; the eventual IO library remains separate.

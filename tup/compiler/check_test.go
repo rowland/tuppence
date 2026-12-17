@@ -148,3 +148,93 @@ func TestDefaultPrologExcludesDependency(t *testing.T) {
 		}
 	}
 }
+
+func TestPrologSignatureTypes(t *testing.T) {
+	for _, tc := range []struct{ name, prefix string }{
+		{"default", ""}, {"local shadows prolog", "Int = type(internal.I32)\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := fixture(t, map[string]string{"app.tup": tc.prefix + `Number = Int
+Pair = type(value: Int, empty: Nil)
+convert = fn(x: Int) Nil { nil }`})
+			target.PrologPaths = []string{DefaultProlog}
+			target.PrologExclusions = []string{DefaultProlog}
+			g, err := Load(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, report, err := g.Check()
+			if err != nil || len(report.Diagnostics) != 0 || !p.Valid() {
+				t.Fatalf("check: %v valid=%v diagnostics=%v", err, p.Valid(), report.Formatted)
+			}
+			lookup := func(module ir.ModuleID, name string) ir.TypeID {
+				t.Helper()
+				ids := p.FindTypeCandidates(ir.ScopeID(module), name)
+				if len(ids) != 1 {
+					t.Fatalf("%s in %d: %v", name, module, ids)
+				}
+				return ids[0]
+			}
+			provider := p.Prolog.Modules[0]
+			consumer := p.PrimaryModule
+			integer, empty := lookup(consumer, "Int"), lookup(provider, "Nil")
+			if shadowed := integer != lookup(provider, "Int"); shadowed != (tc.prefix != "") {
+				t.Fatalf("unexpected Int shadowing: %v", shadowed)
+			}
+			if lookup(consumer, "Number") != integer {
+				t.Fatal("alias lost type identity")
+			}
+			pair, ok := p.Types.Find(lookup(consumer, "Pair"))
+			if !ok || !slices.Equal(pair.Elements, []ir.TypeID{integer, empty}) {
+				t.Fatalf("tuple fields: %v", pair.Elements)
+			}
+			for _, fn := range p.Functions {
+				decl, _ := p.Declarations.Find(fn.Declaration)
+				if decl.Name == "convert" && decl.Scope == ir.ScopeID(consumer) {
+					if len(fn.Parameters) != 1 || fn.Parameters[0].Type != integer || fn.Result != empty {
+						t.Fatal(fn)
+					}
+					return
+				}
+			}
+			t.Fatal("missing consumer function")
+		})
+	}
+}
+
+func TestExplicitPrologTypeVisibility(t *testing.T) {
+	for _, tc := range []struct {
+		name, core       string
+		exclude, missing bool
+	}{
+		{"exported alias", "Base = type(internal.I64)\nInt: Base", false, false},
+		{"private", "Int = type(internal.I64)", false, true},
+		{"excluded", "Int: type(internal.I64)", true, true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			target := fixture(t, map[string]string{"app.tup": `dep = import("dep")`, "dep.tup": `id = fn(x: Int) Int { x }`, "zcore.tup": tc.core})
+			root := target.ModuleRoots.ProgramRoot
+			target.PrologPaths = []string{root + "/zcore"}
+			if tc.exclude {
+				target.PrologExclusions = []string{root + "/dep"}
+			}
+			g, err := Load(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, report, err := g.Check()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.missing {
+				if len(report.Diagnostics) == 0 || report.Diagnostics[0].Code != "TYPE_NOT_FOUND" || !strings.Contains(report.Formatted[0], "dep.tup:") {
+					t.Fatalf("want missing type in dependency: %v", report.Formatted)
+				}
+				return
+			}
+			if len(report.Diagnostics) != 0 || !p.Valid() {
+				t.Fatalf("valid=%v diagnostics=%v", p.Valid(), report.Formatted)
+			}
+		})
+	}
+}

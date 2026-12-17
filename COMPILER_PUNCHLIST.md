@@ -87,9 +87,11 @@ gofmt and run it, then make test and test/vet both Go modules before commit.
 - [x] E5a. Embed the minimal `lib/coremin.tup` prolog in the driver by default.
   Explicit `-prolog` modules replace it; `-no-prolog <module-path>` excludes
   individual consumers from implicit edges and aliases. No checkout required.
-- [ ] E5b. Install aliases before dependent consumer type resolution and test
-  shadowing. `Graph.Check` currently installs unique exports after semantic
-  collection. Overloaded/ambiguous names fail closed. No blanket imports.
+- [x] E5b. Install exported prolog types before consumer type resolution.
+  Cover local shadowing, tuple fields, aliases, signatures, private types and
+  excluded dependencies. Ambiguous exports still fail closed.
+- [ ] E5c. Make prolog value and function exports available during body
+  resolution, rather than publishing them only after semantic collection.
 - [ ] F. Before emitting startup code settle intra-module initializer ordering,
   effects, forward reads and cycles (SPECIFICATION.md Modules), plus eligible
   main signatures and overloads. Lower module initializers separately from

@@ -2,7 +2,6 @@ package compiler
 
 import (
 	"fmt"
-	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
@@ -32,45 +31,6 @@ func (g *Graph) Check() (ir.IndexedProgram, ir.DiagnosticReport, error) {
 	for _, f := range p.SourceFiles {
 		sources[f.ID] = byPath[f.Path]
 	}
-	report := p.CompileParsedModulesReport(parsed, sources)
-	if err := installPrologAliases(&p, g.target.PrologExclusions); err != nil {
-		return p, report, err
-	}
-	return p, p.DiagnosticReport(sources), nil
-}
-
-func installPrologAliases(p *ir.IndexedProgram, exclusions []string) error {
-	if p == nil || !p.Prolog.Enabled {
-		return nil
-	}
-	for _, consumer := range p.Modules {
-		if slices.Contains(exclusions, consumer.ResolutionPath()) {
-			continue
-		}
-		moduleScope, ok := p.Scopes.Find(ir.ScopeID(consumer.ID))
-		if !ok || !moduleScope.Parent.Valid() {
-			return fmt.Errorf("module %q has no prolog scope", consumer.Path)
-		}
-		var aliases []ir.ImportAlias
-		seen := make(map[string]bool)
-		for _, providerID := range p.Prolog.Modules {
-			for _, declaration := range p.Declarations {
-				if !declaration.Exported || declaration.Scope != ir.ScopeID(providerID) {
-					continue
-				}
-				if seen[declaration.Name] {
-					return fmt.Errorf("prolog name %q is overloaded or ambiguous; unsupported in this initial prolog slice", declaration.Name)
-				}
-				seen[declaration.Name] = true
-				aliases = append(aliases, ir.ImportAlias{
-					Scope: moduleScope.Parent, LocalName: declaration.Name,
-					Module: providerID, Declaration: declaration.ID, Origin: moduleScope.Origin,
-				})
-			}
-		}
-		if len(aliases) != 0 && !p.AddPrologAliases(aliases) {
-			return fmt.Errorf("cannot install prolog aliases for module %q", consumer.Path)
-		}
-	}
-	return nil
+	err := p.CompileParsedModulesWithProlog(parsed, g.target.PrologExclusions)
+	return p, p.DiagnosticReport(sources), err
 }

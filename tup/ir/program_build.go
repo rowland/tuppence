@@ -29,7 +29,19 @@ func (program *IndexedProgram) CompileParsedModulesReport(parsed map[ModuleID]*a
 	return program.DiagnosticReport(sources)
 }
 
+// CompileParsedModulesWithProlog collects declarations for a fresh driver
+// snapshot. Low-level callers may instead supply their own lexical aliases.
+func (program *IndexedProgram) CompileParsedModulesWithProlog(parsed map[ModuleID]*ast.Module, exclusions []string) error {
+	return program.collectParsedModules(parsed, &prologPlan{exclusions: exclusions})
+}
+
+type prologPlan struct{ exclusions []string }
+
 func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Module) {
+	_ = program.collectParsedModules(parsed, nil)
+}
+
+func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Module, plan *prologPlan) error {
 	program.collectParsedImports(parsed)
 	selections := make(map[ModuleID][]parsedSelectiveImport)
 	declaredNames := make(map[ModuleID]map[string]int)
@@ -44,7 +56,10 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 			declaredNames[module.ID] = parsedModuleDeclaredNames(syntax)
 		}
 	}
-	blockedFunctions, batches := program.compileParsedModuleTypes(parsed)
+	blockedFunctions, batches, err := program.compileParsedModuleTypes(parsed, plan)
+	if err != nil {
+		return err
+	}
 	// Check whole lists against the installed exports before considering
 	// their RHS uses. A rejected list must not affect type-batch resolution.
 	for _, module := range program.Modules {
@@ -98,12 +113,16 @@ func (program *IndexedProgram) compileParsedModules(parsed map[ModuleID]*ast.Mod
 	program.appendRecordedCallOverloadDiagnostics()
 	program.checkTruthPredicates()
 	program.checkTupleBounds()
+	if plan != nil {
+		return program.installPrologExports(plan.exclusions, false)
+	}
+	return nil
 }
 
 // Collect in inventory order to allocate stable identities, then install each
 // module's batch only after the parsed exports it actually references.
 // Only a failed module-import batch prevents lowering the module's functions.
-func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast.Module) (map[ModuleID]bool, map[ModuleID]CollectedTypeDeclarations) {
+func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast.Module, plan *prologPlan) (map[ModuleID]bool, map[ModuleID]CollectedTypeDeclarations, error) {
 	batches := make(map[ModuleID]CollectedTypeDeclarations)
 	next := nextDeclarationID(program.Declarations)
 	for _, module := range program.Modules {
@@ -151,6 +170,18 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 		installed[module] = program.installParsedModuleTypes(module, batch, dependencyErrors)
 		return installed[module]
 	}
+	// Declaration IDs are already reserved in inventory order. Install the
+	// core batches first, then expose their types before any consumer batch.
+	if plan != nil && program.Prolog.Enabled {
+		for _, provider := range program.Prolog.Modules {
+			if _, ok := batches[provider]; ok {
+				install(provider)
+			}
+		}
+		if err := program.installPrologExports(plan.exclusions, true); err != nil {
+			return nil, nil, err
+		}
+	}
 	for _, module := range program.Modules {
 		if _, ok := batches[module.ID]; ok {
 			install(module.ID)
@@ -162,7 +193,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			blockedFunctions[module] = true
 		}
 	}
-	return blockedFunctions, batches
+	return blockedFunctions, batches, nil
 }
 
 func (program *IndexedProgram) collectParsedImports(parsed map[ModuleID]*ast.Module) {

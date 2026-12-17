@@ -75,8 +75,11 @@ establish that every function body is well typed.
 The driver embeds the minimal integer prolog, so `tup hello` needs no checkout
 or library search path. One or more `-prolog path/to/module` flags replace the
 embedded default. Repeat `-no-prolog path/to/module` to exclude individual
-modules from implicit prolog lookup. Prolog exports are installed after semantic
-collection, so consumer signatures cannot yet rely on them during type lowering.
+modules from implicit prolog lookup. Exported prolog types are available in
+function signatures, tuple fields and type aliases. Local types shadow them.
+For example, `tup -t` accepts `convert = fn(x: Int) Nil { nil }`; this does not
+expand the C backend's entry-point subset. Value and function exports are
+still installed after semantic collection.
 `lib/coremin.tup` declares I64-backed `Int` and effectful `debug(Int) -> Nil`;
 the C backend supplies the current integer-printing implementation. After editing
 that source, run `go generate ./compiler` from `tup/` and rebuild. A test checks
