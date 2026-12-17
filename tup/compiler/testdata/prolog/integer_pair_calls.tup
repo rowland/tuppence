@@ -1,0 +1,2 @@
+both = fn() _ { pick(17, 23) } # => Word via Int
+context = fn(x: Byte) _ { pick(x, 23) } # => Byte without defaulting

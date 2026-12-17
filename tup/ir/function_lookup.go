@@ -101,11 +101,31 @@ type GenericRequirementFailure struct {
 	RequiredAt Origin
 }
 
-// A single integer argument can break a concrete overload tie through the
-// lexical Int constructor. Keep its ambiguity marker on the call copy so the
-// selected plan repeats default construction rather than contextual conversion.
+// All integer literals in one call share the lexical Int binding. Typed
+// arguments do not need defaulting. Leave mixed literal categories alone.
+func (call CallExpr) integerDefaultArgument() (CallArgument, bool) {
+	var first CallArgument
+	if call.Curry {
+		return first, false
+	}
+	for _, arg := range call.Arguments {
+		if !arg.Literal.Valid() {
+			continue
+		}
+		if arg.Literal != LiteralInteger || arg.LiteralOutOfIntegerRange {
+			return CallArgument{}, false
+		}
+		if !first.Literal.Valid() {
+			first = arg
+		}
+	}
+	return first, first.Literal.Valid()
+}
+
+// Compare whole plans: an exact match beats a plan requiring casts, but
+// neither the number nor the position of casts breaks a tie.
 func (p IndexedProgram) defaultIntegerOverloads(call CallExpr, matches []FunctionID) []FunctionID {
-	if call.Curry || len(call.Arguments) != 1 || call.Arguments[0].Literal != LiteralInteger || call.Arguments[0].LiteralOutOfIntegerRange {
+	if _, ok := call.integerDefaultArgument(); !ok {
 		return matches
 	}
 	var exact, casts []FunctionID
@@ -115,14 +135,13 @@ func (p IndexedProgram) defaultIntegerOverloads(call CallExpr, matches []Functio
 			return matches
 		}
 		plan, ok := p.ResolveCallPlan(call, id)
-		if !ok || len(plan.Arguments) != 1 {
+		if !ok {
 			continue
 		}
-		switch plan.Arguments[0].Adaptation {
-		case AdaptLiteral:
-			exact = append(exact, id)
-		case AdaptCast:
+		if slices.ContainsFunc(plan.Arguments, func(a ResolvedCallArgument) bool { return a.Adaptation == AdaptCast }) {
 			casts = append(casts, id)
+		} else {
+			exact = append(exact, id)
 		}
 	}
 	if len(exact) != 0 {

@@ -153,7 +153,10 @@ C and assert exact output when the test toolchain is available.
       through lexical `Int` construction. Prefer exact matches to existing
       casts; retain ambiguity without a usable plan. Raw lookup stays unranked
       with respect to literal defaulting.
-- [ ] Extend integer overload defaulting to calls with multiple arguments.
+- [x] Default integer literals across complete multi-argument calls with
+      concrete overloads and typed or in-range integer arguments. Preserve
+      contextual construction for a unique match and source order for named slots.
+- [ ] Resolve ties involving mixed literal categories separately.
 - [x] Resolve the original integer literal through ordinary candidate selection
       and `ResolveCallPlan` before checking the selected prolog intrinsic owner.
       Entry lowering accepts only direct I64 literal construction, not casts.

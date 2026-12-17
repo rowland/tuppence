@@ -1,0 +1,3 @@
+Int = Byte
+named = fn() _ { pick(b: 23, a: 17) } # => Byte via local Int, slots 1 then 0
+wide = fn() _ { pick(256, 23) } # => Word without defaulting

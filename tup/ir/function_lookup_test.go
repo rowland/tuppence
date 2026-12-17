@@ -117,6 +117,20 @@ func TestIndexedProgramMarksAmbiguousLiteralCandidates(t *testing.T) {
 	if len(result.Functions) != 1 || result.Functions[0] != 7 {
 		t.Fatalf("exact Int must beat widening: %v", result.Functions)
 	}
+
+	// Both peers take Int first. Only the second argument needs widening
+	// for the first peer, so looking at the first slot alone would tie.
+	for i := range program.Functions {
+		fn := &program.Functions[i]
+		if fn.ID == 1 || fn.ID == 7 {
+			fn.Parameters = append([]FunctionParameter{{Type: 22}}, fn.Parameters...)
+		}
+	}
+	call.Arguments = append(call.Arguments, call.Arguments[0])
+	result = program.FindCallCandidatesWithResolution(call)
+	if len(program.FindCallCandidates(call)) != 2 || len(result.Functions) != 1 || result.Functions[0] != 7 {
+		t.Fatalf("second-slot widening must lose to exact: %v", result.Functions)
+	}
 }
 
 func TestIndexedProgramFindsCastFunctions(t *testing.T) {
