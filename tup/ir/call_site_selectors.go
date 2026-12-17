@@ -121,7 +121,10 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 }
 
 // appendRecordedCallOverloadDiagnostics records ambiguity for each stored call site.
-func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
+// Return unique selections with their contextualized argument facts so body
+// publication need not perform a second candidate search.
+func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() map[ExprID]CallCandidateResult {
+	selected := make(map[ExprID]CallCandidateResult)
 	deferred := make(map[FunctionID][]CallExpr)
 	for _, site := range p.Calls {
 		if site.DeferredOwner.Valid() {
@@ -141,6 +144,9 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 		if result.OverloadAmbiguity != nil {
 			p.Diagnostics = append(p.Diagnostics, *result.OverloadAmbiguity)
 			continue
+		}
+		if len(result.Functions) == 1 {
+			selected[call.ID] = result
 		}
 		// Revisit brackets in a generic body only when a unique caller has
 		// supplied concrete bindings. Never rewrite the shared body.
@@ -177,4 +183,5 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 			})
 		}
 	}
+	return selected
 }

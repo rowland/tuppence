@@ -147,6 +147,9 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
+		if body := function.StraightLine; body != nil {
+			body.dump(&out)
+		}
 		fmt.Fprintf(&out, "  %d declaration=%d parameters=[", function.ID, function.Declaration)
 		for i, parameter := range function.Parameters {
 			if i > 0 {

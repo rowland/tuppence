@@ -867,6 +867,11 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
+	for _, fn := range p.Functions {
+		if fn.StraightLine != nil && !p.validCheckedBody(fn) {
+			return false
+		}
+	}
 	for _, diagnostic := range p.Diagnostics {
 		if !diagnostic.Valid() {
 			return false

@@ -32,6 +32,9 @@ functions:
   2 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
   3 declaration=6 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=7 parameters=[{"x" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=5 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 127 141} call=1 function=3 result=2 effect=1 defaults=[] rest=<nil>
+      use="n"@{1 139 140} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
   5 declaration=8 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=2 target=2

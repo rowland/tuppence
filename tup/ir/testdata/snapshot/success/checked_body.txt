@@ -1,0 +1,61 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+type_references:
+  1610612736 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,zero:3,show:4,run:5,new:6]
+declarations:
+  2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=2 name=zero owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=48 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=show owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=49 declaration_origin_end=96 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=run owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=97 declaration_origin_end=195 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=4 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0} {"c" 2 storage=0 default=0}] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2 2 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=5 unsupported={0 0 0}
+    1 at={1 126 132} call=1 function=1 result=2 effect=1 defaults=[] rest=<nil>
+    2 at={1 141 144} define=x@{1 137 138} integer="17" sign=1 negated=true base=10 magnitude=11 at={1 142 144}
+    3 at={1 149 163} call=2 function=2 result=2 effect=2 defaults=[] rest=<nil>
+      use="p"@{1 154 155} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use="x"@{1 157 158} definition=2 parameter=0 slot=1 adaptation=3 cast=0 constructor=4 storage=4 type=0 negated=true
+      use=""@{1 160 162} definition=0 parameter=0 slot=2 adaptation=3 cast=0 constructor=4 storage=4 type=0 negated=false
+    4 at={1 172 175} define=y@{1 168 169} integer="17" sign=1 negated=true base=10 magnitude=11 at={1 173 175}
+    5 at={1 180 193} call=3 function=2 result=2 effect=2 defaults=[] rest=<nil>
+      use="y"@{1 185 186} definition=4 parameter=0 slot=0 adaptation=3 cast=0 constructor=4 storage=4 type=0 negated=true
+      use="x"@{1 188 189} definition=2 parameter=0 slot=1 adaptation=3 cast=0 constructor=4 storage=4 type=0 negated=true
+      use="p"@{1 191 192} definition=0 parameter=1 slot=2 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+  3 declaration=5 parameters=[{"p" 2 storage=0 default=0}] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=6 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+aliases:
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=zero curry=false overload_selectors=[] arguments=[]
+  2 scope=1 callee=0 qualifier= name=show curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=142:literal_origin_end=144,:0:literal=1:template=true:integer="42":sign=1:base=10:magnitude=2a:literal_origin_file=1:literal_origin_start=160:literal_origin_end=162]
+  3 scope=1 callee=0 qualifier= name=show curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=173:literal_origin_end=175,:0:literal=1:template=true:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=142:literal_origin_end=144,:2:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

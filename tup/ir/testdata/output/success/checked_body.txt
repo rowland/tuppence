@@ -1,0 +1,13 @@
+Word = type(internal.I64)
+zero = fn() Word { 0 }
+show = fx(a: Word, b: Word, c: Word) Word { a }
+run = fx(p: Word) Word {
+    zero()
+    # => zero() -> Word
+    x = -17
+    show(p, x, 42)
+    # => show(Word, literal, literal) -> Word
+    y = -17
+    show(y, x, p)
+    # => show(literal, literal, Word) -> Word
+}

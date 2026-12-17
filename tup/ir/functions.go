@@ -91,7 +91,8 @@ func (r FieldProjectionRequirement) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
-	OpenCalls            []OpenCall // Definition-site calls with symbolic arguments, not concrete call sites.
+	StraightLine         *CheckedBody // nil outside the checked straight-line subset
+	OpenCalls            []OpenCall   // Definition-site calls with symbolic arguments, not concrete call sites.
 	ID                   FunctionID
 	Declaration          DeclID
 	Parameters           []FunctionParameter

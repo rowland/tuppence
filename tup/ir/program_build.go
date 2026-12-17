@@ -117,8 +117,9 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.installAnonymousResultConstructorsAndAttachBodies()
 	program.assignGeneratedConstructorOverloadSelectors()
 	program.lowerTupleReturnsToConstructorCalls()
-	program.collectParsedOverloadBracketCallSites(parsed)
-	program.appendRecordedCallOverloadDiagnostics()
+	pending := program.collectParsedOverloadBracketCallSites(parsed)
+	selected := program.appendRecordedCallOverloadDiagnostics()
+	program.publishCheckedBodies(pending, selected)
 	program.checkTruthPredicates(rolledBackPredicates)
 	program.checkTupleBounds()
 	return nil

@@ -40,6 +40,14 @@ func LeadingIntegerLocals(body *ast.BlockBody) []IntegerLocal {
 }
 
 func integerBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
+	id, expr := immutableBinding(stmt)
+	if !signedInteger(expr) {
+		return nil, nil
+	}
+	return id, expr
+}
+
+func immutableBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
 	bind, ok := stmt.(*ast.Assignment)
 	if !ok || bind == nil || bind.Mut {
 		return nil, nil
@@ -52,20 +60,15 @@ func integerBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
 	if id == nil || id.Name == "" || id.Name == "_" {
 		return nil, nil
 	}
-	value := bind.Right
-	if sign, ok := value.(*ast.UnaryExpression); ok && sign != nil && (sign.Operator == ast.OpNegSign || sign.Operator == ast.OpPosSign) {
-		value = sign.Expression
-	}
-	if lit, ok := value.(*ast.IntegerLiteral); !ok || lit == nil {
-		return nil, nil
-	}
 	return id, bind.Right
 }
 
-// integerLocalRef keeps the operand's source separate from its definition.
-type integerLocalRef struct {
-	use        ast.Expression
-	definition IntegerLocal
+func signedInteger(value ast.Expression) bool {
+	if sign, ok := value.(*ast.UnaryExpression); ok && sign != nil && (sign.Operator == ast.OpNegSign || sign.Operator == ast.OpPosSign) {
+		value = sign.Expression
+	}
+	lit, ok := value.(*ast.IntegerLiteral)
+	return ok && lit != nil
 }
 
 type integerEnvironment map[string]IntegerLocal
@@ -80,8 +83,12 @@ func (env integerEnvironment) after(stmt ast.Statement, owner Function) integerE
 	if _, ok := stmt.(*ast.FunctionCall); ok {
 		return env
 	}
-	id, init := integerBinding(stmt)
-	if id == nil {
+	id, init := immutableBinding(stmt)
+	if _, call := init.(*ast.FunctionCall); call && id != nil {
+		env[id.Name] = IntegerLocal{}
+		return env
+	}
+	if id == nil || !signedInteger(init) {
 		return nil
 	}
 	if _, seen := env[id.Name]; seen || namedParameterIndex(owner.Parameters, id.Name) >= 0 {
@@ -91,14 +98,6 @@ func (env integerEnvironment) after(stmt ast.Statement, owner Function) integerE
 		env[id.Name] = IntegerLocal{id, init}
 	}
 	return env
-}
-
-func (env integerEnvironment) lookup(call *ast.FunctionCall) integerLocalRef {
-	use := bareIntegerOperand(call)
-	if def := env[parsedCallArgumentValueName(use)]; def.Name != nil {
-		return integerLocalRef{use, def}
-	}
-	return integerLocalRef{}
 }
 
 // IntegerLocalUse returns the bare positional use, not its initializer.
