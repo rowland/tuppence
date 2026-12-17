@@ -17,7 +17,12 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 			continue
 		}
 		call, _ := p.Calls.Find(op.Call)
-		plan, f, ok := p.checkedPlan(p.FindCallCandidatesWithResolution(call))
+		r := p.FindCallCandidatesWithResolution(call)
+		f, ok := p.checkedTarget(r)
+		if !ok {
+			return false
+		}
+		plan, ok := p.ResolveCallPlan(r.Call, f.ID)
 		if !ok || !reflect.DeepEqual(plan, op.Plan) || f.Result != op.Result || f.Effect != op.Effect {
 			return false
 		}

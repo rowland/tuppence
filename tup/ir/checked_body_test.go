@@ -1,9 +1,37 @@
 package ir
 
 import (
+	"fmt"
 	"os"
+	"strings"
 	"testing"
 )
+
+func TestCheckedBodyAttemptStatus(t *testing.T) {
+	const src = `Word = type(internal.I64)
+run = fn(x: Word) Word { keep(x) }
+nested = fn(x: Word) Word {
+ y = 1
+ keep(keep(x))
+}
+keep = fn(x: Word) Word { x }`
+	p := buildParsedSignatureTestProgram(t, src)
+	checked, failed := p.Functions[0].StraightLine, p.Functions[1].StraightLine
+	if checked == nil || checked.Result != 1 || failed == nil || !failed.Unsupported.Valid() ||
+		failed.Result != 0 || len(failed.Operations) != 0 || p.Functions[2].StraightLine != nil || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	at := failed.Unsupported
+	dump := p.Dump()
+	if src[at.Start:at.End] != "keep(keep(x))" || strings.Count(dump, "checked_body owner=") != 2 ||
+		!strings.Contains(dump, fmt.Sprintf("checked_body owner=%d scope=%d result=0 unsupported=%v\n", failed.Owner, failed.Scope, at)) {
+		t.Fatal(dump)
+	}
+	failed.Operations = checked.Operations
+	if p.Valid() {
+		t.Fatal("accepted operations on unsupported body")
+	}
+}
 
 func TestCheckedBodyOperations(t *testing.T) {
 	src, err := os.ReadFile("testdata/input/success/checked_body.tup")
@@ -71,8 +99,9 @@ func TestCheckedBodyShadowedHead(t *testing.T) {
 	p := buildParsedSignatureTestProgram(t, `Word = type(internal.I64)
 get = fx() Word { 1 }
 run = fx(get: Word) Word { get() }`)
-	if p.Functions[1].StraightLine != nil {
-		t.Fatal("captured outer get through parameter")
+	b := p.Functions[1].StraightLine
+	if b == nil || !b.Unsupported.Valid() || b.UnsupportedCall.Valid() || len(b.Operations) != 0 || b.Result != 0 || !p.Valid() {
+		t.Fatalf("shadowed get must not capture outer function: %+v", b)
 	}
 }
 
@@ -104,18 +133,25 @@ work = fn() Word {
 }
 
 func TestCheckedBodyPartialDuplicate(t *testing.T) {
-	for _, tc := range []struct{ name, body string }{
-		{"branch", "x = 1\n x = 2\n if x { 1 } else { 2 }"},
-		{"literal", "x = 1\n x = 2\n 42"},
-		{"nested RHS", "x = 1\n x = keep(keep(1))\n keep(2)"},
-		{"unrelated call before branch", "x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }"},
-		{"unresolved terminal", "x = 1\n x = 2\n missing()"},
+	for _, tc := range []struct {
+		name, body string
+		attempted  bool
+	}{
+		{"branch", "x = 1\n x = 2\n if x { 1 } else { 2 }", false},
+		{"literal", "x = 1\n x = 2\n 42", false},
+		{"nested RHS", "x = 1\n x = keep(keep(1))\n keep(2)", true},
+		{"unrelated call before branch", "x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }", true},
+		{"unresolved terminal", "x = 1\n x = 2\n missing()", true},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			src := "Word = type(internal.I64)\nwork = fn() Word {\n " + tc.body + "\n}\nkeep = fn(v: Word) Word { v }"
 			p, report := buildSelectiveFunctions(t, "lib", "", src)
-			if len(report.Diagnostics) != 0 || len(p.Functions) < 2 || p.Functions[0].StraightLine != nil || !p.Valid() {
+			if len(report.Diagnostics) != 0 || len(p.Functions) < 2 || !p.Valid() {
 				t.Fatalf("%v\n%s", report.Formatted, p.Dump())
+			}
+			b := p.Functions[0].StraightLine
+			if (b != nil) != tc.attempted || b != nil && (!b.Unsupported.Valid() || b.Result != 0 || len(b.Operations) != 0) {
+				t.Fatalf("partial body: %+v", b)
 			}
 		})
 	}

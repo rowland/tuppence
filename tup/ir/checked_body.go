@@ -116,11 +116,12 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 		op.Integer = &arg
 	} else {
 		qualifier, head, valid := parsedCallExpressionHead(n.Function)
+		op.Call = id
 		if !valid || n.FunctionBlock != nil || b.shadowsHead(fn, len(b.Operations), qualifier, head) {
 			b.Unsupported = span
+			b.Operations = append(b.Operations, op)
 			return
 		}
-		op.Call = id
 		_, curry, ok := lowerArguments(n.Arguments, func(e ast.Expression) (CallArgument, bool) {
 			if nilBodyNode(e) {
 				return CallArgument{}, false
@@ -148,6 +149,8 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 		// other operand is supported. Never publish it as a call.
 		if !ok || curry || !id.Valid() && !slices.ContainsFunc(op.Uses, b.duplicated) {
 			b.Unsupported = span
+			// Keep the direct site pending for eligibility, never execution.
+			b.Operations = append(b.Operations, op)
 			return
 		}
 	}
@@ -206,16 +209,12 @@ func (p IndexedProgram) straightLineSignature(f Function) bool {
 	return true
 }
 
-func (p IndexedProgram) checkedPlan(r CallCandidateResult) (ResolvedCallPlan, Function, bool) {
+func (p IndexedProgram) checkedTarget(r CallCandidateResult) (Function, bool) {
 	if len(r.Functions) != 1 || r.OverloadAmbiguity != nil {
-		return ResolvedCallPlan{}, Function{}, false
+		return Function{}, false
 	}
 	f, ok := p.Functions.Find(r.Functions[0])
-	if !ok || !p.straightLineSignature(f) || f.ResultPending {
-		return ResolvedCallPlan{}, Function{}, false
-	}
-	plan, ok := p.ResolveCallPlan(r.Call, f.ID)
-	return plan, f, ok
+	return f, ok && p.straightLineSignature(f) && !f.ResultPending
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected map[ExprID]CallCandidateResult) {
@@ -225,6 +224,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			continue
 		}
 		var duplicate *BodyOperation
+		attempted := b.EntrySourceSHA256 != [sha256.Size]byte{}
 		for j := range b.Operations {
 			op := &b.Operations[j]
 			if duplicate == nil && op.Name != "" && b.definition(op.Name) != j+1 {
@@ -233,7 +233,19 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			if !op.Call.Valid() {
 				continue
 			}
-			plan, f, ok := p.checkedPlan(selected[op.Call])
+			r, found := selected[op.Call]
+			f, eligible := p.checkedTarget(r)
+			// An unresolved direct call is a failed attempt. A selected
+			// array, rest or generic target belongs to another analysis.
+			attempted = attempted || !found || eligible
+			if op.Origin == b.Unsupported {
+				break
+			}
+			var plan ResolvedCallPlan
+			ok := false
+			if eligible {
+				plan, ok = p.ResolveCallPlan(r.Call, f.ID)
+			}
 			if !ok || j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
 				b.Unsupported = op.Origin
 				b.UnsupportedCall = op.Call
@@ -259,10 +271,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			continue
 		}
 		if b.Unsupported.Valid() {
-			// Preserve ordinary partial discovery for library functions. Only entry
-			// needs a rejection location when there is no complete body to consume.
-			d, _ := p.Declarations.Find(fn.Declaration)
-			if d.Name != "main" || d.Scope != ScopeID(p.PrimaryModule) {
+			if !attempted {
 				continue
 			}
 			b.Operations = nil

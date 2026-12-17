@@ -37,7 +37,9 @@ functions:
   2 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
   3 declaration=6 parameters=[{"item" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=7 parameters=[{"b" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=5 scope=1 result=0 unsupported={1 190 207}
   5 declaration=8 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=6 scope=1 result=0 unsupported={1 230 251}
   6 declaration=9 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
   7 declaration=10 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
