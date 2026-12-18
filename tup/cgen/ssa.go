@@ -1,0 +1,83 @@
+package cgen
+
+import (
+	"fmt"
+	"strings"
+
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+// EmitSSA translates single-block functions in instruction order.
+func EmitSSA(p ir.SSAProgram) (string, error) {
+	if err := ir.VerifySSA(p); err != nil {
+		return "", err
+	}
+	var code strings.Builder
+	for _, f := range p.Functions {
+		if f.ID != p.Entry {
+			fmt.Fprintf(&code, "%s;\n", ssaSignature(f))
+		}
+	}
+	prints := false
+	for _, f := range p.Functions {
+		if f.ID == p.Entry {
+			code.WriteString("static tu_status tu_user_main(void) {\n")
+		} else {
+			fmt.Fprintf(&code, "%s {\n", ssaSignature(f))
+		}
+		block := f.Blocks[0]
+		values := make(map[ir.SSAValueID]string)
+		for _, param := range block.Parameters {
+			values[param.ID] = fmt.Sprintf("v%d", param.ID)
+			fmt.Fprintf(&code, "    (void)v%d;\n", param.ID)
+		}
+		status := "tu_status status"
+		for _, op := range block.Instructions {
+			args := make([]string, 0, len(op.Args)+1)
+			for _, id := range op.Args {
+				args = append(args, values[id])
+			}
+			var callee string
+			switch op.Op {
+			case ir.SSAConstI64:
+				values[op.Result.ID] = cInteger(op.Integer)
+				continue
+			case ir.SSAPrintI64Line:
+				prints = true
+				callee = "tu_print_i64_line"
+			case ir.SSACall:
+				callee = fmt.Sprintf("tu_fn_%d", op.Callee)
+				if id := op.Result.ID; id != 0 {
+					name := fmt.Sprintf("v%d", id)
+					values[id] = name
+					fmt.Fprintf(&code, "    int64_t %s;\n", name)
+					args = append(args, "&"+name)
+				}
+			default:
+				return "", fmt.Errorf("unsupported SSA opcode %d", op.Op)
+			}
+			fmt.Fprintf(&code, "    %s = %s(%s);\n    if (status != TU_OK) return status;\n", status, callee, strings.Join(args, ", "))
+			status = "status"
+		}
+		if block.Return.Value != 0 {
+			fmt.Fprintf(&code, "    *out = %s;\n", values[block.Return.Value])
+		}
+		code.WriteString("    return TU_OK;\n}\n")
+	}
+	return executableC(code.String(), prints), nil
+}
+
+// Data results are distinct from status and are written only on success.
+func ssaSignature(f ir.SSAFunction) string {
+	var args []string
+	for _, p := range f.Blocks[0].Parameters {
+		args = append(args, fmt.Sprintf("int64_t v%d", p.ID))
+	}
+	if f.Result != 0 {
+		args = append(args, "int64_t *out")
+	}
+	if len(args) == 0 {
+		args = append(args, "void")
+	}
+	return fmt.Sprintf("tu_status tu_fn_%d(%s)", f.ID, strings.Join(args, ", "))
+}
