@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 )
@@ -10,15 +11,15 @@ import (
 // Zero evidence and an empty code mean checking is deferred.
 func (p IndexedProgram) checkDirectOperation(function Function, requirement OperationRequirement, scope ScopeID, bindings genericArgumentMatch, projectedResult TypeID) (FunctionID, string, string) {
 	concrete := func(id TypeID) (Type, bool) {
-		term, ok := p.Types.Find(id)
+		term, ok := p.findType(id)
 		if ok && term.Kind == TypeGenericParameter && term.Declaration == function.Declaration {
 			slot := slices.Index(function.GenericParameters, term.Name)
 			if slot < 0 {
 				return Type{}, false
 			}
-			term, ok = p.Types.Find(bindings.TypeArguments[slot])
+			term, ok = p.findType(bindings.TypeArguments[slot])
 		} else if ok && term.Kind == TypeProjectionTerm && term.ID == function.Result && term.Declaration == function.Declaration {
-			term, ok = p.Types.Find(projectedResult)
+			term, ok = p.findType(projectedResult)
 		}
 		return term, ok && p.concreteProjectionType(term.ID, make(map[TypeID]bool))
 	}
@@ -52,17 +53,9 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 	best := int(^uint(0) >> 1)
 	var selected FunctionID
 	var ambiguous, deferred bool
-	for _, candidate := range p.Functions {
-		decl, ok := p.Declarations.Find(candidate.Declaration)
-		if !ok || candidate.Effect != requirement.Effect {
-			continue
-		}
-		distance, visible := p.functionVisibilityDistance(scope, operation.Name, decl)
-		if decl.Name == operation.Name && receiverModule.Valid() && p.receiverModuleProviderVisible(scope, receiverModule, decl) {
-			// Receiver-module candidates are tried before any lexical distance.
-			distance, visible = -1, true
-		}
-		if !visible || distance > best {
+	for position, distance := range p.operationProviders(operation, receiverModule) {
+		candidate := p.Functions[position]
+		if candidate.Effect != requirement.Effect || distance > best {
 			continue
 		}
 		providerResult := candidate.Result
@@ -73,13 +66,13 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 			// A projection term is a symbolic result, not a concrete return type.
 			// The generic-provider path below defers its resolution.
 			if requirement.Fallible {
-				union, known := p.Types.Find(candidate.Result)
+				union, known := p.findType(candidate.Result)
 				if !known || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
 					continue
 				}
 				providerResult = union.Elements[0]
 			}
-			if typ, known := p.Types.Find(providerResult); known && typ.Kind != TypeGenericParameter && typ.Kind != TypeProjectionTerm && typ.ID != result.ID {
+			if typ, known := p.findType(providerResult); known && typ.Kind != TypeGenericParameter && typ.Kind != TypeProjectionTerm && typ.ID != result.ID {
 				continue
 			}
 		}
@@ -91,7 +84,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 			if parameter.Type == argument.Type {
 				return true
 			}
-			formal, ok := p.Types.Find(parameter.Type)
+			formal, ok := p.findType(parameter.Type)
 			return ok && formal.Kind == TypeAny
 		}) {
 			continue
@@ -133,12 +126,41 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 	return 0, "GENERIC_OPERATION_MISSING", "missing required operation " + signature
 }
 
+// Operations use lexical names, never call-head constructor routing. UFCS
+// additionally admits receiver-module providers (including private local and
+// owned declarations), so neither direct nor export buckets alone suffice.
+func (p IndexedProgram) operationProviders(operation CallExpr, receiver ModuleID) iter.Seq2[int, int] {
+	return func(yield func(int, int) bool) {
+		if p.index != nil && !receiver.Valid() {
+			for _, route := range p.lexicalRoutes(operation) {
+				if !yield(route.position, route.distance) {
+					return
+				}
+			}
+			return
+		}
+		for i, fn := range p.Functions {
+			decl, ok := p.findDeclaration(fn.Declaration)
+			if !ok {
+				continue
+			}
+			distance, visible := p.functionVisibilityDistance(operation.Scope, operation.Name, decl)
+			if receiver.Valid() && decl.Name == operation.Name && p.receiverModuleProviderVisible(operation.Scope, receiver, decl) {
+				distance, visible = -1, true
+			}
+			if visible && !yield(i, distance) {
+				return
+			}
+		}
+	}
+}
+
 func (p IndexedProgram) receiverModuleProviderVisible(scope ScopeID, receiverModule ModuleID, decl Declaration) bool {
-	provider, ok := p.Scopes.Find(decl.Scope)
+	provider, ok := p.findScope(decl.Scope)
 	if !ok || provider.Module != receiverModule || provider.Kind != ScopeModule {
 		return false
 	}
-	definition, ok := p.Scopes.Find(scope)
+	definition, ok := p.findScope(scope)
 	return ok && (definition.Module == receiverModule ||
 		(decl.Exported && moduleImports(p.Modules, definition.Module, receiverModule)))
 }

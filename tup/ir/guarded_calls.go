@@ -137,8 +137,8 @@ type OpenCall struct {
 }
 
 func (p IndexedProgram) validOpenCall(owner Function, edge OpenCall) bool {
-	decl, ok := p.Declarations.Find(owner.Declaration)
-	term, found := p.Types.Find(edge.TypeArgument)
+	decl, ok := p.findDeclaration(owner.Declaration)
+	term, found := p.findType(edge.TypeArgument)
 	if !ok || !found || !owner.Generic || owner.Effect != EffectPure || term.Kind != TypeGenericParameter || term.Declaration != owner.Declaration || !edge.Result.Valid() || !edge.Origin.Valid() || !owner.Origin.Primary.contains(edge.Origin.Primary) {
 		return false
 	}
@@ -193,11 +193,11 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 			if len(ids) != 1 {
 				return 0, 0
 			}
-			fn, ok := g.p.Functions.Find(ids[0])
+			fn, ok := g.p.findFunction(ids[0])
 			if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending {
 				return 0, 0
 			}
-			union, ok := g.p.Types.Find(fn.Result)
+			union, ok := g.p.findType(fn.Result)
 			if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
 				return 0, 0
 			}
@@ -246,14 +246,14 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 		if len(ids) != 1 {
 			return 0, 0
 		}
-		fn, ok := g.p.Functions.Find(ids[0])
+		fn, ok := g.p.findFunction(ids[0])
 		if !ok || fn.Effect != EffectPure || fn.Generic || fn.Result != target.ID {
 			return 0, 0
 		}
 		return fn.ID, fn.Result
 	}
 	if !edge.UFCS && (edge.Name == "shl" || edge.Name == "shr") && len(edge.Arguments) == 2 {
-		if a, ok := g.p.Types.Find(edge.Arguments[0]); ok && a.Kind == TypeArray {
+		if a, ok := g.p.findType(edge.Arguments[0]); ok && a.Kind == TypeArray {
 			return g.resolveArrayShift(call, a)
 		}
 	}
@@ -279,7 +279,7 @@ func (g *guardedBodyChecker) resolveArrayShift(call CallExpr, array Type) (Funct
 	if len(ids) != 1 {
 		return 0, 0
 	}
-	fn, ok := g.p.Functions.Find(ids[0])
+	fn, ok := g.p.findFunction(ids[0])
 	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !g.p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
 		return 0, 0
 	}
@@ -289,16 +289,9 @@ func (g *guardedBodyChecker) resolveArrayShift(call CallExpr, array Type) (Funct
 func (g *guardedBodyChecker) resolveHelper(call CallExpr) (FunctionID, TypeID) {
 	var selected Function
 	best := int(^uint(0) >> 1)
-	for _, f := range g.p.Functions {
-		if !f.Generic || len(f.GenericParameters) != 1 {
-			continue
-		}
-		decl, ok := g.p.Declarations.Find(f.Declaration)
-		if !ok {
-			continue
-		}
-		distance, visible := g.p.callVisibilityDistance(call, decl)
-		if !visible || distance > best {
+	for position, distance := range g.p.visibleFunctions(call) {
+		f := g.p.Functions[position]
+		if !f.Generic || len(f.GenericParameters) != 1 || distance > best {
 			continue
 		}
 		bindings, matched := g.p.matchGenericCallArguments(call, f)
@@ -321,7 +314,7 @@ func (g *guardedBodyChecker) resolveHelper(call CallExpr) (FunctionID, TypeID) {
 // substituting the callee's own binder. Never mutate shared requirements.
 func (g *guardedBodyChecker) checkedHelperResult(f Function) TypeID {
 	substitute := func(id TypeID) TypeID {
-		t, ok := g.p.Types.Find(id)
+		t, ok := g.p.findType(id)
 		if !ok {
 			return 0
 		}

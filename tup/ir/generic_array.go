@@ -6,13 +6,17 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
+func (types TypeTable) arrayBinder(formal Type, fn Function) (Type, bool) {
+	return IndexedProgram{Types: types}.arrayBinder(formal, fn)
+}
+
 // Only a direct, declaration-owned element binder is a pattern here. Do not
 // treat an arbitrary unresolved array (or a foreign binder) as a wildcard.
-func (types TypeTable) arrayBinder(formal Type, fn Function) (Type, bool) {
+func (p IndexedProgram) arrayBinder(formal Type, fn Function) (Type, bool) {
 	if formal.Kind != TypeArray {
 		return Type{}, false
 	}
-	elem, ok := types.Find(formal.Element)
+	elem, ok := p.findType(formal.Element)
 	return elem, ok && elem.Kind == TypeGenericParameter && elem.Declaration == fn.Declaration
 }
 
@@ -21,8 +25,8 @@ func (p IndexedProgram) hasArrayBinder(fn Function) bool {
 		return false
 	}
 	for _, param := range fn.Parameters {
-		formal, _ := p.Types.Find(param.Type)
-		if _, ok := p.Types.arrayBinder(formal, fn); ok {
+		formal, _ := p.findType(param.Type)
+		if _, ok := p.arrayBinder(formal, fn); ok {
 			return true
 		}
 	}
@@ -30,15 +34,8 @@ func (p IndexedProgram) hasArrayBinder(fn Function) bool {
 }
 
 func (p IndexedProgram) visibleArrayGeneric(call CallExpr) bool {
-	for _, fn := range p.Functions {
-		if !fn.Generic {
-			continue
-		}
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		if _, visible := p.callVisibilityDistance(call, decl); visible && p.hasArrayBinder(fn) {
+	for position := range p.visibleFunctions(call) {
+		if p.hasArrayBinder(p.Functions[position]) {
 			return true
 		}
 	}
@@ -81,20 +78,13 @@ func (b arrayBuilder) genericArrayUse(node *ast.FunctionCall) bool {
 		return false
 	}
 	call := CallExpr{Scope: b.scope, Name: name, Qualifier: qualifier}
-	if !b.p.visibleArrayGeneric(call) {
-		return false
-	}
-	for _, fn := range b.p.Functions {
-		if fn.Generic || fn.Any {
-			continue
-		}
-		decl, ok := b.p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		if _, visible := b.p.callVisibilityDistance(call, decl); visible {
+	hasBinder := false
+	for position := range b.p.visibleFunctions(call) {
+		fn := b.p.Functions[position]
+		if !fn.Generic && !fn.Any {
 			return false
 		}
+		hasBinder = hasBinder || b.p.hasArrayBinder(fn)
 	}
-	return true
+	return hasBinder
 }

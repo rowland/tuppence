@@ -5,11 +5,11 @@ import "slices"
 // A slice view preserves the backing owner. This is a directional argument
 // adaptation, not type equality or a change to the producer's shape.
 func (p IndexedProgram) fixedToSlice(source, target TypeID) bool {
-	a, ok := p.Types.Find(source)
+	a, ok := p.findType(source)
 	if !ok || a.Kind != TypeArray || !a.FixedLength {
 		return false
 	}
-	b, ok := p.Types.Find(target)
+	b, ok := p.findType(target)
 	return ok && b.Kind == TypeArray && !b.FixedLength && a.Element == b.Element
 }
 
@@ -31,7 +31,7 @@ func (p IndexedProgram) preferExactArrays(call CallExpr, ids []FunctionID) []Fun
 	var adapted []FunctionID
 	exact := false
 	for _, id := range ids {
-		fn, _ := p.Functions.Find(id)
+		fn, _ := p.findFunction(id)
 		if fn.Generic || fn.Any {
 			continue
 		}
@@ -50,21 +50,15 @@ func (p IndexedProgram) preferExactArrays(call CallExpr, ids []FunctionID) []Fun
 // A bare typed argument with no applicable concrete array formal otherwise
 // leaves a recorded, unresolved call with no diagnostic.
 func (p IndexedProgram) arrayShapeMismatch(call CallExpr) *Diagnostic {
-	for _, fn := range p.Functions {
+	for position := range p.visibleFunctions(call) {
+		fn := p.Functions[position]
 		if fn.Generic || fn.Any {
-			continue
-		}
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		if _, ok := p.callVisibilityDistance(call, decl); !ok {
 			continue
 		}
 		mismatch := false
 		if mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, i int) bool {
-			actual, _ := p.Types.Find(arg.Type)
-			formal, _ := p.Types.Find(fn.Parameters[i].Type)
+			actual, _ := p.findType(arg.Type)
+			formal, _ := p.findType(fn.Parameters[i].Type)
 			if actual.Kind == TypeArray && formal.Kind == TypeArray && !p.sameArrayShape(actual.ID, formal.ID) && !p.fixedToSlice(actual.ID, formal.ID) {
 				mismatch = true
 			}

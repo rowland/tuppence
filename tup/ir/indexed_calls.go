@@ -44,7 +44,7 @@ func (p IndexedProgram) contextualBracketCall(scope ScopeID, origin Origin, node
 		return fail("INDEXED_CALL_HEAD", "unsupported indexed call receiver")
 	}
 	call = CallExpr{Scope: scope, Qualifier: qualifier, Name: name, Origin: origin}
-	fn, _ := p.Functions.Find(owner)
+	fn, _ := p.findFunction(owner)
 	var selector TypeID
 	if id != nil && fn.Generic {
 		for _, term := range p.Types {
@@ -57,7 +57,7 @@ func (p IndexedProgram) contextualBracketCall(scope ScopeID, origin Origin, node
 	var array Type
 	if qualifier == "" {
 		if receiver, found := p.parsedCallArgumentFromIdentifier(scope, origin, name, owner); found {
-			array, _ = p.Types.Find(receiver.Type)
+			array, _ = p.findType(receiver.Type)
 		}
 	}
 	if array.Kind != TypeArray && !selector.Valid() && id != nil {
@@ -71,16 +71,10 @@ func (p IndexedProgram) contextualBracketCall(scope ScopeID, origin Origin, node
 
 	if selector.Valid() {
 		// Do not diagnose two interpretations until both have matched concrete arguments.
-		for _, candidate := range p.Functions {
-			decl, ok := p.Declarations.Find(candidate.Declaration)
-			if !ok {
-				continue
-			}
-			if _, visible := p.callVisibilityDistance(call, decl); visible {
-				call.DeferredOwner = owner
-				call.SelectorTypes = []TypeID{selector}
-				break
-			}
+		for range p.visibleFunctions(call) {
+			call.DeferredOwner = owner
+			call.SelectorTypes = []TypeID{selector}
+			break
 		}
 	}
 	if array.Kind != TypeArray {
@@ -93,7 +87,7 @@ func (p IndexedProgram) contextualBracketCall(scope ScopeID, origin Origin, node
 		return fail("INDEXED_CALL_HEAD", "expected an array of functions")
 	}
 	arg, ok := p.parsedCallArgumentFromExpression(scope, origin, key, owner)
-	element, _ := p.Types.Find(array.Element)
+	element, _ := p.findType(array.Element)
 	if element.Callable != nil && ok {
 		call.Indexed = &IndexedCallee{Owner: owner, Array: array.ID, Element: element.ID, Key: key.String(), KeyIsName: parsedCallArgumentValueName(key) != "", KeyArgument: arg, Result: element.Callable.Result}
 		diag := p.checkIndexedCall(call)
@@ -114,10 +108,10 @@ func (p IndexedProgram) contextualBracketCall(scope ScopeID, origin Origin, node
 func (p IndexedProgram) checkIndexedCall(call CallExpr) *Diagnostic {
 	bad := func(code, msg string) *Diagnostic { d := parsedCallDiagnostic(call.Origin, code, msg); return &d }
 	c := call.Indexed
-	owner, ok := p.Functions.Find(c.Owner)
+	owner, ok := p.findFunction(c.Owner)
 	receiver, found := p.parsedCallArgumentFromIdentifier(call.Scope, call.Origin, call.Name, c.Owner)
-	array, arrayOK := p.Types.Find(c.Array)
-	elem, elemOK := p.Types.Find(c.Element)
+	array, arrayOK := p.findType(c.Array)
+	elem, elemOK := p.findType(c.Element)
 	if !ok || !found || receiver.Type != c.Array || !arrayOK || array.Kind != TypeArray || array.Element != c.Element || !elemOK || elem.Callable == nil || elem.Callable.Result != c.Result {
 		return bad("INDEXED_CALL_NOT_CALLABLE", "expected an array of functions")
 	}
@@ -133,7 +127,7 @@ func (p IndexedProgram) checkIndexedCall(call CallExpr) *Diagnostic {
 		}
 	}
 	if key.Literal != LiteralInteger {
-		typ, ok := p.Types.Find(key.Type)
+		typ, ok := p.findType(key.Type)
 		if !ok || typ.Representation < StorageI8 || typ.Representation > StorageU64 {
 			return bad("INDEXED_CALL_KEY", "array index must be an integer")
 		}
@@ -157,12 +151,12 @@ func (p IndexedProgram) ResolveBracketCall(site CallExpr, bindings GenericCallBi
 		d := parsedCallDiagnostic(site.Origin, code, msg)
 		return CallExpr{}, &d
 	}
-	fn, ok := p.Functions.Find(site.DeferredOwner)
+	fn, ok := p.findFunction(site.DeferredOwner)
 	if !ok || !fn.Generic || len(site.SelectorTypes) != 1 || bindings.Deferred || len(bindings.TypeArguments) != len(fn.GenericParameters) {
 		return fail("BRACKET_BINDINGS_REQUIRED", "expected complete generic bindings")
 	}
 	substitute := func(id TypeID) TypeID {
-		term, ok := p.Types.Find(id)
+		term, ok := p.findType(id)
 		if !ok || term.Kind != TypeGenericParameter {
 			return id
 		}

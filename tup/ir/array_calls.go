@@ -289,16 +289,12 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	best := int(^uint(0) >> 1)
 	bestRest, bestView := false, false
 	ambiguous := false
-	for _, candidate := range p.Functions {
+	for position, distance := range p.visibleFunctions(call) {
+		candidate := p.Functions[position]
 		if candidate.Generic || candidate.Any {
 			continue
 		}
-		decl, ok := p.findDeclaration(candidate.Declaration)
-		if !ok {
-			continue
-		}
-		distance, visible := p.callVisibilityDistance(call, decl)
-		if !visible || distance > best || !callMatchesOverloadSelectorPrefix(call, candidate) {
+		if distance > best || !callMatchesOverloadSelectorPrefix(call, candidate) {
 			continue
 		}
 		var slots []int
