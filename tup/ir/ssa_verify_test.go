@@ -15,7 +15,7 @@ func TestSSAVerify(t *testing.T) {
 			{Op: SSAPrintI64Line, Args: []SSAValueID{2}, Origin: at},
 		}}
 		id := SSABlock{ID: 1, Origin: at, Parameters: []SSAValue{v(1)}, Return: SSAReturn{1, at}}
-		return SSAProgram{7, 42, []SSAFunction{{7, Effectful, 0, []SSABlock{b}, at}, {3, EffectPure, 42, []SSABlock{id}, at}}}
+		return SSAProgram{Entry: 7, I64: 42, Functions: []SSAFunction{{7, Effectful, 0, []SSABlock{b}, at}, {3, EffectPure, 42, []SSABlock{id}, at}}}
 	}
 	p := sample()
 	for _, opcode := range []SSAOpcode{SSAAddI64, SSASubI64, SSAMulI64, SSADivI64, SSAModI64} {

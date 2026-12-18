@@ -17,6 +17,10 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	symbols := make(map[ir.SSAOpcode]string)
 	prints, returnsInt := false, false
 	for _, f := range p.Functions {
+		// Until C supports these shapes, never silently emit just the first block.
+		if p.Bool != 0 || len(f.Blocks) != 1 {
+			return "", fmt.Errorf("unsupported SSA shape for function %d", f.ID)
+		}
 		if f.ID == p.Entry {
 			returnsInt = f.Result != 0
 		} else {
