@@ -10,12 +10,14 @@ import (
 type functionRoute struct{ position, distance int }
 
 type functionNames struct {
+	exports   map[moduleSpelling][]int
 	direct    map[scopedFunctionName][]int
 	canonical map[scopedFunctionName][]ImportAlias
 }
 
 func (x *functionNames) buildFunctions(p IndexedProgram) {
 	x.direct = make(map[scopedFunctionName][]int)
+	x.exports = make(map[moduleSpelling][]int)
 	x.canonical = make(map[scopedFunctionName][]ImportAlias)
 	for _, a := range p.ImportAliases {
 		if a.Source == ImportAliasSourceSelective {
@@ -35,18 +37,32 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 		}
 		k := scopedFunctionName{d.Scope, d.Name}
 		x.direct[k] = append(x.direct[k], i)
+		if s, ok := p.findScope(d.Scope); ok && d.Exported {
+			key := moduleSpelling{s.Module, d.Name}
+			x.exports[key] = append(x.exports[key], i)
+		}
 	}
 }
 
 // visibleFunctions yields positions and lexical distances in table order.
 func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 	return func(yield func(int, int) bool) {
-		if p.index == nil || c.Qualifier != "" || c.Constructed.Valid() {
+		if p.index == nil || c.Constructed.Valid() {
 			p.scanVisible(c, yield)
 			return
 		}
 		if owner := p.callConstructorType(c); owner.Valid() {
 			p.scanVisible(c, yield)
+			return
+		}
+		if c.Qualifier != "" {
+			if m := p.qualifiedImportTarget(c.Scope, c.Qualifier); m.Valid() {
+				for _, i := range p.index.exports[moduleSpelling{m, c.Name}] {
+					if !yield(i, 0) {
+						return
+					}
+				}
+			}
 			return
 		}
 		for _, r := range p.lexicalRoutes(c) {

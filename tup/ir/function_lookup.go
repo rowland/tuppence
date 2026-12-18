@@ -552,8 +552,9 @@ func (p IndexedProgram) qualifiedImportBinding(callScope ScopeID, qualifier stri
 		return ImportBinding{}, false
 	}
 	var imported *ImportBinding
-	for i := range module.Imports {
-		binding := &module.Imports[i]
+	imports := p.namedImports(module, qualifier)
+	for i := range imports {
+		binding := &imports[i]
 		if binding.LocalName != qualifier {
 			continue
 		}

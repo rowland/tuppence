@@ -20,6 +20,27 @@ func checkRoutes(t *testing.T, p IndexedProgram, c CallExpr, want ...functionRou
 	}
 }
 
+func TestQualifiedRoutes(t *testing.T) {
+	p := IndexedProgram{
+		Modules: ModuleTable{{ID: 1, Imports: []ImportBinding{{LocalName: "lib", Target: 2}}}},
+		Scopes:  ScopeTable{{ID: 1, Module: 1}, {ID: 2, Module: 2}, {ID: 3, Module: 3}},
+	}
+	for _, s := range []ScopeID{1, 2, 2, 3, 2} {
+		id := DeclID(len(p.Functions) + 1)
+		p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: s, Name: "f", Kind: DeclFunction, Exported: id != 3})
+		p.Functions = append(p.Functions, Function{ID: 9 - FunctionID(id), Declaration: id})
+	}
+	c := CallExpr{Scope: 1, Qualifier: "lib", Name: "f"}
+	checkRoutes(t, p, c, functionRoute{1, 0}, functionRoute{4, 0})
+	q := p.Query().program
+	delete(q.index.imports, moduleSpelling{1, "lib"})
+	for range q.visibleFunctions(c) {
+		t.Fatal("rescanned qualified imports")
+	}
+	p.Modules[0].Imports = append(p.Modules[0].Imports, ImportBinding{LocalName: "lib", Target: 3})
+	checkRoutes(t, p, c)
+}
+
 func TestLexicalRoutes(t *testing.T) {
 	for _, depth := range []int{1, 4, 32} {
 		for _, peers := range []int{1, 8, 64} {
