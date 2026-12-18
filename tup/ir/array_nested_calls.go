@@ -66,7 +66,7 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bo
 		}
 		return result, false
 	}
-	if t, ok := p.Types.Find(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
+	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
 		return fn.Result, false
 	}
 	for _, arg := range child.Arguments {

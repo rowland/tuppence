@@ -42,6 +42,8 @@ func (q Query) ResolveCallPlan(c CallExpr, id FunctionID) (ResolvedCallPlan, boo
 // Builder readers borrow identity positions only, not lexical routes or
 // resolution state. Keep them on private copies for one construction phase.
 type builderPositions struct {
+	types        map[TypeID]int
+	indexedTypes int
 	declarations map[DeclID]int
 	functions    map[FunctionID]int
 	scopes       map[ScopeID]int
@@ -119,6 +121,13 @@ func (p IndexedProgram) findFunction(id FunctionID) (Function, bool) {
 }
 func (p IndexedProgram) findType(id TypeID) (Type, bool) {
 	if p.index == nil {
+		if b := p.builderRows; b != nil && b.types != nil {
+			if v, ok := row(p.Types, b.types, id); ok {
+				return v, true
+			}
+			// Only the unpublished, trial-local suffix can be absent from b.
+			return p.Types[b.indexedTypes:].Find(id)
+		}
 		return p.Types.Find(id)
 	}
 	if t, ok := row(p.Types, p.index.types, id); ok {

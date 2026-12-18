@@ -8,6 +8,44 @@ import (
 	"testing"
 )
 
+func TestSignatureTypePositions(t *testing.T) {
+	const high TypeID = 0x73000000
+	p := IndexedProgram{Types: TypeTable{{ID: high, Name: "first"}, {ID: 2}, {ID: high, Name: "duplicate"}, {ID: 0}}}
+	s := newSignaturePhase(p)
+	check := func(q IndexedProgram) {
+		t.Helper()
+		q.builderRows = &s.rows
+		for _, id := range []TypeID{0, 1, 2, high, high + 1, high + 2} {
+			got, ok := q.findType(id)
+			want, found := q.Types.Find(id)
+			if ok != found || !reflect.DeepEqual(got, want) {
+				t.Fatal(id, got, want)
+			}
+		}
+	}
+	check(p)
+	trial := p
+	trial.Types = append(trial.Types, Type{ID: high + 1, Name: "rejected"})
+	check(trial)
+	check(p)
+	id := signatureTypeIDs(s.rows.types)()
+	if id != high+1 {
+		t.Fatal(id)
+	}
+	winner := p
+	winner.Types = append(winner.Types, Type{ID: id, Name: "accepted"}, Type{ID: 2, Name: "later"})
+	s.extend(p, winner)
+	check(winner)
+	if signatureTypeIDs(s.rows.types)() != high+2 {
+		t.Fatal(s.rows.types)
+	}
+	delete(s.rows.types, high)
+	winner.builderRows = &s.rows
+	if _, ok := winner.findType(high); ok {
+		t.Fatal("scanned committed prefix on miss")
+	}
+}
+
 func TestSignaturePhaseRollback(t *testing.T) {
 	p, invalid := BuildIndexedProgram([]string{"app.tup", "lib.tup"}, CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: "app"}, PrologConfig{})
 	if len(invalid) > 0 {

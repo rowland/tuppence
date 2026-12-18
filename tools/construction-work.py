@@ -108,6 +108,8 @@ with tempfile.TemporaryDirectory() as tmp:
                 moved:=0
                 for _,x:=range c.Tables {moved+=x.Cloned+x.Moved}
                 if moved>6*inventory+32 {t.Errorf("signature prefix movement %d for %d rows",moved,inventory)}
+                if c.Rows>c.Queries+8 {t.Errorf("raw type work %d for %d identity requests",c.Rows,c.Queries)}
+                if c.Builds>40 || c.Indexed>12*inventory {t.Errorf("position rebuilds %+v",c)}
                 ir.ResetMeter();p.Types.Find(0);p.Types.Find(p.Types[len(p.Types)-1].ID)
                 if ir.Meter.Rows!=2*len(p.Types){t.Fatal("raw control",ir.Meter)}
             }
@@ -116,7 +118,23 @@ with tempfile.TemporaryDirectory() as tmp:
     ''')
     count('signature_phase_test.go', 'func TestSignaturePhaseRollback(t *testing.T) {',
           'ResetMeter(); defer func(){if Meter.Rejected!=2 {t.Fatal(Meter)}; t.Logf("rollback %+v",Meter);for name,x:=range Meter.Tables {t.Logf("%s %+v",name,*x)}}()')
+    put('ir/missing_meter_test.go', '''package ir
+    import "testing"
+    func TestMissingMeter(t *testing.T){
+        for _,n:=range []int{64,128,256}{
+            p:=IndexedProgram{}
+            for i:=0;i<n;i++ {p.Types=append(p.Types,Type{ID:TypeID(2*i+1)})}
+            phase:=newSignaturePhase(p);p.builderRows=&phase.rows
+            ResetMeter()
+            for i:=0;i<n;i++ {
+                if _,ok:=p.findType(TypeID(2*i));ok {t.Fatal(i)}
+                if v,ok:=p.findType(TypeID(2*i+1));!ok || v.ID!=TypeID(2*i+1){t.Fatal(i)}
+            }
+            if Meter.Queries!=2*n || Meter.Rows!=0 || Meter.Builds!=0 {t.Errorf("hit/miss work n=%d %+v",n,Meter)}
+        }
+    }
+    ''')
     cfg = Path(tmp) / 'overlay.json'
     cfg.write_text(json.dumps({'Replace': files}))
     subprocess.run(['go', 'test', '-overlay', str(cfg), '-p=1', './ir', './compiler', '-run',
-                    '^(TestConstructionMeter|TestSignaturePhaseRollback)$', '-v', '-count=1'], cwd=root, check=True)
+                    '^(TestConstructionMeter|TestSignaturePhaseRollback|TestMissingMeter)$', '-v', '-count=1'], cwd=root, check=True)

@@ -103,12 +103,12 @@ func (p IndexedProgram) matchesArrayJoin(result Type, members []TypeID) bool {
 }
 
 func (p IndexedProgram) isArrayUnion(id TypeID) bool {
-	t, ok := p.Types.Find(id)
+	t, ok := p.findType(id)
 	if !ok || t.Kind != TypeUnion || t.ErrorPlaceholder || len(t.Elements) < 2 {
 		return false
 	}
 	for _, member := range t.Elements {
-		if a, ok := p.Types.Find(member); !ok || a.Kind != TypeArray {
+		if a, ok := p.findType(member); !ok || a.Kind != TypeArray {
 			return false
 		}
 	}

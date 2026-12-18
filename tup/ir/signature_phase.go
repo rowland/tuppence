@@ -1,14 +1,14 @@
 package ir
 
 // signaturePhase belongs to one append-only signature pass. Only scope
-// positions are needed before a batch commits; the caller undoes speculative
+// positions grow before a batch commits; the caller undoes speculative
 // insertions even on successful no-op returns. All other facts come exclusively
 // from published suffixes (including storage constructors, excluding holes).
 type signaturePhase struct {
-	families  selectorPrefix
-	rows      builderPositions
-	refs      map[TypeReferenceID]bool
-	types     map[TypeID]bool
+	families selectorPrefix
+	rows     builderPositions
+	refs     map[TypeReferenceID]bool
+
 	nextDecl  DeclID
 	nextFn    FunctionID
 	nextRef   TypeReferenceID
@@ -18,8 +18,11 @@ type signaturePhase struct {
 func newSignaturePhase(p IndexedProgram) *signaturePhase {
 	s := &signaturePhase{
 		families: selectorPrefix{scopes: make(map[ScopeID]bool)},
-		rows:     builderPositions{declarations: make(map[DeclID]int), functions: make(map[FunctionID]int), scopes: make(map[ScopeID]int)},
-		refs:     make(map[TypeReferenceID]bool), types: make(map[TypeID]bool),
+		rows: builderPositions{
+			declarations: make(map[DeclID]int), functions: make(map[FunctionID]int),
+			scopes: make(map[ScopeID]int), types: make(map[TypeID]int, len(p.Types)),
+		},
+		refs:     make(map[TypeReferenceID]bool),
 		nextDecl: 1, nextFn: 1, nextRef: 0x60000000, nextScope: 1,
 	}
 	s.extend(IndexedProgram{}, p)
@@ -52,7 +55,10 @@ func (s *signaturePhase) extend(old, p IndexedProgram) {
 		s.refs[ref.Reference.ID] = true
 	}
 	for _, typ := range p.Types[len(old.Types):] {
-		s.types[typ.ID] = true
+		if _, found := s.rows.types[typ.ID]; !found {
+			s.rows.types[typ.ID] = s.rows.indexedTypes
+		}
+		s.rows.indexedTypes++
 	}
 	for s.refs[s.nextRef] {
 		s.nextRef++

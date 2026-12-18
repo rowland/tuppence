@@ -50,6 +50,7 @@ test-call-work:
 	python3 tools/lookup-work.py
 	python3 tools/check-work.py
 	python3 tools/module-work.py
+	python3 tools/construction-work.py
 
 # Refresh the curated parser error golden outputs.
 error-goldens:

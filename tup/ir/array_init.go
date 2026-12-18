@@ -88,11 +88,11 @@ func (p IndexedProgram) arrayPrefixMatches(scope ScopeID, prefix ast.ArrayLitera
 	return !target.FixedLength && id == target.Element
 }
 
-func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) TypeID) *Diagnostic {
+func (p *IndexedProgram) checkArrayReturn(c *pendingFunction, add func(Type) TypeID, declaredUnion bool) *Diagnostic {
 	node, _, ok := statementFreeBodyExpression(c.parsed)
 	expr, _ := node.(ast.Expression)
 	fn := c.function
-	if !fn.ResultPending && p.isArrayUnion(fn.Result) {
+	if declaredUnion {
 		fn.DeclaredArrayUnion = true
 		for i := range p.Functions {
 			if p.Functions[i].ID == fn.ID {

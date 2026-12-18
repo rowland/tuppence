@@ -657,7 +657,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	if len(pending) == 0 {
 		return true, nil
 	}
-	allocate := signatureTypeIDs(phase.types)
+	allocate := signatureTypeIDs(phase.rows.types)
 	var stagedTypes TypeTable
 	invalidBodyTypes := make(map[TypeID]bool)
 	addType := func(typ Type) TypeID {
@@ -774,7 +774,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	resolveTerm := func(spec pendingFunctionType) Type {
 		if spec.ref != nil {
 			id := resolvedByID[spec.ref.ID]
-			base, _ := staged.Types.Find(id)
+			base, _ := signatureReader.findType(id)
 			if base.Template != nil || len(spec.arguments) > 0 {
 				var args []TypeID
 				for _, arg := range spec.arguments {
@@ -1009,7 +1009,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		c := &pending[i]
 		var d *Diagnostic
 		if c.function.ID.Valid() && !c.invalidBody && !c.function.Generic {
-			d = staged.checkArrayReturn(c, bodyType)
+			// Body checks can append structural types. Refresh only the private
+			// reader's type suffix; never attach prefix positions to the writer.
+			signatureReader.Types = staged.Types
+			union := !c.function.ResultPending && signatureReader.isArrayUnion(c.function.Result)
+			d = staged.checkArrayReturn(c, bodyType, union)
 		} else if c.integerSwitch != nil {
 			d = staged.checkIntegerSwitch(c)
 		} else if c.guardedTerm.Valid() {
@@ -1466,10 +1470,13 @@ func signatureTypeAllocator(types TypeTable) func() TypeID {
 	return signatureTypeIDs(usedTypes)
 }
 
-func signatureTypeIDs(usedTypes map[TypeID]bool) func() TypeID {
+func signatureTypeIDs[V any](usedTypes map[TypeID]V) func() TypeID {
 	var next TypeID = 0x73000000
 	return func() TypeID {
-		for usedTypes[next] {
+		for {
+			if _, used := usedTypes[next]; !used {
+				break
+			}
 			next++
 		}
 		id := next
