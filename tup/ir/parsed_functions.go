@@ -242,7 +242,7 @@ func tupleBodyMatchesResult(program *IndexedProgram, staged TypeTable, id TypeID
 	return ok && typ.Kind == TypeTuple && len(typ.Elements) == members
 }
 
-func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic, rolledBackPredicates map[TypeID]bool, families *selectorPrefix) (installed bool, reported []Diagnostic) {
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic, rolledBackPredicates map[TypeID]bool, phase *signaturePhase) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
@@ -279,6 +279,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// Stage lexical scopes for signature and selector lookup. Existing entries
 	// remain read-only until the entire module function batch has passed.
 	staged := *program
+	staged.Types = slices.Clip(program.Types)
 	staged.Functions = slices.Clip(program.Functions)
 	staged.Defaults = slices.Clip(program.Defaults)
 	staged.Expressions = slices.Clip(program.Expressions)
@@ -286,10 +287,16 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	staged.Declarations = slices.Clip(program.Declarations)
 	staged.Aliases = slices.Clip(program.Aliases)
 	staged.TypeReferences = slices.Clip(program.TypeReferences)
-	scopeIndices := make(map[ScopeID]int, len(staged.Scopes))
-	for i, scope := range staged.Scopes {
-		scopeIndices[scope.ID] = i
+	if phase == nil {
+		phase = newSignaturePhase(*program)
 	}
+	families := &phase.families
+	scopeIndices := phase.rows.scopes
+	defer func() {
+		for i := len(program.Scopes); i < len(staged.Scopes); i++ {
+			delete(scopeIndices, staged.Scopes[i].ID)
+		}
+	}()
 	rootIndex, ok := scopeIndices[rootScope]
 	if !ok || staged.Scopes[rootIndex].Module != moduleID {
 		for _, preflight := range numericPreflight {
@@ -317,7 +324,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 		}
 	}
-	var nextScope ScopeID = 1
+	nextScope := phase.nextScope
 	var bodies []parsedFunctionBodyScope
 	bodyScopeIndices := make(map[*ast.FunctionDeclaration]int)
 	addBodyScope := func(parent ScopeID, owner *ast.FunctionDeclaration) ScopeID {
@@ -427,13 +434,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			diagnostics = append(diagnostics, preflight...)
 		}
 	}
-	usedReferences := make(map[TypeReferenceID]bool, len(program.TypeReferences))
-	for _, reference := range program.TypeReferences {
-		usedReferences[reference.Reference.ID] = true
-	}
-	var nextRef TypeReferenceID = 0x60000000
+	nextRef := phase.nextRef
 	allocateRef := func() TypeReferenceID {
-		for usedReferences[nextRef] {
+		for phase.refs[nextRef] {
 			nextRef++
 		}
 		id := nextRef
@@ -450,14 +453,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			return false, nil
 		}
 	}
-	nextFunction := nextFunctionID(program.Functions)
+	nextFunction := phase.nextFn
 	type scopedName struct {
 		scope ScopeID
 		name  string
 	}
 	genericNamesInScope := make(map[scopedName]bool)
 	existing := len(program.Functions)
-	if families != nil && families.count == existing {
+	if families.count == existing {
 		existing = 0
 		for _, scoped := range declarations {
 			if families.scopes[scoped.scope] {
@@ -619,7 +622,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	if len(pending) == 0 {
 		return true, nil
 	}
-	allocate := signatureTypeAllocator(program.Types)
+	allocate := signatureTypeIDs(phase.types)
 	var stagedTypes TypeTable
 	invalidBodyTypes := make(map[TypeID]bool)
 	addType := func(typ Type) TypeID {
@@ -656,11 +659,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	if len(scopeIndices) != len(staged.Scopes) {
 		readerScopes = positions(staged.Scopes, func(s Scope) ScopeID { return s.ID })
 	}
-	signatureReader.builderRows = &builderPositions{
-		declarations: positions(staged.Declarations, func(d Declaration) DeclID { return d.ID }),
-		functions:    positions(staged.Functions, func(f Function) FunctionID { return f.ID }),
-		scopes:       readerScopes,
+	readerRows := phase.rows
+	readerRows.scopes = readerScopes
+	if len(staged.Declarations) != len(program.Declarations) {
+		// Local aliases are still speculative, unlike the committed prefix.
+		readerRows.declarations = positions(staged.Declarations, func(d Declaration) DeclID { return d.ID })
 	}
+	signatureReader.builderRows = &readerRows
 	privateResolutionFailed := false
 	for i := range pending {
 		candidate := &pending[i]
@@ -973,12 +978,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		return false, diagnostics
 	}
-	if families != nil && existing == 0 && families.count == len(program.Functions) {
+	if existing == 0 && families.count == len(program.Functions) {
 		for _, candidate := range pending {
 			families.scopes[candidate.declaration.Scope] = true
 		}
 		families.count = selectedCount
 	}
+	phase.extend(*program, staged)
 	*program = staged
 	if bodiesToLower != nil {
 		*bodiesToLower = append(*bodiesToLower, stagedBodies...)
@@ -1408,7 +1414,10 @@ func signatureTypeAllocator(types TypeTable) func() TypeID {
 	for _, typ := range types {
 		usedTypes[typ.ID] = true
 	}
+	return signatureTypeIDs(usedTypes)
+}
 
+func signatureTypeIDs(usedTypes map[TypeID]bool) func() TypeID {
 	var next TypeID = 0x73000000
 	return func() TypeID {
 		for usedTypes[next] {

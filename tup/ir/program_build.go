@@ -69,7 +69,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	var bodies []parsedValueBodyReference
 	var tupleBodies []parsedPositionalTupleBody
 	rolledBackPredicates := make(map[TypeID]bool)
-	families := &selectorPrefix{scopes: make(map[ScopeID]bool)}
+	signatures := newSignaturePhase(*program)
 	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {
@@ -89,7 +89,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 				orderNumericTupleDiagnostics(numeric)
 				program.Diagnostics = append(program.Diagnostics, numeric...)
 			} else {
-				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, nextDeclarationID(program.Declarations), &bodies, &tupleBodies, preflight, rolledBackPredicates, families)
+				compileParsedModuleFunctionDeclarations(program, syntax, module.ID, ScopeID(module.ID), program.SourceFiles, signatures.nextDecl, &bodies, &tupleBodies, preflight, rolledBackPredicates, signatures)
 			}
 		}
 	}

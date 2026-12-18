@@ -2,6 +2,7 @@
 import json
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
 
 root = Path(__file__).resolve().parents[1] / 'tup'
@@ -21,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         put('ir/' + name, text.replace(anchor, anchor + '\n' + code + '\n'))
 
     put('ir/inventory_meter.go', '''package ir
-    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families int}
+    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families, Positions, IndexedRows, SignatureRows int}
     var Counts InventoryCounts
     var validating int
     func InventoryControl(p IndexedProgram) {
@@ -34,6 +35,12 @@ with tempfile.TemporaryDirectory() as tmp:
     count('semantic.go', 'func (p IndexedProgram) Valid() bool {',
           'Counts.Valid++; validating++; defer func(){validating--}()')
     count('query.go', 'func (p IndexedProgram) Query() Query {', 'Counts.Builds++')
+    count('query.go', 'func positions[T any, K comparable](rows []T, key func(T) K) map[K]int {', 'Counts.Positions++')
+    count('query.go', 'for i, v := range rows {', 'Counts.IndexedRows++')
+    for name in ('Scopes', 'Declarations', 'Functions'):
+        count('signature_phase.go', f'for i := len(old.{name}); i < len(p.{name}); i++ {{', 'Counts.SignatureRows++')
+    for name, var in [('TypeReferences', 'ref'), ('Types', 'typ')]:
+        count('signature_phase.go', f'for _, {var} := range p.{name}[len(old.{name}):] {{', 'Counts.SignatureRows++')
     count('module_table.go', 'func (t ModuleTable) Find(id ModuleID) (Module, bool) {\n\tfor _, module := range t {',
           'if validating>0 {Counts.Modules++}')
     count('source_files.go', 'func (t SourceFileTable) Find(id FileID) (SourceFile, bool) {\n\tfor _, file := range t {',
@@ -43,6 +50,9 @@ with tempfile.TemporaryDirectory() as tmp:
     count('type_table.go', 'func (t TypeTable) Find(id TypeID) (Type, bool) {\n\tfor _, typ := range t {', 'Counts.Types++')
     count('overload_selectors.go', 'for i := range existing {', 'Counts.Families++')
     count('overload_selectors.go', 'candidate := &pending[i]', 'Counts.Families++')
+    if '--mutate' in sys.argv:
+        count('program_build.go', 'classified := make(map[ast.Node]*parsedIntegerTupleExport)',
+              '_ = newSignaturePhase(*program)')
     put('compiler/inventory_meter_test.go', '''package compiler
     import ("testing";"github.com/rowland/tuppence/tup/ir")
     func TestInventoryMeter(t *testing.T) {
@@ -58,6 +68,8 @@ with tempfile.TemporaryDirectory() as tmp:
             if c.Decls!=0 || c.Families!=len(p.Functions) {t.Errorf("repeated family or identity scan: %+v",c)}
             if c.Files!=0 || c.Modules!=0 {t.Errorf("raw ownership scan: %+v",c)}
             if c.Valid!=2 || c.Builds!=3 {t.Errorf("repeated installation work: %+v",c)}
+            if c.SignatureRows<len(p.Functions)+len(p.Declarations)+len(p.Types) || c.SignatureRows>len(p.Functions)+len(p.Declarations)+len(p.Types)+len(p.TypeReferences)+len(p.Scopes) {t.Errorf("signature prefix rescan: %+v",c)}
+            if c.Positions<1 || c.Positions>40 || c.IndexedRows<1 || c.IndexedRows>12*(len(p.Declarations)+len(p.Scopes)+len(p.SourceFiles)+len(p.Functions)) {t.Errorf("repeated position builds: %+v",c)}
             ir.Counts=ir.InventoryCounts{}
             ir.InventoryControl(p)
             x:=ir.Counts
