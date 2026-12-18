@@ -32,21 +32,27 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 	if err != nil {
 		return ir.SSAProgram{}, err
 	}
-	// The selected output wrapper fixes the one supported semantic integer
-	// identity, including when a replacement prolog exports it under another name.
+	fn, _ := p.Functions.Find(body.Owner)
 	last := body.Operations[body.Result-1]
-	output, ok := outputFunction(p, last)
-	if !ok {
-		return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "expected an exported prolog function backed by internal.print_i64_line")
+	// Work on a copy: an inferred signature remains pending in the snapshot.
+	// A replacement prolog can still provide its own output-only wrapper.
+	integer := last.Result
+	if output, ok := outputFunction(p, last); ok && main.Type.ReturnType == nil && fn.Effect == ir.Effectful {
+		integer = output.Parameters[0].Type
+		fn.Result = 0
+	} else {
+		if !main.Type.InferredReturn && main.Type.ReturnType == nil || !entryInteger(p, integer) {
+			return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "main result must be Int or omitted")
+		}
+		fn.Result = integer
 	}
 	l := executableLowerer{
 		p: p, graph: g,
 		active:  make(map[ir.FunctionID]bool),
 		done:    make(map[ir.FunctionID]bool),
 		emitted: make(map[*ast.FunctionDeclaration]bool),
-		program: ir.SSAProgram{Entry: body.Owner, I64: output.Parameters[0].Type},
+		program: ir.SSAProgram{Entry: body.Owner, I64: integer},
 	}
-	fn, _ := p.Functions.Find(body.Owner)
 	if err := l.function(fn, main); err != nil {
 		return ir.SSAProgram{}, err
 	}
@@ -57,6 +63,14 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 		return ir.SSAProgram{}, err
 	}
 	return l.program, nil
+}
+
+// An exit code uses the actual prolog Int identity. Equal storage is not
+// enough, and a local declaration named Int must not redefine the ABI.
+func entryInteger(p ir.IndexedProgram, result ir.TypeID) bool {
+	scope, _ := p.Scopes.Find(ir.ScopeID(p.PrimaryModule))
+	integer, ok := p.ResolveTypeName(scope.Parent, "Int")
+	return ok && result == integer && p.IntrinsicStorage(integer) == ir.StorageI64
 }
 
 func outputFunction(p ir.IndexedProgram, op ir.BodyOperation) (ir.Function, bool) {

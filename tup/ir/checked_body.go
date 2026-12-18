@@ -42,6 +42,8 @@ type BodyUse struct {
 	Definition, Parameter int
 }
 
+func (b *CheckedBody) isEntry() bool { return b != nil && b.EntrySourceSHA256 != [sha256.Size]byte{} }
+
 func (b *CheckedBody) definition(name string) int {
 	if name != "" {
 		for i, op := range b.Operations {
@@ -112,10 +114,12 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 	op.Origin = span
 	if n, call := node.(*ast.FunctionCall); !call {
 		expr, _ := node.(ast.Expression)
-		if terminal && !fn.ResultPending && p.checkedScalar(fn.Result) {
+		// Inferred reads acquire their type after producer plans are selected.
+		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry())
+		if scalar {
 			op.Result, op.Effect = fn.Result, EffectPure
 		}
-		if name := parsedCallArgumentValueName(expr); op.Result.Valid() && name != "" {
+		if name := parsedCallArgumentValueName(expr); scalar && name != "" {
 			use, ok := b.reference(fn, name, span)
 			if !ok {
 				b.Unsupported = span
@@ -123,7 +127,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			}
 			op.Uses = []BodyUse{use}
 		} else {
-			if op.Name == "" && !op.Result.Valid() || !signedInteger(expr) {
+			if op.Name == "" && !scalar || !signedInteger(expr) {
 				b.Unsupported = span
 				return
 			}
@@ -262,7 +266,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 		// Keep the first failed plan for publication, but still check effects
 		// of subsequent selected scalar calls in the observed body.
 		observedFailure := b.Unsupported
-		attempted := b.EntrySourceSHA256 != [sha256.Size]byte{}
+		attempted := b.isEntry()
 		for j := range b.Operations {
 			op := &b.Operations[j]
 			if duplicate == nil && op.Name != "" && b.definition(op.Name) != j+1 {
@@ -328,6 +332,15 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 		if d := b.effectError(fn.Effect); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 		}
+		if !b.Unsupported.Valid() && b.Result != 0 && fn.ResultPending {
+			op := &b.Operations[b.Result-1]
+			if !op.Call.Valid() {
+				op.Result = p.inferredBodyResult(*fn, b, *op)
+				if !p.checkedScalar(op.Result) {
+					b.Unsupported = op.Origin
+				}
+			}
+		}
 		if d := b.scalarResultError(*fn); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 		}
@@ -350,16 +363,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 	}
 }
 
-// Report source errors before structural validation discards the body. A
-// returned template is contextual, but a call or parameter has a fixed type.
-func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
-	if b.Unsupported.Valid() || b.Result == 0 {
-		return nil
-	}
-	op := b.Operations[b.Result-1]
-	if op.Call.Valid() || !op.Result.Valid() {
-		return nil
-	}
+func (b *CheckedBody) scalarSource(fn Function, op BodyOperation) (*CallArgument, TypeID) {
 	value := op.Integer
 	var actual TypeID
 	if len(op.Uses) == 1 {
@@ -371,6 +375,29 @@ func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
 			actual = fn.Parameters[u.Parameter-1].Type
 		}
 	}
+	return value, actual
+}
+
+// Only integer templates default. A computed read keeps its producer's type.
+func (p IndexedProgram) inferredBodyResult(fn Function, b *CheckedBody, op BodyOperation) TypeID {
+	value, actual := b.scalarSource(fn, op)
+	if value != nil {
+		actual, _ = p.defaultLiteralType(b.Scope, *value)
+	}
+	return actual
+}
+
+// Report source errors before structural validation discards the body. A
+// returned template is contextual, but a call or parameter has a fixed type.
+func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
+	if b.Unsupported.Valid() || b.Result == 0 {
+		return nil
+	}
+	op := b.Operations[b.Result-1]
+	if op.Call.Valid() || !op.Result.Valid() {
+		return nil
+	}
+	value, actual := b.scalarSource(fn, op)
 	at := Origin{Primary: op.Origin}
 	if value != nil && !value.LiteralApplicability.Allows(value.LiteralNegated, StorageI64) {
 		d := parsedCallDiagnostic(at, "BODY_INTEGER_RANGE", "returned integer is outside the signed 64-bit range")
@@ -415,7 +442,7 @@ func (b *CheckedBody) unusedError() *Diagnostic {
 
 func (b CheckedBody) dump(out *strings.Builder) {
 	fmt.Fprintf(out, "  checked_body owner=%d scope=%d result=%d unsupported=%v\n", b.Owner, b.Scope, b.Result, b.Unsupported)
-	if b.EntrySourceSHA256 != [sha256.Size]byte{} {
+	if b.isEntry() {
 		fmt.Fprintf(out, "    entry_source_sha256=%x\n", b.EntrySourceSHA256)
 	}
 	if b.UnsupportedCall.Valid() {

@@ -1147,6 +1147,27 @@ constructs a value and fixes the type of `target` only.
 
 ## Function Declaration
 
+### Program entry and exit status
+
+An `fx` declaration may omit the result type when it returns no value.
+Omission is distinct from `_`, which asks for result inference.
+
+The primary module's entry point is a non-generic `main` with no parameters.
+It may have no result or return `Int`. Normal completion without a result
+exits successfully. An `Int` result supplies the process exit code. The same
+result restriction applies when the result is inferred. `main` may be a pure
+`fn` when returning `Int`; the ordinary restrictions on effects still apply.
+
+    main = fx() { debug(42) }
+
+Alternatively, a program can compute its exit code without performing I/O:
+
+    main = fn() Int { 7 }
+
+The program's result is separate from failure of the runtime itself. A
+runtime failure takes precedence over the returned exit code. The host may
+limit the range of exit codes observable by the parent process.
+
 ### Fully-qualified Names
 
 A function is introduced with an identifier, as described above, but consider a function declared

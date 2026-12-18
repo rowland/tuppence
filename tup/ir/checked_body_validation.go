@@ -1,9 +1,6 @@
 package ir
 
-import (
-	"crypto/sha256"
-	"reflect"
-)
+import "reflect"
 
 // Recheck the stored links against the completed snapshot. Syntax and the
 // original bytes are not available here; those belong to the source boundary.
@@ -36,7 +33,7 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 		return false
 	}
 	entry := decl.Scope == ScopeID(p.PrimaryModule) && decl.Name == "main"
-	if entry != (b.EntrySourceSHA256 != [sha256.Size]byte{}) {
+	if entry != b.isEntry() {
 		return false
 	}
 	scope, found := p.functionBodyScope(fn.ID)
@@ -99,20 +96,23 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 				}
 				continue
 			}
-			if i+1 != b.Result || fn.ResultPending || fn.Result != op.Result || !p.checkedScalar(op.Result) || op.Effect != EffectPure {
+			if i+1 != b.Result || fn.ResultPending && !entry || !fn.ResultPending && fn.Result != op.Result || !p.checkedScalar(op.Result) || op.Effect != EffectPure {
 				return false
 			}
 			if arg := op.Integer; arg != nil {
 				if len(op.Uses) != 0 || !validBodyInteger(*arg, op.Origin) || !arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
 					return false
 				}
-				continue
+			} else {
+				if len(op.Uses) != 1 {
+					return false
+				}
+				u := op.Uses[0]
+				if u.Origin != op.Origin || u.Name == "" || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !b.validBodyReference(fn, i, u, CallArgument{Type: op.Result}) {
+					return false
+				}
 			}
-			if len(op.Uses) != 1 {
-				return false
-			}
-			u := op.Uses[0]
-			if u.Origin != op.Origin || u.Name == "" || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !b.validBodyReference(fn, i, u, CallArgument{Type: op.Result}) {
+			if fn.ResultPending && p.inferredBodyResult(fn, b, op) != op.Result {
 				return false
 			}
 			continue

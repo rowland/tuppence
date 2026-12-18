@@ -92,3 +92,39 @@ func TestSSAVerify(t *testing.T) {
 		})
 	}
 }
+
+func TestSSAIntEntry(t *testing.T) {
+	at := Span{File: 1, End: 10}
+	v := SSAValue{1, 42, at}
+	b := SSABlock{ID: 1, Origin: at, Instructions: []SSAInstruction{{Op: SSAConstI64, Result: v, Origin: at}}, Return: SSAReturn{1, at}}
+	p := SSAProgram{Entry: 7, I64: 42, Functions: []SSAFunction{{7, EffectPure, 42, []SSABlock{b}, at}}}
+	for _, effect := range []EffectKind{EffectPure, Effectful} {
+		f := &p.Functions[0]
+		f.Effect = effect
+		f.Blocks[0] = b
+		if err := VerifySSA(p); err != nil {
+			t.Fatal(err)
+		}
+		f.Blocks[0].Parameters = []SSAValue{{2, 42, at}}
+		if VerifySSA(p) == nil {
+			t.Error("accepted entry parameter")
+		}
+		f.Blocks[0] = b
+		f.Blocks[0].Return.Value = 0
+		if VerifySSA(p) == nil {
+			t.Error("accepted missing Int return")
+		}
+	}
+	f := &p.Functions[0]
+	f.Blocks[0] = b
+	f.Result = 99
+	if VerifySSA(p) == nil {
+		t.Error("accepted foreign result type")
+	}
+	f.Result = 0
+	f.Effect = EffectPure
+	f.Blocks[0].Return.Value = 0
+	if VerifySSA(p) == nil {
+		t.Error("accepted status-only pure entry")
+	}
+}

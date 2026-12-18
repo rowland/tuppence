@@ -95,3 +95,57 @@ int main(void) {
 }
 `)
 }
+
+func TestEmitSSAIntEntry(t *testing.T) {
+	p := ssaExample()
+	f := &p.Functions[0]
+	f.Result = p.I64
+	b := &f.Blocks[0]
+	b.Return.Value = 3
+	source, err := EmitSSA(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runC(t, `#include <stdio.h>
+#include <assert.h>
+static int fail_write, fail_flush, writes;
+#define printf(format, value) ((void)(value), ++writes, fail_write ? -1 : 1)
+#define fflush(stream) (fail_flush ? EOF : 0)
+#define main generated_main
+`+source+`
+#undef main
+int main(void) {
+    assert(generated_main() == 42 && writes == 3);
+    fail_flush = 1;
+    assert(generated_main() == EXIT_FAILURE && writes == 6);
+    fail_flush = 0;
+    fail_write = 1;
+    assert(generated_main() == EXIT_FAILURE && writes == 7);
+    return 0;
+}
+`)
+}
+
+func TestEmitSSAPureIntEntry(t *testing.T) {
+	p := ssaExample()
+	p.Functions = p.Functions[:1]
+	f := &p.Functions[0]
+	f.Effect, f.Result = ir.EffectPure, p.I64
+	b := &f.Blocks[0]
+	b.Instructions = b.Instructions[:1]
+	b.Instructions[0].Integer = math.MaxInt64
+	b.Return.Value = 3
+	source, err := EmitSSA(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runC(t, `#include <assert.h>
+#define main generated_main
+`+source+`
+#undef main
+int main(void) {
+    assert(generated_main() == (int)INT64_MAX);
+    return 0;
+}
+`)
+}

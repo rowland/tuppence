@@ -100,21 +100,25 @@ func checkedMain(p ir.IndexedProgram, module *ast.Module, standalone bool) (*ast
 			break
 		}
 	}
-	if mainFunction == nil || len(mainFunction.Parameters) != 0 || mainFunction.Generic || mainFunction.Effect != ir.Effectful {
-		return nil, nil, unsupported(mainAST, "main must be an effectful, non-generic function with no parameters")
+	if mainFunction == nil || len(mainFunction.Parameters) != 0 || mainFunction.Generic || mainFunction.Cast || standalone && mainFunction.Effect != ir.Effectful {
+		return nil, nil, unsupported(mainAST, "main must be a non-generic function with no parameters")
 	}
-	if mainAST.Type == nil || !mainAST.Type.InferredReturn || mainAST.Type.ReturnType != nil {
+	if mainAST.Type == nil || standalone && (!mainAST.Type.InferredReturn || mainAST.Type.ReturnType != nil) {
 		return nil, nil, unsupported(mainAST, "main result must be inferred with _")
 	}
-	// A non-generic main with an inferred result has neither binders nor return selectors.
+	// The legacy output-only API still requires inferred fx. The executable
+	// path can also return a process status, including from a pure function.
+	if !standalone && mainAST.Type.ReturnType != nil && !entryInteger(p, mainFunction.Result) {
+		return nil, nil, unsupported(mainAST, "main result must be Int or omitted")
+	}
 	if exported != mainDeclaration.Exported || mainAST.LHS.ParameterTypes != nil || mainAST.LHS.BoundedTypeParameter != nil ||
-		!mainAST.Type.HasSideEffects || len(mainAST.Type.Parameters) != 0 ||
+		mainAST.Type.HasSideEffects != (mainFunction.Effect == ir.Effectful) || len(mainAST.Type.Parameters) != 0 ||
 		!nodeOriginMatches(p, mainAST, mainDeclaration.Origin) || !nodeOriginMatches(p, mainAST, mainFunction.Origin) {
 		return nil, nil, unsupported(mainAST, "main AST does not match the checked semantic function")
 	}
 	body := mainFunction.StraightLine
 	if mainAST.Body == nil || mainAST.Body.Body == nil || body == nil {
-		return nil, nil, unsupported(mainAST, "main requires a checked output call")
+		return nil, nil, unsupported(mainAST, "main requires a complete checked body")
 	}
 	if body.Unsupported.Valid() {
 		// No plan exists for an out-of-range literal. Follow the failed site's
@@ -131,7 +135,7 @@ func checkedMain(p ir.IndexedProgram, module *ast.Module, standalone bool) (*ast
 				}
 			}
 		}
-		return nil, nil, unsupportedAt(mainAST, body.Unsupported, "main supports only direct output calls and immutable integer bindings")
+		return nil, nil, unsupportedAt(mainAST, body.Unsupported, "unsupported operation or result in main")
 	}
 	return mainAST, body, nil
 }

@@ -122,7 +122,7 @@ func VerifySSA(p SSAProgram) error {
 		funcs[f.ID] = f
 	}
 	entry, ok := funcs[p.Entry]
-	if !ok || entry.Result != 0 || entry.Effect != Effectful || len(entry.Blocks[0].Parameters) != 0 {
+	if !ok || (entry.Result == 0 && entry.Effect != Effectful) || len(entry.Blocks[0].Parameters) != 0 {
 		return fmt.Errorf("invalid SSA entry %d", p.Entry)
 	}
 	for _, f := range p.Functions {

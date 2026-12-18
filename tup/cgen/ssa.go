@@ -15,18 +15,16 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	var code strings.Builder
 	var helpers strings.Builder
 	symbols := make(map[ir.SSAOpcode]string)
-	for _, f := range p.Functions {
-		if f.ID != p.Entry {
-			fmt.Fprintf(&code, "%s;\n", ssaSignature(f))
-		}
-	}
-	prints := false
+	prints, returnsInt := false, false
 	for _, f := range p.Functions {
 		if f.ID == p.Entry {
-			code.WriteString("static tu_status tu_user_main(void) {\n")
+			returnsInt = f.Result != 0
 		} else {
-			fmt.Fprintf(&code, "%s {\n", ssaSignature(f))
+			fmt.Fprintf(&code, "%s;\n", ssaSignature(f, p.Entry))
 		}
+	}
+	for _, f := range p.Functions {
+		fmt.Fprintf(&code, "%s {\n", ssaSignature(f, p.Entry))
 		block := f.Blocks[0]
 		values := make(map[ir.SSAValueID]string)
 		for _, param := range block.Parameters {
@@ -80,11 +78,11 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 		}
 		code.WriteString("    return TU_OK;\n}\n")
 	}
-	return executableC(helpers.String()+code.String(), prints), nil
+	return executableC(helpers.String()+code.String(), prints, returnsInt), nil
 }
 
 // Data results are distinct from status and are written only on success.
-func ssaSignature(f ir.SSAFunction) string {
+func ssaSignature(f ir.SSAFunction, entry ir.FunctionID) string {
 	var args []string
 	for _, p := range f.Blocks[0].Parameters {
 		args = append(args, fmt.Sprintf("int64_t v%d", p.ID))
@@ -94,6 +92,9 @@ func ssaSignature(f ir.SSAFunction) string {
 	}
 	if len(args) == 0 {
 		args = append(args, "void")
+	}
+	if f.ID == entry {
+		return fmt.Sprintf("static tu_status tu_user_main(%s)", strings.Join(args, ", "))
 	}
 	return fmt.Sprintf("tu_status tu_fn_%d(%s)", f.ID, strings.Join(args, ", "))
 }

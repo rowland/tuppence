@@ -64,6 +64,16 @@ func (l *executableLowerer) coversPrimary(module *ast.Module) bool {
 				continue
 			}
 		}
+		// A direct type alias (e.g. Code = Int) has no initialization to emit.
+		alias, _ := item.(*ast.TypeDeclaration)
+		if exp, ok := item.(*ast.ExportTypeDeclaration); ok {
+			alias = &exp.Type
+		}
+		if alias != nil {
+			if _, ok := alias.RHS.(*ast.TypeReference); ok {
+				continue
+			}
+		}
 		node, _ := item.(*ast.FunctionDeclaration)
 		if exp, ok := item.(*ast.ExportFunctionDeclaration); ok {
 			node = exp.Function

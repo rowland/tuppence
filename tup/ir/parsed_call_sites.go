@@ -240,8 +240,13 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	tail := declaration.Body.Body.Expression
 	current = tail
 	recorded = 0
-	if ret, ok := tail.(*ast.ReturnExpression); ok {
+	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
 		tail = ret.Expression
+		// For a terminal return in main the operand is the entire result.
+		// Record a direct call on that operand, not on its return wrapper.
+		if pending.isEntry() {
+			current = tail
+		}
 	}
 	first := len(p.Calls)
 	beforeTail := len(p.Diagnostics)

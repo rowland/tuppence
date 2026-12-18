@@ -64,38 +64,39 @@ The driver checks for symlinks and refuses ordinary text files; an existing
 native binary at the destination can be replaced. It links a private candidate
 beside the destination and publishes it only on success.
 
-With the default prolog, the primary module must contain only a zero-argument
-`main` with inferred result (`_`) and one or more calls like these:
+Start with a zero-argument `main`. Omit the result when you only need effects:
 
 ```tuppence
-main = fx() _ {
-    debug(42)
-    debug(-17)
-    debug(42)
-}
-```
-
-Direct output calls can be interleaved with immutable integer bindings:
-
-```tuppence
-main = fx() _ {
+main = fx() {
     x = 42
     debug(x)
-    y = -17
-    debug(y)
+    debug(-17)
     debug(x)
 }
 ```
 
-Each call takes one positional signed 64-bit integer literal or a reference
-to an earlier binding. Each binding must have a distinct name and be used.
-The example prints `42`, `-17`, then `42`, without separate C storage for
-the bindings. Calls run in source order and stop on a reported output error. Additional declarations and
-unsupported bodies fail with a source-located diagnostic. No module
-initializers run. The C emitter receives only the ordered operations and
-their signed 64-bit operands, not the source AST or library names.
-Semantic checks remain incomplete, so success does not
-establish that every function body is well typed.
+This prints `42`, `-17`, and `42` on separate lines and exits successfully.
+To set the process exit code, return an `Int`:
+
+```tuppence
+main = fx() Int {
+    debug(42)
+    0
+}
+```
+
+A pure entry point works too: `main = fn() Int { 7 }` exits with status 7
+without printing. `_` requests inference rather than discarding the result.
+The native driver passes an integer result through C `main`; the status
+visible to the parent is platform-dependent. Output failures override the
+requested status. The compiler itself only builds the program; run the
+resulting executable separately to observe its status.
+
+The native subset includes straight-line integer helpers, immutable bindings,
+nested calls and named arguments. Arguments run in written order. The C
+emitter uses verified SSA, not source names. Unsupported bodies cannot run
+partial prefixes. General module initialization is not yet implemented, and
+successful checking does not imply every function can be executed.
 
 The driver embeds the full `lib/core-*.tup` module, so `tup hello` needs no checkout
 or library search path. One or more `-prolog path/to/module` flags replace the

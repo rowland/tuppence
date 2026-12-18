@@ -25,10 +25,15 @@ func EmitPrimaryMain(main ir.PrimaryMain) (string, error) {
 			fmt.Fprintf(&body, "    if (tu_print_i64_line(%s) != TU_OK) return TU_ERROR;\n", cInteger(step.Value))
 		}
 	}
-	return executableC("static tu_status tu_user_main(void) {\n"+body.String()+"\n}\n", true), nil
+	return executableC("static tu_status tu_user_main(void) {\n"+body.String()+"\n}\n", true, false), nil
 }
 
-func executableC(functions string, prints bool) string {
+func executableC(functions string, prints, returnsInt bool) string {
+	call, success := "tu_status status = tu_user_main();", "EXIT_SUCCESS"
+	if returnsInt {
+		call = "int64_t result;\n    tu_status status = tu_user_main(&result);"
+		success = "(int)result"
+	}
 	var printer string
 	if prints {
 		printer = printI64Line
@@ -40,10 +45,10 @@ func executableC(functions string, prints bool) string {
 %s
 %s
 int main(void) {
-    tu_status status = tu_user_main();
-    return status != TU_OK || fflush(stdout) == EOF ? EXIT_FAILURE : EXIT_SUCCESS;
+    %s
+    return status != TU_OK || fflush(stdout) == EOF ? EXIT_FAILURE : %s;
 }
-`, statusType, printer, functions)
+`, statusType, printer, functions, call, success)
 }
 
 func cInteger(value int64) string {
