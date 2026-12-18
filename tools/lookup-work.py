@@ -14,12 +14,13 @@ with tempfile.TemporaryDirectory() as scratch:
         replacements[str(root / name)] = str(path)
 
     def count(file, anchor, field):
-        text = (root / file).read_text()
+        text = Path(replacements.get(str(root / file), root / file)).read_text()
         if text.count(anchor) != 1:
             raise ValueError(anchor)
         overlay(file, text.replace(anchor, anchor + "\n LookupWork." + field + "++"))
 
-    count("ir/function_lookup.go", "candidates:\n\tfor _, function := range p.Functions {", "Rows")
+    count("ir/query_functions.go", "for i, fn := range p.Functions {", "Rows")
+    count("ir/query_functions.go", "for _, i := range p.index.direct[scopedFunctionName{current.ID, c.Name}] {", "Rows")
     count("ir/declaration_table.go", "for i := range t {", "Comparisons")
     count("ir/query.go", "func (p IndexedProgram) Query() Query {", "Builds")
     overlay("ir/work.go", "package ir\ntype Work struct { Rows, Comparisons, Builds int }; var LookupWork Work\n")
@@ -44,7 +45,7 @@ func TestLookupWork(t *testing.T) {
    got:=q.FindCallCandidates(c)
    w=ir.LookupWork
    t.Logf("indexed %d %s %+v",n,name,w)
-   if len(got)!=len(ids) || len(got)>0 && got[0]!=ids[0] || w.Rows!=n+2 || w.Comparisons!=0 || w.Builds!=0 {t.Fatal(got,w)}
+   if len(got)!=len(ids) || len(got)>0 && got[0]!=ids[0] || w.Rows!=len(ids) || w.Comparisons!=0 || w.Builds!=0 {t.Fatal(got,w)}
   }
  }
 }

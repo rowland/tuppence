@@ -200,17 +200,12 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 		return result
 	}
 	bestDistance := int(^uint(0) >> 1)
-	scan := p.callScan(call)
 candidates:
-	for _, function := range p.Functions {
-		declaration, ok := p.findDeclaration(function.Declaration)
-		if !ok || !scan.possible(declaration) {
+	for position, distance := range p.visibleFunctions(call) {
+		if distance > bestDistance {
 			continue
 		}
-		distance, visible := p.callVisibilityForOwner(call, declaration, scan.owner)
-		if !visible || distance > bestDistance {
-			continue
-		}
+		function := p.Functions[position]
 		var bindings genericArgumentMatch
 		var matched bool
 		if function.Generic && len(function.GenericParameters) != 0 {
@@ -229,6 +224,7 @@ candidates:
 		var projections []FieldProjectionEvidence
 		var projectedResult TypeID
 		if matched {
+			declaration, _ := p.findDeclaration(function.Declaration)
 			var failure *GenericRequirementFailure
 			projections, projectedResult, failure = p.checkFieldRequirements(function, bindings, call.Origin)
 			if failure != nil {
@@ -441,6 +437,9 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 	}
 	sameModule := caller.Module == declScope.Module
 	for distance := 0; ; distance++ {
+		if distance >= len(p.Scopes) {
+			return 0, false
+		}
 		if sameModule && canonical && caller.ID == declScope.ID {
 			return distance, true
 		}

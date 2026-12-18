@@ -1,0 +1,68 @@
+package ir
+
+import (
+	"slices"
+	"testing"
+)
+
+func checkRoutes(t *testing.T, p IndexedProgram, c CallExpr, want ...functionRoute) {
+	t.Helper()
+	p.Calls = CallTable{c}
+	compareLookup(t, p)
+	for _, v := range []IndexedProgram{p, p.Query().program} {
+		var got []functionRoute
+		for i, d := range v.visibleFunctions(c) {
+			got = append(got, functionRoute{i, d})
+		}
+		if !slices.Equal(got, want) {
+			t.Fatalf("indexed=%t routes %v want %v", v.index != nil, got, want)
+		}
+	}
+}
+
+func TestLexicalRoutes(t *testing.T) {
+	for _, depth := range []int{1, 4, 32} {
+		for _, peers := range []int{1, 8, 64} {
+			p := IndexedProgram{Scopes: ScopeTable{{ID: 1, Module: 1}, {ID: 2, Module: 2}}}
+			current := ScopeID(1)
+			for i := range depth {
+				id := ScopeID(3 + i)
+				p.Scopes = append(p.Scopes, Scope{ID: id, Parent: current, Module: 1})
+				current = id
+			}
+			add := func(s ScopeID, typ TypeID) {
+				id := DeclID(len(p.Functions) + 1)
+				p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: s, Name: "f", Kind: DeclFunction})
+				p.Functions = append(p.Functions, Function{ID: 1000 - FunctionID(id), Declaration: id, Parameters: []FunctionParameter{{Type: typ}}})
+			}
+			var want []functionRoute
+			for range peers {
+				want = append(want, functionRoute{len(p.Functions), depth})
+				add(1, 1)
+				add(2, 1)
+			}
+			want = append(want, functionRoute{len(p.Functions), 0})
+			add(current, 2)
+			c := CallExpr{Scope: current, Name: "f", Arguments: []CallArgument{{Type: 1}}}
+			checkRoutes(t, p, c, want...)
+			result := p.Query().FindCallCandidatesWithResolution(c)
+			if len(result.Functions) != peers || (result.OverloadAmbiguity != nil) != (peers > 1) {
+				t.Fatal(result)
+			}
+			last := len(p.Scopes) - 1
+			p.Scopes[last].Function = 1234
+			p.Declarations = append(p.Declarations, Declaration{ID: 1234, Scope: p.Scopes[last].Parent, Kind: DeclFunction, Name: "outer"})
+			p.Functions = append(p.Functions, Function{ID: 1234, Declaration: 1234, Parameters: []FunctionParameter{{Name: "f"}}})
+			checkRoutes(t, p, c, want[len(want)-1])
+			p.Scopes[last].Function = 0
+			p.Scopes[last].Parent = current
+			checkRoutes(t, p, c, want[len(want)-1])
+			c.Arguments[0].Type = 2
+			checkRoutes(t, p, c, want[len(want)-1])
+			c.Arguments[0].Type = 1
+			if got := p.Query().FindCallCandidates(c); len(got) != 0 {
+				t.Fatal(got)
+			}
+		}
+	}
+}
