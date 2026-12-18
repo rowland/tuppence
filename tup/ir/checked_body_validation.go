@@ -16,7 +16,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 		if op.Integer != nil {
 			continue
 		}
-		call, _ := p.Calls.Find(op.Call)
+		call, _ := p.findCall(op.Call)
 		r := p.FindCallCandidatesWithResolution(call)
 		f, ok := p.checkedTarget(r)
 		if !ok {
@@ -31,7 +31,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 }
 
 func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) bool {
-	decl, ok := p.Declarations.Find(fn.Declaration)
+	decl, ok := p.findDeclaration(fn.Declaration)
 	if !ok || b.Owner != fn.ID || fn.GeneratedConstructor || !p.straightLineSignature(fn) {
 		return false
 	}
@@ -48,7 +48,7 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 	}
 	owner := fn.Origin.Primary
 	if b.UnsupportedCall.Valid() {
-		call, ok := p.Calls.Find(b.UnsupportedCall)
+		call, ok := p.findCall(b.UnsupportedCall)
 		if !ok || call.Scope != b.Scope || call.Origin.Primary != b.Unsupported {
 			return false
 		}
@@ -80,7 +80,7 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 			}
 			continue
 		}
-		call, ok := p.Calls.Find(op.Call)
+		call, ok := p.findCall(op.Call)
 		if !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
 			return false
 		}

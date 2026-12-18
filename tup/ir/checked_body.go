@@ -196,12 +196,12 @@ func (p *IndexedProgram) diagnoseDuplicate(fn Function, b *CheckedBody, duplicat
 }
 
 func (p IndexedProgram) straightLineSignature(f Function) bool {
-	t, _ := p.Types.Find(f.Result)
+	t, _ := p.findType(f.Result)
 	if f.Generic || f.Any || t.Kind == TypeArray || f.DeclaredArrayUnion {
 		return false
 	}
 	for _, param := range f.Parameters {
-		t, _ := p.Types.Find(param.Type)
+		t, _ := p.findType(param.Type)
 		if param.Rest || t.Kind == TypeArray {
 			return false
 		}
