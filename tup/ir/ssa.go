@@ -111,8 +111,8 @@ func ssaInside(parent, child Span) bool {
 // VerifySSA checks all signatures before bodies so declaration order is immaterial.
 // One straight-line block means a prior local definition dominates every use.
 func VerifySSA(p SSAProgram) error {
-	if p.I64 == 0 || p.Entry == 0 {
-		return fmt.Errorf("missing SSA type or entry")
+	if p.Entry == 0 {
+		return fmt.Errorf("missing SSA entry")
 	}
 	funcs := make(map[FunctionID]SSAFunction, len(p.Functions))
 	for _, f := range p.Functions {
@@ -124,6 +124,10 @@ func VerifySSA(p SSAProgram) error {
 	entry, ok := funcs[p.Entry]
 	if !ok || (entry.Result == 0 && entry.Effect != Effectful) || len(entry.Blocks[0].Parameters) != 0 {
 		return fmt.Errorf("invalid SSA entry %d", p.Entry)
+	}
+	// A lone status-only entry with no instructions needs no integer type.
+	if p.I64 == 0 && (len(funcs) != 1 || len(entry.Blocks[0].Instructions) != 0) {
+		return fmt.Errorf("missing SSA integer type")
 	}
 	for _, f := range p.Functions {
 		if err := p.verifySSABlock(f, funcs); err != nil {

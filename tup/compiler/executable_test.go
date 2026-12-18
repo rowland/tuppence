@@ -26,6 +26,34 @@ func executableFixture(t *testing.T, files map[string]string) (ir.IndexedProgram
 	return p, g
 }
 
+func TestLowerExecutableBareReturn(t *testing.T) {
+	for _, tc := range []struct {
+		src string
+		ops int
+	}{
+		{`main = fx() { return }`, 0},
+		{"main = fx() { debug(42)\n return }", 2},
+	} {
+		p, g := executableFixture(t, map[string]string{"app.tup": tc.src})
+		got, err := LowerExecutable(p, g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		f := got.Functions[0]
+		b := f.Blocks[0]
+		if f.Result != 0 || b.Return.Value != 0 || len(b.Instructions) != tc.ops || got.I64.Valid() != (tc.ops != 0) {
+			t.Fatal(got.Dump())
+		}
+		if tc.ops != 0 {
+			body := entryBody(t, p)
+			body.Result = len(body.Operations)
+			if p.Valid() {
+				t.Fatal("bare return accepted a result operation")
+			}
+		}
+	}
+}
+
 func TestLowerExecutableComputed(t *testing.T) {
 	p, g := executableFixture(t, map[string]string{"app.tup": `lib = import("provider")
 choose = fn(first: Int, second: Int) Int { first }

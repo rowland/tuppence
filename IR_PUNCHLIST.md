@@ -682,6 +682,9 @@ language decision; resolve it explicitly before relying on it for lowering.
       exercises omitted results, inferred results, pure `Int` entries and
       output followed by a result. `TestRejectExitCode` covers invalid entry
       signatures, effects and result types.
+- [x] Execute terminal bare `return` in no-result `fx` main, alone or after
+      output (`TestNativeExitCode`, `TestLowerExecutableBareReturn`). No
+      synthetic integer type or data result is needed for the empty schedule.
 - [ ] Future `os.exit`: test early process termination from a helper and
       distinguish it from returning to its caller. No API or cleanup policy
       is assumed by the current entry-point implementation.

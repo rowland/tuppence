@@ -93,6 +93,24 @@ func TestSSAVerify(t *testing.T) {
 	}
 }
 
+func TestSSAEmptyEntry(t *testing.T) {
+	at := Span{File: 1, End: 10}
+	b := SSABlock{ID: 1, Origin: at, Return: SSAReturn{Origin: at}}
+	p := SSAProgram{Entry: 7, Functions: []SSAFunction{{7, Effectful, 0, []SSABlock{b}, at}}}
+	if err := VerifySSA(p); err != nil {
+		t.Fatal(err)
+	}
+	block := &p.Functions[0].Blocks[0]
+	block.Instructions = []SSAInstruction{{Op: SSAConstI64, Result: SSAValue{ID: 1, Origin: at}, Origin: at}}
+	if VerifySSA(p) == nil {
+		t.Fatal("accepted untyped integer data")
+	}
+	p.I64, block.Instructions[0].Result.Type, block.Return.Value = 42, 42, 1
+	if VerifySSA(p) == nil {
+		t.Fatal("accepted data return from status-only entry")
+	}
+}
+
 func TestSSAIntEntry(t *testing.T) {
 	at := Span{File: 1, End: 10}
 	v := SSAValue{1, 42, at}

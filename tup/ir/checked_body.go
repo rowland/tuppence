@@ -21,6 +21,11 @@ type CheckedBody struct {
 	EntrySourceSHA256 [sha256.Size]byte // primary main only; no source buffers in IR
 	Operations        []BodyOperation
 	Result            int
+	BareReturn        bool // terminal entry return without a result operation
+}
+
+func (b *CheckedBody) allowsBareReturn(fn Function) bool {
+	return b.isEntry() && fn.Effect == Effectful && len(fn.Parameters) == 0 && fn.Result == 0 && !fn.ResultPending
 }
 
 type BodyOperation struct {
@@ -350,6 +355,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			}
 			b.Operations = nil
 			b.Result = 0
+			b.BareReturn = false
 		}
 		// Plans already came from the selected candidates above.
 		if !p.validCheckedBodyStructure(*fn, b) || p.diagnosedChild(fn.Origin) {
@@ -442,6 +448,9 @@ func (b *CheckedBody) unusedError() *Diagnostic {
 
 func (b CheckedBody) dump(out *strings.Builder) {
 	fmt.Fprintf(out, "  checked_body owner=%d scope=%d result=%d unsupported=%v\n", b.Owner, b.Scope, b.Result, b.Unsupported)
+	if b.BareReturn {
+		out.WriteString("    bare_return\n")
+	}
 	if b.isEntry() {
 		fmt.Fprintf(out, "    entry_source_sha256=%x\n", b.EntrySourceSHA256)
 	}

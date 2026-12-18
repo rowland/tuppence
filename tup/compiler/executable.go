@@ -33,18 +33,19 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 		return ir.SSAProgram{}, err
 	}
 	fn, _ := p.Functions.Find(body.Owner)
-	last := body.Operations[body.Result-1]
-	// Work on a copy: an inferred signature remains pending in the snapshot.
-	// A replacement prolog can still provide its own output-only wrapper.
-	integer := last.Result
-	if output, ok := outputFunction(p, last); ok && main.Type.ReturnType == nil && fn.Effect == ir.Effectful {
-		integer = output.Parameters[0].Type
-		fn.Result = 0
-	} else {
-		if !main.Type.InferredReturn && main.Type.ReturnType == nil || !entryInteger(p, integer) {
+	var integer ir.TypeID
+	if len(body.Operations) != 0 {
+		last := body.Operations[len(body.Operations)-1]
+		// Work on a copy: an inferred signature remains pending in the snapshot.
+		// A replacement prolog can still provide its own output-only wrapper.
+		if output, ok := outputFunction(p, last); ok && main.Type.ReturnType == nil && fn.Effect == ir.Effectful {
+			integer = output.Parameters[0].Type
+			fn.Result = 0
+		} else if body.BareReturn || (!main.Type.InferredReturn && main.Type.ReturnType == nil) || !entryInteger(p, last.Result) {
 			return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "main result must be Int or omitted")
+		} else {
+			integer, fn.Result = last.Result, last.Result
 		}
-		fn.Result = integer
 	}
 	l := executableLowerer{
 		p: p, graph: g,
@@ -154,7 +155,7 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	body := fn.StraightLine
 	b := l.block(fn, node)
 	l.active[fn.ID] = true
-	b.definitions = make([]ir.SSAValueID, body.Result+1)
+	b.definitions = make([]ir.SSAValueID, len(body.Operations)+1)
 	for i, op := range body.Operations {
 		var err error
 		switch {
@@ -169,7 +170,11 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 			return err
 		}
 	}
-	b.Return = ir.SSAReturn{Value: b.definitions[body.Result], Origin: body.Operations[body.Result-1].Origin}
+	// Bare return has no operand span; use the enclosing function.
+	b.Return = ir.SSAReturn{Origin: b.Origin}
+	if !body.BareReturn {
+		b.Return = ir.SSAReturn{Value: b.definitions[body.Result], Origin: body.Operations[body.Result-1].Origin}
+	}
 	l.finish(fn, b)
 	return nil
 }

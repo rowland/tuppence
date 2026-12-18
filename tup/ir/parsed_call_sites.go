@@ -242,6 +242,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	recorded = 0
 	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
 		tail = ret.Expression
+		if tail == nil && pending.allowsBareReturn(irFn) {
+			pending.BareReturn = true
+		}
 		// For a terminal return in main the operand is the entire result.
 		// Record a direct call on that operand, not on its return wrapper.
 		if pending.isEntry() {
@@ -254,7 +257,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		site.result = site.expr == tail
 		visit(site)
 	})
-	pending.observe(p, irFn, current, recorded, true)
+	if pending != nil && !pending.BareReturn {
+		pending.observe(p, irFn, current, recorded, true)
+	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
 		parameter = guardTailParameter(irFn, prefix, tail)

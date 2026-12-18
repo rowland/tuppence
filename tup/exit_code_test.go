@@ -17,6 +17,9 @@ func TestNativeExitCode(t *testing.T) {
 		code              int
 	}{
 		{"output", `main = fx() { debug(42) }`, "42\n", 0},
+		{"bare", `main = fx() { return }`, "", 0},
+		{"output-and-bare", `main = fx() { debug(42)
+ return }`, "42\n", 0},
 		{"explicit", `main = fx() Int { 7 }`, "", 7},
 		{"pure", `main = fn() Int { 9 }`, "", 9},
 		{"return", `main = fn() Int { return add(6, 7) }`, "", 13},
@@ -59,6 +62,11 @@ main = fn() Int { 7 }`, "CGEN_UNSUPPORTED: main result"},
 		{"inferred-other", `Other = type(internal.I64)
 value = fn() Other { 7 }
 main = fn() _ { value() }`, "CGEN_UNSUPPORTED: main result"},
+		{"bare-int", `main = fx() Int { return }`, "CGEN_UNSUPPORTED"},
+		{"bare-inferred", `main = fx() _ { return }`, "CGEN_UNSUPPORTED"},
+		{"early", "main = fx() { return\n debug(42) }", "CGEN_UNSUPPORTED"},
+		{"unsupported-prefix", "main = fx() { missing()\n return }", "CGEN_UNSUPPORTED"},
+		{"unused-prefix", "main = fx() { add(1, 2)\n return }", "BODY_UNUSED_PURE_CALL"},
 		{"output-as-int", `main = fx() Int { debug(7) }`, "CGEN_UNSUPPORTED"},
 		{"pure-output", `main = fn() Int {
  debug(7)

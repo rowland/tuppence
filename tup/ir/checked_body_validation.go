@@ -51,9 +51,13 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 		}
 	}
 	if b.Unsupported != (Span{}) {
-		return b.Unsupported.Valid() && owner.contains(b.Unsupported) && b.Unsupported.Start < b.Unsupported.End && b.Result == 0 && len(b.Operations) == 0
+		return !b.BareReturn && b.Unsupported.Valid() && owner.contains(b.Unsupported) && b.Unsupported.Start < b.Unsupported.End && b.Result == 0 && len(b.Operations) == 0
 	}
-	if b.Result == 0 || b.Result != len(b.Operations) {
+	if b.BareReturn {
+		if !b.allowsBareReturn(fn) || b.Result != 0 {
+			return false
+		}
+	} else if b.Result == 0 || b.Result != len(b.Operations) {
 		return false
 	}
 	// Postorder leaves each nested argument's subtree on top of the

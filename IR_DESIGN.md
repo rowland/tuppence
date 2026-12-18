@@ -876,7 +876,9 @@ neither row order nor source containment establishes execution order.
   and `Result` is zero. `-t` can succeed without an executable entry.
 - **Complete:** `Owner` and `Scope` identify the ordered operations. Positions
   are one-based; `CheckedBody.Result` points to the terminal operation, while
-  `BodyOperation.Result` is a type ID. Entry eligibility is a separate check.
+  `BodyOperation.Result` is a type ID. A terminal `BareReturn` in a no-result
+  `fx` entry instead leaves `Result` zero. All operations are then prefix
+  operations subject to the usual checks. Entry eligibility is a separate check.
 
 An immutable integer definition keeps its name, definition span, RHS origin
 and exact signed template. Each `BodyUse` keeps its own origin and links to
