@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         put('ir/' + name, text.replace(anchor, anchor + '\n' + code + '\n'))
 
     put('ir/inventory_meter.go', '''package ir
-    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families, Positions, IndexedRows, SignatureRows, Scopes int}
+    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families, Positions, IndexedRows, SignatureRows, Scopes, Edges, Claims int}
     var Counts InventoryCounts
     var validating int
     func InventoryControl(p IndexedProgram) {
@@ -34,6 +34,8 @@ with tempfile.TemporaryDirectory() as tmp:
     ''')
     count('semantic.go', 'func (p IndexedProgram) Valid() bool {',
           'Counts.Valid++; validating++; defer func(){validating--}()')
+    count('semantic.go', 'for _, importBinding := range module.Imports {', 'Counts.Edges++')
+    count('semantic.go', 'for _, file := range module.Files {', 'Counts.Claims++')
     count('query.go', 'func (p IndexedProgram) Query() Query {', 'Counts.Builds++')
     count('query.go', 'func positions[T any, K comparable](rows []T, key func(T) K) map[K]int {', 'Counts.Positions++')
     count('query.go', 'for i, v := range rows {', 'Counts.IndexedRows++')
@@ -54,7 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
     count('overload_selectors.go', 'candidate := &pending[i]', 'Counts.Families++')
     if '--mutate' in sys.argv:
         count('program_build.go', 'classified := make(map[ast.Node]*parsedIntegerTupleExport)',
-              '_ = newSignaturePhase(*program)')
+              '_ = newSignaturePhase(*program); _ = program.Valid()')
     put('compiler/inventory_meter_test.go', '''package compiler
     import ("testing";"github.com/rowland/tuppence/tup/ir")
     func TestInventoryMeter(t *testing.T) {
@@ -70,6 +72,7 @@ with tempfile.TemporaryDirectory() as tmp:
             if c.Decls!=0 || c.Families!=len(p.Functions) {t.Errorf("repeated family or identity scan: %+v",c)}
             if c.Files!=0 || c.Modules!=0 || c.Scopes!=0 {t.Errorf("raw ownership scan: %+v",c)}
             if c.Valid!=2 || c.Builds!=3 {t.Errorf("repeated installation work: %+v",c)}
+            if c.Edges!=2*m || c.Claims!=2*len(p.SourceFiles) {t.Errorf("repeated import or file pass: %+v",c)}
             if c.SignatureRows<len(p.Functions)+len(p.Declarations)+len(p.Types) || c.SignatureRows>len(p.Functions)+len(p.Declarations)+len(p.Types)+len(p.TypeReferences)+len(p.Scopes) {t.Errorf("signature prefix rescan: %+v",c)}
             if c.Positions<1 || c.Positions>40 || c.IndexedRows<1 || c.IndexedRows>12*(len(p.Declarations)+len(p.Scopes)+len(p.SourceFiles)+len(p.Functions)) {t.Errorf("repeated position builds: %+v",c)}
             ir.Counts=ir.InventoryCounts{}

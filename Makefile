@@ -49,6 +49,7 @@ test-call-work:
 	./tools/test-call-work.sh
 	python3 tools/lookup-work.py
 	python3 tools/check-work.py
+	python3 tools/module-work.py
 
 # Refresh the curated parser error golden outputs.
 error-goldens:
