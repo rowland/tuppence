@@ -41,8 +41,27 @@ func (p *IndexedProgram) publishProbe(trial IndexedProgram) {
 	}
 	rows := p.delta.rows
 	p.delta = nil
+	p.indexBodyTypes()
 	for _, r := range rows {
 		p.installConstructor(r, p.index.scopes[r.decl.Scope])
+	}
+}
+
+// Only structural terms grow here; new lexical type declarations belong
+// to the earlier declaration phase. Trials search their own short suffix.
+func (p *IndexedProgram) indexBodyTypes() {
+	x := p.index
+	if x == nil || p.delta != nil {
+		return
+	}
+	for x.indexedTypes < len(p.Types) {
+		i := x.indexedTypes
+		t := p.Types[i]
+		x.types[t.ID] = i
+		if t.Declaration.Valid() {
+			x.declaredTypes[t.Declaration] = append(x.declaredTypes[t.Declaration], i)
+		}
+		x.indexedTypes++
 	}
 }
 

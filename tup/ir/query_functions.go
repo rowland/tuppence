@@ -113,6 +113,14 @@ func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 				return
 			}
 			id := v.DefaultConstructor
+			if p.delta != nil {
+				for j, r := range p.delta.rows {
+					if r.decl.ID == id {
+						yield(len(p.Functions)+j, 0)
+						return
+					}
+				}
+			}
 			if _, exists := p.findDeclaration(id); !exists {
 				return
 			}

@@ -7,7 +7,8 @@ type Query struct{ program IndexedProgram }
 // Query constructs a phase-local view. Only the private copy carries positions.
 func (p IndexedProgram) Query() Query {
 	x := &queryIndex{
-		nextDecl: nextDeclarationID(p.Declarations), nextFn: nextFunctionID(p.Functions), storage: make(map[TypeID]bool),
+		indexedTypes: len(p.Types),
+		nextDecl:     nextDeclarationID(p.Declarations), nextFn: nextFunctionID(p.Functions), storage: make(map[TypeID]bool),
 		declarations:  positions(p.Declarations, func(d Declaration) DeclID { return d.ID }),
 		functions:     positions(p.Functions, func(f Function) FunctionID { return f.ID }),
 		byDeclaration: positions(p.Functions, func(f Function) DeclID { return f.Declaration }),
@@ -39,9 +40,10 @@ func (q Query) ResolveCallPlan(c CallExpr, id FunctionID) (ResolvedCallPlan, boo
 }
 
 type queryIndex struct {
-	nextDecl DeclID
-	nextFn   FunctionID
-	storage  map[TypeID]bool
+	indexedTypes int
+	nextDecl     DeclID
+	nextFn       FunctionID
+	storage      map[TypeID]bool
 	aliasNames
 	functionNames
 	typeNames
@@ -105,7 +107,10 @@ func (p IndexedProgram) findType(id TypeID) (Type, bool) {
 	if p.index == nil {
 		return p.Types.Find(id)
 	}
-	return row(p.Types, p.index.types, id)
+	if t, ok := row(p.Types, p.index.types, id); ok {
+		return t, true
+	}
+	return p.Types[p.index.indexedTypes:].Find(id)
 }
 func (p IndexedProgram) findScope(id ScopeID) (Scope, bool) {
 	if p.index == nil {

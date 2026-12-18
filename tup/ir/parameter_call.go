@@ -11,7 +11,7 @@ type ParameterCallee struct {
 }
 
 func (p IndexedProgram) parameterCallee(owner FunctionID, name string) (ParameterCallee, bool) {
-	fn, ok := p.Functions.Find(owner)
+	fn, ok := p.findFunction(owner)
 	if !ok || fn.Generic {
 		return ParameterCallee{}, false
 	}
@@ -37,7 +37,7 @@ func (p IndexedProgram) ResolveParameterCall(call CallExpr) (ResolvedCallPlan, b
 	if !ok || *c != expected {
 		return none, false
 	}
-	owner, _ := p.Functions.Find(c.Owner)
+	owner, _ := p.findFunction(c.Owner)
 	if !owner.Origin.Primary.contains(call.Origin.Primary) {
 		return none, false
 	}
@@ -70,7 +70,7 @@ func (p *IndexedProgram) recordParameterCall(call CallExpr, ownerID FunctionID, 
 		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, code, msg))
 		return true
 	}
-	owner, _ := p.Functions.Find(ownerID)
+	owner, _ := p.findFunction(ownerID)
 	typ, _ := p.Types.Find(callee.Type)
 	if owner.Effect == EffectPure && typ.Callable.Effect == Effectful {
 		return fail("CALLABLE_EFFECT", "a pure function cannot invoke an effectful parameter")

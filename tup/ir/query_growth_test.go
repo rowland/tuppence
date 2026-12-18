@@ -32,9 +32,10 @@ func TestQueryConstructorGrowth(t *testing.T) {
 	if len(child.delta.rows) != 2 || len(left.delta.rows) != 1 || len(base.Scopes[0].Entries) != 0 {
 		t.Fatal("nested probe leaked")
 	}
+	left.publishProbe(child)
 	base.publishProbe(left)
 	base.ensureStorageConstructor(7)
-	if len(base.Functions) != 1 || base.Functions[0].Result != 7 || len(base.Scopes[0].Entries) != 1 || base.delta != nil {
+	if len(base.Functions) != 2 || base.Functions[0].Result != 7 || len(base.Scopes[0].Entries) != 2 || base.delta != nil {
 		t.Fatal("incorrect publication")
 	}
 	base.ensureStorageConstructor(8)
@@ -43,12 +44,15 @@ func TestQueryConstructorGrowth(t *testing.T) {
 	}
 	raw := base
 	raw.index = nil
-	for _, name := range []string{"A", "B"} {
+	for pos, name := range []string{"A", "B"} {
 		c := CallExpr{Scope: 1, Name: name}
+		checkRoutes(t, raw, c, functionRoute{pos, 0})
+		var got []int
 		for i := range base.visibleFunctions(c) {
-			if base.functionAt(i).ID != raw.Functions[i].ID {
-				t.Fatal(name)
-			}
+			got = append(got, i)
+		}
+		if len(got) != 1 || got[0] != pos {
+			t.Fatal(name, got)
 		}
 	}
 }

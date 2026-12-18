@@ -145,6 +145,10 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		locals.observe(stmt, fn)
 	}
 	walkParsedCallExpression(body.Expression, collect)
+	// Context inference publishes winners only into its private trial.
+	if p.index != nil {
+		p = p.constructorProbe()
+	}
 	p.Calls = slices.Clip(p.Calls)
 	p.Diagnostics = slices.Clip(p.Diagnostics)
 	for len(pending) > 0 {

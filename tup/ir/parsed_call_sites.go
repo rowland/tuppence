@@ -91,6 +91,9 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 	}
 	p.inferForwardArrayResults(bodies)
+	// Scopes and inferred signatures are now stable. Only this builder owns
+	// the maps until recorded calls have been diagnosed.
+	*p = p.Query().program
 	var returns []pendingArrayReturn
 	// Keep unresolved operations off the function table until selection.
 	pending := make([]*CheckedBody, len(p.Functions))

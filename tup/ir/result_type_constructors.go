@@ -48,15 +48,18 @@ func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleSco
 		}
 		parameters[i] = FunctionParameter{Name: label, Type: element, Default: defaultID}
 	}
-	p.Declarations = append(p.Declarations, Declaration{
+	d := Declaration{
 		ID: ctorDecl, Scope: moduleScope, Name: ctorName, Kind: DeclFunction, OwnerType: ownerID, Origin: typ.Origin,
-	})
-	p.Functions = append(p.Functions, Function{
+	}
+	f := Function{
 		ID: ctorFn, Declaration: ctorDecl, Parameters: parameters, Result: typ.ID,
 		Effect: EffectPure, GeneratedConstructor: true, Origin: typ.Origin,
-	})
+	}
+	if p.index != nil {
+		f.OverloadSelectors = canonicalOverloadSelectors(f)
+	}
+	p.installConstructor(constructorRow{d, f}, scopeIndex)
 	p.Types[typTableIndex(p.Types, typ.ID)].DefaultConstructor = ctorDecl
-	p.Scopes[scopeIndex].Entries = append(p.Scopes[scopeIndex].Entries, ScopeEntry{Name: ctorName, Declaration: ctorDecl})
 }
 
 // Isolate the tables that on-demand storage constructors append to.
@@ -117,6 +120,10 @@ func (p *IndexedProgram) ensureStorageConstructorFrom(target TypeID, floor DeclI
 func (p *IndexedProgram) installAppliedConstructors() {
 	nextDecl := nextDeclarationID(p.Declarations)
 	nextFn := nextFunctionID(p.Functions)
+	if p.delta != nil && len(p.delta.rows) > 0 {
+		last := p.delta.rows[len(p.delta.rows)-1]
+		nextDecl, nextFn = last.decl.ID+1, last.fn.ID+1
+	}
 	for _, v := range p.Types {
 		if v.Application == nil || v.DefaultConstructor.Valid() || !p.validTypeForGenericOwner(v.ID, 0, map[TypeID]bool{}, false) {
 			continue

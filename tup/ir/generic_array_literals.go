@@ -200,6 +200,7 @@ func (p *IndexedProgram) callBodyAllocator() func(Type) TypeID {
 		}
 		t.ID = allocate()
 		p.Types = append(p.Types, t)
+		p.indexBodyTypes()
 		return t.ID
 	}
 }

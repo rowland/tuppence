@@ -213,7 +213,7 @@ func (p IndexedProgram) checkedTarget(r CallCandidateResult) (Function, bool) {
 	if len(r.Functions) != 1 || r.OverloadAmbiguity != nil {
 		return Function{}, false
 	}
-	f, ok := p.Functions.Find(r.Functions[0])
+	f, ok := p.findFunction(r.Functions[0])
 	return f, ok && p.straightLineSignature(f) && !f.ResultPending
 }
 
