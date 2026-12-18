@@ -302,6 +302,9 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			if ok && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
 				// A selected call still has its effect when the result is wrong.
 				// Keep non-scalar conversions on their existing analysis path.
+				if !f.Result.Valid() {
+					op.Effect = f.Effect
+				}
 				if p.checkedScalar(fn.Result) && p.checkedScalar(f.Result) {
 					op.Effect = f.Effect
 					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_RESULT_MISMATCH", "returned call does not match the declared result type"))

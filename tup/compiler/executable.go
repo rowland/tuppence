@@ -41,6 +41,11 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 		if output, ok := outputFunction(p, last); ok && main.Type.ReturnType == nil && fn.Effect == ir.Effectful {
 			integer = output.Parameters[0].Type
 			fn.Result = 0
+		} else if statusOnly(fn) && last.Effect == ir.Effectful && !last.Result.Valid() {
+			integer = prologInteger(p)
+			if !integer.Valid() {
+				return ir.SSAProgram{}, unsupported(main, "expected an I64-backed Int")
+			}
 		} else if body.BareReturn || (!main.Type.InferredReturn && main.Type.ReturnType == nil) || !entryInteger(p, last.Result) {
 			return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "main result must be Int or omitted")
 		} else {
@@ -69,9 +74,20 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 // An exit code uses the actual prolog Int identity. Equal storage is not
 // enough, and a local declaration named Int must not redefine the ABI.
 func entryInteger(p ir.IndexedProgram, result ir.TypeID) bool {
+	return result.Valid() && result == prologInteger(p)
+}
+
+func prologInteger(p ir.IndexedProgram) ir.TypeID {
 	scope, _ := p.Scopes.Find(ir.ScopeID(p.PrimaryModule))
 	integer, ok := p.ResolveTypeName(scope.Parent, "Int")
-	return ok && result == integer && p.IntrinsicStorage(integer) == ir.StorageI64
+	if !ok || p.IntrinsicStorage(integer) != ir.StorageI64 {
+		return 0
+	}
+	return integer
+}
+
+func statusOnly(fn ir.Function) bool {
+	return fn.Effect == ir.Effectful && !fn.ResultPending && !fn.Result.Valid()
 }
 
 func outputFunction(p ir.IndexedProgram, op ir.BodyOperation) (ir.Function, bool) {
@@ -174,6 +190,9 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	b.Return = ir.SSAReturn{Origin: b.Origin}
 	if !body.BareReturn {
 		b.Return = ir.SSAReturn{Value: b.definitions[body.Result], Origin: body.Operations[body.Result-1].Origin}
+		if !fn.Result.Valid() && b.Return.Value != 0 {
+			return unsupportedAt(node, b.Return.Origin, "a no-result function cannot return a value")
+		}
 	}
 	l.finish(fn, b)
 	return nil

@@ -31,6 +31,18 @@ func TestBodyNativePrintFailure(t *testing.T) {
 	t.Run("direct", func(t *testing.T) {
 		checkPrintFailure(t, newBodyApp(t, "x = 41\ndebug(x)\ndebug(7)\ndebug(x)"))
 	})
+	t.Run("status-only", func(t *testing.T) {
+		checkPrintFailure(t, executableFixture(t, `main = fx() {
+ relay(41)
+ emit(41)
+}
+relay = fx(n: Int) {
+ emit(n)
+ emit(7)
+}
+emit = fx(n: Int) { debug(n) }
+`, ""))
+	})
 	t.Run("nested", func(t *testing.T) {
 		checkPrintFailure(t, executableFixture(t, `trace = fx(x: Int) Int {
     debug(x)

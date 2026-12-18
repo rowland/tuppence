@@ -20,7 +20,17 @@ func TestNativeExitCode(t *testing.T) {
 		{"bare", `main = fx() { return }`, "", 0},
 		{"output-and-bare", `main = fx() { debug(42)
  return }`, "42\n", 0},
+		{"helper", `emit = fx(n: Int) { debug(n) }
+main = fx() { emit(42) }`, "42\n", 0},
 		{"explicit", `main = fx() Int { 7 }`, "", 7},
+		{"helper-and-bare", `emit = fx(n: Int) { debug(n) }
+main = fx() { emit(42)
+ return }`, "42\n", 0},
+		{"helper-and-result", `emit = fx(n: Int) { debug(n) }
+main = fx() Int {
+ emit(42)
+ 7
+}`, "42\n", 7},
 		{"pure", `main = fn() Int { 9 }`, "", 9},
 		{"return", `main = fn() Int { return add(6, 7) }`, "", 13},
 		{"alias", `Code = Int
@@ -68,6 +78,19 @@ main = fn() _ { value() }`, "CGEN_UNSUPPORTED: main result"},
 		{"unsupported-prefix", "main = fx() { missing()\n return }", "CGEN_UNSUPPORTED"},
 		{"unused-prefix", "main = fx() { add(1, 2)\n return }", "BODY_UNUSED_PURE_CALL"},
 		{"output-as-int", `main = fx() Int { debug(7) }`, "CGEN_UNSUPPORTED"},
+		{"helper-as-int", `emit = fx(n: Int) { debug(n) }
+main = fx() Int { emit(7) }`, "CGEN_UNSUPPORTED"},
+		{"helper-as-argument", `emit = fx(n: Int) { debug(n) }
+main = fx() { debug(emit(7)) }`, "CGEN_UNSUPPORTED"},
+		{"pure-helper-call", `emit = fx(n: Int) { debug(n) }
+main = fn() Int { emit(7) }`, "BODY_EFFECT"},
+		{"nil-helper", `emit = fx(n: Int) Nil { debug(n) }
+main = fx() Int { emit(7)
+ 7 }`, "CGEN_UNSUPPORTED"},
+		{"inferred-helper", `emit = fx(n: Int) _ { debug(n) }
+main = fx() { emit(7) }`, "CGEN_UNSUPPORTED"},
+		{"helper-data-tail", `emit = fx(n: Int) { add(n, 1) }
+main = fx() { emit(7) }`, "CGEN_UNSUPPORTED"},
 		{"pure-output", `main = fn() Int {
  debug(7)
  1

@@ -48,9 +48,12 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		if target.ID == l.program.Entry || l.active[target.ID] {
 			return fail("recursive calls are not supported")
 		}
+		if statusOnly(target) && op.Name != "" {
+			return fail("helper has no executable data result")
+		}
 		if !l.done[target.ID] {
 			node := l.declaration(target)
-			if node == nil || node.Type == nil || node.Type.InferredReturn || target.Result != b.integer || target.Generic || target.Cast || target.GeneratedConstructor {
+			if node == nil || node.Type == nil || node.Type.InferredReturn || (target.Result != b.integer && !statusOnly(target)) || target.Generic || target.Cast || target.GeneratedConstructor {
 				return fail("expected a checked integer helper")
 			}
 			if target.StraightLine == nil {
@@ -70,7 +73,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		return 0, err
 	}
 	ins.Args = args
-	if ins.Op == ir.SSACall {
+	if ins.Op == ir.SSACall && !statusOnly(target) {
 		ins.Result = b.value(op.Origin)
 	}
 	b.Instructions = append(b.Instructions, ins)
