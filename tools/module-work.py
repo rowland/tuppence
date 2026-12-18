@@ -52,9 +52,12 @@ with tempfile.TemporaryDirectory() as tmp:
             t.Logf("providers=%d %+v",m,c)
             ir.Counts=ir.InventoryCounts{}
             inventoryVerify(t,p,m,256,256,1)
+            if ir.Counts.Valid!=1 || ir.Counts.Builds!=2 {t.Fatal("inactive pass meter",ir.Counts)}
+            if c.Valid>m+1 {t.Errorf("unexpected whole-program validation beyond type batches: %d",c.Valid)}
+            ir.Counts=ir.InventoryCounts{}
             ir.InventoryControl(p)
             x:=ir.Counts
-            if x.Valid!=1 || x.Builds!=2 || x.Modules<len(p.Modules) || x.Files<len(p.SourceFiles) ||
+            if x.Modules!=len(p.Modules) || x.Files!=len(p.SourceFiles) ||
                 x.Decls<len(p.Declarations) || x.Types<len(p.Types) || c.Families==0 {
                 t.Fatal("inactive meter",x,c)
             }

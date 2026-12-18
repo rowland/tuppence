@@ -167,15 +167,15 @@ func (p IndexedProgram) anonymousResultsByScope(decls map[DeclID]int) map[ScopeI
 	return byScope
 }
 
-func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID, resultTypes map[TypeID]bool, decls map[DeclID]int) bool {
+func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID, resultTypes map[TypeID]bool, decls map[DeclID]int) {
 	if len(resultTypes) == 0 {
-		return true
+		return
 	}
 	nextDecl := nextDeclarationID(p.Declarations)
 	nextFn := nextFunctionID(p.Functions)
 	scopeIndex, scopeOK := p.scopeIndex(moduleScope)
 	if !scopeOK {
-		return false
+		return
 	}
 	for _, typ := range p.Types {
 		if !resultTypes[typ.ID] || typ.Kind != TypeTuple || typ.Declaration.Valid() || typ.DefaultConstructor.Valid() {
@@ -193,7 +193,6 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 		nextDecl++
 		nextFn++
 	}
-	return p.Valid()
 }
 
 func (p IndexedProgram) scopeIndex(scope ScopeID) (int, bool) {
@@ -221,7 +220,7 @@ func (p *IndexedProgram) installAnonymousResultConstructorsAndAttachBodies() {
 		if scope.Kind != ScopeModule || !scope.Initial {
 			continue
 		}
-		_ = p.installAnonymousFunctionResultConstructors(scope.ID, byScope[scope.ID], decls)
+		p.installAnonymousFunctionResultConstructors(scope.ID, byScope[scope.ID], decls)
 	}
 	for i := range p.Functions {
 		p.attachReturnConstructor(&p.Functions[i])
