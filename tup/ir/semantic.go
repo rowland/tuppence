@@ -44,9 +44,7 @@ func (p IndexedProgram) Valid() bool {
 		owners[call.Owner] = true
 	}
 	fileOwners := make(map[FileID]ModuleID, len(p.SourceFiles))
-	paths := make(map[string]ModuleID, len(p.Modules))
 	for _, module := range p.Modules {
-		paths[module.ResolutionPath()] = module.ID
 		for _, file := range module.Files {
 			if owner, exists := fileOwners[file]; exists && owner != module.ID {
 				return false
@@ -128,13 +126,8 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			if importBinding.Path != "" {
-				var resolved ModuleID
-				for _, path := range p.ModuleResolution.Candidates(module.ResolutionPath(), importBinding.Path) {
-					if resolved = paths[path]; resolved.Valid() {
-						break
-					}
-				}
-				if resolved != importBinding.Target {
+				resolved, ok := p.resolveAliasImport(module.ID, importBinding.Path)
+				if !ok || resolved != importBinding.Target {
 					return false
 				}
 			}
@@ -143,7 +136,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
-	if !scopeParentsAcyclic(p.Scopes) {
+	if !p.scopeParentsAcyclic() {
 		return false
 	}
 	for _, reference := range p.TypeReferences {
@@ -422,7 +415,7 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		targetDeclaration, ok := p.findDeclaration(target.Declaration)
-		if (!ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !moduleImports(p.Modules, declarationScope.Module, target.HomeModule)))) && !p.validModuleLiteralAlias(alias, declaration, declarationScope, target) {
+		if (!ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !p.moduleImports(declarationScope.Module, target.HomeModule)))) && !p.validModuleLiteralAlias(alias, declaration, declarationScope, target) {
 			return false
 		}
 	}
@@ -686,7 +679,7 @@ func (p IndexedProgram) Valid() bool {
 			if expression.ImportPath != "" {
 				declaration, declarationOK := p.findDeclaration(expression.Declaration)
 				owner, ownerOK := p.findScope(declaration.Scope)
-				resolved, resolvedOK := p.Modules.ResolveImport(scope.Module, expression.ImportPath, p.ModuleResolution)
+				resolved, resolvedOK := p.resolveAliasImport(scope.Module, expression.ImportPath)
 				pathSpan := expression.ImportOrigin.Primary
 				memberSpan := expression.Origin.Primary
 				if expression.Qualifier != "" || expression.ImportBinding.Valid() || scope.Module == expression.ImportModule || !declarationOK || !ownerOK || !declaration.Exported || !declaration.hasSupportedValueTemplate() ||
@@ -727,7 +720,7 @@ func (p IndexedProgram) Valid() bool {
 		// even if a named import would authorize a legacy reference.
 		if !ok || !owns(declarationScope.Module, declaration.Origin) ||
 			(referenceScope.Module != declarationScope.Module && (declaration.hasSupportedValueTemplate() ||
-				!declaration.Exported || !moduleImports(p.Modules, referenceScope.Module, declarationScope.Module))) {
+				!declaration.Exported || !p.moduleImports(referenceScope.Module, declarationScope.Module))) {
 			return false
 		}
 		if !owns(referenceScope.Module, expression.Origin) {
@@ -1039,16 +1032,21 @@ func moduleImports(modules ModuleTable, source, target ModuleID) bool {
 	return false
 }
 
-func scopeParentsAcyclic(scopes ScopeTable) bool {
-	for _, start := range scopes {
-		seen := make(map[ScopeID]struct{})
+func (p IndexedProgram) scopeParentsAcyclic() bool {
+	// A repeated ID in this walk is a cycle. Earlier walks already reached
+	// a root, so their suffixes don't need to be checked again.
+	seen := make(map[ScopeID]ScopeID, len(p.Scopes))
+	for _, start := range p.Scopes {
 		current := start
 		for current.Parent.Valid() {
-			if _, exists := seen[current.ID]; exists {
-				return false
+			if walk, exists := seen[current.ID]; exists {
+				if walk == start.ID {
+					return false
+				}
+				break
 			}
-			seen[current.ID] = struct{}{}
-			next, ok := scopes.Find(current.Parent)
+			seen[current.ID] = start.ID
+			next, ok := p.findScope(current.Parent)
 			if !ok {
 				return false
 			}

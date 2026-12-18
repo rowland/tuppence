@@ -22,12 +22,12 @@ with tempfile.TemporaryDirectory() as tmp:
         put('ir/' + name, text.replace(anchor, anchor + '\n' + code + '\n'))
 
     put('ir/inventory_meter.go', '''package ir
-    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families, Positions, IndexedRows, SignatureRows int}
+    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families, Positions, IndexedRows, SignatureRows, Scopes int}
     var Counts InventoryCounts
     var validating int
     func InventoryControl(p IndexedProgram) {
         validating++
-        p.Modules.Find(0); p.SourceFiles.Find(0)
+        p.Modules.Find(0); p.SourceFiles.Find(0); p.Scopes.Find(0)
         validating--
         p.Declarations.Find(0); p.Types.Find(0)
     }
@@ -46,6 +46,8 @@ with tempfile.TemporaryDirectory() as tmp:
     count('source_files.go', 'func (t SourceFileTable) Find(id FileID) (SourceFile, bool) {\n\tfor _, file := range t {',
           'if validating>0 {Counts.Files++}')
     count('declaration_table.go', 'for i := range t {', 'Counts.Decls++')
+    count('scope_table.go', 'func (t ScopeTable) Find(id ScopeID) (Scope, bool) {\n\tfor _, scope := range t {',
+          'if validating>0 {Counts.Scopes++}')
 
     count('type_table.go', 'func (t TypeTable) Find(id TypeID) (Type, bool) {\n\tfor _, typ := range t {', 'Counts.Types++')
     count('overload_selectors.go', 'for i := range existing {', 'Counts.Families++')
@@ -66,14 +68,14 @@ with tempfile.TemporaryDirectory() as tmp:
             inventoryVerify(t,p,m,256,256,1)
             if ir.Counts.Valid!=1 || ir.Counts.Builds!=2 {t.Fatal("inactive pass meter",ir.Counts)}
             if c.Decls!=0 || c.Families!=len(p.Functions) {t.Errorf("repeated family or identity scan: %+v",c)}
-            if c.Files!=0 || c.Modules!=0 {t.Errorf("raw ownership scan: %+v",c)}
+            if c.Files!=0 || c.Modules!=0 || c.Scopes!=0 {t.Errorf("raw ownership scan: %+v",c)}
             if c.Valid!=2 || c.Builds!=3 {t.Errorf("repeated installation work: %+v",c)}
             if c.SignatureRows<len(p.Functions)+len(p.Declarations)+len(p.Types) || c.SignatureRows>len(p.Functions)+len(p.Declarations)+len(p.Types)+len(p.TypeReferences)+len(p.Scopes) {t.Errorf("signature prefix rescan: %+v",c)}
             if c.Positions<1 || c.Positions>40 || c.IndexedRows<1 || c.IndexedRows>12*(len(p.Declarations)+len(p.Scopes)+len(p.SourceFiles)+len(p.Functions)) {t.Errorf("repeated position builds: %+v",c)}
             ir.Counts=ir.InventoryCounts{}
             ir.InventoryControl(p)
             x:=ir.Counts
-            if x.Modules!=len(p.Modules) || x.Files!=len(p.SourceFiles) ||
+            if x.Modules!=len(p.Modules) || x.Files!=len(p.SourceFiles) || x.Scopes!=len(p.Scopes) ||
                 x.Decls<len(p.Declarations) || x.Types<len(p.Types) || c.Families==0 {
                 t.Fatal("inactive meter",x,c)
             }
