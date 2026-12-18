@@ -13,7 +13,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	onlyCallable := true
 	rest := false
 	for i, distance := range p.visibleFunctions(head) {
-		fn := p.Functions[i]
+		fn := p.functionAt(i)
 		rest = rest || fn.hasRest()
 		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.findType(param.Type); return t.Callable != nil }) {
 			onlyCallable = false
@@ -69,7 +69,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	var attempted, failedBody, checkedBody bool
 	var failure Origin
 	for _, route := range family {
-		fn := p.Functions[route.position]
+		fn := p.functionAt(route.position)
 		if !callMatchesOverloadSelectorPrefix(head, fn) {
 			continue
 		}
@@ -160,7 +160,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	}
 	viable = p.preferFixed(head, viable)
 	if len(viable) == 1 {
-		*p = trials[viable[0]]
+		p.publishProbe(trials[viable[0]])
 		return true
 	}
 	if block == nil && ((!attempted && !onlyCallable) || len(p.FindCallCandidates(head)) > 0) {

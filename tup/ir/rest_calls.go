@@ -65,7 +65,7 @@ func (p IndexedProgram) preferFixed(call CallExpr, ids []FunctionID) []FunctionI
 
 func (p IndexedProgram) visibleRest(call CallExpr) bool {
 	for i := range p.visibleFunctions(call) {
-		if p.Functions[i].hasRest() {
+		if p.functionAt(i).hasRest() {
 			return true
 		}
 	}
@@ -91,7 +91,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	}
 	trial := p.constructorProbe()
 	for i := range p.visibleFunctions(call) {
-		fn := p.Functions[i]
+		fn := p.functionAt(i)
 		if fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
 		}
@@ -108,6 +108,6 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 		}
 	}
 	if len(matches) == 1 || (len(matches) > 1 && (integer || len(call.LocalTemplates) > 0)) {
-		*p = trial
+		p.publishProbe(trial)
 	}
 }

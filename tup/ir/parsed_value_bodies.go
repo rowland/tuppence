@@ -636,7 +636,7 @@ func (p *IndexedProgram) lowerStructuredPositionalTupleBody(index int, structure
 	}
 	*nextExpr += ExprID(exprCount)
 	trial.Functions[index].BodyTuple = &body
-	*p = trial
+	p.publishProbe(trial)
 }
 
 // lowerStructuredWholeSlotNestedRef accepts ((ref), ...) when ref fills an entire

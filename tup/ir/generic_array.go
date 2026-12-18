@@ -35,7 +35,7 @@ func (p IndexedProgram) hasArrayBinder(fn Function) bool {
 
 func (p IndexedProgram) visibleArrayGeneric(call CallExpr) bool {
 	for position := range p.visibleFunctions(call) {
-		if p.hasArrayBinder(p.Functions[position]) {
+		if p.hasArrayBinder(p.functionAt(position)) {
 			return true
 		}
 	}
@@ -80,7 +80,7 @@ func (b arrayBuilder) genericArrayUse(node *ast.FunctionCall) bool {
 	call := CallExpr{Scope: b.scope, Name: name, Qualifier: qualifier}
 	hasBinder := false
 	for position := range b.p.visibleFunctions(call) {
-		fn := b.p.Functions[position]
+		fn := b.p.functionAt(position)
 		if !fn.Generic && !fn.Any {
 			return false
 		}

@@ -290,7 +290,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	bestRest, bestView := false, false
 	ambiguous := false
 	for position, distance := range p.visibleFunctions(call) {
-		candidate := p.Functions[position]
+		candidate := p.functionAt(position)
 		if candidate.Generic || candidate.Any {
 			continue
 		}
@@ -456,7 +456,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	} else if !winner.recordCallExpr(selected, nil, nil) {
 		return false, false
 	}
-	*p = *winner
+	p.publishProbe(*winner)
 	return true, false
 }
 

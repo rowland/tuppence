@@ -404,11 +404,11 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 	}
 	var bucket []int
 	if p.index != nil {
-		bucket = p.index.owned[memberName{typ.Declaration, "new"}]
+		bucket = p.ownedPositions(memberName{typ.Declaration, "new"})
 	}
 	var admissible []StorageKind
 	for i := range p.functionPositions(bucket) {
-		function := p.Functions[i]
+		function := p.functionAt(i)
 		if function.Storage == 0 || !function.Storage.Valid() {
 			continue
 		}

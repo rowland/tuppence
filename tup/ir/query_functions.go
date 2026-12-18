@@ -131,7 +131,7 @@ func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 			if c.Qualifier == "" {
 				name = "new"
 			}
-			for _, i := range p.index.owned[memberName{p.memberOwner(owner), name}] {
+			for _, i := range p.ownedPositions(memberName{p.memberOwner(owner), name}) {
 				if !yield(i, 0) {
 					return
 				}

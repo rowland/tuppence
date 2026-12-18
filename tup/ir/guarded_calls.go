@@ -290,7 +290,7 @@ func (g *guardedBodyChecker) resolveHelper(call CallExpr) (FunctionID, TypeID) {
 	var selected Function
 	best := int(^uint(0) >> 1)
 	for position, distance := range g.p.visibleFunctions(call) {
-		f := g.p.Functions[position]
+		f := g.p.functionAt(position)
 		if !f.Generic || len(f.GenericParameters) != 1 || distance > best {
 			continue
 		}

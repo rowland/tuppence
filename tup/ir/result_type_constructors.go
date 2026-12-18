@@ -61,7 +61,14 @@ func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleSco
 
 // Isolate the tables that on-demand storage constructors append to.
 func (p IndexedProgram) constructorProbe() IndexedProgram {
-	p.index = nil // growing probes cannot borrow stable positions
+	if p.index != nil {
+		var delta constructorDelta
+		if p.delta != nil {
+			delta.rows = slices.Clip(p.delta.rows)
+		}
+		p.delta = &delta
+		return p
+	}
 	p.Functions = slices.Clip(p.Functions)
 	p.Declarations = slices.Clip(p.Declarations)
 	p.Scopes = slices.Clone(p.Scopes)
@@ -79,6 +86,10 @@ func (p *IndexedProgram) ensureStorageConstructor(target TypeID) {
 }
 
 func (p *IndexedProgram) ensureStorageConstructorFrom(target TypeID, floor DeclID) {
+	if p.index != nil {
+		p.provideStorage(target, floor)
+		return
+	}
 	for _, fn := range p.Functions {
 		if fn.Result == target && fn.Storage.Valid() {
 			return
@@ -98,9 +109,7 @@ func (p *IndexedProgram) ensureStorageConstructorFrom(target TypeID, floor DeclI
 		if !ok {
 			continue
 		}
-		p.Declarations = append(p.Declarations, Declaration{ID: nextDecl, Scope: d.Scope, Name: "new", Kind: DeclFunction, OwnerType: d.ID, Origin: v.Origin})
-		p.Functions = append(p.Functions, Function{ID: nextFn, Declaration: nextDecl, Result: v.ID, Effect: EffectPure, Parameters: []FunctionParameter{{Storage: v.Representation}}, Storage: v.Representation, Origin: v.Origin})
-		p.Scopes[index].Entries = append(p.Scopes[index].Entries, ScopeEntry{Name: "new", Declaration: nextDecl})
+		p.installConstructor(storageRow(v, d, nextDecl, nextFn), index)
 		nextDecl++
 		nextFn++
 	}

@@ -154,7 +154,16 @@ func (p IndexedProgram) namedEntries(s Scope, name string) []ScopeEntry {
 	if p.index == nil {
 		return s.Entries
 	}
-	return p.index.entries[scopedFunctionName{s.ID, name}]
+	entries := p.index.entries[scopedFunctionName{s.ID, name}]
+	if p.delta != nil && name == "new" {
+		entries = slices.Clip(entries)
+		for _, r := range p.delta.rows {
+			if r.decl.Scope == s.ID {
+				entries = append(entries, ScopeEntry{Name: name, Declaration: r.decl.ID})
+			}
+		}
+	}
+	return entries
 }
 func (p IndexedProgram) namedAliases(id ScopeID, name string) []ImportAlias {
 	if p.index == nil {

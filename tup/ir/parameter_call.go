@@ -92,7 +92,7 @@ func (p *IndexedProgram) recordParameterCall(call CallExpr, ownerID FunctionID, 
 		return fail("CALLABLE_RESULT", "callable result does not match the enclosing function result")
 	}
 	trial.appendCall(call)
-	*p = trial
+	p.publishProbe(trial)
 	return true
 }
 

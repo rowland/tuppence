@@ -51,7 +51,7 @@ func (p IndexedProgram) preferExactArrays(call CallExpr, ids []FunctionID) []Fun
 // leaves a recorded, unresolved call with no diagnostic.
 func (p IndexedProgram) arrayShapeMismatch(call CallExpr) *Diagnostic {
 	for position := range p.visibleFunctions(call) {
-		fn := p.Functions[position]
+		fn := p.functionAt(position)
 		if fn.Generic || fn.Any {
 			continue
 		}

@@ -84,7 +84,7 @@ func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing Function
 	// Materialize literal providers for user-defined new overloads as well as
 	// the generated field constructor. Other factories are not candidates.
 	for pos := range p.visibleFunctions(call) {
-		fn := p.Functions[pos]
+		fn := p.functionAt(pos)
 		decl, ok := p.findDeclaration(fn.Declaration)
 		if !ok || decl.Name != "new" || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
@@ -111,6 +111,6 @@ func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing Function
 		}
 	}
 	trial.recordCallExpr(call, nil, nil)
-	*p = trial
+	p.publishProbe(trial)
 	return true
 }

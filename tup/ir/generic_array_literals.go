@@ -13,7 +13,7 @@ func (p *IndexedProgram) recordGenericArrayLiterals(call CallExpr, owner Functio
 	var failure *Diagnostic
 	best := int(^uint(0) >> 1)
 	for position, distance := range p.visibleFunctions(call) {
-		fn := p.Functions[position]
+		fn := p.functionAt(position)
 		if distance >= best || !p.hasArrayBinder(fn) {
 			continue
 		}
@@ -35,7 +35,7 @@ func (p *IndexedProgram) recordGenericArrayLiterals(call CallExpr, owner Functio
 		selected = &trial
 	}
 	if selected != nil {
-		*p = *selected
+		p.publishProbe(*selected)
 		return true
 	}
 	if failure != nil {

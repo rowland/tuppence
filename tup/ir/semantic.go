@@ -5,7 +5,8 @@ import "slices"
 // IndexedProgram is the first semantic snapshot: source identities have been
 // collected into validated lexical tables, with limited direct reference lowering.
 type IndexedProgram struct {
-	index            *queryIndex // private phase copies only; never published
+	delta            *constructorDelta // speculative suffix, never published
+	index            *queryIndex       // private phase copies only; never published
 	Modules          ModuleTable
 	SourceFiles      SourceFileTable
 	PrimaryModule    ModuleID
@@ -958,6 +959,13 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 }
 
 func (p IndexedProgram) functionByDeclaration(id DeclID) (Function, bool) {
+	if p.delta != nil {
+		for _, r := range p.delta.rows {
+			if r.fn.Declaration == id {
+				return r.fn, true
+			}
+		}
+	}
 	if p.index != nil {
 		return row(p.Functions, p.index.byDeclaration, id)
 	}

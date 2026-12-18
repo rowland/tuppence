@@ -211,7 +211,7 @@ candidates:
 		if distance > bestDistance {
 			continue
 		}
-		function := p.Functions[position]
+		function := p.functionAt(position)
 		var bindings genericArgumentMatch
 		var matched bool
 		if function.Generic && len(function.GenericParameters) != 0 {
