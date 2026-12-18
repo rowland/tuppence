@@ -69,7 +69,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	var bodies []parsedValueBodyReference
 	var tupleBodies []parsedPositionalTupleBody
 	rolledBackPredicates := make(map[TypeID]bool)
-	signatures := newSignaturePhase(*program)
+	signatures := beginSignaturePhase(program)
 	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {

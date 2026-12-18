@@ -13,8 +13,8 @@ func TestSignaturePhaseRollback(t *testing.T) {
 	if len(invalid) > 0 {
 		t.Fatal(invalid)
 	}
-	phase := newSignaturePhase(p)
 	oracle := p
+	phase := beginSignaturePhase(&p)
 	for i, text := range []string{"bad = fn(x: Missing) Missing { x }", "same[t] = fn(x: t) t { x }", "same[t] = fn(x: t) t { x }"} {
 		m := p.Modules[max(0, i-1)]
 		syntax := ast.NewModule(m.Name)

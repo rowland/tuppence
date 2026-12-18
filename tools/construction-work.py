@@ -79,7 +79,7 @@ with tempfile.TemporaryDirectory() as tmp:
     edit('type_table.go', 'return Type{}, false', 'raw(len(t),true);return Type{}, false')
     f = 'parsed_functions.go'
     for table, source in [('Scopes', 'program.Scopes'), ('Functions', 'staged.Functions'),
-                          ('Entries', 'staged.Scopes[rootIndex].Entries')]:
+                          ('Scopes', 'staged.Scopes'), ('Entries', 'staged.Scopes[rootIndex].Entries')]:
         edit(f, f'slices.Clone({source})', f'cloneRows("{table}",{source})')
     count(f, 'staged.Scopes[rootIndex].Entries = cloneRows("Entries",staged.Scopes[rootIndex].Entries)',
           'movement("Scopes").Edited++')
@@ -104,6 +104,10 @@ with tempfile.TemporaryDirectory() as tmp:
                 t.Logf("%s/%d scopes/decls/functions/types/refs=%d/%d/%d/%d/%d %+v",axis,size,len(p.Scopes),len(p.Declarations),len(p.Functions),len(p.Types),len(p.TypeReferences),c)
                 for name,x:=range c.Tables {t.Logf("%s %+v",name,*x)}
                 if c.Signatures!=1 || c.Builds==0 || c.Indexed==0 || c.Queries==0 || c.Tables["Functions"].Added!=len(p.Functions) {t.Fatal("inactive meter",c)}
+                inventory:=len(p.Scopes)+len(p.Functions)+len(p.Types)+len(p.Declarations)+len(p.TypeReferences)
+                moved:=0
+                for _,x:=range c.Tables {moved+=x.Cloned+x.Moved}
+                if moved>6*inventory+32 {t.Errorf("signature prefix movement %d for %d rows",moved,inventory)}
                 ir.ResetMeter();p.Types.Find(0);p.Types.Find(p.Types[len(p.Types)-1].ID)
                 if ir.Meter.Rows!=2*len(p.Types){t.Fatal("raw control",ir.Meter)}
             }

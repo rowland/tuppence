@@ -73,6 +73,49 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 	return parameters
 }
 
+// Detach mutable scope headers and deny writes to inherited spare capacity.
+// Within compileParsedModules no intermediate snapshot escapes: later batches
+// may reuse the private tails allocated by earlier appends, never their rows.
+func beginSignaturePhase(program *IndexedProgram) *signaturePhase {
+	*program = signatureBase(program)
+	return newSignaturePhase(*program)
+}
+
+func signatureBase(program *IndexedProgram) IndexedProgram {
+	staged := *program
+	staged.Types = slices.Clip(program.Types)
+	staged.Functions = slices.Clip(program.Functions)
+	staged.Defaults = slices.Clip(program.Defaults)
+	staged.Expressions = slices.Clip(program.Expressions)
+	staged.Scopes = slices.Clone(program.Scopes)
+	staged.Declarations = slices.Clip(program.Declarations)
+	staged.Aliases = slices.Clip(program.Aliases)
+	staged.TypeReferences = slices.Clip(program.TypeReferences)
+	return staged
+}
+
+// Defaults and complex bodies can install constructors even in other roots.
+// Only statement-free name and call returns need no such speculative edits.
+func singleRootBatch(pending []pendingFunction) bool {
+	for _, c := range pending {
+		for _, param := range c.parameters {
+			if param.literal != nil {
+				return false
+			}
+		}
+		if c.integerSwitch != nil || c.guardedTerm.Valid() {
+			return false
+		}
+		node, _, _ := statementFreeBodyExpression(c.parsed)
+		switch node.(type) {
+		case *ast.Identifier, *ast.FunctionIdentifier, *ast.FunctionCall:
+		default:
+			return false
+		}
+	}
+	return true
+}
+
 // CompileParsedModuleFunctionDeclarations installs parsed function signatures,
 // including direct declarations and type aliases in modeled plain function
 // bodies, but not private declarations in exported bodies. It binds generic
@@ -276,18 +319,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// Module-scope type declarations are handled by the type collector.
 	knownInlineAliases := make(map[*ast.InlineImportTypeReference]bool)
 
-	// Stage lexical scopes for signature and selector lookup. Existing entries
-	// remain read-only until the entire module function batch has passed.
+	// Standalone callers may retain the input, unlike the private phase loop.
 	staged := *program
-	staged.Types = slices.Clip(program.Types)
-	staged.Functions = slices.Clip(program.Functions)
-	staged.Defaults = slices.Clip(program.Defaults)
-	staged.Expressions = slices.Clip(program.Expressions)
-	staged.Scopes = slices.Clone(program.Scopes)
-	staged.Declarations = slices.Clip(program.Declarations)
-	staged.Aliases = slices.Clip(program.Aliases)
-	staged.TypeReferences = slices.Clip(program.TypeReferences)
 	if phase == nil {
+		staged = signatureBase(program)
 		phase = newSignaturePhase(*program)
 	}
 	families := &phase.families
@@ -886,6 +921,20 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		if _, exists := signatureReader.findFunction(candidate.function.ID); exists {
 			return false, nil
+		}
+	}
+	if singleRootBatch(pending) {
+		root := &staged.Scopes[rootIndex]
+		old := root.Entries
+		defer func() {
+			if !installed {
+				root.Entries = old
+			}
+		}()
+	} else {
+		staged.Scopes = slices.Clone(staged.Scopes)
+		for i := range staged.Scopes {
+			staged.Scopes[i].Entries = slices.Clip(staged.Scopes[i].Entries)
 		}
 	}
 	staged.Scopes[rootIndex].Entries = slices.Clone(staged.Scopes[rootIndex].Entries)
