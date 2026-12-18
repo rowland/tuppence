@@ -50,13 +50,16 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		}
 		if !l.done[target.ID] {
 			node := l.declaration(target)
-			if node == nil || node.Type == nil || node.Type.InferredReturn || target.Result != b.integer || target.Generic || target.Cast || target.GeneratedConstructor || target.StraightLine == nil {
+			if node == nil || node.Type == nil || node.Type.InferredReturn || target.Result != b.integer || target.Generic || target.Cast || target.GeneratedConstructor {
 				return fail("expected a checked integer helper")
 			}
-			if at := target.StraightLine.Unsupported; at.Valid() {
+			if target.StraightLine == nil {
+				if !l.addition(target, node) {
+					return fail("expected a checked integer helper")
+				}
+			} else if at := target.StraightLine.Unsupported; at.Valid() {
 				return 0, unsupportedAt(node, at, "unsupported integer helper body")
-			}
-			if err := l.function(target, node); err != nil {
+			} else if err := l.function(target, node); err != nil {
 				return 0, err
 			}
 		}

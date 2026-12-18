@@ -19,7 +19,13 @@ const (
 	SSAConstI64 SSAOpcode = iota + 1
 	SSACall
 	SSAPrintI64Line
+	SSAAddI64 // unchecked, wrapping at 64 bits
 )
+
+// AddI64Signature is the storage contract for SSAAddI64, not a library name.
+func AddI64Signature() IntrinsicSignature {
+	return IntrinsicSignature{Name: "add", Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageI64}
+}
 
 // Args are in formal order. The instruction sequence fixes evaluation order.
 type SSAInstruction struct {
@@ -127,6 +133,11 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 		case SSAConstI64:
 			if op.Callee != 0 || len(op.Args) != 0 {
 				return fmt.Errorf("instruction %d: invalid constant", i)
+			}
+			data = true
+		case SSAAddI64:
+			if op.Callee != 0 || len(op.Args) != 2 || op.Integer != 0 {
+				return fmt.Errorf("instruction %d: invalid addition", i)
 			}
 			data = true
 		case SSACall:

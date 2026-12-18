@@ -678,7 +678,12 @@ language decision; resolve it explicitly before relying on it for lowering.
 
 ## Phase 5 — baseline C execution
 
-- [ ] Choose the smallest executable runtime subset and define its primitive arithmetic/failure semantics.
+- [x] Execute `debug(add(20, 22))` through the selected core wrapper and
+      verified `SSAAddI64`. `TestEmbeddedAddition*` covers signed wraparound,
+      lexical shadowing, repeated projections and ordered effects. This is a
+      named call, not infix lowering or checked arithmetic.
+- [ ] Extend native arithmetic beyond unchecked I64 addition; test subtraction
+      with reversed named arguments to distinguish evaluation and formal order.
 - [ ] Add runtime type metadata and deterministic reachable-type IDs.
 - [ ] Add baseline layouts with logical-to-physical field mappings and alignment checks.
 - [ ] Add ABI planning separate from semantic tuple types and overload resolution.

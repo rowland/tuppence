@@ -119,7 +119,39 @@ main = fx() _ {
 }
 
 func TestExecutableValuesEmbedded(t *testing.T) {
-	a := executableFixture(t, identityProgram, "")
+	checkEmbedded(t, identityProgram, "42\n")
+}
+
+func TestEmbeddedAddition(t *testing.T) {
+	checkEmbedded(t, `main = fx() _ { debug(add(20, 22)) }`, "42\n")
+}
+
+func TestEmbeddedAdditionComposition(t *testing.T) {
+	checkEmbedded(t, `tap = fx(x: Int) Int {
+ debug(x)
+ x
+}
+sum = fn(x: Int, y: Int) Int { add(x, y) }
+main = fx() _ {
+ n = add(b: tap(22), a: tap(20))
+ debug(add(n, n))
+ debug(sum(9223372036854775807, 1))
+ debug(sum(-9223372036854775808, -1))
+}`, "22\n20\n84\n-9223372036854775808\n9223372036854775807\n")
+}
+
+func TestEmbeddedAdditionIdentity(t *testing.T) {
+	checkEmbedded(t, `add = fn(a: Int, b: Int) Int { b }
+twice = fn(x: Int) Int { internal.add(x.0, x.0) }
+main = fx() _ {
+ debug(add(20, 22))
+ debug(twice(21))
+}`, "22\n42\n")
+}
+
+func checkEmbedded(t *testing.T, src, want string) {
+	t.Helper()
+	a := executableFixture(t, src, "")
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip(err)
 	}
@@ -127,7 +159,7 @@ func TestExecutableValuesEmbedded(t *testing.T) {
 	if status := run([]string{"-o", a.exe, a.app}, &stderr); status != 0 || stderr.Len() != 0 {
 		t.Fatalf("build: %d %s", status, stderr.String())
 	}
-	if got, err := exec.Command(a.exe).CombinedOutput(); err != nil || string(got) != "42\n" {
+	if got, err := exec.Command(a.exe).CombinedOutput(); err != nil || string(got) != want {
 		t.Fatalf("run: %q %v", got, err)
 	}
 }
