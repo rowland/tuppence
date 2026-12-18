@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+trace = fx(n: Int) Int { n }
+identity = fn(n: Int) Int { n }
+run = fn() Int { identity(trace(-42)) }
+# => main.tup:4:27: error[BODY_EFFECT]: a pure function cannot call an effectful function

@@ -176,13 +176,17 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
 		site.shadows = outer.bindings
-		if call, ok := site.expr.(*ast.FunctionCall); ok && call == current {
-			site.recorded = &recorded
-			if call.FunctionBlock == nil {
+		if call, ok := site.expr.(*ast.FunctionCall); ok {
+			if call == current {
+				site.recorded = &recorded
+				if call.FunctionBlock == nil {
+					site.templates = templates
+					site.moduleValues = prefixes != nil && templates != nil && !outer.partial
+				}
+			} else if root, ok := current.(*ast.FunctionCall); ok && root.FunctionBlock == nil && call.FunctionBlock == nil && pending != nil && !pending.Unsupported.Valid() {
 				site.templates = templates
-				site.computedReads = computedReads
-				site.moduleValues = prefixes != nil && templates != nil && !outer.partial
 			}
+			site.computedReads = computedReads
 		}
 		if site.locals == nil {
 			site.locals = locals
@@ -469,6 +473,18 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				}
 				expr = local.Initializer
 			}
+			// Reuse a recorded scalar child: re-lowering its arguments here
+			// would lose lexical locals. Keep array provenance on its own path.
+			if child, nested := expr.(*ast.FunctionCall); nested && child != nil && site.templates != nil {
+				if linked, ok := p.nestedArrayArgument(scope, child); ok {
+					readsComputed = readsComputed || site.computedReads[linked.FromCall]
+					return linked, true
+				}
+				if a, ok := p.nestedCallArgument(scope, child, true); ok && a.FromCall.Valid() && p.checkedScalar(a.Type) {
+					readsComputed = readsComputed || site.computedReads[a.FromCall]
+					return a, true
+				}
+			}
 			arg, ok := p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
 			if !ok && site.moduleValues {
 				// Only ordinary same-module values, never a synthetic local use.
@@ -529,7 +545,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		if p.recordCallExpr(call, node, nil) {
-			if readsComputed && site.computedReads != nil {
+			// A nested result is computed even when its only local input
+			// was a literal template. Keep the use link on this call alone.
+			if (readsComputed || len(uses) > 0) && site.computedReads != nil {
 				site.computedReads[id] = true
 			}
 			if site.recorded != nil {

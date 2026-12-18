@@ -94,8 +94,8 @@ func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgume
 	if span.Start < after || child.Scope != parent.Scope || span == parent.Origin.Primary || !parent.Origin.Primary.contains(span) {
 		return false
 	}
-	result, ok := p.arrayCallResult(child)
-	return ok && result == arg.Type
+	result, _ := p.resolvedCallResult(child, true)
+	return result.Valid() && result == arg.Type
 }
 
 func (p IndexedProgram) nestedArrayMismatch(call CallExpr) *Diagnostic {

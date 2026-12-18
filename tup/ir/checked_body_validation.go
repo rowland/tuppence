@@ -59,8 +59,24 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 	if b.Result == 0 || b.Result != len(b.Operations) {
 		return false
 	}
-	end := owner.Start
+	// Postorder leaves each nested argument's subtree on top of the
+	// stack. Consume those roots right-to-left before checking siblings.
+	var roots []int
 	for i, op := range b.Operations {
+		for j := len(op.Uses) - 1; j >= 0; j-- {
+			u := op.Uses[j]
+			if u.Name == "" && u.Definition != 0 {
+				if len(roots) == 0 || roots[len(roots)-1] != u.Definition || !p.checkedScalar(b.Operations[u.Definition-1].Result) {
+					return false
+				}
+				roots = roots[:len(roots)-1]
+			}
+		}
+		end := owner.Start
+		if len(roots) != 0 {
+			end = b.Operations[roots[len(roots)-1]-1].Origin.End
+		}
+		roots = append(roots, i+1)
 		if op.Name != "" {
 			d := op.Definition
 			if op.Name == "_" || b.definition(op.Name) != i+1 || namedParameterIndex(fn.Parameters, op.Name) >= 0 || !owner.contains(d) || d.Start < end || d.End <= d.Start || d.End-d.Start != uint32(len(op.Name)) || i+1 == b.Result {
@@ -73,7 +89,6 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 		if !owner.contains(op.Origin) || op.Origin.Start < end || op.Origin.Start >= op.Origin.End {
 			return false
 		}
-		end = op.Origin.End
 		if op.Call == 0 {
 			if !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) {
 				return false
@@ -137,8 +152,12 @@ func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, a
 		return false
 	}
 	def := b.Operations[use.Definition-1]
-	if def.Name == "" || def.Name != use.Name {
+	if def.Name != use.Name {
 		return false
+	}
+	if def.Name == "" {
+		return def.Call.Valid() && def.Result.Valid() && def.Origin == use.Origin && def.Origin != b.Operations[before].Origin &&
+			arg == (CallArgument{Type: def.Result, FromCall: def.Call})
 	}
 	if def.Integer != nil {
 		if before+1 == b.Result && b.Operations[before].Call == 0 {

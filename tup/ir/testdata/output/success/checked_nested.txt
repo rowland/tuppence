@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+trace = fx(n: Int) Int { n }
+first = fn(a: Int, b: Int) Int { a }
+debug = fx(n: Int) Int { n }
+main = fx() _ {
+    # => result pending
+    debug(first(b: trace(9), a: trace(11)))
+    # => step 1: trace(literal) -> Int
+    # => step 2: trace(literal) -> Int
+    # => step 3: first(b: step 1, a: step 2) -> Int; slots: b, a
+    # => debug(step 3) -> Int
+}

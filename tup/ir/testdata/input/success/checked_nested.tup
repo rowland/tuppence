@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+trace = fx(n: Int) Int { n }
+first = fn(a: Int, b: Int) Int { a }
+debug = fx(n: Int) Int { n }
+main = fx() _ {
+    debug(first(b: trace(9), a: trace(11)))
+}

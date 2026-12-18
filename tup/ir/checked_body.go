@@ -142,12 +142,23 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			b.Operations = append(b.Operations, op)
 			return
 		}
+		start := len(b.Operations)
 		_, curry, ok := lowerArguments(n.Arguments, func(e ast.Expression) (CallArgument, bool) {
 			if nilBodyNode(e) {
 				return CallArgument{}, false
 			}
 			use := BodyUse{Origin: parsedFunctionOriginNode(e, p.SourceFiles).Primary}
-			if name := parsedCallArgumentValueName(e); name != "" {
+			if child, nested := e.(*ast.FunctionCall); nested {
+				arg, ok := p.nestedCallArgument(b.Scope, child, true)
+				if !ok || !arg.FromCall.Valid() || !p.checkedScalar(arg.Type) {
+					return CallArgument{}, false
+				}
+				b.observe(p, fn, child, arg.FromCall, false)
+				if b.Unsupported.Valid() {
+					return CallArgument{}, false
+				}
+				use.Definition = len(b.Operations)
+			} else if name := parsedCallArgumentValueName(e); name != "" {
 				var ok bool
 				use, ok = b.reference(fn, name, use.Origin)
 				if !ok {
@@ -162,6 +173,9 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 		// Keep an unrecorded duplicate consumer pending only if every
 		// other operand is supported. Never publish it as a call.
 		if !ok || curry || !id.Valid() && !slices.ContainsFunc(op.Uses, b.duplicated) {
+			// A failed argument tree leaves only the direct diagnostic site.
+			b.Operations = b.Operations[:start]
+			op.Uses = nil
 			b.Unsupported = span
 			// Keep the direct site pending for eligibility, never execution.
 			b.Operations = append(b.Operations, op)
@@ -175,7 +189,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 }
 
 func (b *CheckedBody) duplicated(use BodyUse) bool {
-	return use.Definition != 0 && slices.ContainsFunc(b.Operations[use.Definition:], func(op BodyOperation) bool {
+	return use.Name != "" && use.Definition != 0 && slices.ContainsFunc(b.Operations[use.Definition:], func(op BodyOperation) bool {
 		return op.Name == use.Name
 	})
 }
@@ -391,7 +405,7 @@ func (b *CheckedBody) unusedError() *Diagnostic {
 			d := parsedCallDiagnostic(Origin{Primary: op.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", op.Name))
 			return &d
 		}
-		if op.Name == "" && i+1 != b.Result && op.Effect == EffectPure {
+		if op.Name == "" && !used[i+1] && i+1 != b.Result && op.Effect == EffectPure {
 			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_UNUSED_PURE_CALL", "unused result of a pure call")
 			return &d
 		}

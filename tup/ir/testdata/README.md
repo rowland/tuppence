@@ -16,6 +16,9 @@ and [their linked operations](snapshot/success/checked_computed.txt) with the
 [wrong nominal type](output/error/checked_computed.txt), despite equal storage.
 The same fixture checks a bad read after a rest call and effect diagnostics
 alongside invalid scalar results. No rejected prefix is executable.
+[Nested calls](snapshot/success/checked_nested.txt) evaluate in source order
+before formal mapping; [nested effects](output/error/checked_nested.txt) are
+still rejected in a pure caller.
 
 [Local literal templates](output/success/local_templates.txt) compares single
 assignments with a flat positional breakout. The [snapshot](snapshot/success/local_templates.txt)

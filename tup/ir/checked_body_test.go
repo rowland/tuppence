@@ -8,13 +8,16 @@ import (
 )
 
 func TestCheckedBodyAttemptStatus(t *testing.T) {
+	// A nested result outside the checked scalar subset remains unsupported.
 	const src = `Word = type(internal.I64)
+Small = type(internal.I32)
 run = fn(x: Word) Word { keep(x) }
-nested = fn(x: Word) Word {
+nested = fn(x: Small) Small {
  y = 1
- keep(keep(x))
+ small(small(x))
 }
-keep = fn(x: Word) Word { x }`
+keep = fn(x: Word) Word { x }
+small = fn(x: Small) Small { x }`
 	p := buildParsedSignatureTestProgram(t, src)
 	checked, failed := p.Functions[0].StraightLine, p.Functions[1].StraightLine
 	if checked == nil || checked.Result != 1 || failed == nil || !failed.Unsupported.Valid() ||
@@ -23,7 +26,7 @@ keep = fn(x: Word) Word { x }`
 	}
 	at := failed.Unsupported
 	dump := p.Dump()
-	if src[at.Start:at.End] != "keep(keep(x))" || strings.Count(dump, "checked_body owner=") != 3 ||
+	if src[at.Start:at.End] != "small(small(x))" || strings.Count(dump, "checked_body owner=") != 3 ||
 		!strings.Contains(dump, fmt.Sprintf("checked_body owner=%d scope=%d result=0 unsupported=%v\n", failed.Owner, failed.Scope, at)) {
 		t.Fatal(dump)
 	}
@@ -141,7 +144,7 @@ func TestCheckedBodyPartialDuplicate(t *testing.T) {
 	}{
 		{"branch", "x = 1\n x = 2\n if x { 1 } else { 2 }", false},
 		{"float literal", "x = 1\n x = 2\n 42.5", false},
-		{"nested RHS", "x = 1\n x = keep(keep(1))\n keep(2)", true},
+		{"nested RHS before unsupported tail", "x = 1\n x = keep(keep(1))\n 42.5", true},
 		{"unrelated call before branch", "x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }", true},
 		{"unresolved terminal", "x = 1\n x = 2\n missing()", true},
 	} {
