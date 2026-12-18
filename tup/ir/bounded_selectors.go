@@ -168,7 +168,7 @@ func (p IndexedProgram) findExportedModuleTypeDeclarations(module ModuleID, name
 		return nil
 	}
 	var matches []DeclID
-	for _, declaration := range p.Declarations {
+	for declaration := range p.exportDecls(module, name) {
 		if declaration.Kind != DeclType || declaration.Name != name || !declaration.Exported {
 			continue
 		}
@@ -181,7 +181,7 @@ func (p IndexedProgram) findExportedModuleTypeDeclarations(module ModuleID, name
 }
 
 func (p IndexedProgram) appendSelectorTypes(matches []TypeID, id DeclID) []TypeID {
-	if alias, ok := p.Aliases.Find(id); ok {
+	if alias, ok := p.findTypeAlias(id); ok {
 		if alias.importRHS().Valid() {
 			decl, _ := p.findDeclaration(id)
 			if _, ok := p.moduleImportAliasRHS(alias, decl); !ok {
