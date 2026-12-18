@@ -11,7 +11,11 @@ semantics, not execution, allocation or lifetime.
 bindings, their distinct uses, parameter slots and terminal call. Compare
 [effects and unused results](output/error/body_effects.txt) with its
 [diagnostic snapshot](snapshot/error/body_effects.txt). These checks precede
-entry lowering.
+entry lowering. Compare [computed locals](output/success/checked_computed.txt)
+and [their linked operations](snapshot/success/checked_computed.txt) with the
+[wrong nominal type](output/error/checked_computed.txt), despite equal storage.
+The same fixture checks a bad read after a rest call and effect diagnostics
+alongside invalid scalar results. No rejected prefix is executable.
 
 [Local literal templates](output/success/local_templates.txt) compares single
 assignments with a flat positional breakout. The [snapshot](snapshot/success/local_templates.txt)

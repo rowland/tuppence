@@ -42,6 +42,8 @@ bindings:
 functions:
   1 declaration=5 parameters=[{"x" 1929379840 storage=0 default=0} {"n" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
     requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=91 origin_end=94
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 241 242} return="x" definition=0 parameter=1 result=3 effect=1
   2 declaration=6 parameters=[{"x" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
   3 declaration=7 parameters=[{"x" 3 storage=0 default=0} {"y" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 3] generic_parameters=[] any=false cast=false storage=0
   4 declaration=8 parameters=[{"x" 3 storage=0 default=0} {"y" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 3] generic_parameters=[] any=false cast=false storage=0

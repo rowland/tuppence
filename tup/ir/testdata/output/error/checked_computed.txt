@@ -1,0 +1,32 @@
+Int = type(internal.I64)
+Other = type(internal.I64)
+value = fn() Int { 1 }
+other = fn(x: Other) Other { x }
+run = fn() Other {
+    a = value()
+    other(a)
+    # => main.tup:7:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "other" accepts these arguments
+}
+log = fx(args: ...Int) Int { 0 }
+after_rest = fx() Other {
+    log(1, 2)
+    a = value()
+    other(a)
+    # => main.tup:13:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "other" accepts these arguments
+}
+emit = fx() Int { 1 }
+take = fn(x: Int) Int { x }
+wrong_type = fn() Other {
+    a = emit()
+    # => main.tup:18:9: error[BODY_EFFECT]: a pure function cannot call an effectful function
+    take(a)
+    a
+    # => main.tup:20:5: error[BODY_RESULT_MISMATCH]: returned value does not match the declared result type
+}
+overflow = fn() Other {
+    a = emit()
+    # => main.tup:23:9: error[BODY_EFFECT]: a pure function cannot call an effectful function
+    take(a)
+    9223372036854775808
+    # => main.tup:25:5: error[BODY_INTEGER_RANGE]: returned integer is outside the signed 64-bit range
+}

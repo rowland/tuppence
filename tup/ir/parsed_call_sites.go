@@ -16,7 +16,7 @@ type parsedCallBody struct {
 	declaration          *ast.FunctionDeclaration
 }
 
-func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) []*CheckedBody {
+func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) ([]*CheckedBody, map[ExprID]bool) {
 	// Match each syntax node only against its own overloads, retaining
 	// function table order for the exact-origin check.
 	groups := make(map[scopedFunctionName][]int)
@@ -100,14 +100,15 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 	// Parents precede children. Snapshot each prefix once, at the declaration,
 	// rather than replaying assignments (and their diagnostics) for each child.
 	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
+	computedReads := make(map[ExprID]bool)
 	for _, body := range bodies {
-		pending[body.index] = p.collectBodyCalls(body, &returns, prefixes)
+		pending[body.index] = p.collectBodyCalls(body, &returns, prefixes, computedReads)
 	}
 	p.resolveArrayReturns(returns)
-	return pending
+	return pending, computedReads
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -179,6 +180,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			site.recorded = &recorded
 			if call.FunctionBlock == nil {
 				site.templates = templates
+				site.computedReads = computedReads
 				site.moduleValues = prefixes != nil && templates != nil && !outer.partial
 			}
 		}
@@ -222,7 +224,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		} else {
 			templates = templates.after(p, stmt, irFn)
 		}
-		if !p.observeArrayCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:]) {
+		var computed templateEnvironment
+		if recorded.Valid() && pending != nil && !pending.Unsupported.Valid() {
+			computed = templates
+		}
+		if !p.observeCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:], computed) {
 			locals.observe(stmt, irFn)
 		}
 	}
@@ -300,7 +306,8 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
-	recorded        *ExprID // only the ordinary direct call for this operation
+	computedReads   map[ExprID]bool // transient provenance for overload diagnostics
+	recorded        *ExprID         // only the ordinary direct call for this operation
 	templates       templateEnvironment
 	shadows         templateEnvironment // names only, even for nested prolog calls
 	moduleValues    bool
@@ -434,7 +441,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
 		}
-		var diagnosedLocal bool
+		var diagnosedLocal, readsComputed bool
 		var uses []LocalTemplateUse
 		index := -1
 		arguments, curry, argsOK := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
@@ -442,6 +449,10 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			// Instantiate at the use scope, retaining the initializer span.
 			if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
 				if local.Name == nil {
+					if local.owner == enclosing && local.computed.Valid() {
+						readsComputed = true
+						return CallArgument{Type: local.computed}, true
+					}
 					// Still visit other arguments for independent errors.
 					diagnosedLocal = local.diagnosed
 					return CallArgument{}, local.diagnosed
@@ -513,11 +524,14 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry, LocalTemplates: uses,
 		}
-		if call.readsTemplate() && p.parameterShadowsHead(scope, enclosing, localHead) {
+		if (readsComputed || call.readsTemplate()) && p.parameterShadowsHead(scope, enclosing, localHead) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+localHead))
 			return
 		}
 		if p.recordCallExpr(call, node, nil) {
+			if readsComputed && site.computedReads != nil {
+				site.computedReads[id] = true
+			}
 			if site.recorded != nil {
 				*site.recorded = id
 			}

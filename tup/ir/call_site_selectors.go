@@ -168,7 +168,7 @@ func unresolvedTemplateCall(call CallExpr) Diagnostic {
 // appendRecordedCallOverloadDiagnostics records ambiguity for each stored call site.
 // Return unique selections with their contextualized argument facts so body
 // publication need not perform a second candidate search.
-func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() (map[ExprID]CallCandidateResult, []CallExpr) {
+func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics(computedReads map[ExprID]bool) (map[ExprID]CallCandidateResult, []CallExpr) {
 	var pendingRange []CallExpr
 	selected := make(map[ExprID]CallCandidateResult)
 	deferred := make(map[FunctionID][]CallExpr)
@@ -218,7 +218,7 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() (map[ExprID]Cal
 				p.Diagnostics = append(p.Diagnostics, *d)
 			} else if p.visibleRest(call) {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
-			} else if !call.Curry && call.readsTemplate() {
+			} else if !call.Curry && (computedReads[call.ID] || call.readsTemplate()) {
 				// Only body publication can identify the first failed entry call.
 				if p.possibleEntryRange(call) {
 					pendingRange = append(pendingRange, call)

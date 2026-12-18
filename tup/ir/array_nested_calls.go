@@ -5,6 +5,10 @@ import "github.com/rowland/tuppence/tup/ast"
 // The parsed-call walk visits arguments before their consumer. Reuse the
 // exact published child, never a second lowering of its array expressions.
 func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node ast.Expression) (CallArgument, bool) {
+	return p.nestedCallArgument(scope, node, false)
+}
+
+func (p IndexedProgram) nestedCallArgument(scope ScopeID, node ast.Expression, scalar bool) (CallArgument, bool) {
 	span := parsedFunctionOriginNode(node, p.SourceFiles).Primary
 	if !span.Valid() {
 		return CallArgument{}, false
@@ -14,7 +18,8 @@ func (p IndexedProgram) nestedArrayArgument(scope ScopeID, node ast.Expression) 
 		if child.Scope != scope || child.Origin.Primary != span {
 			continue
 		}
-		result, ok := p.arrayCallResult(child)
+		result, _ := p.resolvedCallResult(child, scalar)
+		ok := result.Valid()
 		// Concrete constructors are recorded before their parent. Reuse the
 		// selected return type instead of rechecking shorthand arguments.
 		if !ok && !child.Curry && child.Name == "new" && child.Qualifier != "" {
@@ -42,6 +47,10 @@ func (p IndexedProgram) arrayCallResult(child CallExpr) (TypeID, bool) {
 // The second result indicates an unresolved signature worth revisiting,
 // not an ambiguous, curried or otherwise unsupported expression.
 func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bool) {
+	return p.resolvedCallResult(child, false)
+}
+
+func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending bool) {
 	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
 		return 0, false
 	}
@@ -65,6 +74,9 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bo
 			return 0, false
 		}
 		return result, false
+	}
+	if scalar && p.straightLineSignature(fn) && p.checkedScalar(fn.Result) {
+		return fn.Result, false
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
 		return fn.Result, false

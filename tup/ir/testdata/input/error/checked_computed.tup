@@ -1,0 +1,26 @@
+Int = type(internal.I64)
+Other = type(internal.I64)
+value = fn() Int { 1 }
+other = fn(x: Other) Other { x }
+run = fn() Other {
+    a = value()
+    other(a)
+}
+log = fx(args: ...Int) Int { 0 }
+after_rest = fx() Other {
+    log(1, 2)
+    a = value()
+    other(a)
+}
+emit = fx() Int { 1 }
+take = fn(x: Int) Int { x }
+wrong_type = fn() Other {
+    a = emit()
+    take(a)
+    a
+}
+overflow = fn() Other {
+    a = emit()
+    take(a)
+    9223372036854775808
+}

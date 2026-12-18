@@ -33,7 +33,11 @@ declarations:
 bindings:
 functions:
   1 declaration=6 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 131 132} result=2 effect=1 integer="0" sign=1 negated=false base=10 magnitude=00 at={1 131 132}
   2 declaration=7 parameters=[{"f" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 171 172} result=2 effect=1 integer="1" sign=1 negated=false base=10 magnitude=01 at={1 171 172}
   3 declaration=8 parameters=[{"f" 5 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 5] generic_parameters=[] any=false cast=false storage=0
   4 declaration=9 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
 aliases:

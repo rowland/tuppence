@@ -13,7 +13,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 		return false
 	}
 	for _, op := range b.Operations {
-		if op.Integer != nil {
+		if !op.Call.Valid() {
 			continue
 		}
 		call, _ := p.findCall(op.Call)
@@ -27,7 +27,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 			return false
 		}
 	}
-	return b.effectOrUseError(fn.Effect) == nil
+	return b.effectError(fn.Effect) == nil && b.unusedError() == nil
 }
 
 func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) bool {
@@ -74,14 +74,36 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 			return false
 		}
 		end = op.Origin.End
-		if arg := op.Integer; arg != nil {
-			if op.Name == "" || !validBodyInteger(*arg, op.Origin) || op.Call != 0 || len(op.Uses) != 0 || op.Result != 0 || op.Effect != 0 || !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) {
+		if op.Call == 0 {
+			if !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) {
+				return false
+			}
+			if op.Name != "" {
+				if op.Integer == nil || !validBodyInteger(*op.Integer, op.Origin) || len(op.Uses) != 0 || op.Result != 0 || op.Effect != 0 {
+					return false
+				}
+				continue
+			}
+			if i+1 != b.Result || fn.ResultPending || fn.Result != op.Result || !p.checkedScalar(op.Result) || op.Effect != EffectPure {
+				return false
+			}
+			if arg := op.Integer; arg != nil {
+				if len(op.Uses) != 0 || !validBodyInteger(*arg, op.Origin) || !arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
+					return false
+				}
+				continue
+			}
+			if len(op.Uses) != 1 {
+				return false
+			}
+			u := op.Uses[0]
+			if u.Origin != op.Origin || u.Name == "" || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !b.validBodyReference(fn, i, u, CallArgument{Type: op.Result}) {
 				return false
 			}
 			continue
 		}
 		call, ok := p.findCall(op.Call)
-		if !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
+		if op.Integer != nil || !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
 			return false
 		}
 		if b.shadowsHead(fn, i, call.Qualifier, call.Name) || i+1 == b.Result && fn.Result.Valid() && fn.Result != op.Result {
@@ -95,27 +117,36 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 			prev = use.Origin.End
 			arg := call.Arguments[j]
 			arg.Name, arg.Ordinal = "", nil // formal labels are checked by the plan
-			switch {
-			case use.Definition != 0:
-				if use.Parameter != 0 || use.Definition < 1 || use.Definition > i {
+			if use.Definition != 0 || use.Parameter != 0 {
+				if !b.validBodyReference(fn, i, use, arg) {
 					return false
 				}
-				def := b.Operations[use.Definition-1]
-				if def.Name != use.Name || def.Integer == nil || !reflect.DeepEqual(*def.Integer, arg) {
-					return false
-				}
-			case use.Parameter != 0:
-				if use.Parameter < 1 || namedParameterIndex(fn.Parameters, use.Name)+1 != use.Parameter || arg != (CallArgument{Type: fn.Parameters[use.Parameter-1].Type}) {
-					return false
-				}
-			default:
-				if use.Name != "" || !validBodyInteger(arg, use.Origin) {
-					return false
-				}
+			} else if use.Name != "" || !validBodyInteger(arg, use.Origin) {
+				return false
 			}
 		}
 	}
 	return true
+}
+
+func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, arg CallArgument) bool {
+	if use.Definition == 0 {
+		return use.Parameter > 0 && namedParameterIndex(fn.Parameters, use.Name)+1 == use.Parameter && arg == (CallArgument{Type: fn.Parameters[use.Parameter-1].Type})
+	}
+	if use.Parameter != 0 || use.Definition < 1 || use.Definition > before {
+		return false
+	}
+	def := b.Operations[use.Definition-1]
+	if def.Name == "" || def.Name != use.Name {
+		return false
+	}
+	if def.Integer != nil {
+		if before+1 == b.Result && b.Operations[before].Call == 0 {
+			return def.Integer.LiteralApplicability.Allows(def.Integer.LiteralNegated, StorageI64)
+		}
+		return reflect.DeepEqual(*def.Integer, arg)
+	}
+	return def.Result.Valid() && arg == (CallArgument{Type: def.Result})
 }
 
 func validBodyInteger(a CallArgument, span Span) bool {

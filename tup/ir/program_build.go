@@ -118,8 +118,8 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.installAnonymousResultConstructorsAndAttachBodies()
 	program.assignGeneratedConstructorOverloadSelectors()
 	program.lowerTupleReturnsToConstructorCalls()
-	pending := program.collectParsedOverloadBracketCallSites(parsed)
-	selected, pendingRange := program.appendRecordedCallOverloadDiagnostics()
+	pending, computedReads := program.collectParsedOverloadBracketCallSites(parsed)
+	selected, pendingRange := program.appendRecordedCallOverloadDiagnostics(computedReads)
 	program.publishCheckedBodies(pending, selected)
 	program.index = nil
 	for _, call := range pendingRange {

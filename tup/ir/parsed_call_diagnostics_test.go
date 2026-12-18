@@ -69,7 +69,7 @@ func TestAppendRecordedCallOverloadDiagnosticsUnresolved(t *testing.T) {
 			SelectorTypes: []TypeID{200},
 		}},
 	}
-	p.appendRecordedCallOverloadDiagnostics()
+	p.appendRecordedCallOverloadDiagnostics(nil)
 	var found bool
 	for _, d := range p.Diagnostics {
 		if d.Code == "OVERLOAD_CALL_UNRESOLVED" {

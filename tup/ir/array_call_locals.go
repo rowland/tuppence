@@ -5,7 +5,7 @@ import "github.com/rowland/tuppence/tup/ast"
 // Publish the new value only after walking its RHS with the old bindings.
 // A producer fixes the type of a new mutable series. A replacement must
 // match its root even when the replacement is never read.
-func (p *IndexedProgram) observeArrayCallLocal(body *ast.BlockBody, index int, fn Function, scope ScopeID, locals arrayLocals, diagnostics []Diagnostic) bool {
+func (p *IndexedProgram) observeCallLocal(body *ast.BlockBody, index int, fn Function, scope ScopeID, locals arrayLocals, diagnostics []Diagnostic, computed templateEnvironment) bool {
 	bind, ok := body.Statements[index].(*ast.Assignment)
 	if !ok || fn.Generic {
 		return false
@@ -58,7 +58,12 @@ func (p *IndexedProgram) observeArrayCallLocal(body *ast.BlockBody, index int, f
 	if seen && !old.mutable {
 		return false
 	}
-	result, ok := p.nestedArrayArgument(scope, node)
+	// Share the initializer probe with scalar discovery. Only a direct,
+	// immutable operation in the complete prefix can introduce a typed local.
+	result, ok := p.nestedCallArgument(scope, node, computed != nil)
+	if computed != nil && ok && result.FromCall.Valid() && p.checkedScalar(result.Type) {
+		computed[name] = localTemplate{owner: fn.ID, computed: result.Type}
+	}
 	typ, found := p.Types.Find(result.Type)
 	if !ok || !found || typ.Kind != TypeArray {
 		if old.mutable {

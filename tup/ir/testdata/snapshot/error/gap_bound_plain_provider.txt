@@ -34,6 +34,8 @@ functions:
     requirement name=attempt parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=49 origin_end=56 fallible=true
     requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=108 origin_end=111
   2 declaration=4 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 264 265} return="x" definition=0 parameter=1 result=2 effect=1
   3 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=6 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
 aliases:

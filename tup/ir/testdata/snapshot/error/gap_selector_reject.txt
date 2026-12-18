@@ -27,6 +27,8 @@ declarations:
   6 scope=1 kind=2 name=check owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=123 declaration_origin_end=158 declaration_origin_derived_from=[]
 bindings:
 functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 84 85} return="x" definition=0 parameter=1 result=3 effect=1
   1 declaration=4 parameters=[{"x" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[{"x" 1929379840 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
   3 declaration=6 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0

@@ -18,12 +18,12 @@ keep = fn(x: Word) Word { x }`
 	p := buildParsedSignatureTestProgram(t, src)
 	checked, failed := p.Functions[0].StraightLine, p.Functions[1].StraightLine
 	if checked == nil || checked.Result != 1 || failed == nil || !failed.Unsupported.Valid() ||
-		failed.Result != 0 || len(failed.Operations) != 0 || p.Functions[2].StraightLine != nil || !p.Valid() {
+		failed.Result != 0 || len(failed.Operations) != 0 || p.Functions[2].StraightLine == nil || !p.Valid() {
 		t.Fatal(p.Dump())
 	}
 	at := failed.Unsupported
 	dump := p.Dump()
-	if src[at.Start:at.End] != "keep(keep(x))" || strings.Count(dump, "checked_body owner=") != 2 ||
+	if src[at.Start:at.End] != "keep(keep(x))" || strings.Count(dump, "checked_body owner=") != 3 ||
 		!strings.Contains(dump, fmt.Sprintf("checked_body owner=%d scope=%d result=0 unsupported=%v\n", failed.Owner, failed.Scope, at)) {
 		t.Fatal(dump)
 	}
@@ -116,7 +116,9 @@ work = fn() Word {
 		{"keep(x, missing)", "PARSED_CALL_ARGS_UNSUPPORTED"},
 		{"keep(missing, x)", "PARSED_CALL_ARGS_UNSUPPORTED"},
 		{"keep(a: x, b: missing)", "PARSED_CALL_ARGS_UNSUPPORTED"},
-		{"keep(x, 1)\n 42", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(x, 1)\n 42.5", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"keep(x, 1)\n 42", "BODY_DUPLICATE_BINDING"},
+		{"42", "BODY_DUPLICATE_BINDING"},
 		{"keep(x, 1)\n if x { 1 } else { 2 }", "PARSED_CALL_ARGS_UNSUPPORTED"},
 		{"keep(x, 1)", "BODY_DUPLICATE_BINDING"},
 		{"keep(1, x)", "BODY_DUPLICATE_BINDING"},
@@ -138,7 +140,7 @@ func TestCheckedBodyPartialDuplicate(t *testing.T) {
 		attempted  bool
 	}{
 		{"branch", "x = 1\n x = 2\n if x { 1 } else { 2 }", false},
-		{"literal", "x = 1\n x = 2\n 42", false},
+		{"float literal", "x = 1\n x = 2\n 42.5", false},
 		{"nested RHS", "x = 1\n x = keep(keep(1))\n keep(2)", true},
 		{"unrelated call before branch", "x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }", true},
 		{"unresolved terminal", "x = 1\n x = 2\n missing()", true},

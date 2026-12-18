@@ -26,7 +26,11 @@ declarations:
   6 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
 bindings:
 functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 45 46} result=2 effect=1 integer="0" sign=1 negated=false base=10 magnitude=00 at={1 45 46}
   1 declaration=3 parameters=[] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 93 94} return="a" definition=0 parameter=1 result=2 effect=1
   2 declaration=4 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0} {"c" 2 storage=0 default=0}] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2 2 2 2] generic_parameters=[] any=false cast=false storage=0
   checked_body owner=3 scope=1 result=5 unsupported={0 0 0}
     1 at={1 126 132} call=1 function=1 result=2 effect=2 defaults=[] rest=<nil>

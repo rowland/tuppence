@@ -34,6 +34,8 @@ declarations:
   7 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=71 declaration_origin_end=99 declaration_origin_derived_from=[]
 bindings:
 functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 135 136} return="x" definition=0 parameter=1 result=2 effect=1
   1 declaration=4 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[{"box" 1929379841 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[b] any=false cast=false storage=0
     requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=49 origin_end=52

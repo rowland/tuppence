@@ -26,6 +26,8 @@ declarations:
 bindings:
 functions:
   1 declaration=4 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 74 75} result=2 effect=1 integer="0" sign=1 negated=false base=10 magnitude=00 at={1 74 75}
   2 declaration=5 parameters=[{"f" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379840] generic_parameters=[] any=false cast=false storage=0
   3 declaration=6 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
 aliases:

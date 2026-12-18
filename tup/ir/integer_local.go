@@ -8,6 +8,7 @@ import (
 
 type localTemplate struct {
 	owner       FunctionID
+	computed    TypeID // fixed call result, never a literal template or capture
 	Name        *ast.Identifier
 	Initializer ast.Expression
 	diagnosed   bool

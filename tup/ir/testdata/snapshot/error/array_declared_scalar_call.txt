@@ -35,6 +35,8 @@ declarations:
   10 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=235 declaration_origin_end=275 declaration_origin_derived_from=[]
 bindings:
 functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 231 232} result=3 effect=1 integer="1" sign=1 negated=false base=10 magnitude=01 at={1 231 232}
   1 declaration=9 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
   2 declaration=10 parameters=[] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379840] generic_parameters=[] any=false cast=false storage=0 declared_array_union
 aliases:

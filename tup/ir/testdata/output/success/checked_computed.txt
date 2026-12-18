@@ -1,0 +1,19 @@
+Int = type(internal.I64)
+value = fn() Int { -42 }
+identity = fn(x: Int) Int { x }
+keep = fn(left: Int, right: Int) Int { left }
+chain = fn(x: Int) Int {
+    a = value()
+    # => value() -> Int
+    b = keep(right: x, left: a)
+    # => keep(right: Int, left: Int) -> Int; slots: right, left
+    b
+}
+run = fn(x: Int) Int {
+    a = chain(x)
+    # => chain(Int) -> Int
+    b = identity(a)
+    # => identity(Int) -> Int
+    keep(a, b)
+    # => keep(Int, Int) -> Int
+}

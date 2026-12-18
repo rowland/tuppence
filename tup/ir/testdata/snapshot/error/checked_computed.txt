@@ -1,0 +1,95 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Other declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Other type=3 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Other type=3 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Other type=3 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Other type=3 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612746 scope=1 name=Other type=3 origin_file=1 generic_declaration=0
+  1610612747 scope=1 name=Other type=3 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Other:3,value:4,other:5,run:6,log:7,after_rest:8,emit:9,take:10,wrong_type:11,overflow:12,new:13]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Other owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=51 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=value owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=74 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=other owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=75 declaration_origin_end=107 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=run owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=108 declaration_origin_end=157 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=log owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=158 declaration_origin_end=190 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=after_rest owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=191 declaration_origin_end=261 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=emit owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=262 declaration_origin_end=283 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=take owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=284 declaration_origin_end=311 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=wrong_type owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=312 declaration_origin_end=372 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=overflow owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=373 declaration_origin_end=449 declaration_origin_derived_from=[]
+  13 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+bindings:
+functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 71 72} result=2 effect=1 integer="1" sign=1 negated=false base=10 magnitude=01 at={1 71 72}
+  1 declaration=4 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 104 105} return="x" definition=0 parameter=1 result=3 effect=1
+  2 declaration=5 parameters=[{"x" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=6 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=7 parameters=[...pack=1929379840{"args" 2 storage=0 default=0}] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=8 parameters=[] result=3 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=6 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 280 281} result=2 effect=1 integer="1" sign=1 negated=false base=10 magnitude=01 at={1 280 281}
+  6 declaration=9 parameters=[] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=7 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 308 309} return="x" definition=0 parameter=1 result=2 effect=1
+  7 declaration=10 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  8 declaration=11 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  9 declaration=12 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  10 declaration=13 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+aliases:
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=value curry=false overload_selectors=[] arguments=[]
+  2 scope=1 callee=0 qualifier= name=other curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  3 scope=1 callee=0 qualifier= name=log curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=225:literal_origin_end=226,:0:literal=1:template=true:integer="2":sign=1:base=10:magnitude=02:literal_origin_file=1:literal_origin_start=228:literal_origin_end=229]
+  4 scope=1 callee=0 qualifier= name=value curry=false overload_selectors=[] arguments=[]
+  5 scope=1 callee=0 qualifier= name=other curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  6 scope=1 callee=0 qualifier= name=emit curry=false overload_selectors=[] arguments=[]
+  7 scope=1 callee=0 qualifier= name=take curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  8 scope=1 callee=0 qualifier= name=emit curry=false overload_selectors=[] arguments=[]
+  9 scope=1 callee=0 qualifier= name=take curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=BODY_CALL_UNRESOLVED message=no applicable overload of "other" accepts these arguments origin_file=1 origin_path=main.tup origin_start=147 origin_end=155 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_CALL_UNRESOLVED message=no applicable overload of "other" accepts these arguments origin_file=1 origin_path=main.tup origin_start=251 origin_end=259 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_EFFECT message=a pure function cannot call an effectful function origin_file=1 origin_path=main.tup origin_start=346 origin_end=352 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_RESULT_MISMATCH message=returned value does not match the declared result type origin_file=1 origin_path=main.tup origin_start=369 origin_end=370 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_EFFECT message=a pure function cannot call an effectful function origin_file=1 origin_path=main.tup origin_start=405 origin_end=411 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_INTEGER_RANGE message=returned integer is outside the signed 64-bit range origin_file=1 origin_path=main.tup origin_start=428 origin_end=447 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:7:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "other" accepts these arguments
+main.tup:13:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "other" accepts these arguments
+main.tup:18:9: error[BODY_EFFECT]: a pure function cannot call an effectful function
+main.tup:20:5: error[BODY_RESULT_MISMATCH]: returned value does not match the declared result type
+main.tup:23:9: error[BODY_EFFECT]: a pure function cannot call an effectful function
+main.tup:25:5: error[BODY_INTEGER_RANGE]: returned integer is outside the signed 64-bit range

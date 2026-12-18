@@ -62,6 +62,14 @@ func (b *CheckedBody) shadowsHead(fn Function, before int, qualifier, name strin
 	return def != 0 && def <= before || namedParameterIndex(fn.Parameters, name) >= 0
 }
 
+func (b *CheckedBody) reference(fn Function, name string, span Span) (BodyUse, bool) {
+	u := BodyUse{Origin: span, Name: name, Definition: b.definition(name)}
+	if u.Definition == 0 {
+		u.Parameter = namedParameterIndex(fn.Parameters, name) + 1
+	}
+	return u, u.Definition != 0 || u.Parameter != 0
+}
+
 func nilBodyNode(node ast.Node) bool {
 	v := reflect.ValueOf(node)
 	return node == nil || v.Kind() == reflect.Pointer && v.IsNil()
@@ -104,16 +112,28 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 	op.Origin = span
 	if n, call := node.(*ast.FunctionCall); !call {
 		expr, _ := node.(ast.Expression)
-		if op.Name == "" || !signedInteger(expr) {
-			b.Unsupported = span
-			return
+		if terminal && !fn.ResultPending && p.checkedScalar(fn.Result) {
+			op.Result, op.Effect = fn.Result, EffectPure
 		}
-		arg, ok := p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, expr, fn.ID)
-		if !ok || arg.IntegerLiteral == nil {
-			b.Unsupported = span
-			return
+		if name := parsedCallArgumentValueName(expr); op.Result.Valid() && name != "" {
+			use, ok := b.reference(fn, name, span)
+			if !ok {
+				b.Unsupported = span
+				return
+			}
+			op.Uses = []BodyUse{use}
+		} else {
+			if op.Name == "" && !op.Result.Valid() || !signedInteger(expr) {
+				b.Unsupported = span
+				return
+			}
+			arg, ok := p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, expr, fn.ID)
+			if !ok || arg.IntegerLiteral == nil {
+				b.Unsupported = span
+				return
+			}
+			op.Integer = &arg
 		}
-		op.Integer = &arg
 	} else {
 		qualifier, head, valid := parsedCallExpressionHead(n.Function)
 		op.Call = id
@@ -126,18 +146,12 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			if nilBodyNode(e) {
 				return CallArgument{}, false
 			}
-			use := BodyUse{Origin: parsedFunctionOriginNode(e, p.SourceFiles).Primary, Name: parsedCallArgumentValueName(e)}
-			if use.Name != "" {
-				use.Definition = b.definition(use.Name)
-				if use.Definition != 0 && b.Operations[use.Definition-1].Integer == nil && !b.duplicated(use) {
-					// A computed result is not a reusable integer template.
+			use := BodyUse{Origin: parsedFunctionOriginNode(e, p.SourceFiles).Primary}
+			if name := parsedCallArgumentValueName(e); name != "" {
+				var ok bool
+				use, ok = b.reference(fn, name, use.Origin)
+				if !ok {
 					return CallArgument{}, false
-				}
-				if use.Definition == 0 {
-					use.Parameter = namedParameterIndex(fn.Parameters, use.Name) + 1
-					if use.Parameter == 0 {
-						return CallArgument{}, false
-					}
 				}
 			} else if !signedInteger(e) {
 				return CallArgument{}, false
@@ -171,7 +185,7 @@ func (b *CheckedBody) duplicated(use BodyUse) bool {
 func (p *IndexedProgram) diagnoseDuplicate(fn Function, b *CheckedBody, duplicate *BodyOperation) {
 	consumers := make(map[Span]bool)
 	for _, op := range b.Operations {
-		if !op.Call.Valid() && op.Integer == nil {
+		if !op.Call.Valid() && op.Integer == nil && !op.Result.Valid() {
 			consumers[op.Origin] = false
 		}
 	}
@@ -193,6 +207,13 @@ func (p *IndexedProgram) diagnoseDuplicate(fn Function, b *CheckedBody, duplicat
 	})
 	at := Origin{Primary: duplicate.Definition}
 	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", fmt.Sprintf("duplicate local binding %q", duplicate.Name)))
+}
+
+// The new scalar body subset is limited to I64-backed nominal types.
+// References and overload matching still require semantic TypeID equality.
+func (p IndexedProgram) checkedScalar(id TypeID) bool {
+	typ, ok := p.findType(id)
+	return ok && typ.Kind == TypeNominal && typ.Representation == StorageI64
 }
 
 func (p IndexedProgram) straightLineSignature(f Function) bool {
@@ -224,6 +245,9 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			continue
 		}
 		var duplicate *BodyOperation
+		// Keep the first failed plan for publication, but still check effects
+		// of subsequent selected scalar calls in the observed body.
+		observedFailure := b.Unsupported
 		attempted := b.EntrySourceSHA256 != [sha256.Size]byte{}
 		for j := range b.Operations {
 			op := &b.Operations[j]
@@ -235,6 +259,12 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			}
 			r, found := selected[op.Call]
 			f, eligible := p.checkedTarget(r)
+			if b.UnsupportedCall.Valid() {
+				if op.Origin != observedFailure && eligible && p.checkedScalar(f.Result) {
+					op.Effect = f.Effect
+				}
+				continue
+			}
 			// An unresolved direct call is a failed attempt. A selected
 			// array, rest or generic target belongs to another analysis.
 			attempted = attempted || !found || eligible
@@ -246,10 +276,19 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			if eligible {
 				plan, ok = p.ResolveCallPlan(r.Call, f.ID)
 			}
-			if !ok || j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
+			if ok && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
+				// A selected call still has its effect when the result is wrong.
+				// Keep non-scalar conversions on their existing analysis path.
+				if p.checkedScalar(fn.Result) && p.checkedScalar(f.Result) {
+					op.Effect = f.Effect
+					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_RESULT_MISMATCH", "returned call does not match the declared result type"))
+				}
+				ok = false
+			}
+			if !ok {
 				b.Unsupported = op.Origin
 				b.UnsupportedCall = op.Call
-				break
+				continue
 			}
 			// Keep plan evidence independent of mutable CallTable payloads.
 			for k := range plan.Arguments {
@@ -270,6 +309,14 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			p.diagnoseDuplicate(*fn, b, duplicate)
 			continue
 		}
+		// Selected effects are known even if the result cannot be returned.
+		// Only absence of a use requires a complete, validated body.
+		if d := b.effectError(fn.Effect); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+		}
+		if d := b.scalarResultError(*fn); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+		}
 		if b.Unsupported.Valid() {
 			if !attempted {
 				continue
@@ -281,7 +328,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 		if !p.validCheckedBodyStructure(*fn, b) || p.diagnosedChild(fn.Origin) {
 			continue
 		}
-		if d := b.effectOrUseError(fn.Effect); d != nil {
+		if d := b.unusedError(); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 			continue
 		}
@@ -289,15 +336,52 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 	}
 }
 
-// Only a complete, structurally checked body can establish absence of a use.
-// Diagnose an invalid consumer before considering any unused definitions.
-func (b *CheckedBody) effectOrUseError(caller EffectKind) *Diagnostic {
-	used := make([]bool, len(b.Operations)+1)
+// Report source errors before structural validation discards the body. A
+// returned template is contextual, but a call or parameter has a fixed type.
+func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
+	if b.Unsupported.Valid() || b.Result == 0 {
+		return nil
+	}
+	op := b.Operations[b.Result-1]
+	if op.Call.Valid() || !op.Result.Valid() {
+		return nil
+	}
+	value := op.Integer
+	var actual TypeID
+	if len(op.Uses) == 1 {
+		u := op.Uses[0]
+		if u.Definition != 0 {
+			def := b.Operations[u.Definition-1]
+			value, actual = def.Integer, def.Result
+		} else if u.Parameter != 0 {
+			actual = fn.Parameters[u.Parameter-1].Type
+		}
+	}
+	at := Origin{Primary: op.Origin}
+	if value != nil && !value.LiteralApplicability.Allows(value.LiteralNegated, StorageI64) {
+		d := parsedCallDiagnostic(at, "BODY_INTEGER_RANGE", "returned integer is outside the signed 64-bit range")
+		return &d
+	}
+	if actual.Valid() && actual != op.Result {
+		d := parsedCallDiagnostic(at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
+		return &d
+	}
+	return nil
+}
+
+func (b *CheckedBody) effectError(caller EffectKind) *Diagnostic {
 	for _, op := range b.Operations {
 		if caller == EffectPure && op.Effect == Effectful {
 			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_EFFECT", "a pure function cannot call an effectful function")
 			return &d
 		}
+	}
+	return nil
+}
+
+func (b *CheckedBody) unusedError() *Diagnostic {
+	used := make([]bool, len(b.Operations)+1)
+	for _, op := range b.Operations {
 		for _, use := range op.Uses {
 			used[use.Definition] = true
 		}
@@ -329,8 +413,16 @@ func (b CheckedBody) dump(out *strings.Builder) {
 			fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
 		}
 		if op.Integer != nil {
+			if op.Result.Valid() {
+				fmt.Fprintf(out, " result=%d effect=%d", op.Result, op.Effect)
+			}
 			l := op.Integer.IntegerLiteral
 			fmt.Fprintf(out, " integer=%q sign=%d negated=%t base=%d magnitude=%x at=%v\n", l.Text, l.Sign, op.Integer.LiteralNegated, l.Base, l.Magnitude, l.Origin.Primary)
+			continue
+		}
+		if op.Call == 0 {
+			u := op.Uses[0]
+			fmt.Fprintf(out, " return=%q definition=%d parameter=%d result=%d effect=%d\n", u.Name, u.Definition, u.Parameter, op.Result, op.Effect)
 			continue
 		}
 		fmt.Fprintf(out, " call=%d function=%d result=%d effect=%d defaults=%v rest=%v\n", op.Call, op.Plan.Function, op.Result, op.Effect, op.Plan.Defaults, op.Plan.Rest)
