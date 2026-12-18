@@ -122,16 +122,17 @@ type selectorTypeBinding struct {
 
 func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []selectorTypeBinding {
 	var matches []selectorTypeBinding
-	for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
-		for _, declaration := range p.Declarations {
+	for current := range p.lexicalScopes(scope) {
+		for declaration := range p.scopedDecls(current.ID, name) {
 			if declaration.Scope == current.ID && declaration.Kind == DeclType && declaration.Name == name {
 				for _, typ := range p.appendSelectorTypes(nil, declaration.ID) {
 					matches = append(matches, selectorTypeBinding{typ: typ, declaration: declaration.ID})
 				}
 			}
 		}
-		for i := range p.ImportAliases {
-			alias := &p.ImportAliases[i]
+		aliases := p.namedAliases(current.ID, name)
+		for i := range aliases {
+			alias := &aliases[i]
 			if alias.Scope == current.ID && alias.LocalName == name {
 				if alias.Source == ImportAliasSourceSelective {
 					if typ, ok := p.selectiveTypeAliasTarget(current, *alias); ok {
@@ -190,7 +191,7 @@ func (p IndexedProgram) appendSelectorTypes(matches []TypeID, id DeclID) []TypeI
 		}
 		return append(matches, alias.Target)
 	}
-	for _, typ := range p.Types {
+	for typ := range p.typesForDeclaration(id) {
 		if typ.Kind == TypeNominal && typ.Declaration == id {
 			matches = append(matches, typ.ID)
 		}

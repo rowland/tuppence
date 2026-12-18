@@ -1,13 +1,24 @@
 package ir
 
-import "slices"
+import (
+	"iter"
+	"slices"
+)
 
 type moduleSpelling struct {
 	module ModuleID
 	name   string
 }
 
+type scopedAliasTarget struct {
+	scope  ScopeID
+	target TypeID
+}
+
 type typeNames struct {
+	declaredTypes    map[DeclID][]int
+	aliasEntries     map[scopedAliasTarget][]ScopeEntry
+	selectiveTypes   map[ScopeID][]ImportAlias
 	typeBlockers     map[parameterSpelling]bool
 	typeAliases      map[DeclID]int
 	synthetic        map[moduleSpelling]int
@@ -42,6 +53,9 @@ func (x *typeNames) buildTypeNames(p IndexedProgram) {
 	x.synthetic = make(map[moduleSpelling]int)
 	x.nominals = make(map[scopedFunctionName][]int)
 	x.byTypeDecl = make(map[DeclID][]int)
+	x.declaredTypes = make(map[DeclID][]int)
+	x.aliasEntries = make(map[scopedAliasTarget][]ScopeEntry)
+	x.selectiveTypes = make(map[ScopeID][]ImportAlias)
 	x.canonicalAliases = make(map[scopedFunctionName][]DeclID)
 	for i, d := range p.Declarations {
 		if d.Kind != DeclType || len(d.Name) == 0 || d.Name[0] != '$' {
@@ -55,6 +69,10 @@ func (x *typeNames) buildTypeNames(p IndexedProgram) {
 		}
 	}
 	for i, t := range p.Types {
+		// Selector and import checks need all rows, not only name-matched nominals.
+		if t.Declaration.Valid() {
+			x.declaredTypes[t.Declaration] = append(x.declaredTypes[t.Declaration], i)
+		}
 		if t.Kind != TypeNominal || !t.Declaration.Valid() {
 			continue
 		}
@@ -86,11 +104,18 @@ func (x *typeNames) buildTypeNames(p IndexedProgram) {
 			continue
 		}
 		for _, e := range s.Entries {
+			if a, ok := p.findTypeAlias(e.Declaration); ok {
+				key := scopedAliasTarget{s.ID, a.Target}
+				x.aliasEntries[key] = append(x.aliasEntries[key], e)
+			}
 			k := scopedFunctionName{s.ID, e.Name}
 			x.entries[k] = append(x.entries[k], e)
 		}
 	}
 	for _, a := range p.ImportAliases {
+		if a.Source == ImportAliasSourceSelective && a.Declaration.Valid() {
+			x.selectiveTypes[a.Scope] = append(x.selectiveTypes[a.Scope], a)
+		}
 		k := scopedFunctionName{a.Scope, a.LocalName}
 		x.aliases[k] = append(x.aliases[k], a)
 		// Non-selective aliases expose the canonical spelling even when renamed.
@@ -107,6 +132,19 @@ func (x *typeNames) buildTypeNames(p IndexedProgram) {
 		for _, b := range m.Imports {
 			k := moduleSpelling{m.ID, b.LocalName}
 			x.imports[k] = append(x.imports[k], b)
+		}
+	}
+}
+
+func (p IndexedProgram) typesForDeclaration(id DeclID) iter.Seq[Type] {
+	if p.index == nil || !id.Valid() {
+		return slices.Values(p.Types)
+	}
+	return func(yield func(Type) bool) {
+		for _, i := range p.index.declaredTypes[id] {
+			if !yield(p.Types[i]) {
+				return
+			}
 		}
 	}
 }

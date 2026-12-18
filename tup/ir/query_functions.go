@@ -14,11 +14,15 @@ type memberName struct {
 	name  string
 }
 
+type castPair struct{ source, target TypeID }
+
 type functionNames struct {
-	owned     map[memberName][]int
-	exports   map[moduleSpelling][]int
-	direct    map[scopedFunctionName][]int
-	canonical map[scopedFunctionName][]ImportAlias
+	casts         map[castPair][]int
+	aliasesByDecl map[DeclID][]int
+	owned         map[memberName][]int
+	exports       map[moduleSpelling][]int
+	direct        map[scopedFunctionName][]int
+	canonical     map[scopedFunctionName][]ImportAlias
 }
 
 func (x *functionNames) buildFunctions(p IndexedProgram) {
@@ -26,7 +30,15 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 	x.owned = make(map[memberName][]int)
 	x.exports = make(map[moduleSpelling][]int)
 	x.canonical = make(map[scopedFunctionName][]ImportAlias)
-	for _, a := range p.ImportAliases {
+	x.casts = make(map[castPair][]int)
+	x.aliasesByDecl = make(map[DeclID][]int)
+	for i, a := range p.ImportAliases {
+		if a.Declaration.Valid() {
+			x.aliasesByDecl[a.Declaration] = append(x.aliasesByDecl[a.Declaration], i)
+		}
+		for _, id := range a.Overloads {
+			x.aliasesByDecl[id] = append(x.aliasesByDecl[id], i)
+		}
 		if a.Source == ImportAliasSourceSelective {
 			continue
 		}
@@ -38,6 +50,10 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 		x.canonical[k] = append(x.canonical[k], a)
 	}
 	for i, f := range p.Functions {
+		if f.Cast && f.Effect == EffectPure && len(f.Parameters) == 1 {
+			key := castPair{f.Parameters[0].Type, f.Result}
+			x.casts[key] = append(x.casts[key], i)
+		}
 		d, ok := p.findDeclaration(f.Declaration)
 		if !ok {
 			continue
@@ -52,6 +68,33 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 		if s, ok := p.findScope(d.Scope); ok && d.Exported {
 			key := moduleSpelling{s.Module, d.Name}
 			x.exports[key] = append(x.exports[key], i)
+		}
+	}
+}
+
+// A nil bucket on an indexed snapshot means no candidates, not a raw scan.
+func (p IndexedProgram) functionPositions(bucket []int) iter.Seq[int] {
+	if p.index != nil {
+		return slices.Values(bucket)
+	}
+	return func(yield func(int) bool) {
+		for i := range p.Functions {
+			if !yield(i) {
+				return
+			}
+		}
+	}
+}
+
+func (p IndexedProgram) declarationAliases(id DeclID) iter.Seq[ImportAlias] {
+	if p.index == nil || !id.Valid() {
+		return slices.Values(p.ImportAliases)
+	}
+	return func(yield func(ImportAlias) bool) {
+		for _, i := range p.index.aliasesByDecl[id] {
+			if !yield(p.ImportAliases[i]) {
+				return
+			}
 		}
 	}
 }

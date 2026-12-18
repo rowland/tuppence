@@ -227,15 +227,15 @@ func (p IndexedProgram) literalTypeVisible(scope ScopeID, typeID TypeID) bool {
 	if !p.typeVisible(scope, typeID) {
 		return false
 	}
-	for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
+	for current := range p.lexicalScopes(scope) {
 		var entries []ScopeEntry
-		for _, entry := range current.Entries {
+		for _, entry := range p.namedEntries(current, typ.Name) {
 			if entry.Name == typ.Name {
 				entries = append(entries, entry)
 			}
 		}
 		var aliases []ImportAlias
-		for _, alias := range p.ImportAliases {
+		for _, alias := range p.namedAliases(current.ID, typ.Name) {
 			if alias.Scope == current.ID && alias.LocalName == typ.Name {
 				aliases = append(aliases, alias)
 			}
@@ -248,7 +248,7 @@ func (p IndexedProgram) literalTypeVisible(scope ScopeID, typeID TypeID) bool {
 			}
 			if len(entries) == 1 {
 				entry := entries[0]
-				if alias, ok := p.Aliases.Find(entry.Declaration); ok {
+				if alias, ok := p.findTypeAlias(entry.Declaration); ok {
 					declaration, declarationOK := p.findDeclaration(entry.Declaration)
 					switch current.Kind {
 					case ScopeFunction:
@@ -291,7 +291,7 @@ func (p IndexedProgram) validLocalLiteralAlias(alias TypeAlias, declaration Decl
 		if !ok || !dependency.Valid() {
 			return ok
 		}
-		alias, ok = p.Aliases.Find(dependency)
+		alias, ok = p.findTypeAlias(dependency)
 		if !ok {
 			return false
 		}
@@ -381,7 +381,7 @@ func (p IndexedProgram) validModuleLiteralAliasChain(alias TypeAlias, declaratio
 		}
 		return p.validReferencedTypeName(scope, rhs.Reference.Name, target)
 	}
-	dep, found := p.Aliases.Find(bindings[0].declaration)
+	dep, found := p.findTypeAlias(bindings[0].declaration)
 	if !found {
 		return p.validReferencedTypeName(scope, rhs.Reference.Name, target)
 	}
@@ -397,24 +397,32 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 	byStorage := make(map[StorageKind]FunctionID)
 	ambiguous := make(map[StorageKind]bool)
 
+	typ, found := p.findType(target)
+	owner, owned := p.findDeclaration(typ.Declaration)
+	if !found || !owned || owner.Kind != DeclType {
+		return 0, 0, false
+	}
+	var bucket []int
+	if p.index != nil {
+		bucket = p.index.owned[memberName{typ.Declaration, "new"}]
+	}
 	var admissible []StorageKind
-	for _, function := range p.Functions {
+	for i := range p.functionPositions(bucket) {
+		function := p.Functions[i]
 		if function.Storage == 0 || !function.Storage.Valid() {
 			continue
 		}
 		if _, ok := p.ordinaryLiteralConstructor(function.ID, target); !ok {
 			continue
 		}
-		if function.Parameters[0].Storage != function.Storage || !literalStorageAllowed(argument, function.Storage) {
+		if len(function.Parameters) != 1 || function.Parameters[0].Storage != function.Storage || !literalStorageAllowed(argument, function.Storage) {
 			continue
 		}
 		declaration, ok := p.findDeclaration(function.Declaration)
 		if !ok {
 			continue
 		}
-		typ, found := p.findType(target)
-		owner, owned := p.findDeclaration(typ.Declaration)
-		if !found || !owned || owner.Kind != DeclType || declaration.OwnerType != typ.Declaration || declaration.Name != "new" || declaration.Scope != owner.Scope || !p.typeVisible(scope, target) {
+		if declaration.OwnerType != typ.Declaration || declaration.Name != "new" || declaration.Scope != owner.Scope {
 			continue
 		}
 		if _, exists := byStorage[function.Storage]; !exists {
@@ -425,7 +433,7 @@ func (p IndexedProgram) literalConstructor(scope ScopeID, target TypeID, argumen
 		}
 	}
 	storage, ok := SelectLiteralStorage(argument.Literal, admissible)
-	if !ok || ambiguous[storage] {
+	if !ok || ambiguous[storage] || !p.typeVisible(scope, target) {
 		return 0, 0, false
 	}
 	return byStorage[storage], storage, true
@@ -477,7 +485,7 @@ func (p IndexedProgram) literalConstructorOwnsResolvedType(constructorDecl Decla
 	if resolved.Declaration.Valid() {
 		return constructorDecl.OwnerType == resolved.Declaration
 	}
-	if alias, ok := p.Aliases.Find(constructorDecl.OwnerType); ok && alias.Target == resolved.ID {
+	if alias, ok := p.findTypeAlias(constructorDecl.OwnerType); ok && alias.Target == resolved.ID {
 		return true
 	}
 	return TypeID(constructorDecl.OwnerType) == resolved.ID
@@ -549,7 +557,7 @@ func (p IndexedProgram) defaultLiteralType(scope ScopeID, argument CallArgument)
 			if !ok || !decl.Valid() || decl.Kind != DeclType || decl.Scope != current.ID || decl.Name != name {
 				return 0, false
 			}
-			if alias, found := p.Aliases.Find(decl.ID); found {
+			if alias, found := p.findTypeAlias(decl.ID); found {
 				typ, ok := p.findType(alias.Target)
 				if !ok || !typ.Valid() {
 					return 0, false
@@ -588,7 +596,7 @@ func (p IndexedProgram) resolveImportedType(current Scope, selectedImport Import
 		if !ok || !typ.Valid() {
 			return 0, false
 		}
-		if exportedAlias, found := p.Aliases.Find(decl.ID); found {
+		if exportedAlias, found := p.findTypeAlias(decl.ID); found {
 			owner, ownerOK := p.findScope(decl.Scope)
 			if !ownerOK || !p.validModuleLiteralAlias(exportedAlias, decl, owner, typ) {
 				return 0, false
@@ -596,7 +604,7 @@ func (p IndexedProgram) resolveImportedType(current Scope, selectedImport Import
 		}
 		return id, true
 	}
-	if exportedAlias, found := p.Aliases.Find(decl.ID); found {
+	if exportedAlias, found := p.findTypeAlias(decl.ID); found {
 		typ, typeOK := p.findType(exportedAlias.Target)
 		owner, ownerOK := p.findScope(decl.Scope)
 		if typeOK && typ.Valid() && ownerOK && p.validModuleLiteralAlias(exportedAlias, decl, owner, typ) {
@@ -604,8 +612,8 @@ func (p IndexedProgram) resolveImportedType(current Scope, selectedImport Import
 		}
 		return 0, false
 	}
-	for _, typ := range p.Types {
-		owner, ownerOK := p.findScope(decl.Scope)
+	owner, ownerOK := p.findScope(decl.Scope)
+	for typ := range p.typesForDeclaration(decl.ID) {
 		if typ.Declaration == decl.ID && typ.Valid() && typ.Name == decl.Name && ownerOK && owner.Module == typ.HomeModule {
 			return typ.ID, true
 		}

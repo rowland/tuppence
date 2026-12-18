@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"iter"
 	"slices"
 	"strings"
 )
@@ -38,14 +39,19 @@ func (p IndexedProgram) FindFunctions(key FunctionKey) []FunctionID {
 	return matches
 }
 
-// FindCastFunctions returns marked cast functions in lexical scope order
+// FindCastFunctions returns visible marked casts in function table order
 // for an exact source and target type pair.
 func (p IndexedProgram) FindCastFunctions(scope ScopeID, source TypeID, target TypeID) []FunctionID {
 	if !scope.Valid() || !source.Valid() || !target.Valid() {
 		return nil
 	}
 	var matches []FunctionID
-	for _, function := range p.Functions {
+	var bucket []int
+	if p.index != nil {
+		bucket = p.index.casts[castPair{source, target}]
+	}
+	for i := range p.functionPositions(bucket) {
+		function := p.Functions[i]
 		if !function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != source || function.Result != target {
 			continue
 		}
@@ -325,10 +331,25 @@ func (p IndexedProgram) callArgumentsHaveNoGenericTypes(arguments []CallArgument
 	return true
 }
 
+// Partial snapshots can contain cycles. Visit each reachable scope at most once.
+func (p IndexedProgram) lexicalScopes(scope ScopeID) iter.Seq[Scope] {
+	return func(yield func(Scope) bool) {
+		seen := make(map[ScopeID]bool)
+		for current, ok := p.findScope(scope); ok && !seen[current.ID]; current, ok = p.findScope(current.Parent) {
+			seen[current.ID] = true
+			if !yield(current) {
+				return
+			}
+		}
+	}
+}
+
 func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bool {
-	current, ok := p.findScope(scope)
-	for ok {
-		for _, alias := range p.ImportAliases {
+	if len(p.ImportAliases) == 0 {
+		return false
+	}
+	for current := range p.lexicalScopes(scope) {
+		for alias := range p.declarationAliases(declaration) {
 			if alias.Scope != current.ID {
 				continue
 			}
@@ -340,7 +361,6 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 		if !current.Parent.Valid() {
 			break
 		}
-		current, ok = p.findScope(current.Parent)
 	}
 	return false
 }
@@ -450,11 +470,10 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 		if sameModule && canonical && caller.ID == declScope.ID {
 			return distance, true
 		}
-		for i := range p.ImportAliases {
-			if p.ImportAliases[i].Scope != caller.ID {
+		for alias := range p.declarationAliases(declaration.ID) {
+			if alias.Scope != caller.ID {
 				continue
 			}
-			alias := p.ImportAliases[i]
 			if declaration.Kind == DeclFunction && alias.Source == ImportAliasSourceProlog && (alias.Declaration == declaration.ID || slices.Contains(alias.Overloads, declaration.ID)) &&
 				(alias.LocalName != name || p.shadowsProlog(callScope, caller.ID, name)) {
 				continue
@@ -487,9 +506,12 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 // Non-callable bindings hide a prolog function. Nearer overload sets
 // participate in normal applicability and distance ranking.
 func (p IndexedProgram) shadowsProlog(scope, prolog ScopeID, name string) bool {
-	for current, ok := p.findScope(scope); ok && current.ID != prolog; current, ok = p.findScope(current.Parent) {
+	for current := range p.lexicalScopes(scope) {
+		if current.ID == prolog {
+			break
+		}
 		count, _, alias := p.lexicalNameBindings(current, name)
-		for _, entry := range current.Entries {
+		for _, entry := range p.namedEntries(current, name) {
 			if entry.Name == name {
 				if decl, ok := p.findDeclaration(entry.Declaration); ok && decl.Kind == DeclFunction {
 					count--
@@ -513,7 +535,7 @@ func (p IndexedProgram) functionCandidateVisibilityDistance(scope ScopeID, decla
 	if distance, ok := p.functionVisibilityDistance(scope, declaration.Name, declaration); ok {
 		return distance, true
 	}
-	for _, alias := range p.ImportAliases {
+	for alias := range p.declarationAliases(declaration.ID) {
 		if alias.Declaration == declaration.ID || slices.Contains(alias.Overloads, declaration.ID) {
 			if distance, ok := p.functionVisibilityDistance(scope, alias.LocalName, declaration); ok {
 				return distance, true
@@ -872,13 +894,17 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 		if resolvedOK && resolved == typeID {
 			return true
 		}
-		for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
+		for current := range p.lexicalScopes(scope) {
 			moduleScope := current.Kind == ScopeModule && current.Initial
 			if !moduleScope && current.Kind != ScopeFunction {
 				continue
 			}
-			for _, entry := range current.Entries {
-				alias, ok := p.Aliases.Find(entry.Declaration)
+			entries := current.Entries
+			if p.index != nil {
+				entries = p.index.aliasEntries[scopedAliasTarget{current.ID, typeID}]
+			}
+			for _, entry := range entries {
+				alias, ok := p.findTypeAlias(entry.Declaration)
 				if !ok || alias.Target != typeID {
 					continue
 				}
@@ -907,7 +933,11 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 			if !moduleScope {
 				continue
 			}
-			for _, alias := range p.ImportAliases {
+			aliases := p.ImportAliases
+			if p.index != nil {
+				aliases = p.index.selectiveTypes[current.ID]
+			}
+			for _, alias := range aliases {
 				if target, ok := p.selectiveTypeAliasTarget(current, alias); !ok || target != typeID {
 					continue
 				}
