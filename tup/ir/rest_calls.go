@@ -64,15 +64,9 @@ func (p IndexedProgram) preferFixed(call CallExpr, ids []FunctionID) []FunctionI
 }
 
 func (p IndexedProgram) visibleRest(call CallExpr) bool {
-	for _, f := range p.Functions {
-		if !f.hasRest() {
-			continue
-		}
-		d, ok := p.findDeclaration(f.Declaration)
-		if ok {
-			if _, visible := p.callVisibilityDistance(call, d); visible {
-				return true
-			}
+	for i := range p.visibleFunctions(call) {
+		if p.Functions[i].hasRest() {
+			return true
 		}
 	}
 	return false
@@ -96,13 +90,9 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 		return
 	}
 	trial := p.constructorProbe()
-	scan := p.callScan(call)
-	for _, fn := range p.Functions {
-		d, ok := p.findDeclaration(fn.Declaration)
-		if !ok || !scan.possible(d) || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
-			continue
-		}
-		if _, visible := p.callVisibilityForOwner(call, d, scan.owner); !visible {
+	for i := range p.visibleFunctions(call) {
+		fn := p.Functions[i]
+		if fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
 		}
 		trial.provideCallLiterals(call, fn.Parameters)

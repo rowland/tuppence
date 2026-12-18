@@ -126,6 +126,29 @@ func (p IndexedProgram) scanVisible(c CallExpr, yield func(int, int) bool) {
 	}
 }
 
+// A callback is a lexical name, not a constructor head.
+func (p IndexedProgram) callbackRoutes(scope ScopeID, name string) iter.Seq2[int, int] {
+	return func(yield func(int, int) bool) {
+		if p.index != nil {
+			for _, r := range p.lexicalRoutes(CallExpr{Scope: scope, Name: name}) {
+				if !yield(r.position, r.distance) {
+					return
+				}
+			}
+			return
+		}
+		for i, f := range p.Functions {
+			d, ok := p.findDeclaration(f.Declaration)
+			if !ok {
+				continue
+			}
+			if distance, visible := p.functionVisibilityDistance(scope, name, d); visible && !yield(i, distance) {
+				return
+			}
+		}
+	}
+}
+
 func (p IndexedProgram) lexicalRoutes(c CallExpr) []functionRoute {
 	var routes []functionRoute
 	current, ok := p.findScope(c.Scope)

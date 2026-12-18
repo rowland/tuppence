@@ -33,7 +33,7 @@ func (p IndexedProgram) constructorTarget(call CallExpr) (Type, bool) {
 	if call.Qualifier == "" || call.Name != "new" {
 		return Type{}, false
 	}
-	typ, ok := p.Types.Find(p.callConstructorType(call))
+	typ, ok := p.findType(p.callConstructorType(call))
 	return typ, ok && (typ.Representation.Valid() || typ.Kind == TypeTuple && typ.DefaultConstructor.Valid() && typ.Template == nil && typ.Application == nil)
 }
 
@@ -83,12 +83,10 @@ func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing Function
 	}
 	// Materialize literal providers for user-defined new overloads as well as
 	// the generated field constructor. Other factories are not candidates.
-	for _, fn := range p.Functions {
-		decl, ok := p.Declarations.Find(fn.Declaration)
+	for pos := range p.visibleFunctions(call) {
+		fn := p.Functions[pos]
+		decl, ok := p.findDeclaration(fn.Declaration)
 		if !ok || decl.Name != "new" || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
-			continue
-		}
-		if _, visible := p.callVisibilityDistance(call, decl); !visible {
 			continue
 		}
 		mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, i int) bool {
@@ -104,9 +102,9 @@ func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing Function
 		return true
 	}
 	if direct && !call.Curry && len(result.Functions) == 1 {
-		selected, _ := trial.Functions.Find(result.Functions[0])
-		owner, _ := trial.Functions.Find(enclosing)
-		expected, _ := trial.Types.Find(owner.Result)
+		selected, _ := trial.findFunction(result.Functions[0])
+		owner, _ := trial.findFunction(enclosing)
+		expected, _ := trial.findType(owner.Result)
 		if !selected.Generic && selected.Result.Valid() && owner.Result.Valid() && owner.Result != selected.Result && (expected.Kind == TypeNominal || expected.Kind == TypeArray || owner.DeclaredArrayUnion || expected.Kind == TypeTuple && expected.DefaultConstructor.Valid()) {
 			p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "constructor does not match result type"))
 			return true

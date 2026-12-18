@@ -20,6 +20,19 @@ func checkRoutes(t *testing.T, p IndexedProgram, c CallExpr, want ...functionRou
 	}
 }
 
+func TestProbeDiscovery(t *testing.T) {
+	p := IndexedProgram{Functions: FunctionTable{{ID: 1, Declaration: 1}, {ID: 2, Declaration: 2, Parameters: []FunctionParameter{{Rest: true}}}}, Declarations: DeclarationTable{{ID: 1, Name: "cb", Scope: 1}, {ID: 2, Name: "pack", Scope: 1}}}
+	q := p.Query().program
+	c := CallExpr{Scope: 1, Name: "pack"}
+	if !q.visibleRest(c) || q.callbackFunction(1, "cb", &CallableSignature{}) != 1 {
+		t.Fatal("missing candidates")
+	}
+	clear(q.index.direct)
+	if q.visibleRest(c) || q.callbackFunction(1, "cb", &CallableSignature{}) != 0 {
+		t.Fatal("probe rescanned functions")
+	}
+}
+
 func TestOwnedRoutes(t *testing.T) {
 	p := IndexedProgram{Scopes: ScopeTable{{ID: 1, Module: 1, Initial: true, Kind: ScopeModule}},
 		Types:        TypeTable{{ID: 8, Kind: TypeNominal, Name: "T", Declaration: 5}, {ID: 9, Kind: TypeTuple, Application: &TupleApplication{Base: 8}, DefaultConstructor: 12}, {ID: 6, Kind: TypeTuple, DefaultConstructor: 12}},

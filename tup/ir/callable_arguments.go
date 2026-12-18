@@ -9,24 +9,18 @@ import (
 // Retain bare function names until slot mapping gives each one a signature.
 // Argument order is source order, including when labels reorder the slots.
 func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.FunctionCall, owner FunctionID, site parsedCallSite) bool {
-	var family []Function
+	var family []functionRoute
 	onlyCallable := true
-	scan := p.callScan(head)
-	for _, fn := range p.Functions {
-		decl, ok := p.findDeclaration(fn.Declaration)
-		if !ok || !scan.possible(decl) {
-			continue
-		}
-		if _, visible := p.callVisibilityForOwner(head, decl, scan.owner); !visible {
-			continue
-		}
+	rest := false
+	for i, distance := range p.visibleFunctions(head) {
+		fn := p.Functions[i]
+		rest = rest || fn.hasRest()
 		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.findType(param.Type); return t.Callable != nil }) {
 			onlyCallable = false
 			continue
 		}
-		family = append(family, fn)
+		family = append(family, functionRoute{i, distance})
 	}
-	rest := p.visibleRest(head)
 	block := node.FunctionBlock
 	if len(family) == 0 && (block == nil || !rest) {
 		return false
@@ -74,7 +68,8 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	best := int(^uint(0) >> 1)
 	var attempted, failedBody, checkedBody bool
 	var failure Origin
-	for _, fn := range family {
+	for _, route := range family {
+		fn := p.Functions[route.position]
 		if !callMatchesOverloadSelectorPrefix(head, fn) {
 			continue
 		}
@@ -150,8 +145,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		if !slices.Contains(trial.FindCallCandidatesWithResolution(call).Functions, fn.ID) {
 			continue
 		}
-		decl, _ := p.findDeclaration(fn.Declaration)
-		distance, _ := p.callVisibilityDistance(call, decl)
+		distance := route.distance
 		if distance > best {
 			continue
 		}

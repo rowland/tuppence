@@ -53,16 +53,12 @@ func (c CallbackValue) valid() bool {
 func (p IndexedProgram) callbackFunction(scope ScopeID, name string, sig *CallableSignature) FunctionID {
 	var winner FunctionID
 	best := int(^uint(0) >> 1)
-	for _, fn := range p.Functions {
+	for i, distance := range p.callbackRoutes(scope, name) {
+		fn := p.Functions[i]
 		if fn.Generic || fn.Any || fn.hasRest() || fn.Result != sig.Result || fn.Effect != sig.Effect || !sameParameterTypes(fn.Parameters, sig.Parameters) {
 			continue
 		}
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		distance, ok := p.functionVisibilityDistance(scope, name, decl)
-		if !ok || distance > best {
+		if distance > best {
 			continue
 		}
 		if distance == best {
