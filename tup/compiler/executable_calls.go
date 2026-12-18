@@ -54,7 +54,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 				return fail("expected a checked integer helper")
 			}
 			if target.StraightLine == nil {
-				if !l.addition(target, node) {
+				if !l.arithmetic(target, node) {
 					return fail("expected a checked integer helper")
 				}
 			} else if at := target.StraightLine.Unsupported; at.Valid() {

@@ -19,12 +19,44 @@ const (
 	SSAConstI64 SSAOpcode = iota + 1
 	SSACall
 	SSAPrintI64Line
-	SSAAddI64 // unchecked, wrapping at 64 bits
+	SSAAddI64
+	SSASubI64
+	SSAMulI64
+	SSADivI64
+	SSAModI64
 )
+
+// These are unchecked storage operations, not source-level function names.
+var arithmeticNames = [...]string{
+	SSAAddI64: "add", SSASubI64: "sub", SSAMulI64: "mul",
+	SSADivI64: "div", SSAModI64: "mod",
+}
+
+// ArithmeticSignature returns the exact intrinsic required by this opcode.
+func (op SSAOpcode) ArithmeticSignature() (IntrinsicSignature, bool) {
+	if int(op) >= len(arithmeticNames) || arithmeticNames[op] == "" {
+		return IntrinsicSignature{}, false
+	}
+	return IntrinsicSignature{Name: arithmeticNames[op], Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageI64}, true
+}
+
+// ArithmeticOpcode returns zero for unsupported storage or checked variants.
+func (s IntrinsicSignature) ArithmeticOpcode() SSAOpcode {
+	for i, name := range arithmeticNames {
+		if name == s.Name {
+			op := SSAOpcode(i)
+			if sig, ok := op.ArithmeticSignature(); ok && sig == s {
+				return op
+			}
+		}
+	}
+	return 0
+}
 
 // AddI64Signature is the storage contract for SSAAddI64, not a library name.
 func AddI64Signature() IntrinsicSignature {
-	return IntrinsicSignature{Name: "add", Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageI64}
+	sig, _ := SSAAddI64.ArithmeticSignature()
+	return sig
 }
 
 // Args are in formal order. The instruction sequence fixes evaluation order.
@@ -135,9 +167,9 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 				return fmt.Errorf("instruction %d: invalid constant", i)
 			}
 			data = true
-		case SSAAddI64:
+		case SSAAddI64, SSASubI64, SSAMulI64, SSADivI64, SSAModI64:
 			if op.Callee != 0 || len(op.Args) != 2 || op.Integer != 0 {
-				return fmt.Errorf("instruction %d: invalid addition", i)
+				return fmt.Errorf("instruction %d: invalid binary arithmetic", i)
 			}
 			data = true
 		case SSACall:

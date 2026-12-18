@@ -18,28 +18,41 @@ func TestSSAVerify(t *testing.T) {
 		return SSAProgram{7, 42, []SSAFunction{{7, Effectful, 0, []SSABlock{b}, at}, {3, EffectPure, 42, []SSABlock{id}, at}}}
 	}
 	p := sample()
-	t.Run("addition", func(t *testing.T) {
-		q := sample()
-		op := &q.Functions[0].Blocks[0].Instructions[1]
-		*op = SSAInstruction{Op: SSAAddI64, Result: v(2), Args: []SSAValueID{1, 1}, Origin: at}
-		if err := VerifySSA(q); err != nil {
-			t.Fatal(err)
+	for _, opcode := range []SSAOpcode{SSAAddI64, SSASubI64, SSAMulI64, SSADivI64, SSAModI64} {
+		sig, ok := opcode.ArithmeticSignature()
+		if !ok || sig.ArithmeticOpcode() != opcode {
+			t.Fatalf("invalid arithmetic mapping: %d", opcode)
 		}
-		good := *op
-		for name, edit := range map[string]func(){
-			"callee":  func() { op.Callee = 3 },
-			"payload": func() { op.Integer = 7 },
-			"arity":   func() { op.Args = op.Args[:1] },
-			"self":    func() { op.Args = []SSAValueID{1, 2} },
-			"result":  func() { op.Result = SSAValue{} },
-		} {
-			*op = good
-			edit()
-			if VerifySSA(q) == nil {
-				t.Errorf("accepted invalid %s", name)
+		checked := sig
+		checked.Checked = true
+		mixed := sig
+		mixed.Inputs[1] = StorageU64
+		if checked.ArithmeticOpcode() != 0 || mixed.ArithmeticOpcode() != 0 {
+			t.Fatal("accepted incompatible intrinsic")
+		}
+		t.Run(sig.Name, func(t *testing.T) {
+			q := sample()
+			op := &q.Functions[0].Blocks[0].Instructions[1]
+			*op = SSAInstruction{Op: opcode, Result: v(2), Args: []SSAValueID{1, 1}, Origin: at}
+			if err := VerifySSA(q); err != nil {
+				t.Fatal(err)
 			}
-		}
-	})
+			good := *op
+			for name, edit := range map[string]func(){
+				"callee":  func() { op.Callee = 3 },
+				"payload": func() { op.Integer = 7 },
+				"arity":   func() { op.Args = op.Args[:1] },
+				"self":    func() { op.Args = []SSAValueID{1, 2} },
+				"result":  func() { op.Result = SSAValue{} },
+			} {
+				*op = good
+				edit()
+				if VerifySSA(q) == nil {
+					t.Errorf("accepted invalid %s", name)
+				}
+			}
+		})
+	}
 	before := p.Dump()
 	if err := VerifySSA(p); err != nil {
 		t.Fatal(err)

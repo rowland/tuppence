@@ -13,7 +13,8 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 		return "", err
 	}
 	var code strings.Builder
-	var add Template
+	var helpers strings.Builder
+	symbols := make(map[ir.SSAOpcode]string)
 	for _, f := range p.Functions {
 		if f.ID != p.Entry {
 			fmt.Fprintf(&code, "%s;\n", ssaSignature(f))
@@ -46,19 +47,24 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 			case ir.SSAPrintI64Line:
 				prints = true
 				callee = "tu_print_i64_line"
-			case ir.SSAAddI64:
-				if add.Symbol == "" {
-					var err error
-					add, err = TemplateFor(ir.AddI64Signature())
-					if err != nil {
-						return "", err
-					}
-				}
-				callee = add.Symbol
 			case ir.SSACall:
 				callee = fmt.Sprintf("tu_fn_%d", op.Callee)
 			default:
-				return "", fmt.Errorf("unsupported SSA opcode %d", op.Op)
+				callee = symbols[op.Op]
+				if callee == "" {
+					sig, ok := op.Op.ArithmeticSignature()
+					if !ok {
+						return "", fmt.Errorf("unsupported SSA opcode %d", op.Op)
+					}
+					helper, err := TemplateFor(sig)
+					if err != nil {
+						return "", err
+					}
+					// Emit once in first-use order, never map order.
+					helpers.WriteString(helper.Code)
+					callee = helper.Symbol
+					symbols[op.Op] = callee
+				}
 			}
 			if id := op.Result.ID; id != 0 {
 				name := fmt.Sprintf("v%d", id)
@@ -74,7 +80,7 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 		}
 		code.WriteString("    return TU_OK;\n}\n")
 	}
-	return executableC(add.Code+code.String(), prints), nil
+	return executableC(helpers.String()+code.String(), prints), nil
 }
 
 // Data results are distinct from status and are written only on success.

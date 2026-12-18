@@ -682,8 +682,10 @@ language decision; resolve it explicitly before relying on it for lowering.
       verified `SSAAddI64`. `TestEmbeddedAddition*` covers signed wraparound,
       lexical shadowing, repeated projections and ordered effects. This is a
       named call, not infix lowering or checked arithmetic.
-- [ ] Extend native arithmetic beyond unchecked I64 addition; test subtraction
-      with reversed named arguments to distinguish evaluation and formal order.
+- [x] Execute named unchecked I64 `sub`, `mul`, `div` and `mod` calls.
+      `TestEmbeddedArithmetic*` checks reversed named arguments with effects,
+      signed wraparound, zero divisors, minimum divided by −1, operand
+      projections and composition. Checked and mixed-width calls remain out of scope.
 - [ ] Add runtime type metadata and deterministic reachable-type IDs.
 - [ ] Add baseline layouts with logical-to-physical field mappings and alignment checks.
 - [ ] Add ABI planning separate from semantic tuple types and overload resolution.

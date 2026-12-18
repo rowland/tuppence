@@ -115,16 +115,20 @@ func (l *executableLowerer) block(fn ir.Function, node *ast.FunctionDeclaration)
 
 // Keep the selected wrapper as a real callee. Its storage projections may
 // repeat a parameter or use a different order than the function signature.
-func (l *executableLowerer) addition(fn ir.Function, node *ast.FunctionDeclaration) bool {
+func (l *executableLowerer) arithmetic(fn ir.Function, node *ast.FunctionDeclaration) bool {
 	for _, call := range l.p.Intrinsics {
-		if call.Owner != fn.ID || call.Signature != ir.AddI64Signature() {
+		if call.Owner != fn.ID {
+			continue
+		}
+		op := call.Signature.ArithmeticOpcode()
+		if op == 0 {
 			continue
 		}
 		b := l.block(fn, node)
 		at := call.Origin.Primary
 		result := b.value(at)
 		args := []ir.SSAValueID{b.Parameters[call.Operands[0]].ID, b.Parameters[call.Operands[1]].ID}
-		b.Instructions = []ir.SSAInstruction{{Op: ir.SSAAddI64, Args: args, Result: result, Origin: at}}
+		b.Instructions = []ir.SSAInstruction{{Op: op, Args: args, Result: result, Origin: at}}
 		b.Return = ir.SSAReturn{Value: result.ID, Origin: at}
 		l.finish(fn, b)
 		return true

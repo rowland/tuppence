@@ -149,6 +149,45 @@ main = fx() _ {
 }`, "22\n42\n")
 }
 
+func TestEmbeddedArithmetic(t *testing.T) {
+	for _, tc := range []struct{ name, body, want string }{
+		{"sub", `debug(sub(b: tap(8), a: tap(50)))
+ debug(sub(-9223372036854775808, 1))`, "8\n50\n42\n9223372036854775807\n"},
+		{"mul", `debug(mul(b: tap(-6), a: tap(-7)))
+ debug(mul(9223372036854775807, 2))`, "-6\n-7\n42\n-2\n"},
+		{"div", `debug(div(b: tap(5), a: tap(-17)))
+ debug(div(17, -5))
+ debug(div(-17, -5))
+ debug(div(17, 0))
+ debug(div(-9223372036854775808, -1))`, "5\n-17\n-3\n-3\n3\n0\n-9223372036854775808\n"},
+		{"mod", `debug(mod(b: tap(5), a: tap(-17)))
+ debug(mod(17, -5))
+ debug(mod(-17, -5))
+ debug(mod(17, 0))
+ debug(mod(-9223372036854775808, -1))`, "5\n-17\n-2\n2\n-2\n0\n0\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			checkEmbedded(t, `tap = fx(x: Int) Int {
+ debug(x)
+ x
+}
+main = fx() _ {
+ `+tc.body+`
+}`, tc.want)
+		})
+	}
+}
+
+func TestEmbeddedArithmeticComposition(t *testing.T) {
+	checkEmbedded(t, `reverse = fn(x: Int, y: Int) Int { internal.sub(y.0, x.0) }
+twice_second = fn(x: Int, y: Int) Int { internal.add(y.0, y.0) }
+main = fx() _ {
+ n = reverse(2, 23)
+ debug(add(mul(div(n, 3), 6), mod(n, 7)))
+ debug(sub(twice_second(9, n), n))
+}`, "42\n21\n")
+}
+
 func checkEmbedded(t *testing.T, src, want string) {
 	t.Helper()
 	a := executableFixture(t, src, "")
