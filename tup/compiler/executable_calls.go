@@ -1,0 +1,106 @@
+package compiler
+
+import (
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+// A declaration is executable only if its checked identity belongs to a
+// module-level definition. In particular, do not treat a capture as a formal.
+func (l *executableLowerer) declaration(fn ir.Function) *ast.FunctionDeclaration {
+	d, _ := l.p.Declarations.Find(fn.Declaration)
+	scope, _ := l.p.Scopes.Find(d.Scope)
+	m, _ := l.p.Modules.Find(scope.Module)
+	mod := l.graph.Modules[m.Path]
+	if !scope.Initial || d.OwnerType != 0 || mod == nil {
+		return nil
+	}
+	for _, item := range mod.TopLevelItems {
+		node, _ := item.(*ast.FunctionDeclaration)
+		if e, ok := item.(*ast.ExportFunctionDeclaration); ok && e != nil {
+			node = e.Function
+		}
+		if node != nil && node.Source != nil && nodeOriginMatches(l.p, node, fn.Origin) {
+			return node
+		}
+	}
+	return nil
+}
+
+func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
+	target, _ := l.p.Functions.Find(op.Plan.Function)
+	fail := func(message string) (ir.SSAValueID, error) { return 0, unsupportedAt(b.source, op.Origin, message) }
+	if len(op.Plan.Defaults) != 0 || op.Plan.Rest != nil || len(op.Plan.Arguments) != len(target.Parameters) {
+		return fail("expected a complete fixed-arity call")
+	}
+	for _, param := range target.Parameters {
+		if param.Type != b.integer || param.Default != 0 || param.Rest {
+			return fail("expected integer parameters without defaults")
+		}
+	}
+	ins := ir.SSAInstruction{Origin: op.Origin}
+	if _, ok := outputFunction(l.p, op); ok {
+		if op.Name != "" {
+			return fail("output has no executable data result")
+		}
+		ins.Op = ir.SSAPrintI64Line
+	} else {
+		if target.ID == l.program.Entry || l.active[target.ID] {
+			return fail("recursive calls are not supported")
+		}
+		if !l.done[target.ID] {
+			node := l.declaration(target)
+			if node == nil || node.Type == nil || node.Type.InferredReturn || target.Result != b.integer || target.Generic || target.Cast || target.GeneratedConstructor || target.StraightLine == nil {
+				return fail("expected a checked integer helper")
+			}
+			if at := target.StraightLine.Unsupported; at.Valid() {
+				return 0, unsupportedAt(node, at, "unsupported integer helper body")
+			}
+			if err := l.function(target, node); err != nil {
+				return 0, err
+			}
+		}
+		ins.Op, ins.Callee = ir.SSACall, target.ID
+	}
+	args, err := b.arguments(op)
+	if err != nil {
+		return 0, err
+	}
+	ins.Args = args
+	if ins.Op == ir.SSACall {
+		ins.Result = b.value(op.Origin)
+	}
+	b.Instructions = append(b.Instructions, ins)
+	return ins.Result.ID, nil
+}
+
+func (b *executableBlock) reference(use ir.BodyUse) ir.SSAValueID {
+	if use.Parameter != 0 {
+		return b.Parameters[use.Parameter-1].ID
+	}
+	return b.definitions[use.Definition]
+}
+
+func (b *executableBlock) arguments(op ir.BodyOperation) ([]ir.SSAValueID, error) {
+	// Evaluate in source order, even when labels reverse the formal order.
+	args := make([]ir.SSAValueID, len(op.Uses))
+	for i, arg := range op.Plan.Arguments {
+		use := op.Uses[i]
+		if arg.Cast != 0 || !(arg.Adaptation == ir.AdaptExact && arg.Source.Type == b.integer || arg.Adaptation == ir.AdaptLiteral && arg.Storage == ir.StorageI64 && arg.Constructor.Valid() && arg.Source.IntegerLiteral != nil) {
+			return nil, unsupportedAt(b.source, use.Origin, "unsupported integer adaptation")
+		}
+		id := b.reference(use)
+		if id == 0 {
+			if arg.Source.IntegerLiteral == nil {
+				return nil, unsupportedAt(b.source, use.Origin, "missing executable value")
+			}
+			var err error
+			id, err = b.constant(arg.Source, use.Origin)
+			if err != nil {
+				return nil, err
+			}
+		}
+		args[arg.Parameter] = id
+	}
+	return args, nil
+}

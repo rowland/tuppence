@@ -16,21 +16,40 @@ import (
 // LowerPrimaryMain checks the current entry-point subset and binds the
 // selected intrinsic owner to an explicit operation before target emission.
 func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, error) {
+	if err := validateEmission(p); err != nil {
+		return ir.PrimaryMain{}, err
+	}
+	mainAST, body, err := checkedMain(p, module, true)
+	if err != nil {
+		return ir.PrimaryMain{}, err
+	}
+	if err := checkMainSource(p, mainAST, body); err != nil {
+		return ir.PrimaryMain{}, err
+	}
+	return lowerMainOperations(mainAST, body)
+}
+
+func validateEmission(p ir.IndexedProgram) error {
 	if !p.Valid() {
-		return ir.PrimaryMain{}, fmt.Errorf("invalid semantic snapshot")
+		return fmt.Errorf("invalid semantic snapshot")
 	}
 	for _, diagnostic := range p.Diagnostics {
 		if diagnostic.Severity == ir.SeverityError {
-			return ir.PrimaryMain{}, fmt.Errorf("cannot emit: %s", diagnostic.Message)
+			return fmt.Errorf("cannot emit: %s", diagnostic.Message)
 		}
 	}
+	return nil
+}
+
+func checkedMain(p ir.IndexedProgram, module *ast.Module, standalone bool) (*ast.FunctionDeclaration, *ir.CheckedBody, error) {
 	if module == nil || !p.PrimaryModule.Valid() {
-		return ir.PrimaryMain{}, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module has no main function")
+		return nil, nil, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module has no main function")
 	}
 	if _, ok := p.Modules.Find(p.PrimaryModule); !ok {
-		return ir.PrimaryMain{}, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module is absent from the semantic snapshot")
+		return nil, nil, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module is absent from the semantic snapshot")
 	}
 
+	var exported bool
 	var mainAST *ast.FunctionDeclaration
 	for _, item := range module.TopLevelItems {
 		var function *ast.FunctionDeclaration
@@ -44,20 +63,21 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		}
 		if function != nil && function.LHS != nil && function.LHS.Name != nil && function.LHS.Name.Name == "main" {
 			if mainAST != nil {
-				return ir.PrimaryMain{}, unsupported(function, "multiple main declarations are not supported")
+				return nil, nil, unsupported(function, "multiple main declarations are not supported")
 			}
 			mainAST = function
+			_, exported = item.(*ast.ExportFunctionDeclaration)
 		}
 	}
 	if mainAST == nil {
-		return ir.PrimaryMain{}, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module %q does not declare main", module.Name)
+		return nil, nil, fmt.Errorf("CGEN_MAIN_NOT_FOUND: primary module %q does not declare main", module.Name)
 	}
 	if mainAST.Source == nil || mainAST.StartOffset < 0 || mainAST.Length <= 0 ||
 		int64(mainAST.StartOffset)+int64(mainAST.Length) > int64(len(mainAST.Source.Contents)) {
-		return ir.PrimaryMain{}, unsupported(nil, "invalid main source span")
+		return nil, nil, unsupported(nil, "invalid main source span")
 	}
-	if len(module.TopLevelItems) != 1 {
-		return ir.PrimaryMain{}, unsupported(mainAST, "other primary-module declarations are not emitted yet")
+	if standalone && len(module.TopLevelItems) != 1 {
+		return nil, nil, unsupported(mainAST, "other primary-module declarations are not emitted yet")
 	}
 
 	var mainDeclaration *ir.Declaration
@@ -65,13 +85,13 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		declaration := &p.Declarations[i]
 		if declaration.Scope == ir.ScopeID(p.PrimaryModule) && declaration.Kind == ir.DeclFunction && declaration.Name == "main" {
 			if mainDeclaration != nil {
-				return ir.PrimaryMain{}, unsupported(mainAST, "multiple semantic main declarations are not supported")
+				return nil, nil, unsupported(mainAST, "multiple semantic main declarations are not supported")
 			}
 			mainDeclaration = declaration
 		}
 	}
 	if mainDeclaration == nil {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main was not published as a primary-module function")
+		return nil, nil, unsupported(mainAST, "main was not published as a primary-module function")
 	}
 	var mainFunction *ir.Function
 	for i := range p.Functions {
@@ -81,21 +101,20 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 		}
 	}
 	if mainFunction == nil || len(mainFunction.Parameters) != 0 || mainFunction.Generic || mainFunction.Effect != ir.Effectful {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main must be an effectful, non-generic function with no parameters")
+		return nil, nil, unsupported(mainAST, "main must be an effectful, non-generic function with no parameters")
 	}
 	if mainAST.Type == nil || !mainAST.Type.InferredReturn || mainAST.Type.ReturnType != nil {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main result must be inferred with _")
+		return nil, nil, unsupported(mainAST, "main result must be inferred with _")
 	}
 	// A non-generic main with an inferred result has neither binders nor return selectors.
-	_, exported := module.TopLevelItems[0].(*ast.ExportFunctionDeclaration)
 	if exported != mainDeclaration.Exported || mainAST.LHS.ParameterTypes != nil || mainAST.LHS.BoundedTypeParameter != nil ||
 		!mainAST.Type.HasSideEffects || len(mainAST.Type.Parameters) != 0 ||
 		!nodeOriginMatches(p, mainAST, mainDeclaration.Origin) || !nodeOriginMatches(p, mainAST, mainFunction.Origin) {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main AST does not match the checked semantic function")
+		return nil, nil, unsupported(mainAST, "main AST does not match the checked semantic function")
 	}
 	body := mainFunction.StraightLine
 	if mainAST.Body == nil || mainAST.Body.Body == nil || body == nil {
-		return ir.PrimaryMain{}, unsupported(mainAST, "main requires a checked output call")
+		return nil, nil, unsupported(mainAST, "main requires a checked output call")
 	}
 	if body.Unsupported.Valid() {
 		// No plan exists for an out-of-range literal. Follow the failed site's
@@ -107,17 +126,14 @@ func LowerPrimaryMain(p ir.IndexedProgram, module *ast.Module) (ir.PrimaryMain, 
 				if lit := arg.IntegerLiteral; lit != nil && !lit.Applicability().Allows(arg.LiteralNegated, ir.StorageI64) {
 					span, owner := lit.Origin.Primary, mainFunction.Origin.Primary
 					if span.File == owner.File && span.Start >= owner.Start && span.End <= owner.End {
-						return ir.PrimaryMain{}, unsupportedAt(mainAST, span, integerRangeError)
+						return nil, nil, unsupportedAt(mainAST, span, integerRangeError)
 					}
 				}
 			}
 		}
-		return ir.PrimaryMain{}, unsupportedAt(mainAST, body.Unsupported, "main supports only direct output calls and immutable integer bindings")
+		return nil, nil, unsupportedAt(mainAST, body.Unsupported, "main supports only direct output calls and immutable integer bindings")
 	}
-	if err := checkMainSource(p, mainAST, body); err != nil {
-		return ir.PrimaryMain{}, err
-	}
-	return lowerMainOperations(mainAST, body)
+	return mainAST, body, nil
 }
 
 const integerRangeError = "integer literal does not fit internal.I64"
@@ -130,16 +146,21 @@ func lowerMainOperations(main *ast.FunctionDeclaration, body *ir.CheckedBody) (i
 			continue
 		}
 		arg := op.Plan.Arguments[0].Source
-		value := new(big.Int).SetBytes(arg.IntegerLiteral.Magnitude)
-		if arg.LiteralNegated {
-			value.Neg(value)
-		}
-		if !value.IsInt64() {
+		value, ok := signedI64(arg)
+		if !ok {
 			return ir.PrimaryMain{}, unsupportedAt(main, arg.IntegerLiteral.Origin.Primary, integerRangeError)
 		}
-		entry.Steps = append(entry.Steps, ir.MainStep{Operation: ir.PrintI64Line, Value: value.Int64()})
+		entry.Steps = append(entry.Steps, ir.MainStep{Operation: ir.PrintI64Line, Value: value})
 	}
 	return entry, nil
+}
+
+func signedI64(arg ir.CallArgument) (int64, bool) {
+	value := new(big.Int).SetBytes(arg.IntegerLiteral.Magnitude)
+	if arg.LiteralNegated {
+		value.Neg(value)
+	}
+	return value.Int64(), value.IsInt64()
 }
 
 func isOutputPlan(p ir.IndexedProgram, call ir.CallExpr, plan ir.ResolvedCallPlan) bool {
@@ -151,19 +172,23 @@ func isOutputPlan(p ir.IndexedProgram, call ir.CallExpr, plan ir.ResolvedCallPla
 	if arg.Adaptation != ir.AdaptLiteral || arg.Storage != ir.StorageI64 || !arg.Constructor.Valid() || arg.Source.IntegerLiteral == nil {
 		return false
 	}
-	fn, ok := p.Functions.Find(plan.Function)
+	return isOutputOwner(p, scope.Parent, call.Name, plan.Function)
+}
+
+func isOutputOwner(p ir.IndexedProgram, parent ir.ScopeID, name string, id ir.FunctionID) bool {
+	fn, ok := p.Functions.Find(id)
 	if !ok {
 		return false
 	}
 	for _, alias := range p.ImportAliases {
-		if alias.Scope != scope.Parent || alias.Source != ir.ImportAliasSourceProlog || alias.LocalName != call.Name {
+		if alias.Scope != parent || alias.Source != ir.ImportAliasSourceProlog || alias.LocalName != name {
 			continue
 		}
 		if alias.Declaration != fn.Declaration && !slices.Contains(alias.Overloads, fn.Declaration) {
 			return false
 		}
 		return slices.ContainsFunc(p.Intrinsics, func(body ir.IntrinsicCall) bool {
-			return body.Owner == plan.Function && body.Signature.IsPrintI64Line()
+			return body.Owner == id && body.Signature.IsPrintI64Line()
 		})
 	}
 	return false

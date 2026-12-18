@@ -1,0 +1,135 @@
+package compiler
+
+import (
+	"fmt"
+
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+// LowerExecutable schedules only complete checked bodies. Call table order is
+// immaterial: operations supply execution order and plans supply formal slots.
+func LowerExecutable(p ir.IndexedProgram, g *Graph) (ir.SSAProgram, error) {
+	if g == nil {
+		return ir.SSAProgram{}, fmt.Errorf("missing source graph")
+	}
+	if err := validateEmission(p); err != nil {
+		return ir.SSAProgram{}, err
+	}
+	return lowerExecutable(p, g, false)
+}
+
+// Both callers validate the snapshot. Only Compile owns a fresh graph and
+// snapshot that have never been exposed to mutation by a caller.
+func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, error) {
+	// Even checkedMain's diagnostics read AST positions. Don't use a caller's
+	// nodes for locations until they agree with the parsed sources.
+	if !fresh && !executableSourceMatches(p, g) {
+		return ir.SSAProgram{}, unsupported(nil, "source graph does not match the checked semantic snapshot")
+	}
+	module := g.Modules[g.target.PrimaryPath]
+	main, body, err := checkedMain(p, module, false)
+	if err != nil {
+		return ir.SSAProgram{}, err
+	}
+	// The selected output wrapper fixes the one supported semantic integer
+	// identity, including when a replacement prolog exports it under another name.
+	last := body.Operations[body.Result-1]
+	output, ok := outputFunction(p, last)
+	if !ok {
+		return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "expected an exported prolog function backed by internal.print_i64_line")
+	}
+	l := executableLowerer{
+		p: p, graph: g,
+		active:  make(map[ir.FunctionID]bool),
+		done:    make(map[ir.FunctionID]bool),
+		emitted: make(map[*ast.FunctionDeclaration]bool),
+		program: ir.SSAProgram{Entry: body.Owner, I64: output.Parameters[0].Type},
+	}
+	fn, _ := p.Functions.Find(body.Owner)
+	if err := l.function(fn, main); err != nil {
+		return ir.SSAProgram{}, err
+	}
+	if !l.coversPrimary(module) {
+		return ir.SSAProgram{}, unsupported(main, "other primary-module declarations are not emitted yet")
+	}
+	if err := ir.VerifySSA(l.program); err != nil {
+		return ir.SSAProgram{}, err
+	}
+	return l.program, nil
+}
+
+func outputFunction(p ir.IndexedProgram, op ir.BodyOperation) (ir.Function, bool) {
+	call, ok := p.Calls.Find(op.Call)
+	if !ok || call.Qualifier != "" || len(call.SelectorTypes) != 0 || len(call.Arguments) != 1 || call.Arguments[0].Name != "" || call.Arguments[0].Ordinal != nil {
+		return ir.Function{}, false
+	}
+	// Helpers with formals can have their own function scope. The prolog
+	// is attached to the caller's module, not that inner scope.
+	scope, _ := p.Scopes.Find(call.Scope)
+	module, _ := p.Scopes.Find(ir.ScopeID(scope.Module))
+	if !isOutputOwner(p, module.Parent, call.Name, op.Plan.Function) {
+		return ir.Function{}, false
+	}
+	return p.Functions.Find(op.Plan.Function)
+}
+
+type executableLowerer struct {
+	p            ir.IndexedProgram
+	graph        *Graph
+	active, done map[ir.FunctionID]bool
+	emitted      map[*ast.FunctionDeclaration]bool
+	program      ir.SSAProgram
+}
+
+type executableBlock struct {
+	ir.SSABlock
+	source      *ast.FunctionDeclaration
+	integer     ir.TypeID
+	next        ir.SSAValueID
+	definitions []ir.SSAValueID
+}
+
+func (b *executableBlock) value(at ir.Span) ir.SSAValue {
+	b.next++
+	return ir.SSAValue{ID: b.next, Type: b.integer, Origin: at}
+}
+
+func (b *executableBlock) constant(arg ir.CallArgument, at ir.Span) (ir.SSAValueID, error) {
+	n, ok := signedI64(arg)
+	if !ok {
+		return 0, unsupportedAt(b.source, arg.IntegerLiteral.Origin.Primary, integerRangeError)
+	}
+	v := b.value(at)
+	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstI64, Result: v, Integer: n, Origin: at})
+	return v.ID, nil
+}
+
+func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclaration) error {
+	body := fn.StraightLine
+	b := executableBlock{SSABlock: ir.SSABlock{ID: 1, Origin: fn.Origin.Primary}, source: node, integer: l.program.I64, definitions: make([]ir.SSAValueID, body.Result+1)}
+	l.active[fn.ID] = true
+	for range fn.Parameters {
+		b.Parameters = append(b.Parameters, b.value(b.Origin))
+	}
+	for i, op := range body.Operations {
+		var err error
+		switch {
+		case op.Integer != nil:
+			b.definitions[i+1], err = b.constant(*op.Integer, op.Origin)
+		case op.Call.Valid():
+			b.definitions[i+1], err = l.call(&b, op)
+		default:
+			b.definitions[i+1] = b.reference(op.Uses[0])
+		}
+		if err != nil {
+			return err
+		}
+	}
+	b.Return = ir.SSAReturn{Value: b.definitions[body.Result], Origin: body.Operations[body.Result-1].Origin}
+	l.program.Functions = append(l.program.Functions, ir.SSAFunction{ID: fn.ID, Effect: fn.Effect, Result: fn.Result, Origin: b.Origin, Blocks: []ir.SSABlock{b.SSABlock}})
+	delete(l.active, fn.ID)
+	l.done[fn.ID] = true
+	l.emitted[node] = true
+	return nil
+}
