@@ -43,8 +43,10 @@ func (p IndexedProgram) Valid() bool {
 		}
 		owners[call.Owner] = true
 	}
-	fileOwners := make(map[FileID]ModuleID)
+	fileOwners := make(map[FileID]ModuleID, len(p.SourceFiles))
+	paths := make(map[string]ModuleID, len(p.Modules))
 	for _, module := range p.Modules {
+		paths[module.ResolutionPath()] = module.ID
 		for _, file := range module.Files {
 			if owner, exists := fileOwners[file]; exists && owner != module.ID {
 				return false
@@ -52,15 +54,20 @@ func (p IndexedProgram) Valid() bool {
 			fileOwners[file] = module.ID
 		}
 	}
+	owns := func(module ModuleID, origin Origin) bool {
+		owner, found := fileOwners[origin.Primary.File]
+		return found && owner == module
+	}
 	if p.PrimaryModule.Valid() {
 		if _, ok := p.findModule(p.PrimaryModule); !ok {
 			return false
 		}
 	}
 	if len(p.SourceFiles) > 0 {
+		files := positions(p.SourceFiles, func(f SourceFile) FileID { return f.ID })
 		for _, module := range p.Modules {
 			for _, fileID := range module.Files {
-				file, ok := p.SourceFiles.Find(fileID)
+				file, ok := row(p.SourceFiles, files, fileID)
 				if !ok || file.Module.ModuleName != module.Name {
 					return false
 				}
@@ -74,14 +81,24 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
+	type moduleName struct {
+		module ModuleID
+		name   string
+	}
+	entries := make(map[moduleName]bool)
 	for _, scope := range p.Scopes {
 		if _, ok := p.findModule(scope.Module); !ok {
 			return false
 		}
-		if scope.Origin.Primary.File.Valid() && !moduleOwnsOrigin(p.Modules, scope.Module, scope.Origin) {
+		if scope.Origin.Primary.File.Valid() && !owns(scope.Module, scope.Origin) {
 			return false
 		}
 		if scope.Initial {
+			if scope.Kind == ScopeModule {
+				for _, entry := range scope.Entries {
+					entries[moduleName{scope.Module, entry.Name}] = true
+				}
+			}
 			parent, ok := p.findScope(scope.Parent)
 			if !ok || parent.Kind != ScopeProlog || parent.Module != scope.Module {
 				return false
@@ -104,19 +121,24 @@ func (p IndexedProgram) Valid() bool {
 			if importBinding.Target == module.ID {
 				return false
 			}
-			if !moduleOwnsOrigin(p.Modules, module.ID, importBinding.Origin) {
+			if !owns(module.ID, importBinding.Origin) {
 				return false
 			}
 			if _, ok := p.findModule(importBinding.Target); !ok {
 				return false
 			}
 			if importBinding.Path != "" {
-				resolved, ok := p.Modules.ResolveImport(module.ID, importBinding.Path, p.ModuleResolution)
-				if !ok || resolved != importBinding.Target {
+				var resolved ModuleID
+				for _, path := range p.ModuleResolution.Candidates(module.ResolutionPath(), importBinding.Path) {
+					if resolved = paths[path]; resolved.Valid() {
+						break
+					}
+				}
+				if resolved != importBinding.Target {
 					return false
 				}
 			}
-			if moduleImportCollides(p.Scopes, module.ID, importBinding.LocalName) {
+			if entries[moduleName{module.ID, importBinding.LocalName}] {
 				return false
 			}
 		}
@@ -131,7 +153,7 @@ func (p IndexedProgram) Valid() bool {
 		ref := reference.Reference
 		scope, scopeOK := p.findScope(ref.Scope)
 		typ, typeOK := p.findType(reference.Type)
-		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, ref.Origin) {
+		if !scopeOK || !typeOK || !owns(scope.Module, ref.Origin) {
 			return false
 		}
 		if reference.moduleAliasRHS() {
@@ -177,8 +199,8 @@ func (p IndexedProgram) Valid() bool {
 		expression, expressionOK := p.Expressions.Find(defaultValue.Expression)
 		scope, scopeOK := p.findScope(defaultValue.Scope)
 		if !expressionOK || !scopeOK || expression.Scope != defaultValue.Scope || expression.InsertedDefault != defaultValue.InsertedDefault ||
-			!moduleOwnsOrigin(p.Modules, scope.Module, defaultValue.Origin) ||
-			!moduleOwnsOrigin(p.Modules, scope.Module, expression.Origin) ||
+			!owns(scope.Module, defaultValue.Origin) ||
+			!owns(scope.Module, expression.Origin) ||
 			!defaultValue.Origin.Primary.contains(expression.Origin.Primary) {
 			return false
 		}
@@ -207,7 +229,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			scope, ok := p.findScope(owner.Scope)
-			if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, typ.Origin) {
+			if !ok || !owns(scope.Module, typ.Origin) {
 				return false
 			}
 			if genericNames[owner.ID] == nil {
@@ -268,13 +290,13 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		scope, ok := p.findScope(declaration.Scope)
-		if !ok || scope.Module != typ.HomeModule || !moduleOwnsOrigin(p.Modules, typ.HomeModule, typ.Origin) {
+		if !ok || scope.Module != typ.HomeModule || !owns(typ.HomeModule, typ.Origin) {
 			return false
 		}
 	}
 	for _, constructor := range p.Constructors {
 		typ, ok := p.findType(constructor.Type)
-		if !ok || typ.Kind != TypeNominal || !moduleOwnsOrigin(p.Modules, typ.HomeModule, constructor.Origin) {
+		if !ok || typ.Kind != TypeNominal || !owns(typ.HomeModule, constructor.Origin) {
 			return false
 		}
 	}
@@ -351,7 +373,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		declarationScope, ok := p.findScope(declaration.Scope)
-		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) || !moduleOwnsOrigin(p.Modules, declarationScope.Module, alias.Origin) {
+		if !ok || !owns(declarationScope.Module, declaration.Origin) || !owns(declarationScope.Module, alias.Origin) {
 			return false
 		}
 		for _, typ := range p.Types {
@@ -419,7 +441,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		declarationScope, ok := p.findScope(declaration.Scope)
-		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, function.Origin) {
+		if !ok || !owns(declarationScope.Module, function.Origin) {
 			return false
 		}
 		defaultScope := declarationScope.ID
@@ -668,7 +690,7 @@ func (p IndexedProgram) Valid() bool {
 				pathSpan := expression.ImportOrigin.Primary
 				memberSpan := expression.Origin.Primary
 				if expression.Qualifier != "" || expression.ImportBinding.Valid() || scope.Module == expression.ImportModule || !declarationOK || !ownerOK || !declaration.Exported || !declaration.hasSupportedValueTemplate() ||
-					resolved != expression.ImportModule || !resolvedOK || !expression.ImportOrigin.Valid() || !moduleOwnsOrigin(p.Modules, scope.Module, expression.ImportOrigin) ||
+					resolved != expression.ImportModule || !resolvedOK || !expression.ImportOrigin.Valid() || !owns(scope.Module, expression.ImportOrigin) ||
 					pathSpan.File != memberSpan.File || pathSpan.Start >= pathSpan.End || pathSpan.End >= memberSpan.Start || owner.Module != expression.ImportModule {
 					return false
 				}
@@ -677,7 +699,7 @@ func (p IndexedProgram) Valid() bool {
 				memberSpan := expression.Origin.Primary
 				binding, bindingOK := p.qualifiedImportBindingByID(expression.Scope, expression.ImportBinding)
 				if !expression.QualifierOrigin.Valid() || !expression.ImportModule.Valid() || !expression.ImportOrigin.Valid() ||
-					!moduleOwnsOrigin(p.Modules, scope.Module, expression.QualifierOrigin) || !moduleOwnsOrigin(p.Modules, scope.Module, expression.ImportOrigin) ||
+					!owns(scope.Module, expression.QualifierOrigin) || !owns(scope.Module, expression.ImportOrigin) ||
 					!scope.Origin.Primary.contains(qualifierSpan) || qualifierSpan.File != memberSpan.File ||
 					qualifierSpan.Start >= qualifierSpan.End || qualifierSpan.End+1 != memberSpan.Start ||
 					uint32(len(expression.Qualifier)) != qualifierSpan.End-qualifierSpan.Start ||
@@ -703,12 +725,12 @@ func (p IndexedProgram) Valid() bool {
 		declarationScope, ok := p.findScope(declaration.Scope)
 		// A foreign literal template needs the selective body-reference path,
 		// even if a named import would authorize a legacy reference.
-		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) ||
+		if !ok || !owns(declarationScope.Module, declaration.Origin) ||
 			(referenceScope.Module != declarationScope.Module && (declaration.hasSupportedValueTemplate() ||
 				!declaration.Exported || !moduleImports(p.Modules, referenceScope.Module, declarationScope.Module))) {
 			return false
 		}
-		if !moduleOwnsOrigin(p.Modules, referenceScope.Module, expression.Origin) {
+		if !owns(referenceScope.Module, expression.Origin) {
 			return false
 		}
 		if expression.Function.Valid() {
@@ -747,7 +769,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		scope, ok := p.findScope(call.Scope)
-		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, call.Origin) {
+		if !ok || !owns(scope.Module, call.Origin) {
 			return false
 		}
 		if call.Shorthand {
@@ -840,7 +862,7 @@ func (p IndexedProgram) Valid() bool {
 	}
 	for _, declaration := range p.Declarations {
 		scope, ok := p.findScope(declaration.Scope)
-		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, declaration.Origin) {
+		if !ok || !owns(scope.Module, declaration.Origin) {
 			return false
 		}
 		if c := declaration.EmptyConstructor; c != nil {
@@ -877,7 +899,7 @@ func (p IndexedProgram) Valid() bool {
 	}
 	for _, binding := range p.Bindings {
 		scope, ok := p.findScope(binding.Scope)
-		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, binding.Origin) {
+		if !ok || !owns(scope.Module, binding.Origin) {
 			return false
 		}
 		if _, ok := p.Expressions.Find(binding.Value); !ok {
@@ -1002,20 +1024,6 @@ func sameTypeIDs(left, right []TypeID) bool {
 func moduleOwnsOrigin(modules ModuleTable, moduleID ModuleID, origin Origin) bool {
 	module, ok := modules.Find(moduleID)
 	return ok && moduleHasFile(module.Files, origin.Primary.File)
-}
-
-func moduleImportCollides(scopes ScopeTable, module ModuleID, name string) bool {
-	for _, scope := range scopes {
-		if scope.Module != module || scope.Kind != ScopeModule || !scope.Initial {
-			continue
-		}
-		for _, entry := range scope.Entries {
-			if entry.Name == name {
-				return true
-			}
-		}
-	}
-	return false
 }
 
 func moduleImports(modules ModuleTable, source, target ModuleID) bool {

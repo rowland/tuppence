@@ -53,6 +53,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ir.Counts=ir.InventoryCounts{}
             inventoryVerify(t,p,m,256,256,1)
             if ir.Counts.Valid!=1 || ir.Counts.Builds!=2 {t.Fatal("inactive pass meter",ir.Counts)}
+            if c.Files!=0 || c.Modules!=0 {t.Errorf("raw ownership scan: %+v",c)}
             if c.Valid>m+1 {t.Errorf("unexpected whole-program validation beyond type batches: %d",c.Valid)}
             ir.Counts=ir.InventoryCounts{}
             ir.InventoryControl(p)
