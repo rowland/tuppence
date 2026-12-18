@@ -6,8 +6,12 @@
 - [x] [Bound provider setup scans](SEMANTIC_INDEXES.md#construction-follow-up)
   for signatures, simple value bodies and tuple result discovery. Guard total
   identity comparisons independently of the slope for additional call sites.
-- [ ] Profile specialized receiver-module searches and workloads with many
-  modules and distinct types before extending these bounds to them.
+- [x] [Bound ordinary module construction](SEMANTIC_INDEXES.md#module-inventory)
+  at fixed nominal and function inventory. Check prefix rollback in IR tests;
+  guard ownership, selectors, passes and position builds in `make test-call-work`.
+- [ ] Profile signature table copying, raw type searches and specialized
+  receiver-module lookups separately. Measure dependent batches and prolog
+  costs before extending the independent-inventory bounds to them.
 
 - [x] Publish ordered `Function.StraightLine` operations, use links and selected plans
   (`TestCheckedBodyPublication`, `tup/ir/testdata/snapshot/success/checked_body.txt`).

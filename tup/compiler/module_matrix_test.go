@@ -3,6 +3,7 @@ package compiler
 import (
 	"fmt"
 	"reflect"
+	"slices"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ir"
@@ -50,6 +51,12 @@ selective: fn(x: Word) Word { selected(x) }`
 			if !p.Valid() {
 				t.Fatal("invalid graph")
 			}
+			if tc.diamond != slices.ContainsFunc(p.Modules, func(m ir.Module) bool { return m.Name == "empty" }) {
+				t.Fatal("unexpected empty provider inventory")
+			}
+			if tc.core && (!p.Prolog.Enabled || len(p.Prolog.Modules) != 1 || p.Modules.ResolutionPath(p.Prolog.Modules[0]) != DefaultProlog) {
+				t.Fatal("missing embedded prolog", p.Prolog)
+			}
 			var id ir.FunctionID
 			for _, f := range p.Functions {
 				d, _ := p.Declarations.Find(f.Declaration)
@@ -58,7 +65,7 @@ selective: fn(x: Word) Word { selected(x) }`
 				if d.Name == "keep" && m.Name == "leaf" {
 					id = f.ID
 					typ, _ := p.Types.Find(f.Result)
-					if len(m.Files) != 2 || typ.HomeModule != m.ID || d.Origin.Primary.File != m.Files[1] || f.Parameters[0].Type != typ.ID {
+					if len(m.Files) != 2 || typ.HomeModule != m.ID || d.Origin.Primary.File != m.Files[1] || len(f.Parameters) != 1 || f.Parameters[0].Type != typ.ID {
 						t.Fatal("wrong owner")
 					}
 				}
@@ -108,6 +115,12 @@ keep: fn(x: Word) Word { x }`})
 	for _, f := range p.Functions {
 		d, _ := p.Declarations.Find(f.Declaration)
 		if d.Name == "keep" {
+			s, _ := p.Scopes.Find(d.Scope)
+			m, _ := p.Modules.Find(s.Module)
+			typ, _ := p.Types.Find(f.Result)
+			if m.Name != "other" || typ.HomeModule != m.ID || typ.Name != "Word" || len(f.Parameters) != 1 || f.Parameters[0].Type != typ.ID {
+				t.Fatal("wrong surviving signature", f)
+			}
 			return
 		}
 	}

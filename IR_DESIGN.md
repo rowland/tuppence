@@ -27,6 +27,27 @@ suffix; a nested winner joins the enclosing trial, not the published program.
 Only the outer winner installs declarations, signatures and scope entries.
 See [semantic indexing evidence and limits](SEMANTIC_INDEXES.md#handback-results).
 
+### Implemented: module construction
+
+Fresh inventories containing only independent nominal type batches (including
+empty batches) can share validation. Validate the base first. Each module adds
+only closed declaration/type/entry triples to its own empty initial scope;
+check IDs, ownership, names and import collisions at that boundary. No prior
+type or reference can depend on these additions. Validate the complete private
+union before publishing it. On any failure or ineligible inventory, use the
+original dependency walk and individual staged checks on the untouched base.
+In particular this optimization does not cover prolog injection, references,
+generated tuple constructors, defaults or partial table installers.
+
+The signature pass extends its private identity maps only from committed rows,
+removing speculative scope positions on rejection or a no-op. Previously
+selected functions in disjoint scopes need no selector reassignment. A prefix
+with preloaded functions, additional constructors or overlapping scopes takes
+the full family join; selector edits are private until the batch commits.
+Result constructors still install in scope and type order, without running a
+discarded validation after each scope. Public validation derives ownership,
+import paths and scope ancestry anew, independently of every construction view.
+
 ## 1. Recommendation
 
 Introduce a `tup/ir` package containing two related representations:

@@ -170,6 +170,66 @@ At 2,048, allocated bytes per Check rose from 34,819,584 to 35,469,424
 scans, not all loops or total compilation time. The fixtures keep module
 count and the type inventory bounded.
 
+### Module inventory
+
+`make test-call-work` now includes `python3 tools/module-work.py`. The flat
+fixture distributes 256 nominal types and 256 exported identity functions
+across providers. One app imports them and makes one local call, without core.
+Files and imports grow with providers. `BenchmarkInventory` separates Load,
+preloaded Check and a standalone Valid; `types` varies diversity in one
+provider, `joint` grows the three inventories together, and `uses` varies
+effectful calls at eight providers. From `tup/`:
+
+```sh
+go test ./compiler -run '^$' -bench '^BenchmarkInventory$' -benchmem -benchtime=1x -count=3
+```
+
+Preloaded Check, medians of three uninstrumented single iterations on
+linux/amd64, Go 1.24.7. Each pair is `444507b` then `3673cd3` production
+code. These are cumulative allocations, not live heap or CI time limits.
+
+| Providers | ms | Bytes | Allocations |
+|---:|---:|---:|---:|
+| 1 | 21.27 → 37.13 | 6,875,224 → 5,274,648 | 30,168 → 21,507 |
+| 8 | 39.64 → 26.70 | 16,338,528 → 6,877,584 | 73,041 → 22,912 |
+| 32 | 172.98 → 54.21 | 49,572,592 → 12,744,296 | 232,009 → 25,066 |
+| 64 | 667.02 → 82.44 | 97,119,608 → 21,086,392 | 461,400 → 27,137 |
+| 128 | 1,231.10 → 115.57 | 212,753,392 → 39,275,544 | 1,005,490 → 31,354 |
+| 256 | 4,149.51 → 119.37 | 520,977,432 → 79,991,544 | 2,381,089 → 38,321 |
+
+Small timings are noisy: the equivalent `types/256` case measured 35.05 →
+27.48 ms. At 256 providers standalone validation took 6.22 → 3.58 ms but
+allocated 1,161,776 → 1,254,216 bytes. No general speedup is implied.
+
+The baseline did 257 discarded validations and 257 type transactions.
+Removing only the former left 22,896,644 module and 8,520,321 source-file
+Find visits in validation. The independent nominal path now makes two full
+checks (base and union) and one additional body view: three query builds,
+only one with functions, superseding the earlier setup count. At 256 providers
+the two checks process 512 import edges and 514 ownership claims, with no raw
+module, source-file or scope Find visits inside them. Whole-Check declaration
+comparisons fell from 11,415,168 to zero. Selector grouping visits 258 pending
+functions instead of also revisiting 33,152 old rows. Position-map builds
+fell from 550 before signature phase reuse to 36; the phase itself processes
+2,060 rows. `python3 tools/module-work.py --mutate` deliberately fails by
+rebuilding signature state and validating once more per module.
+
+`TestIndependentNominalBoundaries` compares each prefix with the original
+installer. `TestModuleGraphs` checks real qualified and selective calls in
+chain and diamond graphs with a split provider, an empty module and an
+embedded-core control. A separate differential run compared 625 compiler
+checks against `444507b`: serialized exported snapshot fields, dumps, validity,
+diagnostic reports and errors matched after normalizing temporary and library
+roots and disregarding independent case order in a map-driven test.
+
+The pass budgets apply to the flat fixture, not dependent type batches,
+prolog injection, speculative local aliases or preloaded overload families.
+Raw TypeTable.Find work remains substantial: 99,720 → 99,464 visits for
+one provider with 256 types. Signature staging still copies accumulated
+tables, and import collection, origin discovery and result setup retain
+scans. Do not infer linear compilation: joint allocated bytes rose from 23,420,920 at
+128 to 79,934,312 at 256. The counters cover specific joins, not every loop.
+
 ### Execution log
 
 M2 `2c891b7` and M3 type preflight `ee348f4`, ordinary `4235303`, alias validation `3cb45be`, alias routes `e7aa550`, qualified `951a5f1` passed independent review. Ordinary review caught a cyclic-scope mismatch: now stop at first repeat, preserving earlier matches (regression red then green and re-reviewed). At all five sizes one indexed hit visits one function and a miss none. Tests compare positions, distances and complete resolution with raw scans, including permuted declaration order on both sides. Owned discovery separates a resolved owner/member bucket from the exact default declaration of a constructed type. Production phase integration follows in M4.
