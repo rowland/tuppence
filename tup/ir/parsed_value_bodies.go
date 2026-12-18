@@ -839,24 +839,23 @@ func (p *IndexedProgram) buildTupleBodyLiteralUnrestricted(scope Scope, literal 
 	return p.buildTupleBodyLiteralReference(scope, literal, resolved, constructor, id)
 }
 
-func (p IndexedProgram) functionInModuleScope(module ScopeID, name string) (Function, bool) {
-	for _, fn := range p.Functions {
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok || decl.Kind != DeclFunction || decl.Scope != module || decl.Name != name {
-			continue
-		}
-		return fn, true
-	}
-	return Function{}, false
-}
-
 func (p *IndexedProgram) reconcileParsedPositionalTupleBodies(parsed map[ModuleID]*ast.Module) {
 	if p == nil || len(parsed) == 0 {
 		return
 	}
-	indexByID := make(map[FunctionID]int, len(p.Functions))
+	// The fallback historically selected the first overload in table order,
+	// before checking its body. Do not skip ahead to a more convenient peer.
+	decls := positions(p.Declarations, func(d Declaration) DeclID { return d.ID })
+	first := make(map[scopedFunctionName]int, len(p.Functions))
 	for i := range p.Functions {
-		indexByID[p.Functions[i].ID] = i
+		d, ok := row(p.Declarations, decls, p.Functions[i].Declaration)
+		if !ok || d.Kind != DeclFunction {
+			continue
+		}
+		key := scopedFunctionName{d.Scope, d.Name}
+		if _, found := first[key]; !found {
+			first[key] = i
+		}
 	}
 	var missed []parsedPositionalTupleBody
 	for _, module := range p.Modules {
@@ -870,16 +869,16 @@ func (p *IndexedProgram) reconcileParsedPositionalTupleBodies(parsed map[ModuleI
 			if declaration == nil || exported || declaration.LHS == nil || declaration.LHS.Name == nil {
 				continue
 			}
-			irFn, ok := p.functionInModuleScope(rootScope, declaration.LHS.Name.Name)
-			if !ok || irFn.Generic || irFn.BodyTuple != nil || irFn.BodyReference.Valid() {
+			idx, ok := first[scopedFunctionName{rootScope, declaration.LHS.Name.Name}]
+			if !ok {
+				continue
+			}
+			irFn := &p.Functions[idx]
+			if irFn.Generic || irFn.BodyTuple != nil || irFn.BodyReference.Valid() {
 				continue
 			}
 			owner := parsedFunctionOriginNode(declaration, p.SourceFiles)
 			tuple, ok := parsedPositionalTupleBodyReference(declaration, owner, p.SourceFiles)
-			if !ok {
-				continue
-			}
-			idx, ok := indexByID[irFn.ID]
 			if !ok {
 				continue
 			}

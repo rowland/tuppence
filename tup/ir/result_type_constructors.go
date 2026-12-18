@@ -139,23 +139,35 @@ func (p *IndexedProgram) installAppliedConstructors() {
 	}
 }
 
-func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID) bool {
-	resultTypes := make(map[TypeID]bool)
-	for _, function := range p.Functions {
+// Group before installation: only generated functions are appended below.
+// Preserve scope iteration order when assigning shared anonymous owners.
+func (p IndexedProgram) anonymousResultsByScope(decls map[DeclID]int) map[ScopeID]map[TypeID]bool {
+	byScope := make(map[ScopeID]map[TypeID]bool)
+	for i := range p.Functions {
+		function := &p.Functions[i]
 		if function.GeneratedConstructor || !function.Result.Valid() {
 			continue
 		}
-		declaration, ok := p.Declarations.Find(function.Declaration)
-		if !ok || declaration.Scope != moduleScope {
+		declaration, ok := row(p.Declarations, decls, function.Declaration)
+		if !ok {
 			continue
+		}
+		resultTypes := byScope[declaration.Scope]
+		if resultTypes == nil {
+			resultTypes = make(map[TypeID]bool)
+			byScope[declaration.Scope] = resultTypes
 		}
 		resultTypes[function.Result] = true
 		if function.BodyTuple != nil {
 			if result, ok := p.Types.Find(function.Result); ok {
-				collectAnonymousTupleTypesInBody(*p, function.BodyTuple, result.Elements, resultTypes)
+				collectAnonymousTupleTypesInBody(p, function.BodyTuple, result.Elements, resultTypes)
 			}
 		}
 	}
+	return byScope
+}
+
+func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID, resultTypes map[TypeID]bool, decls map[DeclID]int) bool {
 	if len(resultTypes) == 0 {
 		return true
 	}
@@ -170,12 +182,14 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 			continue
 		}
 		ownerID := DeclID(typ.ID)
-		if _, ok := p.Declarations.Find(ownerID); !ok {
+		if _, ok := decls[ownerID]; !ok {
+			decls[ownerID] = len(p.Declarations)
 			p.Declarations = append(p.Declarations, Declaration{
 				ID: ownerID, Scope: moduleScope, Name: anonymousTypeOwnerName(typ), Kind: DeclType, Origin: typ.Origin,
 			})
 		}
 		p.addTupleConstructor(typ, ownerID, moduleScope, scopeIndex, nextDecl, nextFn)
+		decls[nextDecl] = len(p.Declarations) - 1
 		nextDecl++
 		nextFn++
 	}
@@ -201,11 +215,13 @@ func typTableIndex(types TypeTable, id TypeID) int {
 }
 
 func (p *IndexedProgram) installAnonymousResultConstructorsAndAttachBodies() {
+	decls := positions(p.Declarations, func(d Declaration) DeclID { return d.ID })
+	byScope := p.anonymousResultsByScope(decls)
 	for _, scope := range p.Scopes {
 		if scope.Kind != ScopeModule || !scope.Initial {
 			continue
 		}
-		_ = p.installAnonymousFunctionResultConstructors(scope.ID)
+		_ = p.installAnonymousFunctionResultConstructors(scope.ID, byScope[scope.ID], decls)
 	}
 	for i := range p.Functions {
 		p.attachReturnConstructor(&p.Functions[i])

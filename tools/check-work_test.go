@@ -11,9 +11,9 @@ import (
 )
 
 type workload struct {
-	name                         string
-	hidden, miss, grow, distinct bool
-	depth, peers                 int
+	name                                  string
+	hidden, miss, grow, distinct, private bool
+	depth, peers                          int
 }
 
 func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
@@ -34,6 +34,8 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	for i := range n {
 		if w.hidden {
 			fmt.Fprintf(&src, "other%d = fn(y: Word) Word {\ntake = fn(z: Word) Word { z }\ny\n}\n", i)
+		} else if w.private {
+			fmt.Fprintf(&src, "other%d = fn(y: Word) Word { y }\n", i)
 		} else {
 			fmt.Fprintf(&src, "other%d: fn(y: Word) Word { y }\n", i)
 		}
@@ -127,6 +129,11 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 			t.Fatalf("site %d: %+v -> %v want %v", i, call, ids, id)
 		}
 	}
+	// Private declarations also exercise the tuple reconciliation fallback.
+	// Charge inventory work even if adding uses leaves it unchanged.
+	if c.TupleComparisons > 8*want+64 {
+		t.Errorf("tuple discovery rescanned declarations: %d comparisons for %d functions", c.TupleComparisons, want)
+	}
 	if c.Builds != 3 || c.Nonempty != 2 || c.Setup != 2*(want-c.Installs) || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
 		t.Errorf("unexpected checker work: %+v", c)
 	}
@@ -150,7 +157,7 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 
 func TestProductionCheckWork(t *testing.T) {
 	for _, w := range []workload{
-		{name: "hit"}, {name: "miss", miss: true},
+		{name: "hit"}, {name: "private", private: true}, {name: "miss", miss: true},
 		{name: "hidden", hidden: true}, {name: "hiddenMiss", hidden: true, miss: true},
 		{name: "growth", grow: true}, {name: "distinct", grow: true, distinct: true},
 		{name: "depth", depth: 3}, {name: "peers", peers: 3},
@@ -159,6 +166,9 @@ func TestProductionCheckWork(t *testing.T) {
 			var base, single ir.CheckCounts
 			for _, n := range []int{0, 64, 256, 1024, 2048} {
 				a := w.check(t, n, 1)
+				if t.Failed() {
+					t.FailNow()
+				}
 				b := w.check(t, n, 9)
 				slope := ir.CheckCounts{Queries: b.Queries - a.Queries, Direct: b.Direct - a.Direct, Owned: b.Owned - a.Owned, Parents: b.Parents - a.Parents, Comparisons: b.Comparisons - a.Comparisons, Rows: b.Rows - a.Rows, Delta: b.Delta - a.Delta}
 				if n == 0 {

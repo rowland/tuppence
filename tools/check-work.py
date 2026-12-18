@@ -22,7 +22,7 @@ with tempfile.TemporaryDirectory() as tmp:
         overlay('ir/' + file, text.replace(anchor, anchor + '\n' + code))
 
     overlay('ir/check_work.go', '''package ir
-    type CheckCounts struct { Builds, Nonempty, Setup, Queries, Direct, Owned, Parents, Scan, Linear, Comparisons, Rows, Delta, Installs int }
+    type CheckCounts struct { Builds, Nonempty, Setup, Queries, Direct, Owned, Parents, Scan, Linear, Comparisons, TupleComparisons, Rows, Delta, Installs int }
     var Measured CheckCounts
     var Winners [][]FunctionID
     var collecting bool
@@ -33,6 +33,8 @@ with tempfile.TemporaryDirectory() as tmp:
     after('query.go', 'for _, f := range p.Functions {', 'Measured.Setup++')
     after('parsed_call_sites.go', 'prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)', 'collecting=true')
     after('program_build.go', 'program.publishCheckedBodies(pending, selected)', 'collecting=false')
+    after('program_build.go', 'program.lowerParsedPositionalTupleBodies(tupleBodies)', 'beforeTuples := Measured.Comparisons')
+    after('program_build.go', 'program.installAnonymousResultConstructorsAndAttachBodies()', 'Measured.TupleComparisons = Measured.Comparisons - beforeTuples')
     after('call_site_selectors.go', 'result := p.FindCallCandidatesWithResolution(call)', 'Winners=append(Winners,result.Functions)')
     after('declaration_table.go', 'for i := range t {', 'Measured.Comparisons++; if collecting {Measured.Linear++}')
     for table, row in [('Function','function'), ('Scope','scope'), ('Type','typ')]:
