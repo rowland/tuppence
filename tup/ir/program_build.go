@@ -147,6 +147,9 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			}
 		}
 	}
+	if program.installIndependentNominals(batches) {
+		return nil, batches, nil
+	}
 	installed := make(map[ModuleID]bool)
 	visiting := make(map[ModuleID]bool)
 	var install func(ModuleID) bool

@@ -142,7 +142,8 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	if c.Rows > 128*want+1024 {
 		t.Errorf("identity scans grew beyond budget: %d rows for %d functions", c.Rows, want)
 	}
-	if c.Builds != 3 || c.Nonempty != 2 || c.Setup != 2*(want-c.Installs) || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
+	// Validate the base and nominal union, then build one nonempty body view.
+	if c.Builds != 3 || c.Nonempty != 1 || c.Setup != want-c.Installs || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
 		t.Errorf("unexpected checker work: %+v", c)
 	}
 	if w.grow {
