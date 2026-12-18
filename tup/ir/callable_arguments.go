@@ -13,14 +13,14 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	onlyCallable := true
 	scan := p.callScan(head)
 	for _, fn := range p.Functions {
-		decl, ok := p.Declarations.Find(fn.Declaration)
+		decl, ok := p.findDeclaration(fn.Declaration)
 		if !ok || !scan.possible(decl) {
 			continue
 		}
 		if _, visible := p.callVisibilityForOwner(head, decl, scan.owner); !visible {
 			continue
 		}
-		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.Types.Find(param.Type); return t.Callable != nil }) {
+		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.findType(param.Type); return t.Callable != nil }) {
 			onlyCallable = false
 			continue
 		}
@@ -94,7 +94,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		if !mapCallArgumentSlots(call, fn.Parameters, func(a CallArgument, slot int) bool {
 			i := actual
 			actual++
-			typ, _ := p.Types.Find(fn.Parameters[slot].Type)
+			typ, _ := p.findType(fn.Parameters[slot].Type)
 			trailing := block != nil && i == len(args)-1
 			if typ.Callable == nil {
 				return !trailing && names[i] == ""
@@ -127,7 +127,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 				cb.Function = id
 			} else {
 				id := p.genericReference(call.Scope, names[i], typ.Callable)
-				def, ok := p.Functions.Find(id)
+				def, ok := p.findFunction(id)
 				if !ok {
 					return false
 				}
@@ -150,7 +150,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		if !slices.Contains(trial.FindCallCandidatesWithResolution(call).Functions, fn.ID) {
 			continue
 		}
-		decl, _ := p.Declarations.Find(fn.Declaration)
+		decl, _ := p.findDeclaration(fn.Declaration)
 		distance, _ := p.callVisibilityDistance(call, decl)
 		if distance > best {
 			continue

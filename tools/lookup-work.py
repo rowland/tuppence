@@ -21,6 +21,7 @@ with tempfile.TemporaryDirectory() as scratch:
 
     count("ir/function_lookup.go", "candidates:\n\tfor _, function := range p.Functions {", "Rows")
     count("ir/declaration_table.go", "for i := range t {", "Comparisons")
+    count("ir/query.go", "func (p IndexedProgram) Query() Query {", "Builds")
     overlay("ir/work.go", "package ir\ntype Work struct { Rows, Comparisons, Builds int }; var LookupWork Work\n")
     overlay("compiler/work_test.go", r'''package compiler
 import("testing"; "github.com/rowland/tuppence/tup/ir")
@@ -28,6 +29,9 @@ func TestLookupWork(t *testing.T) {
  for _, n := range []int{0,64,256,1024,2048} {
   p:=scaleCheck(t, unrelatedGraph(t,n))
   if len(p.Functions)!=n+2 || len(p.Calls)!=1 || !p.Valid(){ t.Fatal(n) }
+  ir.LookupWork=ir.Work{}
+  q:=p.Query()
+  if ir.LookupWork.Builds!=1 {t.Fatal(ir.LookupWork)}
   for _, name:=range []string{"take","missing"} {
    c:=p.Calls[0]; c.Name=name
    ir.LookupWork=ir.Work{}
@@ -36,6 +40,11 @@ func TestLookupWork(t *testing.T) {
    t.Logf("%d %s %+v",n,name,w)
    if (name=="take" && (len(ids)!=1 || ids[0]!=p.Functions[n].ID)) || (name=="missing" && len(ids)!=0){t.Fatal(ids)}
    if w.Rows!=n+2 || w.Comparisons<(n+2)*(n+3)/2 || w.Builds!=0 {t.Error("missing baseline work",w)}
+   ir.LookupWork=ir.Work{}
+   got:=q.FindCallCandidates(c)
+   w=ir.LookupWork
+   t.Logf("indexed %d %s %+v",n,name,w)
+   if len(got)!=len(ids) || len(got)>0 && got[0]!=ids[0] || w.Rows!=n+2 || w.Comparisons!=0 || w.Builds!=0 {t.Fatal(got,w)}
   }
  }
 }

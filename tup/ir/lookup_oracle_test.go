@@ -6,12 +6,38 @@ import (
 	"testing"
 )
 
+func TestQueryIdentity(t *testing.T) {
+	const high = 1<<31 + 1
+	p := IndexedProgram{Declarations: DeclarationTable{{ID: high, Name: "first"}, {ID: 3}, {ID: high, Name: "last"}}, Functions: FunctionTable{{ID: high, Declaration: 3}}, Calls: CallTable{{ID: high}}, Types: TypeTable{{ID: high}}, Modules: ModuleTable{{ID: high}}, Scopes: ScopeTable{{ID: high}}}
+	q := p.Query().program
+	d, ok := q.findDeclaration(high)
+	if !ok || d.Name != "first" || p.Valid() {
+		t.Fatal(d)
+	}
+	if _, ok := q.findDeclaration(0); ok {
+		t.Fatal("zero")
+	}
+	if _, ok := q.findDeclaration(2); ok {
+		t.Fatal("gap")
+	}
+	fn, _ := q.functionByDeclaration(3)
+	f, _ := q.findFunction(high)
+	c, _ := q.findCall(high)
+	m, _ := q.findModule(high)
+	s, _ := q.findScope(high)
+	v, _ := q.findType(high)
+	if fn.ID != high || f.ID != high || c.ID != high || m.ID != high || s.ID != high || v.ID != high {
+		t.Fatal("lost sparse identity")
+	}
+}
+
 // Keep the raw slice resolver as a control, including failures and ordering.
 func compareLookup(t *testing.T, slow IndexedProgram) {
 	t.Helper()
 	fast := slow
 	fast.Declarations = slices.Clone(slow.Declarations)
 	slices.Reverse(fast.Declarations)
+	fast = fast.Query().program
 	for _, c := range slow.Calls {
 		want, got := slow.FindCallCandidatesWithResolution(c), fast.FindCallCandidatesWithResolution(c)
 		ids := slow.FindCallCandidates(c)

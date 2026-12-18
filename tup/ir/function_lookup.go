@@ -15,11 +15,11 @@ type FunctionKey struct {
 
 // FunctionKey returns the overload key for a function declaration.
 func (p IndexedProgram) FunctionKey(id FunctionID) (FunctionKey, bool) {
-	function, ok := p.Functions.Find(id)
+	function, ok := p.findFunction(id)
 	if !ok {
 		return FunctionKey{}, false
 	}
-	declaration, ok := p.Declarations.Find(function.Declaration)
+	declaration, ok := p.findDeclaration(function.Declaration)
 	if !ok {
 		return FunctionKey{}, false
 	}
@@ -49,7 +49,7 @@ func (p IndexedProgram) FindCastFunctions(scope ScopeID, source TypeID, target T
 		if !function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != source || function.Result != target {
 			continue
 		}
-		declaration, ok := p.Declarations.Find(function.Declaration)
+		declaration, ok := p.findDeclaration(function.Declaration)
 		if ok && (declaration.Scope == scope || p.importAliasVisible(scope, declaration.ID)) {
 			matches = append(matches, function.ID)
 		}
@@ -130,7 +130,7 @@ func (p IndexedProgram) defaultIntegerOverloads(call CallExpr, matches []Functio
 	}
 	var exact, casts []FunctionID
 	for _, id := range matches {
-		fn, ok := p.Functions.Find(id)
+		fn, ok := p.findFunction(id)
 		if !ok || fn.Generic || fn.Any || fn.Storage.Valid() {
 			return matches
 		}
@@ -203,7 +203,7 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 	scan := p.callScan(call)
 candidates:
 	for _, function := range p.Functions {
-		declaration, ok := p.Declarations.Find(function.Declaration)
+		declaration, ok := p.findDeclaration(function.Declaration)
 		if !ok || !scan.possible(declaration) {
 			continue
 		}
@@ -264,7 +264,7 @@ candidates:
 			// A surviving operation without evidence is still unresolved, even
 			// when signature binding and the projected result are concrete.
 			candidate.Deferred = candidate.Deferred || len(operations) != len(function.Requirements)
-			if typ, ok := p.Types.Find(function.Result); ok && typ.Kind == TypeProjectionTerm && !projectedResult.Valid() {
+			if typ, ok := p.findType(function.Result); ok && typ.Kind == TypeProjectionTerm && !projectedResult.Valid() {
 				candidate.Deferred = true
 			}
 			result.GenericBindings = append(result.GenericBindings, candidate)
@@ -274,7 +274,7 @@ candidates:
 	if !call.Curry {
 		hasExactArity := false
 		for _, id := range result.Functions {
-			function, _ := p.Functions.Find(id)
+			function, _ := p.findFunction(id)
 			if !function.hasRest() && len(function.Parameters) == len(call.Arguments) {
 				hasExactArity = true
 				break
@@ -282,7 +282,7 @@ candidates:
 		}
 		if hasExactArity {
 			result.Functions = slices.DeleteFunc(result.Functions, func(id FunctionID) bool {
-				function, _ := p.Functions.Find(id)
+				function, _ := p.findFunction(id)
 				return !function.hasRest() && len(function.Parameters) != len(call.Arguments)
 			})
 		}
@@ -299,7 +299,7 @@ candidates:
 			byStorage := make(map[StorageKind][]FunctionID)
 			var storages []StorageKind
 			for _, id := range result.Functions {
-				function, _ := p.Functions.Find(id)
+				function, _ := p.findFunction(id)
 				storage := function.Parameters[0].Storage
 				if len(byStorage[storage]) == 0 {
 					storages = append(storages, storage)
@@ -330,7 +330,7 @@ func (p IndexedProgram) callArgumentsHaveNoGenericTypes(arguments []CallArgument
 }
 
 func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bool {
-	current, ok := p.Scopes.Find(scope)
+	current, ok := p.findScope(scope)
 	for ok {
 		for _, alias := range p.ImportAliases {
 			if alias.Scope != current.ID {
@@ -344,7 +344,7 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 		if !current.Parent.Valid() {
 			break
 		}
-		current, ok = p.Scopes.Find(current.Parent)
+		current, ok = p.findScope(current.Parent)
 	}
 	return false
 }
@@ -404,19 +404,19 @@ func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declar
 // once when scanning all functions in a full-core snapshot.
 func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declaration, owner TypeID) (int, bool) {
 	if call.Constructed.Valid() {
-		v, ok := p.Types.Find(call.Constructed)
+		v, ok := p.findType(call.Constructed)
 		return 0, ok && v.Application != nil && v.Application.Base == owner && v.DefaultConstructor == declaration.ID
 	}
 	if owner.Valid() {
-		typ, ok := p.Types.Find(owner)
+		typ, ok := p.findType(owner)
 		name := call.Name
 		if call.Qualifier == "" {
 			name = "new"
 		}
 		ownerDeclaration := typ.Declaration
 		if ok && !ownerDeclaration.Valid() && typ.DefaultConstructor.Valid() {
-			if generated, found := p.Declarations.Find(typ.DefaultConstructor); found {
-				if owner, exists := p.Declarations.Find(generated.OwnerType); exists && owner.Kind == DeclType {
+			if generated, found := p.findDeclaration(typ.DefaultConstructor); found {
+				if owner, exists := p.findDeclaration(generated.OwnerType); exists && owner.Kind == DeclType {
 					ownerDeclaration = owner.ID
 				}
 			}
@@ -433,8 +433,8 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 	if declaration.OwnerType.Valid() {
 		return 0, false
 	}
-	caller, callerOK := p.Scopes.Find(callScope)
-	declScope, declOK := p.Scopes.Find(declaration.Scope)
+	caller, callerOK := p.findScope(callScope)
+	declScope, declOK := p.findScope(declaration.Scope)
 	canonical := name == declaration.Name
 	if !callerOK || !declOK {
 		return 0, canonical && declaration.Scope == callScope
@@ -470,7 +470,7 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 				return 0, false
 			}
 		}
-		next, ok := p.Scopes.Find(caller.Parent)
+		next, ok := p.findScope(caller.Parent)
 		if !ok {
 			return 0, false
 		}
@@ -481,11 +481,11 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 // Non-callable bindings hide a prolog function. Nearer overload sets
 // participate in normal applicability and distance ranking.
 func (p IndexedProgram) shadowsProlog(scope, prolog ScopeID, name string) bool {
-	for current, ok := p.Scopes.Find(scope); ok && current.ID != prolog; current, ok = p.Scopes.Find(current.Parent) {
+	for current, ok := p.findScope(scope); ok && current.ID != prolog; current, ok = p.findScope(current.Parent) {
 		count, _, alias := p.lexicalNameBindings(current, name)
 		for _, entry := range current.Entries {
 			if entry.Name == name {
-				if decl, ok := p.Declarations.Find(entry.Declaration); ok && decl.Kind == DeclFunction {
+				if decl, ok := p.findDeclaration(entry.Declaration); ok && decl.Kind == DeclFunction {
 					count--
 				}
 			}
@@ -527,7 +527,7 @@ func (p IndexedProgram) qualifiedFunctionVisible(callScope ScopeID, qualifier st
 }
 
 func (p IndexedProgram) qualifiedDeclarationVisible(callScope ScopeID, qualifier string, declaration Declaration) bool {
-	declScope, ok := p.Scopes.Find(declaration.Scope)
+	declScope, ok := p.findScope(declaration.Scope)
 	if !ok || !declaration.Exported {
 		return false
 	}
@@ -544,11 +544,11 @@ func (p IndexedProgram) qualifiedImportTarget(callScope ScopeID, qualifier strin
 }
 
 func (p IndexedProgram) qualifiedImportBinding(callScope ScopeID, qualifier string) (ImportBinding, bool) {
-	caller, ok := p.Scopes.Find(callScope)
+	caller, ok := p.findScope(callScope)
 	if !ok {
 		return ImportBinding{}, false
 	}
-	module, ok := p.Modules.Find(caller.Module)
+	module, ok := p.findModule(caller.Module)
 	if !ok {
 		return ImportBinding{}, false
 	}
@@ -570,11 +570,11 @@ func (p IndexedProgram) qualifiedImportBinding(callScope ScopeID, qualifier stri
 }
 
 func (p IndexedProgram) qualifiedImportBindingByID(callScope ScopeID, id BindingID) (ImportBinding, bool) {
-	caller, ok := p.Scopes.Find(callScope)
+	caller, ok := p.findScope(callScope)
 	if !ok {
 		return ImportBinding{}, false
 	}
-	module, ok := p.Modules.Find(caller.Module)
+	module, ok := p.findModule(caller.Module)
 	if !ok {
 		return ImportBinding{}, false
 	}
@@ -587,7 +587,7 @@ func (p IndexedProgram) qualifiedImportBindingByID(callScope ScopeID, id Binding
 }
 
 func (p IndexedProgram) scopeModule(scopeID ScopeID) ModuleID {
-	scope, ok := p.Scopes.Find(scopeID)
+	scope, ok := p.findScope(scopeID)
 	if !ok {
 		return 0
 	}
@@ -602,7 +602,7 @@ func (p IndexedProgram) selectCandidateTier(candidates []FunctionID) []FunctionI
 	} {
 		var selected []FunctionID
 		for _, id := range candidates {
-			function, ok := p.Functions.Find(id)
+			function, ok := p.findFunction(id)
 			if ok && tier(function) {
 				selected = append(selected, id)
 			}
@@ -689,7 +689,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	}
 	// Validate the entire ancestry before resolving any binding.
 	seen := make(map[ScopeID]bool)
-	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+	for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
 		if seen[current.ID] {
 			return nil
 		}
@@ -697,7 +697,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	}
 	// A nearer binding shadows outer types even when it has the wrong kind.
 	seen = make(map[ScopeID]bool)
-	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+	for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
 		if seen[current.ID] {
 			return nil
 		}
@@ -721,13 +721,13 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 		hasType := false
 		for _, entry := range current.Entries {
 			if entry.Name == name {
-				decl, found := p.Declarations.Find(entry.Declaration)
+				decl, found := p.findDeclaration(entry.Declaration)
 				hasType = hasType || found && decl.Kind == DeclType
 			}
 		}
 		for _, alias := range p.ImportAliases {
 			if alias.Scope == current.ID && alias.LocalName == name {
-				decl, found := p.Declarations.Find(alias.Declaration)
+				decl, found := p.findDeclaration(alias.Declaration)
 				hasType = hasType || found && decl.Kind == DeclType
 			}
 		}
@@ -738,9 +738,9 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	}
 	if local := p.findFunctionScopedTypeDeclaration(scope, name); local.Valid() {
 		if alias, ok := p.Aliases.Find(local); ok {
-			decl, declOK := p.Declarations.Find(local)
-			owner, scopeOK := p.Scopes.Find(decl.Scope)
-			target, typeOK := p.Types.Find(alias.Target)
+			decl, declOK := p.findDeclaration(local)
+			owner, scopeOK := p.findScope(decl.Scope)
+			target, typeOK := p.findType(alias.Target)
 			if declOK && scopeOK && typeOK && target.Valid() && p.validLocalLiteralAlias(alias, decl, owner, target) {
 				return []TypeID{alias.Target}
 			}
@@ -751,7 +751,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 	var matches []TypeID
 	distance := 0
 	seen = make(map[ScopeID]bool)
-	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+	for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
 		if seen[current.ID] {
 			return nil
 		}
@@ -768,9 +768,9 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 			if !ok {
 				continue
 			}
-			decl, _ := p.Declarations.Find(entry.Declaration)
+			decl, _ := p.findDeclaration(entry.Declaration)
 			_, imported := p.moduleImportAliasRHS(alias, decl)
-			target, targetOK := p.Types.Find(alias.Target)
+			target, targetOK := p.findType(alias.Target)
 			if !targetOK || !target.Valid() || !p.validModuleLiteralAlias(alias, decl, current, target) {
 				return nil
 			}
@@ -793,7 +793,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 		if typ.Kind != TypeNominal || typ.Name != name || !typ.Declaration.Valid() {
 			continue
 		}
-		declaration, ok := p.Declarations.Find(typ.Declaration)
+		declaration, ok := p.findDeclaration(typ.Declaration)
 		if !ok {
 			continue
 		}
@@ -830,22 +830,22 @@ func (p IndexedProgram) syntheticTupleTypeFromScopeName(scope ScopeID, name stri
 		if decl.Kind != DeclType || decl.Name != name {
 			continue
 		}
-		declScope, ok := p.Scopes.Find(decl.Scope)
+		declScope, ok := p.findScope(decl.Scope)
 		if !ok || declScope.Module != module || !declScope.Initial {
 			continue
 		}
-		typ, ok := p.Types.Find(TypeID(decl.ID))
+		typ, ok := p.findType(TypeID(decl.ID))
 		return typ.ID, ok && typ.Kind == TypeTuple
 	}
 	return 0, false
 }
 
 func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
-	typ, ok := p.Types.Find(typeID)
+	typ, ok := p.findType(typeID)
 	if !ok {
 		return true
 	}
-	if _, ok := p.Declarations.Find(typ.Declaration); !ok {
+	if _, ok := p.findDeclaration(typ.Declaration); !ok {
 		return false
 	}
 	if typ.Kind == TypeNominal && typ.Name != "" {
@@ -853,7 +853,7 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 		if resolvedOK && resolved == typeID {
 			return true
 		}
-		for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+		for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
 			moduleScope := current.Kind == ScopeModule && current.Initial
 			if !moduleScope && current.Kind != ScopeFunction {
 				continue
@@ -873,7 +873,7 @@ func (p IndexedProgram) typeVisible(scope ScopeID, typeID TypeID) bool {
 					if resolved, ok := p.ResolveTypeName(scope, entry.Name); !ok || resolved != typeID {
 						continue
 					}
-					declaration, ok := p.Declarations.Find(entry.Declaration)
+					declaration, ok := p.findDeclaration(entry.Declaration)
 					if !ok || !p.validModuleLiteralAlias(alias, declaration, current, typ) {
 						continue
 					}

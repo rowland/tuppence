@@ -61,6 +61,7 @@ func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleSco
 
 // Isolate the tables that on-demand storage constructors append to.
 func (p IndexedProgram) constructorProbe() IndexedProgram {
+	p.index = nil // growing probes cannot borrow stable positions
 	p.Functions = slices.Clip(p.Functions)
 	p.Declarations = slices.Clip(p.Declarations)
 	p.Scopes = slices.Clone(p.Scopes)

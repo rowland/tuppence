@@ -5,6 +5,7 @@ import "slices"
 // IndexedProgram is the first semantic snapshot: source identities have been
 // collected into validated lexical tables, with limited direct reference lowering.
 type IndexedProgram struct {
+	index            *queryIndex // private phase copies only; never published
 	Modules          ModuleTable
 	SourceFiles      SourceFileTable
 	PrimaryModule    ModuleID
@@ -32,6 +33,7 @@ func (p IndexedProgram) Valid() bool {
 	if !p.Modules.Valid() || !p.SourceFiles.Valid() || !p.Prolog.Valid() || !p.ModuleResolution.Valid() || !p.Types.Valid() || !p.Constructors.Valid() || !p.Scopes.Valid() || !p.Declarations.Valid() || !p.Bindings.Valid() || !p.Functions.Valid() || !p.Aliases.Valid() || !p.Expressions.Valid() || !p.Defaults.Valid() || !p.Calls.Valid() || !p.ImportAliases.Valid() {
 		return false
 	}
+	p = p.Query().program
 	owners := make(map[FunctionID]bool)
 	for _, call := range p.Intrinsics {
 		if owners[call.Owner] || !p.validIntrinsic(call) {
@@ -49,7 +51,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 	}
 	if p.PrimaryModule.Valid() {
-		if _, ok := p.Modules.Find(p.PrimaryModule); !ok {
+		if _, ok := p.findModule(p.PrimaryModule); !ok {
 			return false
 		}
 	}
@@ -65,26 +67,26 @@ func (p IndexedProgram) Valid() bool {
 	}
 	if p.Prolog.Enabled {
 		for _, moduleID := range p.Prolog.Modules {
-			if _, ok := p.Modules.Find(moduleID); !ok {
+			if _, ok := p.findModule(moduleID); !ok {
 				return false
 			}
 		}
 	}
 	for _, scope := range p.Scopes {
-		if _, ok := p.Modules.Find(scope.Module); !ok {
+		if _, ok := p.findModule(scope.Module); !ok {
 			return false
 		}
 		if scope.Origin.Primary.File.Valid() && !moduleOwnsOrigin(p.Modules, scope.Module, scope.Origin) {
 			return false
 		}
 		if scope.Initial {
-			parent, ok := p.Scopes.Find(scope.Parent)
+			parent, ok := p.findScope(scope.Parent)
 			if !ok || parent.Kind != ScopeProlog || parent.Module != scope.Module {
 				return false
 			}
 		}
 		if scope.Parent.Valid() {
-			parent, ok := p.Scopes.Find(scope.Parent)
+			parent, ok := p.findScope(scope.Parent)
 			if !ok || parent.Module != scope.Module {
 				return false
 			}
@@ -103,7 +105,7 @@ func (p IndexedProgram) Valid() bool {
 			if !moduleOwnsOrigin(p.Modules, module.ID, importBinding.Origin) {
 				return false
 			}
-			if _, ok := p.Modules.Find(importBinding.Target); !ok {
+			if _, ok := p.findModule(importBinding.Target); !ok {
 				return false
 			}
 			if importBinding.Path != "" {
@@ -125,8 +127,8 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		ref := reference.Reference
-		scope, scopeOK := p.Scopes.Find(ref.Scope)
-		typ, typeOK := p.Types.Find(reference.Type)
+		scope, scopeOK := p.findScope(ref.Scope)
+		typ, typeOK := p.findType(reference.Type)
 		if !scopeOK || !typeOK || !moduleOwnsOrigin(p.Modules, scope.Module, ref.Origin) {
 			return false
 		}
@@ -136,7 +138,7 @@ func (p IndexedProgram) Valid() bool {
 			case ScopeFunction:
 				owned = p.ownsLocalAliasRHS(reference)
 			case ScopeModule:
-				if decl, ok := p.Declarations.Find(DeclID(ref.ID)); ok {
+				if decl, ok := p.findDeclaration(DeclID(ref.ID)); ok {
 					if alias, ok := p.Aliases.Find(decl.ID); ok {
 						_, owned = p.moduleImportAliasRHS(alias, decl)
 					}
@@ -146,7 +148,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 		} else if typ.Kind == TypeGenericParameter {
-			owner, ok := p.Declarations.Find(reference.GenericDeclaration)
+			owner, ok := p.findDeclaration(reference.GenericDeclaration)
 			if !ok || typ.Declaration != owner.ID || owner.Scope != scope.ID || typ.Name != ref.Name ||
 				!owner.Origin.Primary.contains(ref.Origin.Primary) {
 				return false
@@ -160,7 +162,7 @@ func (p IndexedProgram) Valid() bool {
 			moduleAliasRHS := false
 			if scope.Kind == ScopeModule {
 				if alias, ok := p.Aliases.Find(DeclID(ref.ID)); ok && alias.Origin.Primary == ref.Origin.Primary {
-					decl, found := p.Declarations.Find(alias.Declaration)
+					decl, found := p.findDeclaration(alias.Declaration)
 					moduleAliasRHS = found && p.validModuleLiteralAlias(alias, decl, scope, typ)
 				}
 			}
@@ -171,7 +173,7 @@ func (p IndexedProgram) Valid() bool {
 	}
 	for _, defaultValue := range p.Defaults {
 		expression, expressionOK := p.Expressions.Find(defaultValue.Expression)
-		scope, scopeOK := p.Scopes.Find(defaultValue.Scope)
+		scope, scopeOK := p.findScope(defaultValue.Scope)
 		if !expressionOK || !scopeOK || expression.Scope != defaultValue.Scope || expression.InsertedDefault != defaultValue.InsertedDefault ||
 			!moduleOwnsOrigin(p.Modules, scope.Module, defaultValue.Origin) ||
 			!moduleOwnsOrigin(p.Modules, scope.Module, expression.Origin) ||
@@ -198,11 +200,11 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		if typ.Kind == TypeGenericParameter {
-			owner, ok := p.Declarations.Find(typ.Declaration)
+			owner, ok := p.findDeclaration(typ.Declaration)
 			if !ok || owner.Kind != DeclFunction && owner.Kind != DeclType {
 				return false
 			}
-			scope, ok := p.Scopes.Find(owner.Scope)
+			scope, ok := p.findScope(owner.Scope)
 			if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, typ.Origin) {
 				return false
 			}
@@ -229,7 +231,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		if typ.Kind == TypeArray || typ.Kind == TypeNilable {
-			if element, ok := p.Types.Find(typ.Element); !ok || element.Kind == TypeProjectionTerm {
+			if element, ok := p.findType(typ.Element); !ok || element.Kind == TypeProjectionTerm {
 				return false
 			}
 			continue
@@ -250,7 +252,7 @@ func (p IndexedProgram) Valid() bool {
 				}
 			}
 			for _, element := range typ.Elements {
-				if member, ok := p.Types.Find(element); !ok || member.Kind == TypeProjectionTerm {
+				if member, ok := p.findType(element); !ok || member.Kind == TypeProjectionTerm {
 					return false
 				}
 			}
@@ -259,17 +261,17 @@ func (p IndexedProgram) Valid() bool {
 		if typ.Kind == TypeAny || typ.Kind == TypeCallable {
 			continue // Structural types without a declaration.
 		}
-		declaration, ok := p.Declarations.Find(typ.Declaration)
+		declaration, ok := p.findDeclaration(typ.Declaration)
 		if !ok || declaration.Kind != DeclType {
 			return false
 		}
-		scope, ok := p.Scopes.Find(declaration.Scope)
+		scope, ok := p.findScope(declaration.Scope)
 		if !ok || scope.Module != typ.HomeModule || !moduleOwnsOrigin(p.Modules, typ.HomeModule, typ.Origin) {
 			return false
 		}
 	}
 	for _, constructor := range p.Constructors {
-		typ, ok := p.Types.Find(constructor.Type)
+		typ, ok := p.findType(constructor.Type)
 		if !ok || typ.Kind != TypeNominal || !moduleOwnsOrigin(p.Modules, typ.HomeModule, constructor.Origin) {
 			return false
 		}
@@ -289,7 +291,7 @@ func (p IndexedProgram) Valid() bool {
 		if !typ.DefaultConstructor.Valid() {
 			continue
 		}
-		declaration, ok := p.Declarations.Find(typ.DefaultConstructor)
+		declaration, ok := p.findDeclaration(typ.DefaultConstructor)
 		typeDeclaration, typeOK := p.typeDeclaration(typ)
 		if !ok || !typeOK || declaration.Kind != DeclFunction || declaration.OwnerType != typeDeclaration.ID || !expectedGeneratedConstructorName(p, typ, declaration) {
 			return false
@@ -342,11 +344,11 @@ func (p IndexedProgram) Valid() bool {
 	}
 	aliasDependencies := make(map[DeclID]DeclID)
 	for _, alias := range p.Aliases {
-		declaration, ok := p.Declarations.Find(alias.Declaration)
+		declaration, ok := p.findDeclaration(alias.Declaration)
 		if !ok || declaration.Kind != DeclType {
 			return false
 		}
-		declarationScope, ok := p.Scopes.Find(declaration.Scope)
+		declarationScope, ok := p.findScope(declaration.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) || !moduleOwnsOrigin(p.Modules, declarationScope.Module, alias.Origin) {
 			return false
 		}
@@ -355,7 +357,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 		}
-		target, ok := p.Types.Find(alias.Target)
+		target, ok := p.findType(alias.Target)
 		if !ok || target.Kind == TypeProjectionTerm {
 			return false
 		}
@@ -395,7 +397,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 			continue
 		}
-		targetDeclaration, ok := p.Declarations.Find(target.Declaration)
+		targetDeclaration, ok := p.findDeclaration(target.Declaration)
 		if (!ok || (declarationScope.Module != target.HomeModule && (!targetDeclaration.Exported || !moduleImports(p.Modules, declarationScope.Module, target.HomeModule)))) && !p.validModuleLiteralAlias(alias, declaration, declarationScope, target) {
 			return false
 		}
@@ -410,17 +412,17 @@ func (p IndexedProgram) Valid() bool {
 	groups := make(map[overloadGroup][]int)
 	bodyReferences := make(map[ExprID]bool)
 	for i, function := range p.Functions {
-		declaration, ok := p.Declarations.Find(function.Declaration)
+		declaration, ok := p.findDeclaration(function.Declaration)
 		if !ok || declaration.Kind != DeclFunction {
 			return false
 		}
-		declarationScope, ok := p.Scopes.Find(declaration.Scope)
+		declarationScope, ok := p.findScope(declaration.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, function.Origin) {
 			return false
 		}
 		defaultScope := declarationScope.ID
 		if function.GeneratedConstructor {
-			typ, typeOK := p.Types.Find(function.Result)
+			typ, typeOK := p.findType(function.Result)
 			owner, ownerOK := p.typeDeclaration(typ)
 			if !typeOK || !ownerOK {
 				return false
@@ -437,7 +439,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 		if id := function.BodyReference; id.Valid() {
 			expr, found := p.Expressions.Find(id)
-			scope, scoped := p.Scopes.Find(expr.Scope)
+			scope, scoped := p.findScope(expr.Scope)
 			owner, span := declaration.Origin.Primary, expr.Origin.Primary
 			if bodyReferences[id] || !found || expr.Name == "" || !scoped || function.Generic || !declarationScope.Initial ||
 				scope.Function != function.ID || len(scope.Entries) != 0 ||
@@ -450,7 +452,7 @@ func (p IndexedProgram) Valid() bool {
 			if function.BodyReference.Valid() || function.Generic || !declarationScope.Initial {
 				return false
 			}
-			result, resultOK := p.Types.Find(function.Result)
+			result, resultOK := p.findType(function.Result)
 			if !resultOK || result.Kind != TypeTuple || len(result.Elements) != len(function.BodyTuple.Members) {
 				return false
 			}
@@ -475,7 +477,7 @@ func (p IndexedProgram) Valid() bool {
 					return false
 				}
 				bodyScope, bodyScopeOK := p.functionBodyScope(function.ID)
-				call, callOK := p.Calls.Find(function.BodyCall)
+				call, callOK := p.findCall(function.BodyCall)
 				if !bodyScopeOK || !callOK || call.Scope != bodyScope || bodyReferences[function.BodyCall] {
 					return false
 				}
@@ -517,7 +519,7 @@ func (p IndexedProgram) Valid() bool {
 				seenParameterNames[parameter.Name] = struct{}{}
 			}
 			if parameter.Rest {
-				pack, ok := p.Types.Find(parameter.RestArray)
+				pack, ok := p.findType(parameter.RestArray)
 				if !ok || pack.Kind != TypeArray || pack.FixedLength || pack.Element != parameter.Type {
 					return false
 				}
@@ -631,11 +633,11 @@ func (p IndexedProgram) Valid() bool {
 			if !ok {
 				return false
 			}
-			declaration, ok := p.Declarations.Find(constructor.Declaration)
+			declaration, ok := p.findDeclaration(constructor.Declaration)
 			if !ok {
 				return false
 			}
-			typ, ok := p.Types.Find(expression.ResolvedType)
+			typ, ok := p.findType(expression.ResolvedType)
 			if !ok || declaration.Name != "new" || !p.literalConstructorOwnsResolvedType(declaration, typ) {
 				return false
 			}
@@ -656,10 +658,10 @@ func (p IndexedProgram) Valid() bool {
 			continue
 		}
 		if expression.Name != "" {
-			scope, _ := p.Scopes.Find(expression.Scope)
+			scope, _ := p.findScope(expression.Scope)
 			if expression.ImportPath != "" {
-				declaration, declarationOK := p.Declarations.Find(expression.Declaration)
-				owner, ownerOK := p.Scopes.Find(declaration.Scope)
+				declaration, declarationOK := p.findDeclaration(expression.Declaration)
+				owner, ownerOK := p.findScope(declaration.Scope)
 				resolved, resolvedOK := p.Modules.ResolveImport(scope.Module, expression.ImportPath, p.ModuleResolution)
 				pathSpan := expression.ImportOrigin.Primary
 				memberSpan := expression.Origin.Primary
@@ -688,15 +690,15 @@ func (p IndexedProgram) Valid() bool {
 			}
 			continue
 		}
-		declaration, ok := p.Declarations.Find(expression.Declaration)
+		declaration, ok := p.findDeclaration(expression.Declaration)
 		if !ok || declaration.Kind == DeclType {
 			return false
 		}
-		referenceScope, ok := p.Scopes.Find(expression.Scope)
+		referenceScope, ok := p.findScope(expression.Scope)
 		if !ok {
 			return false
 		}
-		declarationScope, ok := p.Scopes.Find(declaration.Scope)
+		declarationScope, ok := p.findScope(declaration.Scope)
 		// A foreign literal template needs the selective body-reference path,
 		// even if a named import would authorize a legacy reference.
 		if !ok || !moduleOwnsOrigin(p.Modules, declarationScope.Module, declaration.Origin) ||
@@ -708,7 +710,7 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		if expression.Function.Valid() {
-			function, ok := p.Functions.Find(expression.Function)
+			function, ok := p.findFunction(expression.Function)
 			if !ok || function.Declaration != expression.Declaration || declaration.Kind != DeclFunction {
 				return false
 			}
@@ -718,13 +720,13 @@ func (p IndexedProgram) Valid() bool {
 	for index, call := range p.Calls {
 		availableResults[call.ID] = index
 		if len(call.LocalTemplates) > 0 {
-			fn, found := p.Functions.Find(p.templateFunction(call.Origin.Primary))
+			fn, found := p.findFunction(p.templateFunction(call.Origin.Primary))
 			if !found || !fn.Origin.Primary.contains(call.Origin.Primary) {
 				return false
 			}
 			scope, ok := p.functionBodyScope(fn.ID)
 			if !ok {
-				d, _ := p.Declarations.Find(fn.Declaration)
+				d, _ := p.findDeclaration(fn.Declaration)
 				scope = d.Scope
 			}
 			if scope != call.Scope {
@@ -737,12 +739,12 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		if call.SelectorRest > 0 && call.SelectorRest < len(call.SelectorTypes) {
-			tail, ok := p.Types.Find(call.SelectorTypes[call.SelectorRest])
+			tail, ok := p.findType(call.SelectorTypes[call.SelectorRest])
 			if !ok || tail.Callable == nil {
 				return false
 			}
 		}
-		scope, ok := p.Scopes.Find(call.Scope)
+		scope, ok := p.findScope(call.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, call.Origin) {
 			return false
 		}
@@ -753,7 +755,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 		var genericOwner DeclID
 		if call.Constructed.Valid() {
-			v, ok := p.Types.Find(call.Constructed)
+			v, ok := p.findType(call.Constructed)
 			if !ok || v.Application == nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.SelectorTypes) > 0 || call.Callee.Valid() || call.Curry || call.Qualifier != "" || v.Application.Base != p.callConstructorType(call) || !v.DefaultConstructor.Valid() {
 				return false
 			}
@@ -773,18 +775,18 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		if call.DeferredOwner.Valid() {
-			fn, found := p.Functions.Find(call.DeferredOwner)
+			fn, found := p.findFunction(call.DeferredOwner)
 			if !found || !fn.Generic || len(call.SelectorTypes) != 1 {
 				return false
 			}
 			genericOwner = fn.Declaration
-			term, found := p.Types.Find(call.SelectorTypes[0])
+			term, found := p.findType(call.SelectorTypes[0])
 			if !found || term.Kind != TypeGenericParameter || term.Declaration != genericOwner {
 				return false
 			}
 		}
 		if call.Callee.Valid() {
-			if _, ok := p.Calls.Find(call.Callee); !ok {
+			if _, ok := p.findCall(call.Callee); !ok {
 				return false
 			}
 		}
@@ -835,7 +837,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 	}
 	for _, declaration := range p.Declarations {
-		scope, ok := p.Scopes.Find(declaration.Scope)
+		scope, ok := p.findScope(declaration.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, declaration.Origin) {
 			return false
 		}
@@ -852,7 +854,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 		if declaration.OwnerType.Valid() {
-			owner, ok := p.Declarations.Find(declaration.OwnerType)
+			owner, ok := p.findDeclaration(declaration.OwnerType)
 			if !ok || owner.Kind != DeclType || owner.Scope != declaration.Scope {
 				return false
 			}
@@ -861,7 +863,7 @@ func (p IndexedProgram) Valid() bool {
 	for _, scope := range p.Scopes {
 		seenNames := make(map[string]DeclKind, len(scope.Entries))
 		for _, entry := range scope.Entries {
-			declaration, ok := p.Declarations.Find(entry.Declaration)
+			declaration, ok := p.findDeclaration(entry.Declaration)
 			if !ok || declaration.Scope != scope.ID || declaration.Name != entry.Name {
 				return false
 			}
@@ -872,7 +874,7 @@ func (p IndexedProgram) Valid() bool {
 		}
 	}
 	for _, binding := range p.Bindings {
-		scope, ok := p.Scopes.Find(binding.Scope)
+		scope, ok := p.findScope(binding.Scope)
 		if !ok || !moduleOwnsOrigin(p.Modules, scope.Module, binding.Origin) {
 			return false
 		}
@@ -896,9 +898,9 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		if diagnostic.CanonicalModule.Valid() {
-			module, ok := p.Modules.Find(diagnostic.CanonicalModule)
-			declaration, declarationOK := p.Declarations.Find(diagnostic.CanonicalDeclaration)
-			declarationScope, scopeOK := p.Scopes.Find(declaration.Scope)
+			module, ok := p.findModule(diagnostic.CanonicalModule)
+			declaration, declarationOK := p.findDeclaration(diagnostic.CanonicalDeclaration)
+			declarationScope, scopeOK := p.findScope(declaration.Scope)
 			if !ok || !declarationOK || !scopeOK || declarationScope.Module != module.ID {
 				return false
 			}
@@ -915,7 +917,7 @@ func (p IndexedProgram) validTypeForGenericOwner(id TypeID, owner DeclID, seen m
 		return true
 	}
 	seen[id] = true
-	typ, ok := p.Types.Find(id)
+	typ, ok := p.findType(id)
 	if !ok {
 		return allowOpaque
 	}
@@ -956,6 +958,9 @@ func sameParameterTypes(left, right []FunctionParameter) bool {
 }
 
 func (p IndexedProgram) functionByDeclaration(id DeclID) (Function, bool) {
+	if p.index != nil {
+		return row(p.Functions, p.index.byDeclaration, id)
+	}
 	for _, function := range p.Functions {
 		if function.Declaration == id {
 			return function, true
@@ -969,7 +974,7 @@ func (p IndexedProgram) typeDeclaration(typ Type) (Declaration, bool) {
 	if !declarationID.Valid() && (typ.Kind == TypeTuple || typ.Kind == TypeArray || typ.Kind == TypeUnion) {
 		declarationID = DeclID(typ.ID)
 	}
-	declaration, ok := p.Declarations.Find(declarationID)
+	declaration, ok := p.findDeclaration(declarationID)
 	return declaration, ok && declaration.Kind == DeclType
 }
 
@@ -1044,7 +1049,7 @@ func (p IndexedProgram) validateTupleBodyNestedCall(function Function, slotType 
 		return false
 	}
 	bodyScope, bodyScopeOK := p.functionBodyScope(function.ID)
-	call, callOK := p.Calls.Find(body.NestedCall[source])
+	call, callOK := p.findCall(body.NestedCall[source])
 	if !bodyScopeOK || !callOK || call.Scope != bodyScope || bodyReferences[body.NestedCall[source]] {
 		return false
 	}
@@ -1082,7 +1087,7 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 			return false
 		}
 		if body.Nested != nil && body.Nested[source] != nil {
-			slotType, ok := p.Types.Find(slot)
+			slotType, ok := p.findType(slot)
 			if !ok || slotType.Kind != TypeTuple {
 				return false
 			}
@@ -1112,7 +1117,7 @@ func (p IndexedProgram) validateTupleBody(function Function, owner Span, body *T
 			return false
 		}
 		expr, found := p.Expressions.Find(id)
-		scope, scoped := p.Scopes.Find(expr.Scope)
+		scope, scoped := p.findScope(expr.Scope)
 		span := expr.Origin.Primary
 		if !found || !scoped || scope.Function != function.ID || len(scope.Entries) != 0 ||
 			!owner.contains(span) || span.Start <= owner.Start || span.End >= owner.End ||

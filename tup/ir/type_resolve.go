@@ -18,7 +18,7 @@ func (p IndexedProgram) lexicalNameBindings(scope Scope, name string) (int, Scop
 		}
 	}
 	if scope.Kind == ScopeModule && scope.Initial {
-		if module, ok := p.Modules.Find(scope.Module); ok {
+		if module, ok := p.findModule(scope.Module); ok {
 			for _, binding := range module.Imports {
 				if binding.LocalName == name {
 					count++
@@ -30,7 +30,7 @@ func (p IndexedProgram) lexicalNameBindings(scope Scope, name string) (int, Scop
 }
 
 func (p IndexedProgram) moduleScopeTypeDeclaration(moduleScope ScopeID, name string) (DeclID, bool) {
-	module, ok := p.Scopes.Find(moduleScope)
+	module, ok := p.findScope(moduleScope)
 	if !ok || !module.Initial || name == "" {
 		return 0, false
 	}
@@ -38,7 +38,7 @@ func (p IndexedProgram) moduleScopeTypeDeclaration(moduleScope ScopeID, name str
 		if entry.Name != name {
 			continue
 		}
-		decl, found := p.Declarations.Find(entry.Declaration)
+		decl, found := p.findDeclaration(entry.Declaration)
 		if found && decl.Kind == DeclType {
 			return decl.ID, true
 		}
@@ -60,7 +60,7 @@ func (p IndexedProgram) ResolveTypeName(scope ScopeID, name string) (TypeID, boo
 // has not been resolved yet. Module-level type lookup remains unchanged.
 func (p IndexedProgram) findFunctionScopedTypeDeclaration(scope ScopeID, name string) DeclID {
 	seen := make(map[ScopeID]bool)
-	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
+	for current, ok := p.findScope(scope); ok; current, ok = p.findScope(current.Parent) {
 		if seen[current.ID] {
 			return 0
 		}
@@ -76,7 +76,7 @@ func (p IndexedProgram) findFunctionScopedTypeDeclaration(scope ScopeID, name st
 		}
 		for _, entry := range current.Entries {
 			if entry.Name == name {
-				if decl, found := p.Declarations.Find(entry.Declaration); found && decl.Kind == DeclType {
+				if decl, found := p.findDeclaration(entry.Declaration); found && decl.Kind == DeclType {
 					return decl.ID
 				}
 			}
