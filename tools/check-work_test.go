@@ -134,6 +134,11 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	if c.TupleComparisons > 8*want+64 {
 		t.Errorf("tuple discovery rescanned declarations: %d comparisons for %d functions", c.TupleComparisons, want)
 	}
+	// Check the entire compilation, including the passes before call discovery.
+	// Allow fixed setup and linear work for the fixture's types and signatures.
+	if c.Comparisons > 64*want+1024 {
+		t.Errorf("declaration comparisons grew beyond budget: %d for %d functions", c.Comparisons, want)
+	}
 	if c.Builds != 3 || c.Nonempty != 2 || c.Setup != 2*(want-c.Installs) || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
 		t.Errorf("unexpected checker work: %+v", c)
 	}

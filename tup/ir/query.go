@@ -79,6 +79,9 @@ func row[T any, K comparable](rows []T, m map[K]int, k K) (T, bool) {
 }
 func (p IndexedProgram) findDeclaration(id DeclID) (Declaration, bool) {
 	if p.index == nil {
+		if p.bodyRows != nil {
+			return row(p.Declarations, p.bodyRows.declarations, id)
+		}
 		return p.Declarations.Find(id)
 	}
 	if p.delta != nil {
@@ -92,6 +95,9 @@ func (p IndexedProgram) findDeclaration(id DeclID) (Declaration, bool) {
 }
 func (p IndexedProgram) findFunction(id FunctionID) (Function, bool) {
 	if p.index == nil {
+		if p.bodyRows != nil {
+			return row(p.Functions, p.bodyRows.functions, id)
+		}
 		return p.Functions.Find(id)
 	}
 	if p.delta != nil {
@@ -114,6 +120,9 @@ func (p IndexedProgram) findType(id TypeID) (Type, bool) {
 }
 func (p IndexedProgram) findScope(id ScopeID) (Scope, bool) {
 	if p.index == nil {
+		if p.bodyRows != nil {
+			return row(p.Scopes, p.bodyRows.scopes, id)
+		}
 		return p.Scopes.Find(id)
 	}
 	return row(p.Scopes, p.index.scopes, id)

@@ -526,6 +526,29 @@ func matchesDirectValueBodyTokens(block *ast.Block, span Span, qualifier, import
 // Only successful uses acquire a body scope and expression. Bodies with locals
 // aren't candidates: their full value environment has not been indexed.
 func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBodyReference) {
+	if len(bodies) == 0 {
+		return
+	}
+	// Only scope rows grow here. Keep identity positions on a private copy,
+	// not a Query: speculative scopes can disappear and their rows be reused.
+	batch := *p
+	batch.index = nil
+	batch.bodyRows = &bodyPositions{
+		declarations: positions(p.Declarations, func(d Declaration) DeclID { return d.ID }),
+		functions:    positions(p.Functions, func(f Function) FunctionID { return f.ID }),
+		scopes:       positions(p.Scopes, func(s Scope) ScopeID { return s.ID }),
+	}
+	batch.lowerDirectBodies(bodies)
+	p.Scopes, p.Expressions, p.Diagnostics = batch.Scopes, batch.Expressions, batch.Diagnostics
+}
+
+type bodyPositions struct {
+	declarations map[DeclID]int
+	functions    map[FunctionID]int
+	scopes       map[ScopeID]int
+}
+
+func (p *IndexedProgram) lowerDirectBodies(bodies []parsedValueBodyReference) {
 	nextScope, nextExpr := p.nextBodyIDs()
 	for _, body := range bodies {
 		fn := &p.Functions[body.function]
@@ -533,11 +556,13 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 		if !ok {
 			continue
 		}
+		p.bodyRows.scopes[scope.ID] = len(p.Scopes) - 1
 		expr, diag, built := p.buildBodyValueReference(scope, body, nextExpr)
 		if diag != nil {
 			p.Diagnostics = append(p.Diagnostics, *diag)
 		}
 		if !built {
+			delete(p.bodyRows.scopes, scope.ID)
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
 			continue
 		}
@@ -968,16 +993,16 @@ func (p *IndexedProgram) nextBodyIDs() (ScopeID, ExprID) {
 }
 
 func (p *IndexedProgram) addFunctionBodyScope(fn *Function, nextScope *ScopeID) (Scope, bool) {
-	decl, ok := p.Declarations.Find(fn.Declaration)
+	decl, ok := p.findDeclaration(fn.Declaration)
 	if !ok {
 		return Scope{}, false
 	}
-	parent, ok := p.Scopes.Find(decl.Scope)
+	parent, ok := p.findScope(decl.Scope)
 	if !ok {
 		return Scope{}, false
 	}
 	for {
-		if _, used := p.Scopes.Find(*nextScope); !used {
+		if _, used := p.findScope(*nextScope); !used {
 			break
 		}
 		*nextScope++
@@ -1048,6 +1073,6 @@ func (p IndexedProgram) resolveBodyValue(scope Scope, qualifier, importPath, nam
 	if !ok {
 		return 0, false
 	}
-	decl, _ := p.Declarations.Find(id)
+	decl, _ := p.findDeclaration(id)
 	return id, decl.hasSupportedValueTemplate()
 }
