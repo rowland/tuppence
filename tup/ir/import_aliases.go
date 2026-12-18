@@ -34,10 +34,12 @@ func (a ImportAlias) Valid() bool {
 	} else {
 		return a.Declaration.Valid() && len(a.Overloads) == 0 && a.ImportPath == "" && a.ExportName == ""
 	}
-	for i, id := range a.Overloads {
-		if !id.Valid() || slices.Contains(a.Overloads[:i], id) {
+	seen := make(map[DeclID]bool, len(a.Overloads))
+	for _, id := range a.Overloads {
+		if !id.Valid() || seen[id] {
 			return false
 		}
+		seen[id] = true
 	}
 	return true
 }

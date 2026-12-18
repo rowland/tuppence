@@ -10,11 +10,24 @@ import (
 type functionRoute struct{ position, distance int }
 
 type functionNames struct {
-	direct map[scopedFunctionName][]int
+	direct    map[scopedFunctionName][]int
+	canonical map[scopedFunctionName][]ImportAlias
 }
 
 func (x *functionNames) buildFunctions(p IndexedProgram) {
 	x.direct = make(map[scopedFunctionName][]int)
+	x.canonical = make(map[scopedFunctionName][]ImportAlias)
+	for _, a := range p.ImportAliases {
+		if a.Source == ImportAliasSourceSelective {
+			continue
+		}
+		d, ok := p.findDeclaration(a.Declaration)
+		if !ok || d.Name == a.LocalName || (a.Source == ImportAliasSourceProlog && d.Kind == DeclFunction) {
+			continue
+		}
+		k := scopedFunctionName{a.Scope, d.Name}
+		x.canonical[k] = append(x.canonical[k], a)
+	}
 	for i, f := range p.Functions {
 		d, ok := p.findDeclaration(f.Declaration)
 		if !ok || d.OwnerType.Valid() {
@@ -28,7 +41,7 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 // visibleFunctions yields positions and lexical distances in table order.
 func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 	return func(yield func(int, int) bool) {
-		if p.index == nil || c.Qualifier != "" || c.Constructed.Valid() || len(p.ImportAliases) != 0 {
+		if p.index == nil || c.Qualifier != "" || c.Constructed.Valid() {
 			p.scanVisible(c, yield)
 			return
 		}
@@ -64,23 +77,30 @@ func (p IndexedProgram) lexicalRoutes(c CallExpr) []functionRoute {
 		current.ID = c.Scope
 	} // partial snapshots allow a direct match
 	module := current.Module
+	blocked, shadow := false, false
 	visited := make(map[ScopeID]bool)
 	for depth := 0; ; depth++ {
 		if visited[current.ID] {
 			break
 		}
 		visited[current.ID] = true
-		if current.Module == module {
+		if !blocked && current.Module == module {
 			for _, i := range p.index.direct[scopedFunctionName{current.ID, c.Name}] {
 				routes = append(routes, functionRoute{i, depth})
 			}
 		}
+		if ok && len(p.ImportAliases) > 0 {
+			routes = p.aliasRoutes(routes, current, c.Name, depth, module, blocked, shadow)
+		}
 		if !current.Parent.Valid() {
 			break
 		}
+		if !shadow && len(p.ImportAliases) > 0 {
+			shadow = p.nonCallableShadow(current, c.Name)
+		}
 		if current.Function.Valid() && p.index.typeBlockers[parameterSpelling{current.Function, c.Name}] {
 			if _, found := p.bodyScopeFunction(current); found {
-				break
+				blocked, shadow = true, true
 			}
 		}
 		current, ok = p.findScope(current.Parent)
@@ -88,6 +108,69 @@ func (p IndexedProgram) lexicalRoutes(c CallExpr) []functionRoute {
 			break
 		}
 	}
-	slices.SortFunc(routes, func(a, b functionRoute) int { return a.position - b.position })
+	// Routes arrive nearest first. Keep the first distance per function,
+	// then restore function table order, never declaration or alias order.
+	slices.SortFunc(routes, func(a, b functionRoute) int {
+		if a.position == b.position {
+			return a.distance - b.distance
+		}
+		return a.position - b.position
+	})
+	return slices.CompactFunc(routes, func(a, b functionRoute) bool { return a.position == b.position })
+}
+
+func (p IndexedProgram) aliasRoutes(routes []functionRoute, s Scope, name string, depth int, module ModuleID, blocked, shadow bool) []functionRoute {
+	add := func(id DeclID, a ImportAlias, valid bool, overload bool) {
+		d, found := p.findDeclaration(id)
+		if !found || d.OwnerType.Valid() {
+			return
+		}
+		owner, found := p.findScope(d.Scope)
+		if !found || (blocked && owner.Module == module && d.Name == name) {
+			return
+		}
+		if d.Kind == DeclFunction && a.Source == ImportAliasSourceProlog && shadow {
+			return
+		}
+		if !overload && d.Kind != DeclFunction {
+			if d.Name != name {
+				return
+			}
+		} else if !valid {
+			return
+		}
+		if i, ok := p.index.byDeclaration[id]; ok {
+			routes = append(routes, functionRoute{i, depth})
+		}
+		for _, i := range p.index.extraSignatures[id] {
+			routes = append(routes, functionRoute{i, depth})
+		}
+	}
+	key := scopedFunctionName{s.ID, name}
+	for _, a := range p.index.canonical[key] {
+		add(a.Declaration, a, p.validImportAliasBinding(a), false)
+	}
+	for _, a := range p.index.aliases[key] {
+		valid := p.validImportAliasBinding(a)
+		if a.Source != ImportAliasSourceSelective {
+			add(a.Declaration, a, valid, false)
+		}
+		for _, id := range a.Overloads {
+			add(id, a, valid, true)
+		}
+	}
 	return routes
+}
+
+func (p IndexedProgram) nonCallableShadow(s Scope, name string) bool {
+	count, _, alias := p.lexicalNameBindings(s, name)
+	for _, entry := range p.namedEntries(s, name) {
+		if d, ok := p.findDeclaration(entry.Declaration); ok && d.Kind == DeclFunction {
+			count--
+		}
+	}
+	if len(alias.Overloads) > 0 && p.validImportAliasBinding(alias) {
+		count--
+	}
+	return count != 0
 }

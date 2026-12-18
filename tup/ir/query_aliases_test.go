@@ -14,6 +14,28 @@ func aliasQueryFixture(t *testing.T) (IndexedProgram, ImportAlias) {
 	return p, p.ImportAliases[0]
 }
 
+func TestAliasRoutes(t *testing.T) {
+	p, a := aliasQueryFixture(t)
+	c := CallExpr{Scope: a.Scope, Name: a.LocalName}
+	var want []functionRoute
+	for i, f := range p.Functions {
+		if slices.Contains(a.Overloads, f.Declaration) {
+			want = append(want, functionRoute{i, 0})
+		}
+	}
+	checkRoutes(t, p, c, want...)
+	q := p.Query().program
+	delete(q.index.aliases, scopedFunctionName{a.Scope, a.LocalName})
+	for range q.visibleFunctions(c) {
+		t.Fatal("alias miss rescanned inventory")
+	}
+	c.Name = a.ExportName
+	checkRoutes(t, p, c)
+	c.Name = a.LocalName
+	p.ImportAliases = append(p.ImportAliases, a)
+	checkRoutes(t, p, c)
+}
+
 func TestAliasQueryUsesLocalBuckets(t *testing.T) {
 	p, a := aliasQueryFixture(t)
 	k := scopedFunctionName{a.Scope, a.LocalName}
@@ -62,6 +84,18 @@ func TestAliasQueryProvenance(t *testing.T) {
 	}
 	p.ImportAliases[0] = a
 	check("prolog set", true)
+	var routes []functionRoute
+	for i, f := range p.Functions {
+		if slices.Contains(a.Overloads, f.Declaration) {
+			routes = append(routes, functionRoute{i, 1})
+		}
+	}
+	p.Scopes = append(p.Scopes, Scope{ID: 991, Module: p.PrimaryModule, Parent: a.Scope})
+	c := CallExpr{Scope: 991, Name: a.LocalName}
+	checkRoutes(t, p, c, routes...)
+	p.Scopes[len(p.Scopes)-1].Entries = []ScopeEntry{{Name: c.Name}}
+	checkRoutes(t, p, c)
+	p.Scopes = p.Scopes[:len(p.Scopes)-1]
 	a.Declaration, a.Overloads = a.Overloads[0], nil
 	p.ImportAliases[0] = a
 	check("incomplete prolog set", false)
@@ -74,6 +108,16 @@ func TestAliasQueryProvenance(t *testing.T) {
 		}
 	}
 	check("user import by target", true)
+	pos := slices.IndexFunc(p.Functions, func(f Function) bool { return f.Declaration == a.Declaration })
+	for _, n := range []int{1, 8, 64} {
+		p.ImportAliases = nil
+		for i := range n {
+			a.LocalName = "pick" + string(rune('A'+i))
+			p.ImportAliases = append(p.ImportAliases, a)
+		}
+		checkRoutes(t, p, CallExpr{Scope: a.Scope, Name: a.LocalName}, functionRoute{pos, 0})
+		checkRoutes(t, p, CallExpr{Scope: a.Scope, Name: "take"}, functionRoute{pos, 0})
+	}
 	a.Origin.Primary.File = 99
 	check("foreign origin", false)
 }

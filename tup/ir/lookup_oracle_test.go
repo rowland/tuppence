@@ -34,10 +34,17 @@ func TestQueryIdentity(t *testing.T) {
 // Keep the raw slice resolver as a control, including failures and ordering.
 func compareLookup(t *testing.T, slow IndexedProgram) {
 	t.Helper()
-	fast := slow
-	fast.Declarations = slices.Clone(slow.Declarations)
-	slices.Reverse(fast.Declarations)
-	fast = fast.Query().program
+	compareStorage(t, slow)
+	slow.Declarations = slices.Clone(slow.Declarations)
+	slices.Reverse(slow.Declarations)
+	// Export completeness depends on declaration order. Both paths must
+	// see the same permutation, even when it invalidates an alias.
+	compareStorage(t, slow)
+}
+
+func compareStorage(t *testing.T, slow IndexedProgram) {
+	t.Helper()
+	fast := slow.Query().program
 	for _, c := range slow.Calls {
 		want, got := slow.FindCallCandidatesWithResolution(c), fast.FindCallCandidatesWithResolution(c)
 		ids := slow.FindCallCandidates(c)
