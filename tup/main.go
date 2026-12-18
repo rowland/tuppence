@@ -101,42 +101,26 @@ func run(args []string, stderr io.Writer) int {
 	}
 	target.PrimaryPath = primary
 	target.ModuleRoots.ProgramRoot = filepath.Dir(primary)
-	graph, err := compiler.Load(target)
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
+	stop := compiler.Executable
 	if *syntaxOnly {
-		return 0
+		stop = compiler.Syntax
+	} else if *typeOnly {
+		stop = compiler.TypeCheck
 	}
-	program, report, err := graph.Check()
+	entry, report, err := compiler.Compile(target, stop)
+	for _, message := range report.Formatted {
+		fmt.Fprintln(stderr, message)
+	}
 	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	failed := false
-	for i, d := range report.Diagnostics {
-		fmt.Fprintln(stderr, report.Formatted[i])
-		if d.Severity == ir.SeverityError {
-			failed = true
+		if err != compiler.ErrDiagnostics {
+			fmt.Fprintln(stderr, err)
 		}
-	}
-	if failed {
 		return 1
 	}
-	if !program.Valid() {
-		fmt.Fprintln(stderr, "internal error: invalid semantic snapshot")
-		return 1
-	}
-	if *typeOnly {
+	if stop != compiler.Executable {
 		return 0
 	}
-	entry, err := compiler.LowerPrimaryMain(program, graph.Modules[primary])
-	if err != nil {
-		fmt.Fprintln(stderr, err)
-		return 1
-	}
-	cSource, err := cgen.EmitPrimaryMain(entry)
+	cSource, err := cgen.EmitSSA(entry)
 	if err != nil {
 		fmt.Fprintln(stderr, err)
 		return 1

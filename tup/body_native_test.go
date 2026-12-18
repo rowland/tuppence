@@ -28,7 +28,26 @@ func TestBodyNativePrintFailure(t *testing.T) {
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip(err)
 	}
-	a := newBodyApp(t, "x = 41\ndebug(x)\ndebug(7)\ndebug(x)")
+	t.Run("direct", func(t *testing.T) {
+		checkPrintFailure(t, newBodyApp(t, "x = 41\ndebug(x)\ndebug(7)\ndebug(x)"))
+	})
+	t.Run("nested", func(t *testing.T) {
+		checkPrintFailure(t, executableFixture(t, `trace = fx(x: Int) Int {
+    debug(x)
+    x
+}
+relay = fx(x: Int) Int {
+    a = trace(x)
+    debug(7)
+    a
+}
+main = fx() _ { debug(relay(41)) }
+`, ""))
+	})
+}
+
+func checkPrintFailure(t *testing.T, a bodyApp) {
+	t.Helper()
 	a.check(t, "", "-c")
 	generated, err := os.ReadFile(stagedC(a.app))
 	if err != nil {

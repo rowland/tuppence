@@ -1,0 +1,163 @@
+package main
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+const identityProgram = `identity = fn(x: Int) Int { x }
+main = fx() _ {
+ a = identity(42)
+ b = identity(a)
+ debug(b)
+}
+`
+
+func executableFixture(t *testing.T, src, provider string) bodyApp {
+	t.Helper()
+	a := newBodyApp(t, "debug(0)")
+	if err := os.WriteFile(a.app+".tup", []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	if provider != "" {
+		if err := os.WriteFile(filepath.Join(filepath.Dir(a.app), "provider.tup"), []byte(provider), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	return a
+}
+
+func TestExecutableValues(t *testing.T) {
+	for _, tc := range []struct{ name, src, provider, want string }{
+		{"identity", identityProgram, "", "42\n"},
+		{"forward-and-reuse", `main = fx() _ {
+ x = relay(-17)
+ debug(x)
+ debug(42)
+ debug(x)
+}
+relay = fn(n: Int) Int {
+ a = identity(n)
+ identity(a)
+}
+identity = fn(n: Int) Int { n }
+`, "", "-17\n42\n-17\n"},
+		{"named", `second = fn(a: Int, b: Int) Int { b }
+main = fx() _ {
+ a = second(b: 7, a: 9)
+ b = second(a, -3)
+ debug(a)
+ debug(b)
+}
+`, "", "7\n-3\n"},
+		{"qualified", `lib = import("provider")
+main = fx() _ {
+ a = lib.identity(33)
+ debug(a)
+}
+`, "identity: fn(x: Int) Int { x }\n", "33\n"},
+		{"effect-once", `trace = fx(x: Int) Int {
+ debug(x)
+ x
+}
+main = fx() _ {
+ a = trace(13)
+ debug(99)
+ debug(a)
+ debug(a)
+}
+`, "", "13\n99\n13\n13\n"},
+		{"limits", `identity = fn(n: Int) Int { n }
+main = fx() _ {
+ x = identity(-9223372036854775808)
+ y = identity(9223372036854775807)
+ debug(x)
+ debug(y)
+}
+`, "", "-9223372036854775808\n9223372036854775807\n"},
+		{"nested", `identity = fn(n: Int) Int { n }
+main = fx() _ { debug(identity(identity(-42))) }
+`, "", "-42\n"},
+		{"ordered-effects", `trace = fx(n: Int) Int {
+ debug(n)
+ n
+}
+first = fn(a: Int, b: Int) Int { a }
+main = fx() _ {
+ debug(first(b: trace(9), a: trace(11)))
+}
+`, "", "9\n11\n11\n"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := executableFixture(t, tc.src, tc.provider)
+			for _, flag := range []string{"-s", "-t", "-c"} {
+				a.check(t, "", flag)
+				noBodyFile(t, a.exe)
+				if flag != "-c" {
+					noBodyFile(t, stagedC(a.app))
+				}
+			}
+			src, err := os.ReadFile(stagedC(a.app))
+			if err != nil || len(src) == 0 {
+				t.Fatalf("generated C: %v", err)
+			}
+			if tc.name == "identity" && bytes.Count(src, []byte("= tu_fn_")) != 2 {
+				t.Fatalf("expected two native helper calls:\n%s", src)
+			}
+			a.build(t, tc.want)
+			again, err := os.ReadFile(stagedC(a.app))
+			if err != nil || !bytes.Equal(src, again) {
+				t.Fatalf("non-deterministic emission: %v", err)
+			}
+		})
+	}
+}
+
+func TestExecutableValuesEmbedded(t *testing.T) {
+	a := executableFixture(t, identityProgram, "")
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip(err)
+	}
+	var stderr bytes.Buffer
+	if status := run([]string{"-o", a.exe, a.app}, &stderr); status != 0 || stderr.Len() != 0 {
+		t.Fatalf("build: %d %s", status, stderr.String())
+	}
+	if got, err := exec.Command(a.exe).CombinedOutput(); err != nil || string(got) != "42\n" {
+		t.Fatalf("run: %q %v", got, err)
+	}
+}
+
+func TestExecutableValuesReject(t *testing.T) {
+	for _, tc := range []struct{ name, expr string }{
+		{"wrong-arity", "identity(1, 2)"}, {"bad-type", `identity("wrong")`}, {"bad-nested", "identity(missing(1))"}, {"overflow", "identity(9223372036854775808)"}, {"unknown-use", "identity(unbound)"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			src := strings.Replace(identityProgram, "identity(42)", tc.expr, 1)
+			a := executableFixture(t, src, "")
+			a.check(t, "", "-s")
+			var err bytes.Buffer
+			if status := run([]string{"-prolog", a.core, "-c", a.app}, &err); status != 1 || !strings.Contains(err.String(), "app.tup:") {
+				t.Fatalf("%s: %d %s", tc.expr, status, err.String())
+			}
+			noBodyFile(t, stagedC(a.app))
+			noBodyFile(t, a.exe)
+		})
+	}
+}
+
+func TestExecutableValuesChain(t *testing.T) {
+	const n = 48
+	var s strings.Builder
+	s.WriteString("identity = fn(x: Int) Int { x }\nmain = fx() _ {\nv0 = identity(-7)\n")
+	for i := 1; i < n; i++ {
+		fmt.Fprintf(&s, "v%d = identity(v%d)\n", i, i-1)
+	}
+	fmt.Fprintf(&s, "debug(v%d)\ndebug(v0)\n}\n", n-1)
+	a := executableFixture(t, s.String(), "")
+	a.build(t, "-7\n-7\n")
+}
