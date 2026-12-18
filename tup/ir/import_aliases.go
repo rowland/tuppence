@@ -34,20 +34,22 @@ func (a ImportAlias) Valid() bool {
 	} else {
 		return a.Declaration.Valid() && len(a.Overloads) == 0 && a.ImportPath == "" && a.ExportName == ""
 	}
-	for i, id := range a.Overloads {
-		if !id.Valid() || slices.Contains(a.Overloads[:i], id) {
+	seen := make(map[DeclID]bool, len(a.Overloads))
+	for _, id := range a.Overloads {
+		if !id.Valid() || seen[id] {
 			return false
 		}
+		seen[id] = true
 	}
 	return true
 }
 
 func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
-	scope, ok := p.Scopes.Find(alias.Scope)
+	scope, ok := p.findScope(alias.Scope)
 	if !alias.Valid() || !ok {
 		return false
 	}
-	for _, entry := range scope.Entries {
+	for _, entry := range p.namedEntries(scope, alias.LocalName) {
 		if entry.Name == alias.LocalName {
 			return false
 		}
@@ -56,7 +58,7 @@ func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
 		if len(alias.Overloads) != 0 {
 			return p.validSelectiveFunctionAlias(scope, alias)
 		}
-		if decl, ok := p.Declarations.Find(alias.Declaration); ok && decl.Kind == DeclValue {
+		if decl, ok := p.findDeclaration(alias.Declaration); ok && decl.Kind == DeclValue {
 			return p.validSelectiveValueAlias(scope, alias)
 		}
 		_, ok := p.selectiveTypeAliasTarget(scope, alias)
@@ -66,30 +68,30 @@ func (p IndexedProgram) validImportAliasBinding(alias ImportAlias) bool {
 		return false
 	}
 	if alias.Source == ImportAliasSourceProlog {
-		if !p.Prolog.Enabled || !p.Prolog.Includes(alias.Module) || scope.Kind != ScopeProlog {
+		if !p.prologIncludes(alias.Module) || scope.Kind != ScopeProlog {
 			return false
 		}
 		if len(alias.Overloads) > 0 {
 			members, complete := p.findExportedModuleFunctionDeclarations(alias.Module, alias.LocalName)
-			return complete && slices.Equal(alias.Overloads, members) && moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin)
+			return complete && slices.Equal(alias.Overloads, members) && p.moduleOwnsOrigin(scope.Module, alias.Origin)
 		}
-	} else if !moduleImports(p.Modules, scope.Module, alias.Module) {
+	} else if !p.moduleImports(scope.Module, alias.Module) {
 		return false
 	}
-	declaration, ok := p.Declarations.Find(alias.Declaration)
+	declaration, ok := p.findDeclaration(alias.Declaration)
 	if !ok || !declaration.Exported {
 		return false
 	}
 	// A single declaration may not stand in for a whole overload set.
 	if alias.Source == ImportAliasSourceProlog && declaration.Kind == DeclFunction {
-		for _, other := range p.Declarations {
+		for other := range p.scopedDecls(declaration.Scope, declaration.Name) {
 			if other.ID != declaration.ID && other.Scope == declaration.Scope && other.Name == declaration.Name && other.Exported && other.Kind == DeclFunction {
 				return false
 			}
 		}
 	}
-	owner, ok := p.Scopes.Find(declaration.Scope)
-	return ok && owner.Module == alias.Module && moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin)
+	owner, ok := p.findScope(declaration.Scope)
+	return ok && owner.Module == alias.Module && p.moduleOwnsOrigin(scope.Module, alias.Origin)
 }
 
 // Check the selected export, not the canonical type's name or home module.
@@ -105,14 +107,14 @@ func (p IndexedProgram) selectiveTypeAliasTarget(scope Scope, alias ImportAlias)
 }
 
 func (p IndexedProgram) validSelectiveAliasSite(scope Scope, alias ImportAlias) bool {
-	if alias.Source != ImportAliasSourceSelective || !alias.Valid() || scope.ID != alias.Scope || scope.Kind != ScopeModule || !scope.Initial || !moduleOwnsOrigin(p.Modules, scope.Module, alias.Origin) {
+	if alias.Source != ImportAliasSourceSelective || !alias.Valid() || scope.ID != alias.Scope || scope.Kind != ScopeModule || !scope.Initial || !p.moduleOwnsOrigin(scope.Module, alias.Origin) {
 		return false
 	}
-	target, ok := p.Modules.ResolveImport(scope.Module, alias.ImportPath, p.ModuleResolution)
+	target, ok := p.resolveAliasImport(scope.Module, alias.ImportPath)
 	if !ok || target == scope.Module || target != alias.Module {
 		return false
 	}
-	for _, decl := range p.Declarations {
+	for decl := range p.scopedDecls(scope.ID, alias.LocalName) {
 		if decl.Scope == scope.ID && decl.Name == alias.LocalName {
 			return false
 		}
@@ -124,8 +126,8 @@ func (p IndexedProgram) validSelectiveFunctionAlias(scope Scope, alias ImportAli
 	if len(alias.Overloads) == 0 || !p.validSelectiveAliasSite(scope, alias) || !p.unambiguousImportAlias(alias) {
 		return false
 	}
-	owner, ok := p.Modules.Find(scope.Module)
-	if !ok || slices.ContainsFunc(owner.Imports, func(binding ImportBinding) bool { return binding.LocalName == alias.LocalName }) {
+	owner, ok := p.findModule(scope.Module)
+	if !ok || slices.ContainsFunc(p.namedImports(owner, alias.LocalName), func(binding ImportBinding) bool { return binding.LocalName == alias.LocalName }) {
 		return false
 	}
 	members, complete := p.findExportedModuleFunctionDeclarations(alias.Module, alias.ExportName)
@@ -136,8 +138,8 @@ func (p IndexedProgram) validSelectiveValueAlias(scope Scope, alias ImportAlias)
 	if !p.validSelectiveAliasSite(scope, alias) || !p.unambiguousImportAlias(alias) {
 		return false
 	}
-	owner, ok := p.Modules.Find(scope.Module)
-	if !ok || slices.ContainsFunc(owner.Imports, func(binding ImportBinding) bool { return binding.LocalName == alias.LocalName }) {
+	owner, ok := p.findModule(scope.Module)
+	if !ok || slices.ContainsFunc(p.namedImports(owner, alias.LocalName), func(binding ImportBinding) bool { return binding.LocalName == alias.LocalName }) {
 		return false
 	}
 	decl, ok := p.findExportedModuleValue(alias.Module, alias.ExportName)
@@ -162,9 +164,9 @@ func (p IndexedProgram) findModuleValue(module ModuleID, name string) (Declarati
 			if entry.Name != name {
 				continue
 			}
-			decl, ok := p.Declarations.Find(entry.Declaration)
+			decl, ok := p.findDeclaration(entry.Declaration)
 			if found.ID.Valid() || !ok || decl.Scope != owner.ID || decl.Name != name || decl.Kind != DeclValue ||
-				decl.OwnerType.Valid() || !decl.Valid() || !moduleOwnsOrigin(p.Modules, module, decl.Origin) {
+				decl.OwnerType.Valid() || !decl.Valid() || !p.moduleOwnsOrigin(module, decl.Origin) {
 				return Declaration{}, false
 			}
 			found = decl
@@ -177,7 +179,7 @@ func (p IndexedProgram) findModuleValue(module ModuleID, name string) (Declarati
 // source. A selective overload set is stored in one row, not one per overload.
 func (p IndexedProgram) unambiguousImportAlias(alias ImportAlias) bool {
 	matches := 0
-	for _, binding := range p.ImportAliases {
+	for _, binding := range p.namedAliases(alias.Scope, alias.LocalName) {
 		if binding.Scope == alias.Scope && binding.LocalName == alias.LocalName {
 			matches++
 			if matches > 1 {
@@ -192,17 +194,15 @@ func (p IndexedProgram) unambiguousImportAlias(alias ImportAlias) bool {
 // declarations exist but do not all have usable signatures.
 func (p IndexedProgram) findExportedModuleFunctionDeclarations(module ModuleID, name string) ([]DeclID, bool) {
 	var members []DeclID
-	for _, decl := range p.Declarations {
+	for decl := range p.exportDecls(module, name) {
 		if decl.Kind != DeclFunction || !decl.Exported || decl.Name != name {
 			continue
 		}
-		owner, ok := p.Scopes.Find(decl.Scope)
+		owner, ok := p.findScope(decl.Scope)
 		if !ok || owner.Module != module || owner.Kind != ScopeModule || !owner.Initial {
 			continue
 		}
-		if !moduleOwnsOrigin(p.Modules, module, decl.Origin) || !slices.ContainsFunc(p.Functions, func(fn Function) bool {
-			return fn.Declaration == decl.ID && fn.Valid() && moduleOwnsOrigin(p.Modules, module, fn.Origin)
-		}) {
+		if !p.moduleOwnsOrigin(module, decl.Origin) || !p.hasExportSignature(module, decl.ID) {
 			return nil, false
 		}
 		members = append(members, decl.ID)
@@ -215,7 +215,7 @@ func (p IndexedProgram) selectiveExportTarget(decl DeclID) (TypeID, bool) {
 	if len(types) != 1 {
 		return 0, false
 	}
-	typ, ok := p.Types.Find(types[0])
+	typ, ok := p.findType(types[0])
 	// Parsed structural declarations bind their root through a TypeAlias
 	// whose target has the declaration-derived ID. Do not admit anonymous
 	// signature types or widen named-import RHSs to structured targets.

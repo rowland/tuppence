@@ -94,6 +94,43 @@ func TestIndexedProgramMarksAmbiguousLiteralCandidates(t *testing.T) {
 	if call.Arguments[0].LiteralAmbiguous {
 		t.Fatal("candidate discovery must not mutate the original call")
 	}
+
+	// A default distinct from both formals needs its own storage constructor.
+	program.Types = append(program.Types, Type{ID: 22, Name: "Int", Kind: TypeNominal, Declaration: 7, HomeModule: 1, Representation: StorageI8, Origin: testOrigin()})
+	program.Scopes[0].Entries = append(program.Scopes[0].Entries, ScopeEntry{Name: "Int", Declaration: 7}, ScopeEntry{Name: "widen", Declaration: 8})
+	program.Declarations = append(program.Declarations,
+		Declaration{ID: 7, Scope: 1, Name: "Int", Kind: DeclType, Origin: testOrigin()},
+		Declaration{ID: 8, Scope: 1, Name: "widen", Kind: DeclFunction, Origin: testOrigin()})
+	program.Functions = append(program.Functions, Function{ID: 5, Declaration: 8, Parameters: []FunctionParameter{{Type: 22}}, Result: 20, Cast: true, Effect: EffectPure, Origin: testOrigin()})
+	program.prepareCallLiterals(call)
+	result = program.FindCallCandidatesWithResolution(call)
+	if len(result.Functions) != 1 || result.Functions[0] != 1 {
+		t.Fatalf("expected unique widening path, got %v", result.Functions)
+	}
+	plan, ok := program.ResolveCallPlan(result.Call, 1)
+	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Cast != 5 || plan.Arguments[0].ResolvedType != 22 || plan.Arguments[0].Storage != StorageI8 || plan.Arguments[0].Adaptation != AdaptCast {
+		t.Fatalf("missing default construction before cast: %+v", plan)
+	}
+	program.Declarations = append(program.Declarations, Declaration{ID: 10, Scope: 1, Name: "take", Kind: DeclFunction, Origin: testOrigin()})
+	program.Functions = append(program.Functions, Function{ID: 7, Declaration: 10, Parameters: []FunctionParameter{{Type: 22}}, Effect: EffectPure, Origin: testOrigin()})
+	result = program.FindCallCandidatesWithResolution(call)
+	if len(result.Functions) != 1 || result.Functions[0] != 7 {
+		t.Fatalf("exact Int must beat widening: %v", result.Functions)
+	}
+
+	// Both peers take Int first. Only the second argument needs widening
+	// for the first peer, so looking at the first slot alone would tie.
+	for i := range program.Functions {
+		fn := &program.Functions[i]
+		if fn.ID == 1 || fn.ID == 7 {
+			fn.Parameters = append([]FunctionParameter{{Type: 22}}, fn.Parameters...)
+		}
+	}
+	call.Arguments = append(call.Arguments, call.Arguments[0])
+	result = program.FindCallCandidatesWithResolution(call)
+	if len(program.FindCallCandidates(call)) != 2 || len(result.Functions) != 1 || result.Functions[0] != 7 {
+		t.Fatalf("second-slot widening must lose to exact: %v", result.Functions)
+	}
 }
 
 func TestIndexedProgramFindsCastFunctions(t *testing.T) {

@@ -1,0 +1,15 @@
+Word = type(internal.I8)
+show = fn(n: Word) Word { n }
+outer = fn() Word {
+    x = 42
+    middle = fn() Word {
+        x = "wrong"
+        leaf = fn() Word { show(x) }
+        # => main.tup:7:28: error[BODY_CALL_UNRESOLVED]: no applicable overload of "show" accepts these arguments
+        0
+    }
+    sibling = fn() Word { show(late) }
+    # => main.tup:10:27: error[PARSED_CALL_ARGS_UNSUPPORTED]: call to "show" has unsupported call arguments
+    late = 3
+    show(x)
+}

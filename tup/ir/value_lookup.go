@@ -1,11 +1,11 @@
 package ir
 
 func (p IndexedProgram) bodyScopeFunction(scope Scope) (Function, bool) {
-	fn, ok := p.Functions.Find(scope.Function)
+	fn, ok := p.findFunction(scope.Function)
 	if !ok {
 		return Function{}, false
 	}
-	decl, ok := p.Declarations.Find(fn.Declaration)
+	decl, ok := p.findDeclaration(fn.Declaration)
 	return fn, ok && decl.Kind == DeclFunction && decl.Scope == scope.Parent &&
 		decl.Origin.Primary == scope.Origin.Primary && fn.Origin.Primary == scope.Origin.Primary
 }
@@ -17,7 +17,7 @@ func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclI
 	if name == "" {
 		return 0, false
 	}
-	current, ok := p.Scopes.Find(scope)
+	current, ok := p.findScope(scope)
 	module := current.Module
 	for steps := 0; ok && current.Module == module && steps < len(p.Scopes); steps++ {
 		var local DeclID
@@ -25,7 +25,7 @@ func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclI
 			if entry.Name != name {
 				continue
 			}
-			decl, ok := p.Declarations.Find(entry.Declaration)
+			decl, ok := p.findDeclaration(entry.Declaration)
 			if local.Valid() || !ok || decl.Kind != DeclValue || decl.Scope != current.ID || decl.Name != name ||
 				!decl.Valid() || !moduleOwnsOrigin(p.Modules, module, decl.Origin) {
 				return 0, false
@@ -49,7 +49,7 @@ func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclI
 				continue
 			}
 			if alias.Source == ImportAliasSourceProlog && p.validImportAliasBinding(alias) {
-				decl, found := p.Declarations.Find(alias.Declaration)
+				decl, found := p.findDeclaration(alias.Declaration)
 				if !found || decl.Kind != DeclValue || !decl.Valid() || !decl.hasSupportedValueTemplate() || !moduleOwnsOrigin(p.Modules, alias.Module, decl.Origin) {
 					return 0, false
 				}
@@ -66,7 +66,7 @@ func (p IndexedProgram) ResolveValueReference(scope ScopeID, name string) (DeclI
 				return 0, false
 			}
 		}
-		current, ok = p.Scopes.Find(current.Parent)
+		current, ok = p.findScope(current.Parent)
 	}
 	return 0, false
 }

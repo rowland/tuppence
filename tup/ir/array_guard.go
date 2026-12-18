@@ -61,6 +61,9 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 				if len(p.Diagnostics) > len(saved.Diagnostics) {
 					saved.Diagnostics = p.Diagnostics
 					*p = saved
+				} else {
+					saved.publishProbe(*p)
+					*p = saved
 				}
 			}()
 			locals = maps.Clone(locals)

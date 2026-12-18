@@ -1,0 +1,20 @@
+Small = type(internal.I8)
+Wide = type(internal.F32)
+Octet = type(internal.U8)
+Text = type([]Octet)
+# => Text: []Octet
+String = Text
+# => type: Text
+take = fn(a: Small, b: Wide, c: Text) Small { a }
+single = fn() Small {
+    i = 123
+    f = 456.789
+    s = "x"
+    take(i, f, s)
+    # => take(literal, literal, literal) -> Small
+}
+parts = fn() Small {
+    i, f, s = (123, 456.789, "x")
+    take(i, f, s)
+    # => take(literal, literal, literal) -> Small
+}

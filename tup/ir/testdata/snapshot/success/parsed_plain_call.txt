@@ -24,6 +24,9 @@ bindings:
 functions:
   1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
   2 declaration=4 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 78 89} call=1 function=2 result=2 effect=1 defaults=[] rest=<nil>
+      use="n"@{1 87 88} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
   3 declaration=5 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=2 target=2

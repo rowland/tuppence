@@ -66,7 +66,7 @@ func (p *IndexedProgram) lowerNestedTupleBodyConstructorCalls(body *TupleBody, s
 		for i, slot := range slotTypes {
 			source := i
 			if body.LogicalSlots != nil {
-			source = int(body.LogicalSlots[i])
+				source = int(body.LogicalSlots[i])
 			}
 			if source < 0 || source >= len(body.Nested) || body.Nested[source] == nil {
 				continue
@@ -141,6 +141,10 @@ func fnOriginFromTupleBody(p IndexedProgram, body *TupleBody) Origin {
 }
 
 func (p *IndexedProgram) functionBodyScope(function FunctionID) (ScopeID, bool) {
+	if p.index != nil {
+		match := p.index.bodyScopes[function]
+		return match.id, match.unique
+	}
 	var found ScopeID
 	count := 0
 	for _, scope := range p.Scopes {
@@ -279,6 +283,13 @@ func (p IndexedProgram) expressionCallArgumentForConstructor(expr ReferenceExpr,
 }
 
 func (p *IndexedProgram) nextCallExprID() ExprID {
+	if x := p.index; x != nil {
+		return x.next + ExprID(len(p.Calls)-x.baseCalls)
+	}
+	return p.scanNextCallExprID()
+}
+
+func (p IndexedProgram) scanNextCallExprID() ExprID {
 	var next ExprID = 1
 	for _, expr := range p.Expressions {
 		next = max(next, expr.ID+1)

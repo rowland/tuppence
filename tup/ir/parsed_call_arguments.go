@@ -216,7 +216,7 @@ func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin
 		return CallArgument{}, false
 	}
 	if len(result.Functions) == 1 {
-		fn, found := p.Functions.Find(result.Functions[0])
+		fn, found := p.findFunction(result.Functions[0])
 		if !found {
 			return CallArgument{}, false
 		}
@@ -256,7 +256,7 @@ func (p IndexedProgram) parameterTypeOfEnclosingFunction(enclosing FunctionID, n
 	if !enclosing.Valid() || name == "" {
 		return 0, false
 	}
-	fn, ok := p.Functions.Find(enclosing)
+	fn, ok := p.findFunction(enclosing)
 	if !ok {
 		return 0, false
 	}

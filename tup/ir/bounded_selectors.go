@@ -35,7 +35,7 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 		if fallible, ok := selector.(*ast.FallibleType); ok && !f.Generic {
 			term, found := pending.Find(expected)
 			if !found {
-				term, found = program.Types.Find(expected)
+				term, found = program.findType(expected)
 			}
 			inner, named := fallible.InnerType.(*ast.TypeReference)
 			if !found || term.Kind != TypeUnion || !term.ErrorPlaceholder || len(term.Elements) != 1 || !named {
@@ -122,16 +122,17 @@ type selectorTypeBinding struct {
 
 func (p IndexedProgram) findSelectorTypeBindings(scope ScopeID, name string) []selectorTypeBinding {
 	var matches []selectorTypeBinding
-	for current, ok := p.Scopes.Find(scope); ok; current, ok = p.Scopes.Find(current.Parent) {
-		for _, declaration := range p.Declarations {
+	for current := range p.lexicalScopes(scope) {
+		for declaration := range p.scopedDecls(current.ID, name) {
 			if declaration.Scope == current.ID && declaration.Kind == DeclType && declaration.Name == name {
 				for _, typ := range p.appendSelectorTypes(nil, declaration.ID) {
 					matches = append(matches, selectorTypeBinding{typ: typ, declaration: declaration.ID})
 				}
 			}
 		}
-		for i := range p.ImportAliases {
-			alias := &p.ImportAliases[i]
+		aliases := p.namedAliases(current.ID, name)
+		for i := range aliases {
+			alias := &aliases[i]
 			if alias.Scope == current.ID && alias.LocalName == name {
 				if alias.Source == ImportAliasSourceSelective {
 					if typ, ok := p.selectiveTypeAliasTarget(current, *alias); ok {
@@ -168,11 +169,11 @@ func (p IndexedProgram) findExportedModuleTypeDeclarations(module ModuleID, name
 		return nil
 	}
 	var matches []DeclID
-	for _, declaration := range p.Declarations {
+	for declaration := range p.exportDecls(module, name) {
 		if declaration.Kind != DeclType || declaration.Name != name || !declaration.Exported {
 			continue
 		}
-		owner, ok := p.Scopes.Find(declaration.Scope)
+		owner, ok := p.findScope(declaration.Scope)
 		if ok && owner.Kind == ScopeModule && owner.Module == module {
 			matches = append(matches, declaration.ID)
 		}
@@ -181,16 +182,16 @@ func (p IndexedProgram) findExportedModuleTypeDeclarations(module ModuleID, name
 }
 
 func (p IndexedProgram) appendSelectorTypes(matches []TypeID, id DeclID) []TypeID {
-	if alias, ok := p.Aliases.Find(id); ok {
+	if alias, ok := p.findTypeAlias(id); ok {
 		if alias.importRHS().Valid() {
-			decl, _ := p.Declarations.Find(id)
+			decl, _ := p.findDeclaration(id)
 			if _, ok := p.moduleImportAliasRHS(alias, decl); !ok {
 				return matches
 			}
 		}
 		return append(matches, alias.Target)
 	}
-	for _, typ := range p.Types {
+	for typ := range p.typesForDeclaration(id) {
 		if typ.Kind == TypeNominal && typ.Declaration == id {
 			matches = append(matches, typ.ID)
 		}

@@ -12,16 +12,9 @@ func (p *IndexedProgram) recordGenericArrayLiterals(call CallExpr, owner Functio
 	var selected *IndexedProgram
 	var failure *Diagnostic
 	best := int(^uint(0) >> 1)
-	for _, fn := range p.Functions {
-		if !p.hasArrayBinder(fn) {
-			continue
-		}
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		distance, ok := p.callVisibilityDistance(call, decl)
-		if !ok || distance >= best {
+	for position, distance := range p.visibleFunctions(call) {
+		fn := p.functionAt(position)
+		if distance >= best || !p.hasArrayBinder(fn) {
 			continue
 		}
 		trial := p.arrayProbe()
@@ -42,7 +35,7 @@ func (p *IndexedProgram) recordGenericArrayLiterals(call CallExpr, owner Functio
 		selected = &trial
 	}
 	if selected != nil {
-		*p = *selected
+		p.publishProbe(*selected)
 		return true
 	}
 	if failure != nil {
@@ -59,7 +52,7 @@ func (p *IndexedProgram) lowerGenericArrays(call *CallExpr, fn, owner Function, 
 	}
 	var formals []Type
 	if !mapCallArgumentSlots(*call, fn.Parameters, func(_ CallArgument, index int) bool {
-		t, ok := p.Types.Find(fn.Parameters[index].Type)
+		t, ok := p.findType(fn.Parameters[index].Type)
 		formals = append(formals, t)
 		return ok
 	}) {
@@ -101,16 +94,16 @@ func (p *IndexedProgram) lowerGenericArrays(call *CallExpr, fn, owner Function, 
 		if !arg.Type.Valid() {
 			continue
 		}
-		actual, ok := p.Types.Find(arg.Type)
+		actual, ok := p.findType(arg.Type)
 		if !ok {
 			return mismatch()
 		}
-		if elem, pattern := p.Types.arrayBinder(formal, fn); pattern {
+		if elem, pattern := p.arrayBinder(formal, fn); pattern {
 			if actual.Kind != TypeArray || actual.FixedLength != formal.FixedLength || actual.Length != formal.Length {
 				return mismatch()
 			}
 			formal = elem
-			actual, ok = p.Types.Find(actual.Element)
+			actual, ok = p.findType(actual.Element)
 			if !ok {
 				return mismatch()
 			}
@@ -126,7 +119,7 @@ func (p *IndexedProgram) lowerGenericArrays(call *CallExpr, fn, owner Function, 
 		}
 		formal := formals[i]
 		target := formal.ID
-		if elem, pattern := p.Types.arrayBinder(formal, fn); pattern {
+		if elem, pattern := p.arrayBinder(formal, fn); pattern {
 			slot := slices.Index(fn.GenericParameters, elem.Name)
 			if slot < 0 {
 				return mismatch()
@@ -173,8 +166,8 @@ func (p IndexedProgram) genericArrayResult(call CallExpr, fn Function, result Ca
 	if bound.Candidate != fn.ID || bound.Deferred {
 		return 0, false
 	}
-	shape, _ := p.Types.Find(fn.Result)
-	elem, ok := p.Types.arrayBinder(shape, fn)
+	shape, _ := p.findType(fn.Result)
+	elem, ok := p.arrayBinder(shape, fn)
 	if !ok {
 		return 0, false
 	}
@@ -184,7 +177,7 @@ func (p IndexedProgram) genericArrayResult(call CallExpr, fn Function, result Ca
 	}
 	shape.Element = bound.TypeArguments[slot]
 	for _, arg := range call.Arguments {
-		t, found := p.Types.Find(arg.Type)
+		t, found := p.findType(arg.Type)
 		if found && t.Kind == TypeArray && t.Element == shape.Element && t.FixedLength == shape.FixedLength && t.Length == shape.Length {
 			return t.ID, true
 		}
@@ -207,6 +200,7 @@ func (p *IndexedProgram) callBodyAllocator() func(Type) TypeID {
 		}
 		t.ID = allocate()
 		p.Types = append(p.Types, t)
+		p.indexBodyTypes()
 		return t.ID
 	}
 }

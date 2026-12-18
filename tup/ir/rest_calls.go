@@ -55,24 +55,18 @@ func (p IndexedProgram) preferFixed(call CallExpr, ids []FunctionID) []FunctionI
 		return 0
 	}
 	for _, id := range ids {
-		f, _ := p.Functions.Find(id)
+		f, _ := p.findFunction(id)
 		if !f.hasRest() {
 			fixed[tier(f)] = true
 		}
 	}
-	return slices.DeleteFunc(ids, func(id FunctionID) bool { f, _ := p.Functions.Find(id); return f.hasRest() && fixed[tier(f)] })
+	return slices.DeleteFunc(ids, func(id FunctionID) bool { f, _ := p.findFunction(id); return f.hasRest() && fixed[tier(f)] })
 }
 
 func (p IndexedProgram) visibleRest(call CallExpr) bool {
-	for _, f := range p.Functions {
-		if !f.hasRest() {
-			continue
-		}
-		d, ok := p.Declarations.Find(f.Declaration)
-		if ok {
-			if _, visible := p.callVisibilityDistance(call, d); visible {
-				return true
-			}
+	for i := range p.visibleFunctions(call) {
+		if p.functionAt(i).hasRest() {
+			return true
 		}
 	}
 	return false
@@ -85,29 +79,35 @@ func (p FunctionParameter) bindingType() TypeID {
 	return p.Type
 }
 
-// Probe every visible peer before ranking. Unary integer calls need the same
+// Probe every visible peer before ranking. Integer calls need the same
 // on-demand storage constructors as rest calls, even without a rest peer.
 func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
-	integer := len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger && !call.Curry
-	if !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
+	arg, canDefault := call.integerDefaultArgument()
+	// Storage applicability still matters for a unary literal outside the
+	// integer default range, even though Int cannot resolve a tie there.
+	integer := canDefault || (!call.Curry && len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger)
+	if len(call.LocalTemplates) == 0 && !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
 		return
 	}
 	trial := p.constructorProbe()
-	owner := p.callConstructorType(call)
-	for _, fn := range p.Functions {
-		d, ok := p.Declarations.Find(fn.Declaration)
-		if !ok || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
-			continue
-		}
-		if _, visible := p.callVisibilityForOwner(call, d, owner); !visible {
+	for i := range p.visibleFunctions(call) {
+		fn := p.functionAt(i)
+		if fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
 		}
 		trial.provideCallLiterals(call, fn.Parameters)
 	}
-	// Retain competing integer constructors for the diagnostic pass. Dropping
+	// Retain competing integer and local template constructors. Dropping
 	// them can hide ambiguity or make an already materialized peer win.
-	matches := trial.FindCallCandidatesWithResolution(call).Functions
-	if len(matches) == 1 || (integer && len(matches) > 1) {
-		*p = trial
+	matches := trial.selectCandidateTier(trial.FindCallCandidates(call))
+	// The lexical default can be distinct from every formal. Make its
+	// constructor available before testing existing casts in the resolver.
+	if canDefault && len(matches) > 1 {
+		if target, ok := trial.defaultLiteralType(call.Scope, arg); ok {
+			trial.ensureStorageConstructor(target)
+		}
+	}
+	if len(matches) == 1 || (len(matches) > 1 && (integer || len(call.LocalTemplates) > 0)) {
+		p.publishProbe(trial)
 	}
 }

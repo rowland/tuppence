@@ -1,0 +1,2 @@
+Int = Byte
+use = fn() _ { pick(17) } # => the nearer Int names Byte

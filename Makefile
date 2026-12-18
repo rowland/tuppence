@@ -43,6 +43,13 @@ test-goldens:
 test-ir-goldens:
 	cd tup && go test ./ir -run '^TestIR(Multi)?Fixtures$$' -count=1
 
+# Count call-resolution work with the embedded core, independent of wall time.
+.PHONY: test-call-work
+test-call-work:
+	./tools/test-call-work.sh
+	python3 tools/lookup-work.py
+	python3 tools/check-work.py
+
 # Refresh the curated parser error golden outputs.
 error-goldens:
 	cd tup && UPDATE_ERROR_GOLDENS=1 go test ./parse -run TestErrorGoldenFixtures

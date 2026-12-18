@@ -68,23 +68,57 @@ func (a CallArgument) Valid() bool {
 	return true
 }
 
+// LocalTemplateUse links an argument to its earlier immutable initializer.
+// Integer magnitude and sign remain on the corresponding CallArgument.
+type LocalTemplateUse struct {
+	Owner                        FunctionID // defines the template, not necessarily the caller
+	Argument                     int
+	Name, Text                   string
+	Definition, Initializer, Use Span
+}
+
+func (u LocalTemplateUse) valid(c CallExpr) bool {
+	d, v, s := u.Definition, u.Initializer, u.Use
+	if !u.Owner.Valid() || u.Argument < 0 || u.Argument >= len(c.Arguments) || u.Name == "" ||
+		!d.Valid() || !v.Valid() || !c.Origin.Primary.contains(s) || d.File != s.File || v.File != s.File ||
+		d.End > v.Start || v.End > c.Origin.Primary.Start || d.End-d.Start != uint32(len(u.Name)) || s.End-s.Start != uint32(len(u.Name)) {
+		return false
+	}
+	a := c.Arguments[u.Argument]
+	if !a.LiteralTemplate {
+		return false
+	}
+	switch a.Literal {
+	case LiteralInteger:
+		l := a.IntegerLiteral
+		return l != nil && v.contains(l.Origin.Primary) && ((a.LiteralNegated && u.Text == "-"+l.Text) || (!a.LiteralNegated && (u.Text == l.Text || u.Text == "+"+l.Text)))
+	case LiteralFloat:
+		return isFloatLiteralSpelling(u.Text)
+	case LiteralString:
+		_, ok := decodeStringLiteral(u.Text)
+		return ok
+	}
+	return false
+}
+
 // CallExpr records a call site before overload resolution selects a function.
 type CallExpr struct {
-	Indirect      *ParameterCallee // Call through a lexical parameter, never a named declaration.
-	Shorthand     bool             // Source used T(...) for a resolved T.new invocation.
-	Constructed   TypeID           // Applied type head, distinct from function overload selectors.
-	Indexed       *IndexedCallee   // invoke the function value at Name[Key], not Name
-	DeferredOwner FunctionID       // selector is a type parameter awaiting specialization
-	ID            ExprID
-	Scope         ScopeID
-	Callee        ExprID
-	Qualifier     string
-	Name          string
-	SelectorTypes []TypeID // Optional call-site overload prefix; return type first.
-	SelectorRest  int      // One-based rest position in SelectorTypes (result is 1); zero if absent.
-	Arguments     []CallArgument
-	Curry         bool
-	Origin        Origin
+	Indirect       *ParameterCallee // Call through a lexical parameter, never a named declaration.
+	Shorthand      bool             // Source used T(...) for a resolved T.new invocation.
+	Constructed    TypeID           // Applied type head, distinct from function overload selectors.
+	Indexed        *IndexedCallee   // invoke the function value at Name[Key], not Name
+	DeferredOwner  FunctionID       // selector is a type parameter awaiting specialization
+	ID             ExprID
+	Scope          ScopeID
+	Callee         ExprID
+	Qualifier      string
+	Name           string
+	SelectorTypes  []TypeID // Optional call-site overload prefix; return type first.
+	SelectorRest   int      // One-based rest position in SelectorTypes (result is 1); zero if absent.
+	Arguments      []CallArgument
+	LocalTemplates []LocalTemplateUse
+	Curry          bool
+	Origin         Origin
 }
 
 // Valid reports whether the call site has identity, scope, name, and provenance.
@@ -106,6 +140,11 @@ func (c CallExpr) Valid() bool {
 	}
 	if !c.validSelectorRest() || c.Callee == c.ID {
 		return false
+	}
+	for i, u := range c.LocalTemplates {
+		if !u.valid(c) || i > 0 && c.LocalTemplates[i-1].Argument >= u.Argument {
+			return false
+		}
 	}
 	named := false
 	seenNames := make(map[string]struct{})

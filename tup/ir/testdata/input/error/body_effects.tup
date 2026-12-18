@@ -1,0 +1,12 @@
+Word = type(internal.I64)
+emit = fx(n: Word) Word { n }
+keep = fn(n: Word) Word { n }
+pure = fn() Word { emit(1) }
+discarded = fx() Word {
+    keep(2)
+    emit(3)
+}
+unused = fx() Word {
+    x = emit(4)
+    emit(5)
+}

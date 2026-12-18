@@ -1,5 +1,11 @@
 # Compiler driver punch list
 
+- [x] Lower the checked `main` sequence, not global call order. `TestBodyEntryInterleaved`
+  reverses call storage; `TestBodyDriverSchedules` checks stop flags and executes
+  the interleaving (`42\n-17\n42\n`). `TestBodyDriverRejectedRebuild` preserves the binary.
+- [x] Verify the [handback gate](BODY_FOUNDATION.md#handback-gate), including
+  injected output failure (`TestBodyNativePrintFailure`). No wider C subset is implied.
+
 Array semantics, implementation order and storage constraints: [ARRAYS.md](ARRAYS.md).
 Keep the full core type check clean. Formatter execution still needs array lowering.
 
@@ -21,7 +27,7 @@ host `cc`; `-o` selects a file or existing directory. Type checking still does n
 implicitly call `main` or establish a language-wide entry signature.
 
 Work top to bottom. For each item add a failing focused Go test, implement,
-gofmt and run it, then make test and test/vet both Go modules before commit.
+gofmt and run it, then make test and test/vet `tup/`, `lib/` and `tools/tupls/` before commit.
 
 - [x] A. Share IR candidate generation before IDs exist. Reuse walkParsedSyntax
   for named, selective, nested and inline imports; ignore comments and strings.

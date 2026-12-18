@@ -108,6 +108,7 @@ func TestIRMultiFixtures(t *testing.T) {
 				if err := checkFixtureOrigins(dir, program, program.Dump()); err != nil {
 					t.Fatal(err)
 				}
+				compareLookup(t, program)
 				got := program.Dump() + "\nformatted_diagnostics:\n"
 				for _, diagnostic := range report.Formatted {
 					got += fmt.Sprintln(diagnostic)

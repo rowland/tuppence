@@ -28,6 +28,8 @@ declarations:
 bindings:
 functions:
   1 declaration=4 parameters=[{"lo" 2 storage=0 default=1} {"hi" 2 storage=0 default=2}] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379840 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 143 153} call=4 function=1 result=1929379840 effect=1 defaults=[{0 1} {1 2}] rest=<nil>
   2 declaration=5 parameters=[] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379840] generic_parameters=[] any=false cast=false storage=0
   3 declaration=6 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
   4 declaration=7 parameters=[{"lo" 2 storage=0 default=0} {"hi" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[1929379840 2 2] generic_parameters=[] any=false cast=false storage=0

@@ -16,11 +16,11 @@ type ArrayOperand struct {
 
 func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool {
 	a := arg.Array
-	fn, ok := p.Functions.Find(a.Owner)
+	fn, ok := p.findFunction(a.Owner)
 	if !ok || fn.Generic || !fn.Origin.Primary.contains(call.Origin.Primary) {
 		return false
 	}
-	decl, ok := p.Declarations.Find(fn.Declaration)
+	decl, ok := p.findDeclaration(fn.Declaration)
 	if !ok {
 		return false
 	}
@@ -38,7 +38,7 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	if a.Init == nil || !fn.Origin.Primary.contains(a.Init.Origin.Primary) || !fn.visibleGuardOperand(a.Init.Origin.Primary, call.Origin.Primary) {
 		return false
 	}
-	t, ok := p.Types.Find(arg.Type)
+	t, ok := p.findType(arg.Type)
 	return ok && p.validArraySource(fn, a.Init, t, scope)
 }
 
@@ -279,7 +279,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			return true, false
 		}
 	}
-	fn, _ := p.Functions.Find(owner)
+	fn, _ := p.findFunction(owner)
 	if p.recordTypedArrayCall(call, fn, literals, computed) {
 		return true, false
 	}
@@ -289,16 +289,12 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	best := int(^uint(0) >> 1)
 	bestRest, bestView := false, false
 	ambiguous := false
-	for _, candidate := range p.Functions {
+	for position, distance := range p.visibleFunctions(call) {
+		candidate := p.functionAt(position)
 		if candidate.Generic || candidate.Any {
 			continue
 		}
-		decl, ok := p.Declarations.Find(candidate.Declaration)
-		if !ok {
-			continue
-		}
-		distance, visible := p.callVisibilityDistance(call, decl)
-		if !visible || distance > best || !callMatchesOverloadSelectorPrefix(call, candidate) {
+		if distance > best || !callMatchesOverloadSelectorPrefix(call, candidate) {
 			continue
 		}
 		var slots []int
@@ -309,7 +305,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			if lit == nil {
 				return true
 			}
-			t, ok := p.Types.Find(formal.Type)
+			t, ok := p.findType(formal.Type)
 			if ok && t.Kind == TypeArray {
 				return true
 			}
@@ -342,7 +338,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			target := candidate.Parameters[slots[i]].Type
 			// An explicit fixed prefix determines the source even at a slice use.
 			if a, ok := lit.(*ast.ArrayLiteral); ok && a.ArrayType != nil {
-				if formal, _ := trial.Types.Find(target); !formal.FixedLength && !trial.arrayPrefixMatches(call.Scope, a.ArrayType, formal) {
+				if formal, _ := trial.findType(target); !formal.FixedLength && !trial.arrayPrefixMatches(call.Scope, a.ArrayType, formal) {
 					source := builder.infer(a, &ArrayInit{Origin: parsedFunctionOriginNode(a, p.SourceFiles)})
 					if trial.fixedToSlice(source, target) {
 						target = source
@@ -351,7 +347,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 			}
 			if computed[i] {
 				key := parsedFunctionOriginNode(lit, p.SourceFiles).Primary.Start
-				local, _ := trial.Functions.Find(owner)
+				local, _ := trial.findFunction(owner)
 				prior := local.arrayLocal(key)
 				shape := contexts[key]
 				if prior != nil {
@@ -460,7 +456,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	} else if !winner.recordCallExpr(selected, nil, nil) {
 		return false, false
 	}
-	*p = *winner
+	p.publishProbe(*winner)
 	return true, false
 }
 

@@ -1,5 +1,17 @@
 # IR implementation punch list
 
+- [x] [Index semantic lookup](SEMANTIC_INDEXES.md#handback-results) during body
+  checking and validation. Guard raw versus borrowed results, speculative
+  isolation and incremental checker work (`make test-call-work`).
+- [ ] Profile provider setup separately from call uses before extending indexes
+  to earlier declaration passes or specialized receiver-module searches.
+
+- [x] Publish ordered `Function.StraightLine` operations, use links and selected plans
+  (`TestCheckedBodyPublication`, `tup/ir/testdata/snapshot/success/checked_body.txt`).
+  Partial discovery is not a body; an unsupported entry has no executable prefix.
+- [x] [Hand back checked bodies](BODY_FOUNDATION.md#handback-gate) after status
+  and corruption tests. General effect analysis and pure-call sharing remain separate work.
+
 This is the implementation checklist for the intermediate representation described in
 [IR_DESIGN.md](IR_DESIGN.md) and [IR_OWNERSHIP.md](IR_OWNERSHIP.md). It is ordered by
 dependencies rather than by document section. A box should be checked only when the
@@ -149,6 +161,14 @@ C and assert exact output when the test toolchain is available.
       signed 64-bit immediate; the emitter has no source-level name lookup.
 - [x] Bind output through `internal.print_i64_line(value.0)` on the selected
       exported prolog function, not by function or library type spelling.
+- [x] Break concrete overload ties for a single in-range integer argument
+      through lexical `Int` construction. Prefer exact matches to existing
+      casts; retain ambiguity without a usable plan. Raw lookup stays unranked
+      with respect to literal defaulting.
+- [x] Default integer literals across complete multi-argument calls with
+      concrete overloads and typed or in-range integer arguments. Preserve
+      contextual construction for a unique match and source order for named slots.
+- [ ] Resolve ties involving mixed literal categories separately.
 - [x] Resolve the original integer literal through ordinary candidate selection
       and `ResolveCallPlan` before checking the selected prolog intrinsic owner.
       Entry lowering accepts only direct I64 literal construction, not casts.
@@ -169,8 +189,12 @@ C and assert exact output when the test toolchain is available.
       only a selected exported prolog wrapper of `internal.print_i64_line` is lowered
       to a C `printf` helper; the eventual IO library remains separate.
 - [x] Generate C for a primary module containing only one zero-argument,
-      effectful `main` with inferred result (`_`) whose only expression is one positional signed-I64
-      integer-literal `debug` call. The generated C wrapper calls the lowered
+      effectful `main` with inferred result (`_`) containing one or more positional
+      signed-I64 `debug` calls accepting literals or references to earlier distinct
+      immutable integer bindings. Allow interleaving. Diagnose unused bindings
+      during semantic checking of complete bodies. Translate checked operations
+      in order, including the terminal call. Stop on output failure and
+      reject unsupported statements before staging C. The C wrapper calls the lowered
       Tuppence main. Other primary declarations and unsupported bodies fail with
       source-located `CGEN_UNSUPPORTED`; malformed intrinsic signatures fail
       semantic checking with `INVALID_INTRINSIC`.
@@ -408,6 +432,38 @@ linked design/audit before choosing an answer.
 - [ ] Add dependency-graph/worklist handling for recursive signatures and inference variables.
 - [ ] Add direct pure/effectful call plans and explicit return constraints for the initial subset.
 - [ ] Add purity and cleanup-effect checks for the initial subset.
+- [x] Check complete straight-line bodies after selection and before entry
+      lowering. `TestBodyEffectsAndUse` and `error/body_effects.tup` cover
+      `BODY_EFFECT` (`fn` calling `fx`), `BODY_UNUSED_PURE_CALL` (statement,
+      not terminal result) and `BODY_UNUSED_BINDING` (including an assigned
+      effect result). Check immutable duplicates at the second definition.
+- [x] Resolve direct call operands from immutable integer, float and string
+      literals, individually or from a flat positional tuple. See
+      `TestBodyLocalTemplate*` for `Graph.Check`, owner/definition/use spans,
+      selected formals and constructor plans. This is call-site evidence,
+      not a complete execution schedule for mixed or destructured bodies.
+- [x] Check immutable literal reads across nested functions. `TestLexicalTemplates`
+      checks shadowing and sibling isolation. `TestManyMixedBindingsInScope`
+      uses all 288 names across three scopes, alternating single assignments
+      with tuple destructuring. `TestManyLiveBindingsNative` separately runs
+      257 integer bindings through the existing output backend.
+- [x] Guard allocation growth in `TestCheckedBodyScale` and run `make test-call-work`
+      to count constructor and visibility lookups for additional core calls.
+      From `tup/`, `go test ./compiler -run '^$' -bench CheckedBodyScale -benchmem -benchtime=1x`
+      measures Load, Check and Valid separately through 1,024 bindings. The work
+      guard does not bound all table scans or promise linear running time.
+- [ ] Extend effect and use checks beyond direct calls with integer templates
+      and parameter operands. Partial discovery is not proof of non-use.
+      Cover nested calls, computed result consumers, branches and mutable
+      versions; settle explicit discard and export policy separately.
+- [ ] Unify identical pure calls when the earlier result is available on
+      every incoming path (same resolved function, context and argument
+      values). Do not speculate onto unexecuted paths or merge `fx` calls.
+      Test two consumed identical pure results with distinct use origins,
+      different overloads, adaptations and input versions, and a branch
+      where only one path computes the value. `TestCheckedBodyRepeatedEffects`
+      pins three ordered calls with the same operand; `TestNativeLocalIntegerEffects`
+      checks two `debug(x)` effects. Neither is evidence of pure-call sharing.
 - [ ] Test literal instantiation, mutable-binding fixed types, exact numeric handling, closure capture identities,
       purity violations, and recursive-inference diagnostics.
 

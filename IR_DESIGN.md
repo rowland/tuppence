@@ -12,6 +12,21 @@ and should be reconciled when the corresponding design is accepted.
 The companion [ownership and layout proposal](IR_OWNERSHIP.md) examines allocation,
 union representations, and the proposed strong-count and call-transfer protocol in more detail.
 
+### Implemented: semantic query lifetime
+
+`IndexedProgram.Query()` borrows the ordered snapshot, including nested slices.
+Share a handle only among readers; discard it before editing the snapshot, even
+for a same-length replacement or reorder. Typed positions and ordered name
+buckets are derived facts, not identities, cached winners or serialized IR.
+Raw lookup remains available. `Valid` checks the tables and builds fresh facts.
+
+The checker owns a separate view after body scopes and forward array inference
+are complete. It records calls, diagnoses overloads and publishes checked bodies
+before dropping that view. A constructor trial reads the base plus its own
+suffix; a nested winner joins the enclosing trial, not the published program.
+Only the outer winner installs declarations, signatures and scope entries.
+See [semantic indexing evidence and limits](SEMANTIC_INDEXES.md#handback-results).
+
 ## 1. Recommendation
 
 Introduce a `tup/ir` package containing two related representations:
@@ -813,6 +828,44 @@ has no compatible row across all shared arguments. Repeat only while rows
 are removed. Publish only shapes on which the surviving rows agree. An empty
 set yields a conflict, not a fallback to a default or a less visible candidate.
 This is pairwise consistency, not exhaustive search over cyclic constraints.
+
+### Checked straight-line bodies
+
+`Function.StraightLine` is an optional `*CheckedBody`, not an index into a
+global schedule. `collectBodyCalls` visits statements and then the terminal
+expression, observing each initializer before introducing its binding.
+`publishCheckedBodies` uses the recorded call's `ExprID`, the overload pass's
+selection and `ResolveCallPlan`. `CallTable` also contains unrelated calls;
+neither row order nor source containment establishes execution order.
+
+- **Absent:** this analysis did not attempt an eligible body or withheld it
+  after an error. Recorded calls can survive independently.
+- **Unsupported:** an attempted entry or eligible non-entry direct-call body
+  retains an `Unsupported` span locating rejection;
+  `UnsupportedCall`, when present, is diagnostic only. Operations are cleared
+  and `Result` is zero. `-t` can succeed without an executable entry.
+- **Complete:** `Owner` and `Scope` identify the ordered operations. Positions
+  are one-based; `CheckedBody.Result` points to the terminal operation, while
+  `BodyOperation.Result` is a type ID. Entry eligibility is a separate check.
+
+An immutable integer definition keeps its name, definition span, RHS origin
+and exact signed template. Each `BodyUse` keeps its own origin and links to
+an earlier definition or a formal position (neither for an inline integer).
+Instantiation does not allocate a C local or a module binding version. Calls
+retain source-ordered arguments, formal mapping, adaptations, selected function,
+result and effect. Check pure callers against selected effects before looking
+for unused bindings or discarded pure statements. A terminal result is used;
+an unused assignment of an effectful result is still an unused binding.
+This does not establish general computed-local or nested-call checking.
+Repeated effects remain distinct; pure-call sharing is deferred.
+
+Snapshot validation checks ownership, order, links, origins and plan agreement.
+`LowerPrimaryMain` checks the entry contract, source digest and AST correspondence
+and requires the selected prolog output intrinsic and an I64-compatible operand.
+It translates the checked calls to `MainStep`s; the AST is not the schedule.
+`cgen.EmitPrimaryMain` consumes those steps with early failure and final flush.
+Array locals, guards, `ScalarStatement` and cleanup retain their own planning.
+See the [stage matrix](BODY_FOUNDATION.md#milestone-4--switch-the-backend-boundary-and-prove-composition).
 
 ## 7. Call resolution and generic elaboration
 

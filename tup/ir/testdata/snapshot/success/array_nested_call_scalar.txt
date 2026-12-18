@@ -35,6 +35,7 @@ functions:
   1 declaration=5 parameters=[{"values" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4 4] generic_parameters=[] any=false cast=false storage=0
   2 declaration=6 parameters=[{"values" 4 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 4] generic_parameters=[] any=false cast=false storage=0
   3 declaration=7 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=4 scope=1 result=0 unsupported={1 272 293}
   4 declaration=8 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
   5 declaration=9 parameters=[{"" 0 storage=1 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=1
 aliases:

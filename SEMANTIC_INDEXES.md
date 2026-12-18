@@ -1,0 +1,147 @@
+# Tuppence semantic lookup: index facts, not answers
+
+## Assignment (completed locally)
+
+Work in `/home/brent/tuppence-semantic-indexes`, branch `feature/semantic-indexes`, forked from local `feature/body-foundation` at `1439b9a6930bd1a00d27f5855a16db1307dd60d2`. The foundation includes the C backend and concurrent array work. Do not start from main, create another worktree, merge, rebase or push. Check the branch, status and history before editing. Preserve other checkouts. The baseline benchmark remains runnable. See [handback results](#handback-results).
+
+Complete the milestones below autonomously. Read `AGENTS.md`, `IR_DESIGN.md` (identity, ownership and snapshots), `IR_PUNCHLIST.md` and `BODY_FOUNDATION.md` for context. Consult `SPECIFICATION.md` and `tup.ebnf` if semantics are unclear. Raise only material design conflicts. Work test-first: show the relevant failure or excess work, then a passing fix. Split each category into small green commits. Independently review the exact staged tree (`git write-tree`, `git diff --cached`) before each commit, fix blockers and re-review changed trees. Record evidence and remaining boundaries in this document. Do not change syntax, semantic rules, IR serialization, backend capabilities or runtime. No cross-edit caching, optimizer, wholesale IR rewrite or changes to overload ranking.
+
+## Failure and reproduction
+
+`findCallCandidates` (`tup/ir/function_lookup.go`) loops over Functions. Before the name prefilter it calls `DeclarationTable.Find`, which scans Declarations from the beginning. For F functions and D declarations that costs up to O(F·D) per query before applicability work. A declaration position map alone leaves an O(F) scan. The current `test-call-work` counter measures expensive helpers after the prefilter, not all visits before it.
+
+The fixture is `tup/compiler/lookup_scale_test.go`, using helpers from `checked_body_scale_test.go`. From `tup/` run:
+
+```sh
+go test ./compiler -run '^$' -bench '^BenchmarkUnrelatedFunctions$' -benchtime=100ms -count=2
+```
+
+On linux/amd64, nanoseconds per FindCallCandidates query, two runs:
+
+| Extra functions | Run 1 | Run 2 |
+|---:|---:|---:|
+|0|887.2|863.6|
+|64|5339|5379|
+|256|28494|33944|
+|1024|393551|393876|
+|2048|1628211|1697332|
+
+The fixture uses the real checker, one typed parameter call `take(x)`, one viable function, fixed lexical depth, no core, no literal conversion. Every iteration verifies the selected ID. All rows allocated 16 bytes in two allocations. This excludes loading, checking and validation; it does not measure whole compilation. These timings are baselines, not CI thresholds.
+
+## Initial scan inventory
+
+Paths below are relative to `tup/ir/`. Confirm reachability and frequency with counters; a whole-table iteration **once** for collection, dumping or validation is not itself a bug. Follow nested helpers, not just loops in the top-level resolver.
+
+| Baseline sites | Repeated work to investigate | Destination |
+|---|---|---|
+| `declaration_table.go`, `function_table.go`, `scope_table.go`, `type_table.go`, `module_table.go`, `calls.go` | Linear `Find` by identity inside other loops | M2 position indexes |
+| `binding_table.go`, `expression_table.go`, `defaults.go`, `type_aliases.go`, `type_constructor_table.go`, `source_files.go` | Other identity/composite-key scans | M2 audit; migrate hot uses, justify cold exclusions |
+| `function_lookup.go`: `findCallCandidates`, `callScan`, `functionVisibilityDistance`, `shadowsProlog` | Functions, aliases and ancestry per call or per candidate | M3 scoped buckets and blockers |
+| `function_lookup.go`: `FindTypeCandidates`; `type_resolve.go`, `value_lookup.go`, `bounded_selectors.go` | Constructor preflight even for plain calls; entries, imports, types and ancestry | M3 shared lexical facts |
+| `parsed_call_sites.go`, `semantic.go` | Existing scoped grouping, repeated identity joins, snapshot checks | M2–M3 reuse grouping where sound; never skip validation |
+| `call_resolution.go`, `callable_arguments.go`, `rest_calls.go`, `result_type_constructors.go` | Parallel candidate loops, probe cloning, constructor existence and fresh IDs | M4 share query machinery and isolate speculative writes |
+| `integer_local.go`: `templateFunction`; `tuple_return_call_lower.go`: `functionBodyScope`, `nextCallExprID` | Recovering owners by span, scopes and high-water marks | M4 carry known context or maintain derived facts if hot |
+
+## Cost contract
+
+Let N include table rows, name bytes, scope entries, parameters, and explicit import/overload edges. Build once per stable phase in expected O(N) time and O(N) auxiliary space. Use expected O(1) hash probes for an identity or a name at one scope. For a call, H is lexical depth and K counts relevant bucket entries and alias edges across those scopes, including duplicates. Aim for expected O(H + K) collection before restoring order; allow O(K log K) for deterministic order. Hash costs assume bounded identifier lengths or account separately for bytes hashed. Matching, ranking, generic evidence and argument costs are additional. For Q ordinary calls with bounded H and K, target expected O(N + Q) index construction plus discovery, not O(Q·N). This is not an O(1) promise for arbitrary overload sets or an O(N log N) promise for the compiler.
+
+## Representation and ownership
+
+Keep ordered slices authoritative. Introduce a private query view over one stable program and derived indexes. Build identity -> row position for declarations, functions, scopes, types, modules and call expressions; add declaration -> function position and declaration -> type as needed. Use typed keys and positions, not pointers into growing slices, raw ID offsets or max-ID-sized arrays. Handle sparse IDs, reordered storage, missing rows and duplicates; validation must reject duplicates, never silently overwrite. Preserve existing raw table fallback behavior for isolated callers.
+
+Reuse `scopedFunctionName` from parsed call discovery. Build in table order:
+
+- (scope, spelling) -> ordered direct function positions; (owner declaration, member spelling) -> ordered owned positions. Do not put every `new` into one bucket.
+- (scope, spelling) -> all scope entries, parameter blockers, module import bindings and alias records by local name. Retain counts, kinds, source and provenance, including conflicts. Include a canonical-name route only where the old visibility predicate admits one. Index explicit alias membership, not the cross product of every scope and every visible name.
+- (module, exported name) -> qualified candidates. Resolve module aliases in the caller. Preserve export and ownership checks. Index type and type-alias names as well: even a nonconstructor first attempts type lookup.
+
+Pass the same view down all hot helpers, including nested applicability queries. Do not build it inside each public call or each body. Expose an explicit reusable query handle for repeated external callers while raw slices remain mutable; keep the unindexed API as a compatibility path and test oracle during migration. Benchmark both, naming them separately. The production checker must use the indexed path. A hidden persistent cache on a copied `IndexedProgram` is unsafe: callers can reorder or replace rows without changing length. `Valid` must build a fresh view from the actual input, after structural checks, once per validation. Do not trust a prior check's derived state. Do not serialize indexes.
+
+Start with read-only phases. During lowering, centralize appends and update affected positions, high-water marks and buckets together. `constructorProbe` currently isolates appended rows: use a read-only base plus small probe-local additions. Discard losing additions, publish selected rows through the builder exactly once, and prohibit in-place key edits during a query. Avoid copying every scope for every probe. Never rebuild the entire view after each new constructor. No process-global cache or memoized overload winners.
+
+## Preserve the resolver
+
+Collect a superset along the lexical parent chain. Include outer overloads when a nearer overload is inapplicable, but respect intervening parameter blockers and non-callable prolog shadows. Handle selective imports, renamed aliases, prolog aliases, qualified members, `T(...)`, `T.new(...)` and constructed default constructors as distinct routes. Preserve the original declaration identity, nearest eligible distance and table order. Deduplicate by function identity, not signature. For multiple buckets, retain all relevant visibility routes before deduplication, then sort positions, never IDs or map keys. Avoid rescanning aliases or walking all parents for each candidate: collect binding facts and potential distances while walking once. Leave applicability, selector, rest, curry, adaptation, generic requirement diagnostics and ranking rules unchanged. Compare full results, including failures, evidence and their order, not just the winner.
+
+## Independently reviewable milestones
+
+- [x] **M1 — characterization.** Reproduce the curve above. Instrument actual function rows visited and declaration comparisons before filtering; prove the new guard fails on the old path. Count index builds separately. Add slow-reference differential tests before changing selection.
+- [x] **M2 — identity.** Add the identity view, thread it through read-only resolution and validation. Test sparse, shuffled, duplicate, invalid and missing identities; mutate a same-length copy between validations. Confirm the nested declaration scan disappears. Expect a residual linear function scan.
+- [x] **M3 — discovery.** Add scoped name and type buckets. Migrate ordinary calls, aliases, qualified calls and owned calls in separate slices. Differential-test same spelling in unrelated modules, misses, ambiguity, inner fallback, ordered diagnostics, prolog shadowing and generated owners. Ensure no silent global fallback on a miss.
+- [x] **M4 — builders and probes.** Share discovery with callable argument recording, rest and constructor probes, plus remaining repeated lookup sites. Test probe isolation, before/after materialization, unrelated peer calls and concurrent read-only views. Measure growth work as well as queries.
+- [x] **M5 — acceptance.** Gate the real checker. Vary unrelated declarations independently of call count, same-name overload count and depth. Hold one axis fixed at a time. For fixed depth and candidates, require constant query row visits including misses; index builds must be bounded by phases, not calls. Count setup separately and compare extra work for additional uses on small and large providers. Mutation-test the guard by reintroducing a full scan. Keep `make test-call-work`, binding benchmarks and native trace. Report paired query, build, preloaded Check, Valid, memory and full-core CLI measurements. Run all module tests/vet and repository goldens. No backend change.
+
+## Testing matrix
+
+| Axis | Cases | Evidence required |
+|---|---|---|
+| Identity and ownership | Empty, zero, gaps, large IDs, reversed tables, duplicate IDs, dangling references, same IDs in distinct snapshots, cycles | No panic or hang; validation rejects corruption even after a prior good query; no allocation proportional to maximum ID |
+| Lexical and module lookup | Hit, miss, same spelling in unrelated scopes, parameter and non-callable blockers, nested overload fallback, aliases, prolog exclusions, qualified exports, private members | Compare ordered IDs, distances where observable, diagnostics and source spans with the baseline; do not confuse ownership with qualification |
+| Resolution composition | Exact vs slice arrays, defaults, rest, curry, named arguments, selectors, generic witnesses and failures, owned and anonymous constructors, ambiguous float peers, integer range failures | Compare full candidate records, selected plans, adaptations and ordered evidence. No changed golden output merely to accommodate indexing |
+| Phase boundaries | Successful, rejected and sibling probes, generated declarations, unchanged-length mutation between validations, parallel readers | No speculative leaks, stale winners, shared mutable query state or snapshot pollution; include race tests |
+| Scale | 0/64/256/1024/2048 unrelated functions; independently vary uses, relevant overloads, lexical depth and aliases. Repeat minimal and embedded core binding workloads | Measure fixed setup, query, Check, Valid and memory separately. Include misses and same spelling in unreachable scopes. Verify fixture sizes and actual results outside timed setup |
+| End to end | `TestManyMixedBindingsInScope`, `TestManyLiveBindingsNative`, existing body/array/prolog fixtures and CLI | Verify real selected calls and native stdout, not only exit status. No skipped native tests counted as passes |
+
+## Handback gate
+
+Run from the repository root, with Go, `cc` and the repository build prerequisites. Keep the baseline benchmark runnable; add clearly named indexed and build-only benchmarks and document their commands here. Run the new deterministic guard in a standard test target. Do not weaken existing guards to make them pass; if helper names change, migrate the instrumentation and prove it still detects a deliberate regression.
+
+```sh
+set -eu
+for m in tup lib tools/tupls; do
+  (cd "$m" && go test ./... -count=1 && go vet ./...)
+done
+make test-ir-goldens test-goldens test-error-goldens test test-call-work
+(cd tup && go test -race ./ir ./compiler &&
+ go test . -run 'TestManyLiveBindingsNative|TestBodyNative' -count=1 -v &&
+ go test ./compiler -run '^$' -bench '^BenchmarkUnrelatedFunctions$' -benchmem -benchtime=100ms -count=3 &&
+ go test ./compiler -run '^$' -bench '^BenchmarkCheckedBodyScale$' -benchmem -benchtime=1x -count=3)
+git diff --check 1439b9a
+git diff --exit-code 1439b9a -- tup/cgen tup/compiler/primary_main.go
+git status -sb
+```
+
+- [x] Report per-milestone commits and independent review outcomes, commands, environment, baseline and final measurements, allocations, retained index size estimate and remaining scans. Update `IR_DESIGN.md` and `IR_PUNCHLIST.md` to reflect what actually shipped.
+- [x] Demonstrate bounded unrelated work on production paths, not just an isolated fast API. Show the guard going red on the old scan or a deliberate mutation and green after restoring the fix. Explain any retained compatibility scans and their callers. No machine-specific time thresholds.
+- [x] Confirm formatting, full gates, native execution, clean worktree and unchanged backend. State any limitations honestly. Stop before merging or pushing.
+
+## Handback results
+
+All implementation slices passed independent review. M1–M3 are listed in the log below; M3 owned discovery landed as `5a653b1`. M4: body owners and call IDs `f66abd1`, callable/rest/constructor discovery `e6cd094`, arrays and operations `9dbe139`, adaptation `b69f9f2`, constructor deltas `10d9ced`, activation `73e7914`, publication joins `a258255`. M5: production guard `9c59d6b`, benchmarks `f1a0a95`. Activation initially exposed a leaked speculative winner in `array_multiuse_chain`; array context inference now has its own trial. Nested publication and full post-publication route checks were strengthened after review.
+
+The gate above passed on the implementation tree, including all module tests/vet, race, goldens, mixed bindings and three native tests (no skips). `gofmt -l` reported no changed Go files needing formatting. Backend diff empty, clean local branch, no push or merge. Additional commands:
+
+```sh
+(cd tup && go test ./compiler -run TestManyMixedBindingsInScope -count=1 -v &&
+ go test ./compiler -run '^$' -bench '^BenchmarkUnrelatedFunctions(Indexed)?$' -benchmem -benchtime=100ms -count=3)
+# Expected failure; only the temporary overlay changes:
+python3 tools/check-work.py --mutate -run '^TestProductionCheckWork$/(hit|miss)$'
+make test-call-work
+```
+
+At 2,048 unrelated functions and nine sites the mutation visited 38,950 raw function rows on hits and 94,254 on misses. Restored: zero scan rows, zero linear declaration comparisons during collection through publication. Three builds per fixture Check (two nonempty), not per call. One to nine uses: direct visits 3 to 19 on hits, zero on misses, independent of provider size. Nine sites with three additional peers visited 76 direct rows; three extra lexical levels raised parent visits from 38 to 95. The guard also varies unreachable same-spelled functions, and counts one installation for repeated construction versus nine for distinct owners. Earlier phase costs remain: the 2,048-provider hit fixture counted 10,525,722 total declaration comparisons at **both** one and nine uses. The initial activation still added 32,800 comparisons for eight uses there. Extending through publication and replacing the remaining body joins removed that slope.
+
+Paired measurements on the M1 host, second of three runs, times in **ns/op**. Check uses a preloaded graph. Retained bytes are approximate live heap differences across 64 handles after GC, excluding the shared program.
+
+|Extra|Raw hit|Indexed hit|Indexed miss|Build|Check|Valid|Retained B/index|
+|---:|---:|---:|---:|---:|---:|---:|---:|
+|0|2121|1485|1517|6703|233696|49186|6296|
+|64|9095|1619|1461|133172|5303301|526739|42562|
+|256|47630|1679|1461|848989|29954967|3858656|159809|
+|1024|439433|1669|1608|3489370|182713551|13775250|623322|
+|2048|1767729|1720|1583|6688720|1108736592|24087633|1242378|
+
+Raw control now costs 632 B/6 allocations per hit (a regression from 16/2); indexed hit 32/3, miss 0/0. At 2,048, Build used 2,238,988 B/6,361 allocations, Check 34,819,600/123,963 and Valid 3,068,998/16,690. Reuse matters: one small query need not amortize construction.
+
+At 1,024 bindings, minimal Check 641/545/474 ms (76.1 MB, 1,267,486 allocations in run two), Valid 151/206/155 ms (21 MB, 392,293); embedded Check 2198/2144/2121 ms (128.2 MB, 1,723,613), Valid 164/182/152 ms (24.1 MB, 436,569). Faster than the embedded baseline below but with more allocation traffic. Built CLI, same full-core `app` as baseline: `-s` 39/39/42 ms, `-t` 221/219/217 ms; `-o` executable printed 7, 12, 12, 7 on successive lines.
+
+**Boundaries.** This bounds incremental ordinary discovery, not total compiler work. Raw APIs and forward array inference before stable signatures retain compatibility scans. UFCS receiver-module requirements can admit private or owned providers beyond lexical/export buckets. Crossing or empty source spans use raw owner lookup. Structural interning, applied tuple installation, pre-body declaration passes and specialized validation still traverse tables. Binding history, expression/default links, type-constructor metadata and source file provenance retain raw joins outside the measured ordinary path; large default-heavy or generic workloads need separate measurement. No cached winners or cross-edit reuse.
+
+### Execution log
+
+M2 `2c891b7` and M3 type preflight `ee348f4`, ordinary `4235303`, alias validation `3cb45be`, alias routes `e7aa550`, qualified `951a5f1` passed independent review. Ordinary review caught a cyclic-scope mismatch: now stop at first repeat, preserving earlier matches (regression red then green and re-reviewed). At all five sizes one indexed hit visits one function and a miss none. Tests compare positions, distances and complete resolution with raw scans, including permuted declaration order on both sides. Owned discovery separates a resolved owner/member bucket from the exact default declaration of a constructed type. Production phase integration follows in M4.
+
+M1 `0f043fd` passed independent review. M2: `Query()` borrows stable slices; `Valid` creates a fresh view after structural checks. The overlay initially saw seven comparisons even with the handle, then zero across all sizes after migrating joins (still 2–2050 function visits). Probe copies deliberately drop positions pending M4. Baseline built CLI with two live integers 7 and 12 and four forward/reverse debug calls: `-s` 39/39/40 ms, `-t` 472/509/488 ms. Embedded-core 1024 bindings: Check 6.74/6.49/5.87 s (~74.8 MB, 1208653–55 allocs); Valid 747/763/791 ms (~15 MB, 347985–86 allocs).
+
+M1: Go 1.24.7 linux/amd64 i7-4870HQ, GCC 16.2.1. Repeated baseline (ns, 16 B/2 allocs): 882/900, 5887/5466, 27964/27914, 409432/393306, 1802156/1551323. `python3 tools/lookup-work.py` overlay: a one-row/no-linear-comparisons limit failed (hit rows/comparisons 2/7 to 2050/2106375; miss 2/5 to 2050/2104325). Keep the raw positive control. Both golden suites now compare full results and plans with reversed declaration storage.

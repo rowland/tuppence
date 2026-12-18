@@ -52,11 +52,16 @@ func TestDriver(t *testing.T) {
 
 func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	t.Helper()
+	return loadCheckedMain(t, "main = fx() _ { debug(42) }")
+}
+
+func loadCheckedMain(t *testing.T, src string) (ir.IndexedProgram, *ast.Module) {
+	t.Helper()
 	d := t.TempDir()
 	app := filepath.Join(d, "app")
 	core := filepath.Join(d, "core")
 	for path, text := range map[string]string{
-		app + ".tup":  "main = fx() _ { debug(42) }",
+		app + ".tup":  src,
 		core + ".tup": "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { internal.print_i64_line(value.0) }",
 	} {
 		if err := os.WriteFile(path, []byte(text+"\n"), 0o600); err != nil {
@@ -97,10 +102,43 @@ func loadCheckedCodegenFixture(t *testing.T) (ir.IndexedProgram, *ast.Module) {
 	return program, module
 }
 
+func TestMainSequenceRejectsChangedStatements(t *testing.T) {
+	p, module := loadCheckedMain(t, "main = fx() _ {\n debug(1)\n debug(2)\n debug(3)\n}")
+	body := module.TopLevelItems[0].(*ast.FunctionDeclaration).Body.Body
+	a, b := body.Statements[0], body.Statements[1]
+	for _, bad := range [][]ast.Statement{{b, a}, {a, a}, {b}, nil} {
+		body.Statements = bad
+		if entry, err := compiler.LowerPrimaryMain(p, module); err == nil || len(entry.Steps) != 0 {
+			t.Fatalf("accepted changed sequence: %+v %v", entry, err)
+		}
+	}
+}
+
+func TestMainSequenceRejectsUnsupportedMiddle(t *testing.T) {
+	for _, middle := range []string{`debug("stop")`, "x = 7", "debug(9223372036854775808)"} {
+		app := filepath.Join(t.TempDir(), "app")
+		src := "main = fx() _ {\n debug(1)\n " + middle + "\n debug(3)\n}\n"
+		if err := os.WriteFile(app+".tup", []byte(src), 0600); err != nil {
+			t.Fatal(err)
+		}
+		var stderr bytes.Buffer
+		want := "CGEN_UNSUPPORTED"
+		if middle == "x = 7" {
+			want = "app.tup:3:2: error[BODY_UNUSED_BINDING]"
+		}
+		if code := run([]string{"-c", app}, &stderr); code != 1 || !strings.Contains(stderr.String(), "app.tup:3:") || !strings.Contains(stderr.String(), want) {
+			t.Fatalf("%s: %d %s", middle, code, stderr.String())
+		}
+		if _, err := os.Stat(stagedC(app)); !os.IsNotExist(err) {
+			t.Fatal("published partial C")
+		}
+	}
+}
+
 func TestLowerPrimaryMainOperation(t *testing.T) {
 	program, module := loadCheckedCodegenFixture(t)
 	entry, err := compiler.LowerPrimaryMain(program, module)
-	if err != nil || entry.Operation != ir.PrintI64Line || entry.Value != 42 {
+	if err != nil || len(entry.Steps) != 1 || entry.Steps[0].Operation != ir.PrintI64Line || entry.Steps[0].Value != 42 {
 		t.Fatalf("lowered entry: %+v, %v", entry, err)
 	}
 	// The bootstrap adaptation must not replace the checked literal with a typed operand.
@@ -129,6 +167,49 @@ func TestCodeGenerationRejectsMismatchedMainAST(t *testing.T) {
 	if _, err := compiler.LowerPrimaryMain(program, &staleModule); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
 		t.Fatalf("mismatched AST main was not rejected: err=%v", err)
 	}
+}
+
+func TestMainUnusedSecondBinding(t *testing.T) {
+	src, err := os.ReadFile("compiler/testdata/prolog/local_unused.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkUnusedMainBinding(t, src, "3:5")
+}
+
+func checkUnusedMainBinding(t *testing.T, src []byte, location string) {
+	t.Helper()
+	app := filepath.Join(t.TempDir(), "app")
+	if err := os.WriteFile(app+".tup", src, 0600); err != nil {
+		t.Fatal(err)
+	}
+	var out bytes.Buffer
+	want := app + ".tup:" + location + ": error[BODY_UNUSED_BINDING]: "
+	if code := run([]string{"-t", app}, &out); code != 1 || !strings.HasPrefix(out.String(), want) || strings.Count(out.String(), "\n") != 1 {
+		t.Fatal(code, out.String())
+	}
+}
+
+func TestMainLocalIntegerChecks(t *testing.T) {
+	p, m := loadCheckedMain(t, "main = fx() _ {\n x = 42\n debug(1)\n debug(x)\n}")
+	e, err := compiler.LowerPrimaryMain(p, m)
+	if err != nil || len(e.Steps) != 2 || e.Steps[0].Value != 1 || e.Steps[1].Value != 42 {
+		t.Fatal(e, err)
+	}
+	body := m.TopLevelItems[0].(*ast.FunctionDeclaration).Body.Body
+	bind := body.Statements[0].(*ast.Assignment)
+	bind.Mut = true
+	if _, err := compiler.LowerPrimaryMain(p, m); err == nil {
+		t.Fatal("accepted mutable binding")
+	}
+	bind.Mut = false
+	lit := bind.Right.(*ast.IntegerLiteral)
+	lit.Value = "43"
+	copy(lit.Source.Contents[lit.StartOffset:], lit.Value)
+	if _, err := compiler.LowerPrimaryMain(p, m); err == nil {
+		t.Fatal("accepted changed initializer")
+	}
+	checkUnusedMainBinding(t, []byte("main = fx() _ {\n x = 42\n debug(1)\n}"), "2:2")
 }
 
 func TestCodeGenerationRejectsMismatchedIntegerLiteralAST(t *testing.T) {

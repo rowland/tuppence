@@ -124,8 +124,11 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 	}
 	if len(extra) > 0 {
 		p.Types = append(p.Types, extra...)
+		p.indexBodyTypes()
 		p.installAppliedConstructors()
-		p.assignGeneratedConstructorOverloadSelectors()
+		if p.index == nil {
+			p.assignGeneratedConstructorOverloadSelectors()
+		}
 	}
 	result, _ := p.Types.Find(call.Constructed)
 	fn, ok := p.functionByDeclaration(result.DefaultConstructor)

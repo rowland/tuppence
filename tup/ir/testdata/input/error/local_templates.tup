@@ -1,0 +1,18 @@
+Small = type(internal.I8)
+Wide = type(internal.F32)
+Octet = type(internal.U8)
+Text = type([]Octet)
+String = Text
+take = fn(a: Small, b: Wide, c: Text) Small { a }
+wrong = fn() Small {
+    s = "x"
+    take(s, 456.789, s)
+}
+order = fn() Small {
+    i, f, s = (123, 456.789, "x")
+    take(f, i, s)
+}
+short = fn() Small {
+    i, f, s = (123, 456.789, "x")
+    take(i, f)
+}

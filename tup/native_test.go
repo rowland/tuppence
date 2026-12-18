@@ -20,6 +20,50 @@ func nativeFixture(t *testing.T) (string, []string) {
 	return app, []string{app}
 }
 
+func TestNativeLocalIntegerEffects(t *testing.T) {
+	src, err := os.ReadFile("compiler/testdata/prolog/local_integer.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkNativeOutput(t, string(src), "42\n42\n")
+}
+
+func TestNativeMultipleIntegerBindings(t *testing.T) {
+	src, err := os.ReadFile("compiler/testdata/prolog/local_integers.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	checkNativeOutput(t, string(src), "42\n-17\n42\n")
+}
+
+func TestNativeOutputSequence(t *testing.T) {
+	checkNativeOutput(t, `main = fx() _ {
+    debug(42)
+    debug(-17)
+    debug(42)
+}
+`, "42\n-17\n42\n")
+}
+
+func checkNativeOutput(t *testing.T, src, want string) {
+	t.Helper()
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip(err)
+	}
+	app, _ := nativeFixture(t)
+	if err := os.WriteFile(app+".tup", []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	exe := filepath.Join(t.TempDir(), "sequence.exe")
+	var stderr bytes.Buffer
+	if code := run([]string{"-o", exe, app}, &stderr); code != 0 {
+		t.Fatalf("build: %d %s", code, stderr.String())
+	}
+	if data, err := exec.Command(exe).CombinedOutput(); err != nil || string(data) != want {
+		t.Fatalf("output: %q %v", data, err)
+	}
+}
+
 func TestNativeBuild(t *testing.T) {
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip(err)

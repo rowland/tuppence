@@ -38,6 +38,18 @@ func TestIndexedProgramValidity(t *testing.T) {
 	if !program.Valid() {
 		t.Fatal("complete indexed program must be valid")
 	}
+	q := program.Query()
+	changed := program
+	changed.Declarations = append(DeclarationTable(nil), program.Declarations...)
+	for _, id := range []DeclID{0, 1, 99} {
+		changed.Declarations[1].ID = id
+		if changed.Valid() || !program.Valid() {
+			t.Fatalf("validation reused stale declaration positions for %v", id)
+		}
+	}
+	if d, ok := q.program.findDeclaration(2); !ok || d.Name != "compute" || program.index != nil {
+		t.Fatal("query state escaped its snapshot")
+	}
 }
 
 func TestIndexedProgramRejectsInvalidTables(t *testing.T) {

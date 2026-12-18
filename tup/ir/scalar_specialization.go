@@ -74,16 +74,13 @@ func (p IndexedProgram) bindScalar(fn Function, sig *CallableSignature, scope Sc
 func (p IndexedProgram) genericReference(scope ScopeID, name string, sig *CallableSignature) FunctionID {
 	var winner FunctionID
 	best := int(^uint(0) >> 1)
-	for _, fn := range p.Functions {
+	for i, distance := range p.callbackRoutes(scope, name) {
+		fn := p.Functions[i]
 		if !fn.Generic {
 			continue
 		}
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		distance, ok := p.functionVisibilityDistance(scope, name, decl)
-		if !ok || distance > best {
+		decl, _ := p.findDeclaration(fn.Declaration)
+		if distance > best {
 			continue
 		}
 		if _, ok := p.bindScalar(fn, sig, decl.Scope); !ok {

@@ -72,6 +72,7 @@ func TestIRFixtures(t *testing.T) {
 						t.Fatalf("diagnostic codes mismatch: got %v, expected nonempty %v", actual, expected)
 					}
 				}
+				compareLookup(t, program)
 				got := program.Dump() + "\nformatted_diagnostics:\n"
 				for _, diagnostic := range report.Formatted {
 					got += fmt.Sprintln(diagnostic)

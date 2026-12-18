@@ -9,23 +9,18 @@ import (
 // Retain bare function names until slot mapping gives each one a signature.
 // Argument order is source order, including when labels reorder the slots.
 func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.FunctionCall, owner FunctionID, site parsedCallSite) bool {
-	var family []Function
+	var family []functionRoute
 	onlyCallable := true
-	for _, fn := range p.Functions {
-		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
-			continue
-		}
-		if _, visible := p.callVisibilityDistance(head, decl); !visible {
-			continue
-		}
-		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.Types.Find(param.Type); return t.Callable != nil }) {
+	rest := false
+	for i, distance := range p.visibleFunctions(head) {
+		fn := p.functionAt(i)
+		rest = rest || fn.hasRest()
+		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.findType(param.Type); return t.Callable != nil }) {
 			onlyCallable = false
 			continue
 		}
-		family = append(family, fn)
+		family = append(family, functionRoute{i, distance})
 	}
-	rest := p.visibleRest(head)
 	block := node.FunctionBlock
 	if len(family) == 0 && (block == nil || !rest) {
 		return false
@@ -73,7 +68,8 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	best := int(^uint(0) >> 1)
 	var attempted, failedBody, checkedBody bool
 	var failure Origin
-	for _, fn := range family {
+	for _, route := range family {
+		fn := p.functionAt(route.position)
 		if !callMatchesOverloadSelectorPrefix(head, fn) {
 			continue
 		}
@@ -93,7 +89,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		if !mapCallArgumentSlots(call, fn.Parameters, func(a CallArgument, slot int) bool {
 			i := actual
 			actual++
-			typ, _ := p.Types.Find(fn.Parameters[slot].Type)
+			typ, _ := p.findType(fn.Parameters[slot].Type)
 			trailing := block != nil && i == len(args)-1
 			if typ.Callable == nil {
 				return !trailing && names[i] == ""
@@ -126,7 +122,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 				cb.Function = id
 			} else {
 				id := p.genericReference(call.Scope, names[i], typ.Callable)
-				def, ok := p.Functions.Find(id)
+				def, ok := p.findFunction(id)
 				if !ok {
 					return false
 				}
@@ -149,8 +145,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		if !slices.Contains(trial.FindCallCandidatesWithResolution(call).Functions, fn.ID) {
 			continue
 		}
-		decl, _ := p.Declarations.Find(fn.Declaration)
-		distance, _ := p.callVisibilityDistance(call, decl)
+		distance := route.distance
 		if distance > best {
 			continue
 		}
@@ -159,12 +154,13 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 			viable = nil
 		}
 		viable = append(viable, fn.ID)
-		trial.Calls = append(slices.Clip(trial.Calls), call)
+		trial.Calls = slices.Clip(trial.Calls)
+		trial.appendCall(call)
 		trials[fn.ID] = trial
 	}
 	viable = p.preferFixed(head, viable)
 	if len(viable) == 1 {
-		*p = trials[viable[0]]
+		p.publishProbe(trials[viable[0]])
 		return true
 	}
 	if block == nil && ((!attempted && !onlyCallable) || len(p.FindCallCandidates(head)) > 0) {

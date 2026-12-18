@@ -31,7 +31,7 @@ func (p IndexedProgram) resolveCallSiteOverloadSelectors(scope ScopeID, selector
 			return nil, 0, diagnostic
 		}
 		if restPosition > 0 && i+1 > restPosition {
-			typ, _ := p.Types.Find(selected)
+			typ, _ := p.findType(selected)
 			if typ.Callable == nil {
 				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "only a callable selector may follow rest")
 				return nil, 0, &d
@@ -116,12 +116,61 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 			return false
 		}
 	}
-	p.Calls = append(p.Calls, call)
+	p.appendCall(call)
 	return true
 }
 
+func (p IndexedProgram) possibleEntryRange(call CallExpr) bool {
+	if len(call.Arguments) != 1 {
+		return false
+	}
+	arg := call.Arguments[0]
+	if arg.IntegerLiteral == nil || arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
+		return false
+	}
+	fn, _ := p.findFunction(p.templateFunction(call.Origin.Primary))
+	d, _ := p.findDeclaration(fn.Declaration)
+	return d.Scope == ScopeID(p.PrimaryModule) && d.Name == "main" && fn.Effect == Effectful && len(fn.Parameters) == 0
+}
+
+// LowerPrimaryMain reports the initializer's range only for the failed call
+// linked from the published, sole main. An earlier failure can own that link.
+func (p IndexedProgram) entryReportsRange(primary *ast.Module, call CallExpr) bool {
+	if primary == nil || len(primary.TopLevelItems) != 1 {
+		return false
+	}
+	main, _ := parsedModuleFunction(primary.TopLevelItems[0])
+	if main == nil || main.Type == nil || !main.Type.InferredReturn || main.Type.ReturnType != nil ||
+		main.LHS == nil || main.LHS.ParameterTypes != nil || main.LHS.BoundedTypeParameter != nil {
+		return false
+	}
+	fn, _ := p.findFunction(p.templateFunction(call.Origin.Primary))
+	return fn.StraightLine != nil && fn.StraightLine.UnsupportedCall == call.ID
+}
+
+func (call CallExpr) readsTemplate() bool {
+	if len(call.LocalTemplates) > 0 {
+		return true
+	}
+	// Indexed module reads retain the initializer's origin, unlike inline literals.
+	for _, arg := range call.Arguments {
+		if lit := arg.IntegerLiteral; lit != nil && !call.Origin.Primary.contains(lit.Origin.Primary) {
+			return true
+		}
+	}
+	return false
+}
+
+func unresolvedTemplateCall(call CallExpr) Diagnostic {
+	return parsedCallDiagnostic(call.Origin, "BODY_CALL_UNRESOLVED", fmt.Sprintf("no applicable overload of %q accepts these arguments", callLabel(call)))
+}
+
 // appendRecordedCallOverloadDiagnostics records ambiguity for each stored call site.
-func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
+// Return unique selections with their contextualized argument facts so body
+// publication need not perform a second candidate search.
+func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() (map[ExprID]CallCandidateResult, []CallExpr) {
+	var pendingRange []CallExpr
+	selected := make(map[ExprID]CallCandidateResult)
 	deferred := make(map[FunctionID][]CallExpr)
 	for _, site := range p.Calls {
 		if site.DeferredOwner.Valid() {
@@ -141,6 +190,9 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 		if result.OverloadAmbiguity != nil {
 			p.Diagnostics = append(p.Diagnostics, *result.OverloadAmbiguity)
 			continue
+		}
+		if len(result.Functions) == 1 {
+			selected[call.ID] = result
 		}
 		// Revisit brackets in a generic body only when a unique caller has
 		// supplied concrete bindings. Never rewrite the shared body.
@@ -166,6 +218,13 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 				p.Diagnostics = append(p.Diagnostics, *d)
 			} else if p.visibleRest(call) {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
+			} else if !call.Curry && call.readsTemplate() {
+				// Only body publication can identify the first failed entry call.
+				if p.possibleEntryRange(call) {
+					pendingRange = append(pendingRange, call)
+					continue
+				}
+				p.Diagnostics = append(p.Diagnostics, unresolvedTemplateCall(call))
 			}
 		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {
@@ -177,4 +236,5 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() {
 			})
 		}
 	}
+	return selected, pendingRange
 }

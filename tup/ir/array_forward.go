@@ -44,7 +44,7 @@ func (p *IndexedProgram) inferForwardArrayResults(bodies []parsedCallBody) {
 				trial.Functions[b.index].Result = tail
 				trial.Functions[b.index].ResultPending = false
 			}
-			trial.collectBodyCalls(b, nil)
+			trial.collectBodyCalls(b, nil, nil)
 			fn := trial.Functions[b.index]
 			hasTail := fn.ArrayReturn != nil || fn.ReturnedArray != 0 || fn.BodyArray != nil || fn.ArrayTailParameter != ""
 			if fn.ResultPending || len(trial.Diagnostics) != 0 || !hasTail {

@@ -31,7 +31,11 @@ functions:
   1 declaration=4 parameters=[{"items" 1610613505 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 1610613505] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
   3 declaration=6 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=4 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 134 145} call=3 function=2 result=3 effect=1 defaults=[] rest=<nil>
   4 declaration=7 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=5 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 168 178} call=4 function=3 result=3 effect=1 defaults=[] rest=<nil>
   5 declaration=8 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=3 target=3

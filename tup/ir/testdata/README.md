@@ -6,6 +6,22 @@ part of the input, not compiler evidence. Line numbers refer to the original
 `.tup` file. A step names the result of a nested call. These tests check
 semantics, not execution, allocation or lifetime.
 
+[Checked straight-line body](output/success/checked_body.txt): compare the
+[ordered snapshot](snapshot/success/checked_body.txt) for the two equal-valued
+bindings, their distinct uses, parameter slots and terminal call. Compare
+[effects and unused results](output/error/body_effects.txt) with its
+[diagnostic snapshot](snapshot/error/body_effects.txt). These checks precede
+entry lowering.
+
+[Local literal templates](output/success/local_templates.txt) compares single
+assignments with a flat positional breakout. The [snapshot](snapshot/success/local_templates.txt)
+links each use to its function, definition and initializer. Compare the
+[rejected calls](output/error/local_templates.txt) for category, order and
+arity. `compiler/TestBodyLocalTemplate*` checks the selected plans separately.
+Compare [nested template reads](output/success/lexical_templates.txt) with
+their [definition owners](snapshot/success/lexical_templates.txt) and
+[wrong-type and late bindings](output/error/lexical_templates.txt).
+
 ## Unit-to-fixture audit
 
 The `gap_` cases add 57 accepted programs and 105 diagnostic programs to

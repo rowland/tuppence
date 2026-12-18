@@ -1,0 +1,15 @@
+Word = type(internal.I64)
+emit = fx(n: Word) Word { n }
+keep = fn(n: Word) Word { n }
+pure = fn() Word { emit(1) }
+# => main.tup:4:20: error[BODY_EFFECT]: a pure function cannot call an effectful function
+discarded = fx() Word {
+    keep(2)
+    # => main.tup:6:5: error[BODY_UNUSED_PURE_CALL]: unused result of a pure call
+    emit(3)
+}
+unused = fx() Word {
+    x = emit(4)
+    # => main.tup:10:5: error[BODY_UNUSED_BINDING]: unused local binding "x"
+    emit(5)
+}
