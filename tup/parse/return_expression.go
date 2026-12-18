@@ -16,7 +16,15 @@ func (ctx *parserContext) ReturnExpression(tokens []tok.Token) (*ast.ReturnExpre
 		return nil, tokens, ErrNoMatch
 	}
 
-	return ast.NewReturnExpression(expression), remainder, nil
+	ret := ast.NewReturnExpression(expression)
+	first := ctx.skipTrivia(tokens)[0]
+	// A bare return can consume trailing comments while looking for a payload.
+	last := first
+	if expression != nil {
+		last = tokens[len(tokens)-len(remainder)-1]
+	}
+	ret.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return ret, remainder, nil
 }
 
 func ReturnExpression(tokens []tok.Token) (*ast.ReturnExpression, []tok.Token, error) {
