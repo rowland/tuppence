@@ -886,11 +886,20 @@ retain source-ordered arguments, formal mapping, adaptations, selected function,
 result and effect. Check pure callers against selected effects before looking
 for unused bindings or discarded pure statements. A terminal result is used;
 an unused assignment of an effectful result is still an unused binding.
-This does not establish general computed-local or nested-call checking.
+For straight-line I64-backed scalar calls, a computed local refers to its
+producer, not a reusable literal. Nested arguments keep the child call ID
+(`FromCall`) and the use links to its earlier anonymous operation. Visit
+children in written order before the parent, then map values to formal slots.
 Repeated effects remain distinct; pure-call sharing is deferred.
 
 Snapshot validation checks ownership, order, links, origins and plan agreement.
-`LowerPrimaryMain` checks the entry contract, source digest and AST correspondence
+The CLI uses `compiler.Compile` to load and check once, then lowers complete
+checked bodies to verified single-block SSA. Public `LowerExecutable` also
+checks caller-owned graphs against a fresh parse and check before using AST
+positions. `cgen.EmitSSA` sequences direct calls, checking status before
+using each data result. See [executable values](EXECUTABLE_VALUES.md).
+
+The earlier `LowerPrimaryMain` API checks the entry contract, source digest and AST correspondence
 and requires the selected prolog output intrinsic and an I64-compatible operand.
 It translates the checked calls to `MainStep`s; the AST is not the schedule.
 `cgen.EmitPrimaryMain` consumes those steps with early failure and final flush.

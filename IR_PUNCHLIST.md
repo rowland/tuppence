@@ -460,10 +460,12 @@ linked design/audit before choosing an answer.
       From `tup/`, `go test ./compiler -run '^$' -bench CheckedBodyScale -benchmem -benchtime=1x`
       measures Load, Check and Valid separately through 1,024 bindings. The work
       guard does not bound all table scans or promise linear running time.
-- [ ] Extend effect and use checks beyond direct calls with integer templates
-      and parameter operands. Partial discovery is not proof of non-use.
-      Cover nested calls, computed result consumers, branches and mutable
-      versions; settle explicit discard and export policy separately.
+- [x] Check straight-line scalar results, nested direct calls and computed
+      local consumers (`TestCheckedComputed*`, `TestCheckedNested*`). Verify
+      typed single-block SSA before emission; see [scope](EXECUTABLE_VALUES.md).
+- [ ] Extend effect and use checks across branches and mutable versions.
+      Partial discovery is not proof of non-use. Settle explicit discard and
+      export policy separately.
 - [ ] Unify identical pure calls when the earlier result is available on
       every incoming path (same resolved function, context and argument
       values). Do not speculate onto unexecuted paths or merge `fx` calls.

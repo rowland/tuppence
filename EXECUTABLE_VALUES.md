@@ -23,12 +23,12 @@ Acceptance: compile and link this source with the real core; the executable writ
 
 ## Independently reviewed slices
 
-1. [ ] Reconcile loop rules and examples. List any remaining specification decisions without blocking unrelated work.
-2. [ ] Define SSA values, blocks, typed parameters, integer constants, direct calls, output and returns. Check ownership, nonzero identities, duplicate or missing definitions, prior definitions, callee/argument/result agreement, effects, entry, spans and terminators. Include deterministic dumps and corruption tests. Do not claim general CFG dominance.
-3. [ ] Extend checked function bodies to produce and consume typed results from direct calls and return parameters, locals or computed values. Include multiple arguments, named arguments, repeated reads, overload selection, negative effects and invalid links. Verify nested direct calls in written evaluation order; never replay a producer.
-4. [ ] Lower the primary entry and ordinary concrete functions by identity, including imported targets. Preserve checked plans, exact intrinsic ownership and source provenance. Cover stale/unsupported and partial inputs. Provide a read-only verifier boundary.
-5. [ ] Emit deterministic C declarations and function bodies, sequenced calls, data returns and status checks. Compile and execute generated C including repeated effects and injected output failures. Integrate through the driver; exercise cross-module, multiple arguments, nested calls, integer extrema, repeated use and negative paths. Keep the prior native subset passing.
-6. [ ] Run the handback gates. Record results, deviations and open decisions here. Update relevant punchlists to distinguish this executable subset from general SSA and language completion.
+1. [x] Reconcile loop rules and examples. List any remaining specification decisions without blocking unrelated work.
+2. [x] Define SSA values, blocks, typed parameters, integer constants, direct calls, output and returns. Check ownership, nonzero identities, duplicate or missing definitions, prior definitions, callee/argument/result agreement, effects, entry, spans and terminators. Include deterministic dumps and corruption tests. Do not claim general CFG dominance.
+3. [x] Extend checked function bodies to produce and consume typed results from direct calls and return parameters, locals or computed values. Include multiple arguments, named arguments, repeated reads, overload selection, negative effects and invalid links. Verify nested direct calls in written evaluation order; never replay a producer.
+4. [x] Lower the primary entry and ordinary concrete functions by identity, including imported targets. Preserve checked plans, exact intrinsic ownership and source provenance. Cover stale/unsupported and partial inputs. Provide a read-only verifier boundary.
+5. [x] Emit deterministic C declarations and function bodies, sequenced calls, data returns and status checks. Compile and execute generated C including repeated effects and injected output failures. Integrate through the driver; exercise cross-module, multiple arguments, nested calls, integer extrema, repeated use and negative paths. Keep the prior native subset passing.
+6. [x] Run the handback gates. Record results, deviations and open decisions here. Update relevant punchlists to distinguish this executable subset from general SSA and language completion.
 
 Use focused red/green tests and small green commits. Independently review each staged tree, check the exact reviewed pin before commit and re-review corrections. Work locally. If blocked on user input, log the issue and advance independent slices. No weakening guards or silently changing syntax to make a fixture pass.
 
@@ -39,4 +39,11 @@ Use focused red/green tests and small green commits. Independently review each s
 
 ## Decision and blocker log
 
-No additional user decision needed to start. The more general effect-token, branch-join and cleanup contracts belong to the later flow milestone; preserve the linear effect order now.
+No outstanding decision blocks this subset. `3660976` corrects the initialized-loop rules and examples; it does not implement loop execution. General effect tokens, branch joins and cleanup remain future work. The core `format_int` helper is not executable through this path.
+
+## Handback evidence
+
+- `3d4d797` defines the single-block verifier. The C emitter (`57ebf70`) was tested against verified SSA before frontend integration. `380d7ac` and `75c641f` add typed local uses and nested producers. Regression tests cover later effects after a failed call plan, wrong nominal types through nested locals and deletion of an effectful child.
+- `78fa257` separates the trusted CLI path from public lowering. `Compile` checks once. `LowerExecutable` re-parses and checks caller-owned sources to verify correspondence before using AST positions. This extra work is confined to that public API; a source-free snapshot alone cannot prove the original spelling.
+- `f43c58a` integrates the driver. With the embedded core the example above exited 0 and wrote exactly `42\n`. The emitted C calls the helper twice, passing the first result to the second call, then prints the second result. A separate strict C11 build with AddressSanitizer and UndefinedBehaviorSanitizer produced the same bytes and status.
+- All handback commands above passed on the integrated code. `TestExecutableValues` exercised imported helpers, named arguments, ordered effects, reuse and integer limits. `TestBodyNativePrintFailure` passed both direct and nested cases; `TestExecutableValuesReject` covered bad calls, overflow and unknown uses. These checks do not establish general executable support for all type-checked programs.

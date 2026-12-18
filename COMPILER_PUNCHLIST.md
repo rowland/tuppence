@@ -1,5 +1,9 @@
 # Compiler driver punch list
 
+- [x] Execute [direct scalar calls](EXECUTABLE_VALUES.md) through verified SSA
+  with the embedded core. `TestExecutableValues*` covers native results and
+  rejection; `TestBodyNativePrintFailure` checks status propagation through helpers.
+
 - [x] Lower the checked `main` sequence, not global call order. `TestBodyEntryInterleaved`
   reverses call storage; `TestBodyDriverSchedules` checks stop flags and executes
   the interleaving (`42\n-17\n42\n`). `TestBodyDriverRejectedRebuild` preserves the binary.
