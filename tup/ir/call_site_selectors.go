@@ -31,7 +31,7 @@ func (p IndexedProgram) resolveCallSiteOverloadSelectors(scope ScopeID, selector
 			return nil, 0, diagnostic
 		}
 		if restPosition > 0 && i+1 > restPosition {
-			typ, _ := p.Types.Find(selected)
+			typ, _ := p.findType(selected)
 			if typ.Callable == nil {
 				d := parsedCallDiagnostic(nodeOrigin, "CALL_SELECTOR_UNSUPPORTED", "only a callable selector may follow rest")
 				return nil, 0, &d
@@ -116,7 +116,7 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 			return false
 		}
 	}
-	p.Calls = append(p.Calls, call)
+	p.appendCall(call)
 	return true
 }
 
@@ -128,8 +128,8 @@ func (p IndexedProgram) possibleEntryRange(call CallExpr) bool {
 	if arg.IntegerLiteral == nil || arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
 		return false
 	}
-	fn, _ := p.Functions.Find(p.templateFunction(call.Origin.Primary))
-	d, _ := p.Declarations.Find(fn.Declaration)
+	fn, _ := p.findFunction(p.templateFunction(call.Origin.Primary))
+	d, _ := p.findDeclaration(fn.Declaration)
 	return d.Scope == ScopeID(p.PrimaryModule) && d.Name == "main" && fn.Effect == Effectful && len(fn.Parameters) == 0
 }
 
@@ -144,7 +144,7 @@ func (p IndexedProgram) entryReportsRange(primary *ast.Module, call CallExpr) bo
 		main.LHS == nil || main.LHS.ParameterTypes != nil || main.LHS.BoundedTypeParameter != nil {
 		return false
 	}
-	fn, _ := p.Functions.Find(p.templateFunction(call.Origin.Primary))
+	fn, _ := p.findFunction(p.templateFunction(call.Origin.Primary))
 	return fn.StraightLine != nil && fn.StraightLine.UnsupportedCall == call.ID
 }
 

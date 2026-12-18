@@ -64,6 +64,12 @@ func (outer templatePrefix) child(env templateEnvironment, locals arrayLocals) t
 // A leaf function can share its declaration scope with its siblings. Use
 // the innermost source function to distinguish their calls and initializers.
 func (p IndexedProgram) templateFunction(at Span) FunctionID {
+	// Empty ranges may lie on both sides of a shared boundary.
+	if p.index != nil && at.Start < at.End {
+		if spans, ok := p.index.functionSpans[at.File]; !ok || spans != nil {
+			return spansOwner(p.Functions, spans, at)
+		}
+	}
 	var id FunctionID
 	var span Span
 	for i := range p.Functions {
@@ -86,8 +92,8 @@ func (p IndexedProgram) validTemplateOwner(caller Function, u LocalTemplateUse) 
 		if namedParameterIndex(caller.Parameters, u.Name) >= 0 || u.Initializer.End > caller.Origin.Primary.Start {
 			return false
 		}
-		d, _ := p.Declarations.Find(caller.Declaration)
-		scope, _ := p.Scopes.Find(d.Scope)
+		d, _ := p.findDeclaration(caller.Declaration)
+		scope, _ := p.findScope(d.Scope)
 		parent, ok := p.bodyScopeFunction(scope)
 		if !ok || !parent.Origin.Primary.contains(caller.Origin.Primary) {
 			return false

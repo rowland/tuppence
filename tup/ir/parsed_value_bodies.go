@@ -983,10 +983,14 @@ func (p *IndexedProgram) addFunctionBodyScope(fn *Function, nextScope *ScopeID) 
 		}
 		*nextScope++
 	}
+	return p.appendFunctionBodyScope(fn, parent, nextScope), true
+}
+
+func (p *IndexedProgram) appendFunctionBodyScope(fn *Function, parent Scope, nextScope *ScopeID) Scope {
 	scope := Scope{ID: *nextScope, Parent: parent.ID, Module: parent.Module, Kind: ScopeFunction, Origin: fn.Origin, Function: fn.ID}
 	p.Scopes = append(p.Scopes, scope)
 	*nextScope++
-	return scope, true
+	return scope
 }
 
 func (p *IndexedProgram) buildBodyValueReference(scope Scope, body parsedValueBodyReference, id ExprID) (ReferenceExpr, *Diagnostic, bool) {

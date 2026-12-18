@@ -160,7 +160,8 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 			viable = nil
 		}
 		viable = append(viable, fn.ID)
-		trial.Calls = append(slices.Clip(trial.Calls), call)
+		trial.Calls = slices.Clip(trial.Calls)
+		trial.appendCall(call)
 		trials[fn.ID] = trial
 	}
 	viable = p.preferFixed(head, viable)

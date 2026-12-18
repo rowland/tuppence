@@ -13,7 +13,9 @@ func (p IndexedProgram) Query() Query {
 		types:         positions(p.Types, func(v Type) TypeID { return v.ID }),
 		scopes:        positions(p.Scopes, func(s Scope) ScopeID { return s.ID }),
 		modules:       positions(p.Modules, func(m Module) ModuleID { return m.ID }),
-		calls:         positions(p.Calls, func(c CallExpr) ExprID { return c.ID }),
+		callPositions: indexCalls(p),
+		bodyScopes:    indexBodyScopes(p.Scopes),
+		functionSpans: indexFunctionSpans(p.Functions),
 	}
 	p.index = x
 	p.index.buildTypeNames(p)
@@ -40,7 +42,9 @@ type queryIndex struct {
 	types         map[TypeID]int
 	scopes        map[ScopeID]int
 	modules       map[ModuleID]int
-	calls         map[ExprID]int
+	callPositions
+	bodyScopes    map[FunctionID]bodyScopeMatch
+	functionSpans map[FileID][]functionSpan
 }
 
 // First match, like raw Find. Table.Valid rejects duplicate identities before
@@ -96,5 +100,12 @@ func (p IndexedProgram) findCall(id ExprID) (CallExpr, bool) {
 	if p.index == nil {
 		return p.Calls.Find(id)
 	}
-	return row(p.Calls, p.index.calls, id)
+	x := p.index
+	if i, ok := x.calls[id]; ok {
+		return p.Calls[i], true
+	}
+	if id >= x.next && uint64(id-x.next) < uint64(len(p.Calls)-x.baseCalls) {
+		return p.Calls[x.baseCalls+int(id-x.next)], true
+	}
+	return CallExpr{}, false
 }

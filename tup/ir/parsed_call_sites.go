@@ -20,12 +20,15 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 	// Match each syntax node only against its own overloads, retaining
 	// function table order for the exact-origin check.
 	groups := make(map[scopedFunctionName][]int)
+	declarations := positions(p.Declarations, func(d Declaration) DeclID { return d.ID })
+	scopes := positions(p.Scopes, func(s Scope) ScopeID { return s.ID })
+	bodyScopes := indexBodyScopes(p.Scopes)
 	for i := range p.Functions {
 		fn := &p.Functions[i]
 		if fn.GeneratedConstructor {
 			continue
 		}
-		if decl, ok := p.Declarations.Find(fn.Declaration); ok && decl.Kind == DeclFunction {
+		if decl, ok := row(p.Declarations, declarations, fn.Declaration); ok && decl.Kind == DeclFunction {
 			key := scopedFunctionName{decl.Scope, decl.Name}
 			groups[key] = append(groups[key], i)
 		}
@@ -48,16 +51,24 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		if !ok {
 			return
 		}
-		inner, ok := p.functionBodyScope(p.Functions[index].ID)
-		if !ok {
+		fn := &p.Functions[index]
+		match, seen := bodyScopes[fn.ID]
+		inner := match.id
+		if !match.unique {
 			inner = scope
 			// A module scope alone loses the parameter bindings that can
 			// shadow prolog names during deferred candidate lookup.
-			fn := &p.Functions[index]
-			if parent, found := p.Scopes.Find(scope); found && prologScopes[parent.Parent] && len(fn.Parameters) > 0 {
-				if body, added := p.addFunctionBodyScope(fn, &nextScope); added {
-					inner = body.ID
+			if parent, found := row(p.Scopes, scopes, scope); found && prologScopes[parent.Parent] && len(fn.Parameters) > 0 {
+				for {
+					if _, used := scopes[nextScope]; !used {
+						break
+					}
+					nextScope++
 				}
+				inner = nextScope
+				scopes[inner] = len(p.Scopes)
+				bodyScopes[fn.ID] = bodyScopeMatch{inner, !seen}
+				p.appendFunctionBodyScope(fn, parent, &nextScope)
 			}
 		}
 		definitions[p.Functions[index].ID] = decl.Body.Body
@@ -104,7 +115,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	if expr, _, ok := statementFreeBodyExpression(declaration); ok {
 		if call, ok := expr.(*ast.FunctionCall); ok {
 			qualifier, name, recognized := parsedCallExpressionHead(call.Function)
-			owner, _ := p.Scopes.Find(declScope)
+			owner, _ := p.findScope(declScope)
 			bindings, _, _ := p.lexicalNameBindings(owner, "internal")
 			if recognized && qualifier == "internal" && bindings == 0 && namedParameterIndex(irFn.Parameters, "internal") < 0 {
 				origin := parsedFunctionOriginNode(call, p.SourceFiles)
@@ -129,7 +140,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		for _, param := range irFn.Parameters {
 			delete(templates, param.Name)
 		}
-		if scope, ok := p.Scopes.Find(callScope); ok && scope.Function == enclosing {
+		if scope, ok := p.findScope(callScope); ok && scope.Function == enclosing {
 			for _, e := range scope.Entries {
 				delete(templates, e.Name)
 			}
@@ -303,8 +314,8 @@ type parsedCallSite struct {
 // Assignment locals without a lowered binding must not silently resolve
 // to the prolog. Leave modeled array operands to array call lowering.
 func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite, qualifier, name string, args *ast.FunctionArguments) string {
-	caller, _ := p.Scopes.Find(scope)
-	module, _ := p.Scopes.Find(ScopeID(caller.Module))
+	caller, _ := p.findScope(scope)
+	module, _ := p.findScope(ScopeID(caller.Module))
 	hidden := func(n string) bool {
 		_, inherited := site.shadows[n]
 		if _, exists := site.locals[n]; !exists && !inherited {
@@ -333,10 +344,10 @@ func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite,
 
 func (p IndexedProgram) parameterShadowsHead(scope ScopeID, enclosing FunctionID, name string) bool {
 	// A leaf without indexed declarations may share its parent's scope.
-	if fn, ok := p.Functions.Find(enclosing); ok && namedParameterIndex(fn.Parameters, name) >= 0 {
+	if fn, ok := p.findFunction(enclosing); ok && namedParameterIndex(fn.Parameters, name) >= 0 {
 		return true
 	}
-	current, ok := p.Scopes.Find(scope)
+	current, ok := p.findScope(scope)
 	for steps := 0; ok && !current.Initial && steps < len(p.Scopes); steps++ {
 		if count, _, _ := p.lexicalNameBindings(current, name); count != 0 {
 			return false
@@ -344,7 +355,7 @@ func (p IndexedProgram) parameterShadowsHead(scope ScopeID, enclosing FunctionID
 		if fn, found := p.bodyScopeFunction(current); found && namedParameterIndex(fn.Parameters, name) >= 0 {
 			return true
 		}
-		current, ok = p.Scopes.Find(current.Parent)
+		current, ok = p.findScope(current.Parent)
 	}
 	return false
 }
@@ -365,8 +376,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		if call, diag, handled := p.contextualBracketCall(scope, origin, node, enclosing); handled {
 			if diag == nil && site.direct && call.Indexed != nil && !call.DeferredOwner.Valid() && !call.Curry {
-				if fn, found := p.Functions.Find(enclosing); found && fn.Result.Valid() && fn.Result != call.Indexed.Result {
-					if result, known := p.Types.Find(fn.Result); known && result.Kind == TypeNominal {
+				if fn, found := p.findFunction(enclosing); found && fn.Result.Valid() && fn.Result != call.Indexed.Result {
+					if result, known := p.findType(fn.Result); known && result.Kind == TypeNominal {
 						d := parsedCallDiagnostic(call.Origin, "INDEXED_CALL_RESULT", "indexed function result does not match the declared return type")
 						diag = &d
 					}
@@ -449,8 +460,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				// Only ordinary same-module values, never a synthetic local use.
 				name := parsedCallArgumentValueName(expr)
 				if id, resolved := p.ResolveValueReference(scope, name); resolved {
-					d, _ := p.Declarations.Find(id)
-					s, _ := p.Scopes.Find(scope)
+					d, _ := p.findDeclaration(id)
+					s, _ := p.findScope(scope)
 					if lit := d.IntegerLiteral; lit != nil && d.Scope == ScopeID(s.Module) {
 						return CallArgument{Literal: LiteralInteger, LiteralTemplate: true, IntegerLiteral: lit, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(lit.Magnitude)}, true
 					}
@@ -463,7 +474,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		if !argsOK {
-			if fn, found := p.Functions.Find(enclosing); found && len(fn.ArrayGuards) > 0 {
+			if fn, found := p.findFunction(enclosing); found && len(fn.ArrayGuards) > 0 {
 				before := len(p.Diagnostics)
 				lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
 					name := parsedBareName(e)

@@ -91,7 +91,7 @@ func (p *IndexedProgram) recordParameterCall(call CallExpr, ownerID FunctionID, 
 	if tail && owner.Result.Valid() && !trial.arrayAccepts(owner.Result, callee.Result) && !trial.sameArrayShape(owner.Result, callee.Result) {
 		return fail("CALLABLE_RESULT", "callable result does not match the enclosing function result")
 	}
-	trial.Calls = append(trial.Calls, call)
+	trial.appendCall(call)
 	*p = trial
 	return true
 }
