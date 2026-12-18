@@ -12,6 +12,21 @@ and should be reconciled when the corresponding design is accepted.
 The companion [ownership and layout proposal](IR_OWNERSHIP.md) examines allocation,
 union representations, and the proposed strong-count and call-transfer protocol in more detail.
 
+### Implemented: semantic query lifetime
+
+`IndexedProgram.Query()` borrows the ordered snapshot, including nested slices.
+Share a handle only among readers; discard it before editing the snapshot, even
+for a same-length replacement or reorder. Typed positions and ordered name
+buckets are derived facts, not identities, cached winners or serialized IR.
+Raw lookup remains available. `Valid` checks the tables and builds fresh facts.
+
+The checker owns a separate view after body scopes and forward array inference
+are complete. It records calls, diagnoses overloads and publishes checked bodies
+before dropping that view. A constructor trial reads the base plus its own
+suffix; a nested winner joins the enclosing trial, not the published program.
+Only the outer winner installs declarations, signatures and scope entries.
+See [semantic indexing evidence and limits](SEMANTIC_INDEXES.md#handback-results).
+
 ## 1. Recommendation
 
 Introduce a `tup/ir` package containing two related representations:

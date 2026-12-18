@@ -1,5 +1,11 @@
 # IR implementation punch list
 
+- [x] [Index semantic lookup](SEMANTIC_INDEXES.md#handback-results) during body
+  checking and validation. Guard raw versus borrowed results, speculative
+  isolation and incremental checker work (`make test-call-work`).
+- [ ] Profile provider setup separately from call uses before extending indexes
+  to earlier declaration passes or specialized receiver-module searches.
+
 - [x] Publish ordered `Function.StraightLine` operations, use links and selected plans
   (`TestCheckedBodyPublication`, `tup/ir/testdata/snapshot/success/checked_body.txt`).
   Partial discovery is not a body; an unsupported entry has no executable prefix.

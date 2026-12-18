@@ -1,8 +1,8 @@
 # Tuppence semantic lookup: index facts, not answers
 
-## Assignment for the next session
+## Assignment (completed locally)
 
-Work in `/home/brent/tuppence-semantic-indexes`, branch `feature/semantic-indexes`, forked from local `feature/body-foundation` at `1439b9a6930bd1a00d27f5855a16db1307dd60d2`. The foundation includes the C backend and concurrent array work. Do not start from main, create another worktree, merge, rebase or push. Check the branch, status and history before editing. Preserve other checkouts. The baseline benchmark is included; **implementation underway**. Update this status and the checklist as work lands.
+Work in `/home/brent/tuppence-semantic-indexes`, branch `feature/semantic-indexes`, forked from local `feature/body-foundation` at `1439b9a6930bd1a00d27f5855a16db1307dd60d2`. The foundation includes the C backend and concurrent array work. Do not start from main, create another worktree, merge, rebase or push. Check the branch, status and history before editing. Preserve other checkouts. The baseline benchmark remains runnable. See [handback results](#handback-results).
 
 Complete the milestones below autonomously. Read `AGENTS.md`, `IR_DESIGN.md` (identity, ownership and snapshots), `IR_PUNCHLIST.md` and `BODY_FOUNDATION.md` for context. Consult `SPECIFICATION.md` and `tup.ebnf` if semantics are unclear. Raise only material design conflicts. Work test-first: show the relevant failure or excess work, then a passing fix. Split each category into small green commits. Independently review the exact staged tree (`git write-tree`, `git diff --cached`) before each commit, fix blockers and re-review changed trees. Record evidence and remaining boundaries in this document. Do not change syntax, semantic rules, IR serialization, backend capabilities or runtime. No cross-edit caching, optimizer, wholesale IR rewrite or changes to overload ranking.
 
@@ -69,8 +69,8 @@ Collect a superset along the lexical parent chain. Include outer overloads when 
 - [x] **M1 — characterization.** Reproduce the curve above. Instrument actual function rows visited and declaration comparisons before filtering; prove the new guard fails on the old path. Count index builds separately. Add slow-reference differential tests before changing selection.
 - [x] **M2 — identity.** Add the identity view, thread it through read-only resolution and validation. Test sparse, shuffled, duplicate, invalid and missing identities; mutate a same-length copy between validations. Confirm the nested declaration scan disappears. Expect a residual linear function scan.
 - [x] **M3 — discovery.** Add scoped name and type buckets. Migrate ordinary calls, aliases, qualified calls and owned calls in separate slices. Differential-test same spelling in unrelated modules, misses, ambiguity, inner fallback, ordered diagnostics, prolog shadowing and generated owners. Ensure no silent global fallback on a miss.
-- [ ] **M4 — builders and probes.** Share discovery with callable argument recording, rest and constructor probes, plus remaining repeated lookup sites. Test probe isolation, before/after materialization, unrelated peer calls and concurrent read-only views. Measure growth work as well as queries.
-- [ ] **M5 — acceptance.** Gate the real checker. Vary unrelated declarations independently of call count, same-name overload count and depth. Hold one axis fixed at a time. For fixed depth and candidates, require constant query row visits including misses; index builds must be bounded by phases, not calls. Count setup separately and compare extra work for additional uses on small and large providers. Mutation-test the guard by reintroducing a full scan. Keep `make test-call-work`, binding benchmarks and native trace. Report paired query, build, preloaded Check, Valid, memory and full-core CLI measurements. Run all module tests/vet and repository goldens. No backend change.
+- [x] **M4 — builders and probes.** Share discovery with callable argument recording, rest and constructor probes, plus remaining repeated lookup sites. Test probe isolation, before/after materialization, unrelated peer calls and concurrent read-only views. Measure growth work as well as queries.
+- [x] **M5 — acceptance.** Gate the real checker. Vary unrelated declarations independently of call count, same-name overload count and depth. Hold one axis fixed at a time. For fixed depth and candidates, require constant query row visits including misses; index builds must be bounded by phases, not calls. Count setup separately and compare extra work for additional uses on small and large providers. Mutation-test the guard by reintroducing a full scan. Keep `make test-call-work`, binding benchmarks and native trace. Report paired query, build, preloaded Check, Valid, memory and full-core CLI measurements. Run all module tests/vet and repository goldens. No backend change.
 
 ## Testing matrix
 
@@ -102,9 +102,41 @@ git diff --exit-code 1439b9a -- tup/cgen tup/compiler/primary_main.go
 git status -sb
 ```
 
-- [ ] Report per-milestone commits and independent review outcomes, commands, environment, baseline and final measurements, allocations, retained index size estimate and remaining scans. Update `IR_DESIGN.md` and `IR_PUNCHLIST.md` to reflect what actually shipped.
-- [ ] Demonstrate bounded unrelated work on production paths, not just an isolated fast API. Show the guard going red on the old scan or a deliberate mutation and green after restoring the fix. Explain any retained compatibility scans and their callers. No machine-specific time thresholds.
-- [ ] Confirm formatting, full gates, native execution, clean worktree and unchanged backend. State any limitations honestly. Stop before merging or pushing.
+- [x] Report per-milestone commits and independent review outcomes, commands, environment, baseline and final measurements, allocations, retained index size estimate and remaining scans. Update `IR_DESIGN.md` and `IR_PUNCHLIST.md` to reflect what actually shipped.
+- [x] Demonstrate bounded unrelated work on production paths, not just an isolated fast API. Show the guard going red on the old scan or a deliberate mutation and green after restoring the fix. Explain any retained compatibility scans and their callers. No machine-specific time thresholds.
+- [x] Confirm formatting, full gates, native execution, clean worktree and unchanged backend. State any limitations honestly. Stop before merging or pushing.
+
+## Handback results
+
+All implementation slices passed independent review. M1–M3 are listed in the log below; M3 owned discovery landed as `5a653b1`. M4: body owners and call IDs `f66abd1`, callable/rest/constructor discovery `e6cd094`, arrays and operations `9dbe139`, adaptation `b69f9f2`, constructor deltas `10d9ced`, activation `73e7914`, publication joins `a258255`. M5: production guard `9c59d6b`, benchmarks `f1a0a95`. Activation initially exposed a leaked speculative winner in `array_multiuse_chain`; array context inference now has its own trial. Nested publication and full post-publication route checks were strengthened after review.
+
+The gate above passed on the implementation tree, including all module tests/vet, race, goldens, mixed bindings and three native tests (no skips). `gofmt -l` reported no changed Go files needing formatting. Backend diff empty, clean local branch, no push or merge. Additional commands:
+
+```sh
+(cd tup && go test ./compiler -run TestManyMixedBindingsInScope -count=1 -v &&
+ go test ./compiler -run '^$' -bench '^BenchmarkUnrelatedFunctions(Indexed)?$' -benchmem -benchtime=100ms -count=3)
+# Expected failure; only the temporary overlay changes:
+python3 tools/check-work.py --mutate -run '^TestProductionCheckWork$/(hit|miss)$'
+make test-call-work
+```
+
+At 2,048 unrelated functions and nine sites the mutation visited 38,950 raw function rows on hits and 94,254 on misses. Restored: zero scan rows, zero linear declaration comparisons during collection through publication. Three builds per fixture Check (two nonempty), not per call. One to nine uses: direct visits 3 to 19 on hits, zero on misses, independent of provider size. Nine sites with three additional peers visited 76 direct rows; three extra lexical levels raised parent visits from 38 to 95. The guard also varies unreachable same-spelled functions, and counts one installation for repeated construction versus nine for distinct owners. Earlier phase costs remain: the 2,048-provider hit fixture counted 10,525,722 total declaration comparisons at **both** one and nine uses. The initial activation still added 32,800 comparisons for eight uses there. Extending through publication and replacing the remaining body joins removed that slope.
+
+Paired measurements on the M1 host, second of three runs, times in **ns/op**. Check uses a preloaded graph. Retained bytes are approximate live heap differences across 64 handles after GC, excluding the shared program.
+
+|Extra|Raw hit|Indexed hit|Indexed miss|Build|Check|Valid|Retained B/index|
+|---:|---:|---:|---:|---:|---:|---:|---:|
+|0|2121|1485|1517|6703|233696|49186|6296|
+|64|9095|1619|1461|133172|5303301|526739|42562|
+|256|47630|1679|1461|848989|29954967|3858656|159809|
+|1024|439433|1669|1608|3489370|182713551|13775250|623322|
+|2048|1767729|1720|1583|6688720|1108736592|24087633|1242378|
+
+Raw control now costs 632 B/6 allocations per hit (a regression from 16/2); indexed hit 32/3, miss 0/0. At 2,048, Build used 2,238,988 B/6,361 allocations, Check 34,819,600/123,963 and Valid 3,068,998/16,690. Reuse matters: one small query need not amortize construction.
+
+At 1,024 bindings, minimal Check 641/545/474 ms (76.1 MB, 1,267,486 allocations in run two), Valid 151/206/155 ms (21 MB, 392,293); embedded Check 2198/2144/2121 ms (128.2 MB, 1,723,613), Valid 164/182/152 ms (24.1 MB, 436,569). Faster than the embedded baseline below but with more allocation traffic. Built CLI, same full-core `app` as baseline: `-s` 39/39/42 ms, `-t` 221/219/217 ms; `-o` executable printed 7, 12, 12, 7 on successive lines.
+
+**Boundaries.** This bounds incremental ordinary discovery, not total compiler work. Raw APIs and forward array inference before stable signatures retain compatibility scans. UFCS receiver-module requirements can admit private or owned providers beyond lexical/export buckets. Crossing or empty source spans use raw owner lookup. Structural interning, applied tuple installation, pre-body declaration passes and specialized validation still traverse tables. Binding history, expression/default links, type-constructor metadata and source file provenance retain raw joins outside the measured ordinary path; large default-heavy or generic workloads need separate measurement. No cached winners or cross-edit reuse.
 
 ### Execution log
 
