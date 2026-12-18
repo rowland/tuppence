@@ -128,7 +128,7 @@ func (p IndexedProgram) possibleEntryRange(call CallExpr) bool {
 	if arg.IntegerLiteral == nil || arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
 		return false
 	}
-	fn, _ := p.Functions.Find(call.LocalTemplates[0].Owner)
+	fn, _ := p.Functions.Find(p.templateFunction(call.Origin.Primary))
 	d, _ := p.Declarations.Find(fn.Declaration)
 	return d.Scope == ScopeID(p.PrimaryModule) && d.Name == "main" && fn.Effect == Effectful && len(fn.Parameters) == 0
 }
@@ -144,8 +144,21 @@ func (p IndexedProgram) entryReportsRange(primary *ast.Module, call CallExpr) bo
 		main.LHS == nil || main.LHS.ParameterTypes != nil || main.LHS.BoundedTypeParameter != nil {
 		return false
 	}
-	fn, _ := p.Functions.Find(call.LocalTemplates[0].Owner)
+	fn, _ := p.Functions.Find(p.templateFunction(call.Origin.Primary))
 	return fn.StraightLine != nil && fn.StraightLine.UnsupportedCall == call.ID
+}
+
+func (call CallExpr) readsTemplate() bool {
+	if len(call.LocalTemplates) > 0 {
+		return true
+	}
+	// Indexed module reads retain the initializer's origin, unlike inline literals.
+	for _, arg := range call.Arguments {
+		if lit := arg.IntegerLiteral; lit != nil && !call.Origin.Primary.contains(lit.Origin.Primary) {
+			return true
+		}
+	}
+	return false
 }
 
 func unresolvedTemplateCall(call CallExpr) Diagnostic {
@@ -205,7 +218,7 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() (map[ExprID]Cal
 				p.Diagnostics = append(p.Diagnostics, *d)
 			} else if p.visibleRest(call) {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
-			} else if len(call.LocalTemplates) > 0 && !call.Curry {
+			} else if !call.Curry && call.readsTemplate() {
 				// Only body publication can identify the first failed entry call.
 				if p.possibleEntryRange(call) {
 					pendingRange = append(pendingRange, call)

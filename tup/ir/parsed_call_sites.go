@@ -83,14 +83,17 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 	var returns []pendingArrayReturn
 	// Keep unresolved operations off the function table until selection.
 	pending := make([]*CheckedBody, len(p.Functions))
+	// Parents precede children. Snapshot each prefix once, at the declaration,
+	// rather than replaying assignments (and their diagnostics) for each child.
+	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
 	for _, body := range bodies {
-		pending[body.index] = p.collectBodyCalls(body, &returns)
+		pending[body.index] = p.collectBodyCalls(body, &returns, prefixes)
 	}
 	p.resolveArrayReturns(returns)
 	return pending
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -116,8 +119,21 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	enclosing := irFn.ID
 	genericBody := irFn.Generic
 	var templates templateEnvironment
+	outer := prefixes[declaration]
 	if !genericBody {
-		templates = templateEnvironment{}
+		templates = outer.bindings
+		if templates == nil {
+			templates = templateEnvironment{}
+		}
+		// Indexed names and parameters use their ordinary resolution paths.
+		for _, param := range irFn.Parameters {
+			delete(templates, param.Name)
+		}
+		if scope, ok := p.Scopes.Find(callScope); ok && scope.Function == enclosing {
+			for _, e := range scope.Entries {
+				delete(templates, e.Name)
+			}
+		}
 	}
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	locals := arrayLocals{}
@@ -144,10 +160,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var recorded ExprID
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
+		site.shadows = outer.bindings
 		if call, ok := site.expr.(*ast.FunctionCall); ok && call == current {
 			site.recorded = &recorded
 			if call.FunctionBlock == nil {
 				site.templates = templates
+				site.moduleValues = prefixes != nil && templates != nil && !outer.partial
 			}
 		}
 		if site.locals == nil {
@@ -183,7 +201,13 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		walkParsedCallSites(stmt, visit)
 		pending.observe(p, irFn, stmt, recorded, false)
-		templates = templates.after(p, stmt, irFn)
+		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
+			if prefixes != nil {
+				prefixes[child] = outer.child(templates, locals)
+			}
+		} else {
+			templates = templates.after(p, stmt, irFn)
+		}
 		if !p.observeArrayCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:]) {
 			locals.observe(stmt, irFn)
 		}
@@ -264,6 +288,8 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 type parsedCallSite struct {
 	recorded        *ExprID // only the ordinary direct call for this operation
 	templates       templateEnvironment
+	shadows         templateEnvironment // names only, even for nested prolog calls
+	moduleValues    bool
 	prefix          []ast.Statement
 	definitions     map[FunctionID]*ast.BlockBody
 	infer           func() arrayContexts
@@ -276,11 +302,12 @@ type parsedCallSite struct {
 
 // Assignment locals without a lowered binding must not silently resolve
 // to the prolog. Leave modeled array operands to array call lowering.
-func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, locals arrayLocals, qualifier, name string, args *ast.FunctionArguments) string {
+func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite, qualifier, name string, args *ast.FunctionArguments) string {
 	caller, _ := p.Scopes.Find(scope)
 	module, _ := p.Scopes.Find(ScopeID(caller.Module))
 	hidden := func(n string) bool {
-		if _, exists := locals[n]; !exists {
+		_, inherited := site.shadows[n]
+		if _, exists := site.locals[n]; !exists && !inherited {
 			return false
 		}
 		for _, alias := range p.ImportAliases {
@@ -295,13 +322,31 @@ func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, locals arrayLocals, 
 	}
 	var shadow string
 	lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
-		if n := parsedBareName(e); hidden(n) && locals.source(e) == nil {
+		if n := parsedBareName(e); hidden(n) && site.locals.source(e) == nil {
 			shadow = n
 			return CallArgument{}, false
 		}
 		return CallArgument{}, true
 	})
 	return shadow
+}
+
+func (p IndexedProgram) parameterShadowsHead(scope ScopeID, enclosing FunctionID, name string) bool {
+	// A leaf without indexed declarations may share its parent's scope.
+	if fn, ok := p.Functions.Find(enclosing); ok && namedParameterIndex(fn.Parameters, name) >= 0 {
+		return true
+	}
+	current, ok := p.Scopes.Find(scope)
+	for steps := 0; ok && !current.Initial && steps < len(p.Scopes); steps++ {
+		if count, _, _ := p.lexicalNameBindings(current, name); count != 0 {
+			return false
+		}
+		if fn, found := p.bodyScopeFunction(current); found && namedParameterIndex(fn.Parameters, name) >= 0 {
+			return true
+		}
+		current, ok = p.Scopes.Find(current.Parent)
+	}
+	return false
 }
 
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
@@ -347,7 +392,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				"overload-bracket call has unsupported callee expression"))
 			return
 		}
-		if len(site.locals) > 0 && p.Prolog.Enabled {
+		if (len(site.locals) > 0 || len(site.shadows) > 0) && p.Prolog.Enabled {
 			// Nested calls are visited first. Do not reconstruct a rejected
 			// child through module lookup when lowering its parent.
 			for _, d := range p.Diagnostics {
@@ -355,7 +400,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 					return
 				}
 			}
-			if local := p.unindexedPrologLocal(scope, site.locals, qualifier, name, node.Arguments); local != "" {
+			if local := p.unindexedPrologLocal(scope, site, qualifier, name, node.Arguments); local != "" {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", fmt.Sprintf("local %q shadows a prolog binding; local call lowering is unsupported", local)))
 				return
 			}
@@ -392,21 +437,28 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				def := parsedFunctionOriginNode(local.Name, p.SourceFiles).Primary
 				if def.End-def.Start == uint32(len(local.Name.Name)) {
 					uses = append(uses, LocalTemplateUse{
-						Owner: enclosing, Argument: index, Name: local.Name.Name, Text: local.Initializer.String(), Definition: def,
+						Owner: local.owner, Argument: index, Name: local.Name.Name, Text: local.Initializer.String(), Definition: def,
 						Initializer: parsedFunctionOriginNode(local.Initializer, p.SourceFiles).Primary,
 						Use:         parsedFunctionOriginNode(expr, p.SourceFiles).Primary,
 					})
 				}
 				expr = local.Initializer
 			}
-			return p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
-		})
-		if len(uses) > 0 {
-			if fn, found := p.Functions.Find(enclosing); found && namedParameterIndex(fn.Parameters, localHead) >= 0 {
-				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+localHead))
-				return
+			arg, ok := p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
+			if !ok && site.moduleValues {
+				// Only ordinary same-module values, never a synthetic local use.
+				name := parsedCallArgumentValueName(expr)
+				if id, resolved := p.ResolveValueReference(scope, name); resolved {
+					d, _ := p.Declarations.Find(id)
+					s, _ := p.Scopes.Find(scope)
+					if lit := d.IntegerLiteral; lit != nil && d.Scope == ScopeID(s.Module) {
+						return CallArgument{Literal: LiteralInteger, LiteralTemplate: true, IntegerLiteral: lit, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(lit.Magnitude)}, true
+					}
+				}
 			}
-		}
+			return arg, ok
+		})
+
 		if diagnosedLocal && argsOK {
 			return
 		}
@@ -446,6 +498,10 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		call := CallExpr{
 			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry, LocalTemplates: uses,
+		}
+		if call.readsTemplate() && p.parameterShadowsHead(scope, enclosing, localHead) {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+localHead))
+			return
 		}
 		if p.recordCallExpr(call, node, nil) {
 			if site.recorded != nil {

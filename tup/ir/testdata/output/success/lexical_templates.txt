@@ -1,0 +1,23 @@
+Small = type(internal.I8)
+Wide = type(internal.F32)
+Octet = type(internal.U8)
+Text = type([]Octet)
+# => Text: []Octet
+String = Text
+# => type: Text
+take = fn(a: Small, b: Wide, c: Text) Small { a }
+outer = fn() Small {
+    i, f, s = (123, 456.789, "x")
+    middle = fn() Small {
+        f = 2.5
+        leaf = fn() Small {
+            s = "leaf"
+            take(i, f, s)
+            # => take(literal, literal, literal) -> Small
+        }
+        take(i, f, s)
+        # => take(literal, literal, literal) -> Small
+    }
+    take(i, f, s)
+    # => take(literal, literal, literal) -> Small
+}

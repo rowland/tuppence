@@ -429,6 +429,13 @@ func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name strin
 		if !caller.Parent.Valid() {
 			return 0, false
 		}
+		// An inapplicable inner overload can fall back to outer peers,
+		// but not through an intervening parameter of the same name.
+		if sameModule && canonical && caller.Function.Valid() {
+			if fn, found := p.bodyScopeFunction(caller); found && namedParameterIndex(fn.Parameters, name) >= 0 {
+				return 0, false
+			}
+		}
 		next, ok := p.Scopes.Find(caller.Parent)
 		if !ok {
 			return 0, false

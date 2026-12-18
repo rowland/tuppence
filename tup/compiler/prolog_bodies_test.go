@@ -278,7 +278,12 @@ func TestIntegerLocalParameter(t *testing.T) {
 
 func TestPrologUnindexedLocals(t *testing.T) {
 	const prefix = "take = fn(a: Nil) Nil { a }\nshow = fx(x: Int) Nil {\n "
-	for _, body := range []string{bodyFixture(t, "shadow"), prefix + "nil = 7\n take(nil)\n}", prefix + "debug = 7\n take(debug(x))\n}"} {
+	for _, body := range []string{
+		bodyFixture(t, "shadow"), prefix + "nil = 7\n take(nil)\n}", prefix + "debug = 7\n take(debug(x))\n}",
+		prefix + "nil = 7\n inner = fx() Nil { take(nil) }\n nil\n}",
+		prefix + "debug = 7\n inner = fx() Nil { take(debug(1)) }\n nil\n}",
+		prefix + "debug = 7\n if x { nil }\n inner = fx() Nil { debug(1) }\n nil\n}",
+	} {
 		target := fixture(t, map[string]string{"app.tup": body})
 		target.PrologPaths = []string{DefaultProlog}
 		target.PrologExclusions = []string{DefaultProlog}

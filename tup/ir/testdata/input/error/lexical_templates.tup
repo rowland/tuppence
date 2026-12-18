@@ -1,0 +1,13 @@
+Word = type(internal.I8)
+show = fn(n: Word) Word { n }
+outer = fn() Word {
+    x = 42
+    middle = fn() Word {
+        x = "wrong"
+        leaf = fn() Word { show(x) }
+        0
+    }
+    sibling = fn() Word { show(late) }
+    late = 3
+    show(x)
+}

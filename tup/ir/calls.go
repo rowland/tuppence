@@ -71,7 +71,7 @@ func (a CallArgument) Valid() bool {
 // LocalTemplateUse links an argument to its earlier immutable initializer.
 // Integer magnitude and sign remain on the corresponding CallArgument.
 type LocalTemplateUse struct {
-	Owner                        FunctionID
+	Owner                        FunctionID // defines the template, not necessarily the caller
 	Argument                     int
 	Name, Text                   string
 	Definition, Initializer, Use Span

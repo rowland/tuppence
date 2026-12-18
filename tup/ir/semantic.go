@@ -718,7 +718,7 @@ func (p IndexedProgram) Valid() bool {
 	for index, call := range p.Calls {
 		availableResults[call.ID] = index
 		if len(call.LocalTemplates) > 0 {
-			fn, found := p.Functions.Find(call.LocalTemplates[0].Owner)
+			fn, found := p.Functions.Find(p.templateFunction(call.Origin.Primary))
 			if !found || !fn.Origin.Primary.contains(call.Origin.Primary) {
 				return false
 			}
@@ -731,7 +731,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			for _, u := range call.LocalTemplates {
-				if u.Owner != fn.ID || !fn.Origin.Primary.contains(u.Definition) || !fn.Origin.Primary.contains(u.Initializer) {
+				if !p.validTemplateOwner(fn, u) {
 					return false
 				}
 			}

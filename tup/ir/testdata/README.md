@@ -18,6 +18,9 @@ assignments with a flat positional breakout. The [snapshot](snapshot/success/loc
 links each use to its function, definition and initializer. Compare the
 [rejected calls](output/error/local_templates.txt) for category, order and
 arity. `compiler/TestBodyLocalTemplate*` checks the selected plans separately.
+Compare [nested template reads](output/success/lexical_templates.txt) with
+their [definition owners](snapshot/success/lexical_templates.txt) and
+[wrong-type and late bindings](output/error/lexical_templates.txt).
 
 ## Unit-to-fixture audit
 

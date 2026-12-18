@@ -1,8 +1,13 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"maps"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 type localTemplate struct {
+	owner       FunctionID
 	Name        *ast.Identifier
 	Initializer ast.Expression
 	diagnosed   bool
@@ -34,6 +39,63 @@ func signedInteger(value ast.Expression) bool {
 }
 
 type templateEnvironment map[string]localTemplate
+
+type templatePrefix struct {
+	bindings templateEnvironment
+	partial  bool // an opaque outer prefix may hide module values
+}
+
+func (outer templatePrefix) child(env templateEnvironment, locals arrayLocals) templatePrefix {
+	if env != nil {
+		return templatePrefix{bindings: maps.Clone(env), partial: outer.partial}
+	}
+	// Beyond an unsupported statement, keep known blockers but don't pass
+	// through any literal or array facts from the incomplete prefix.
+	blocked := templateEnvironment{}
+	for name := range outer.bindings {
+		blocked[name] = localTemplate{}
+	}
+	for name := range locals {
+		blocked[name] = localTemplate{}
+	}
+	return templatePrefix{bindings: blocked, partial: true}
+}
+
+// A leaf function can share its declaration scope with its siblings. Use
+// the innermost source function to distinguish their calls and initializers.
+func (p IndexedProgram) templateFunction(at Span) FunctionID {
+	var id FunctionID
+	var span Span
+	for i := range p.Functions {
+		fn := &p.Functions[i]
+		if !fn.GeneratedConstructor && fn.Origin.Primary.contains(at) && (!id.Valid() || span.contains(fn.Origin.Primary)) {
+			id, span = fn.ID, fn.Origin.Primary
+		}
+	}
+	return id
+}
+
+func (p IndexedProgram) validTemplateOwner(caller Function, u LocalTemplateUse) bool {
+	if p.templateFunction(u.Definition) != u.Owner || p.templateFunction(u.Initializer) != u.Owner {
+		return false
+	}
+	for steps := 0; steps < len(p.Functions); steps++ {
+		if caller.ID == u.Owner {
+			return true
+		}
+		if namedParameterIndex(caller.Parameters, u.Name) >= 0 || u.Initializer.End > caller.Origin.Primary.Start {
+			return false
+		}
+		d, _ := p.Declarations.Find(caller.Declaration)
+		scope, _ := p.Scopes.Find(d.Scope)
+		parent, ok := p.bodyScopeFunction(scope)
+		if !ok || !parent.Origin.Primary.contains(caller.Origin.Primary) {
+			return false
+		}
+		caller = parent
+	}
+	return false
+}
 
 func templateValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS) ([]ast.Expression, bool) {
 	if bind.Mut || lhs.RestOperator != nil {
@@ -98,6 +160,7 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 			break
 		}
 		old, seen := env[id.Name]
+		seen = seen && old.owner == owner.ID
 		at := parsedFunctionOriginNode(id, p.SourceFiles)
 		parameter := namedParameterIndex(owner.Parameters, id.Name) >= 0
 		switch {
@@ -112,12 +175,12 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 		case seen:
 			// Complete integer bodies own duplicate and independent operand diagnostics.
 			if !breakout && !old.breakout && signedInteger(values[j]) && signedInteger(old.Initializer) {
-				env[id.Name] = localTemplate{}
+				env[id.Name] = localTemplate{owner: owner.ID}
 				return env
 			}
 			failure = parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", "duplicate local binding "+id.Name)
 		default:
-			env[id.Name] = localTemplate{Name: id, Initializer: values[j], breakout: breakout}
+			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], breakout: breakout}
 		}
 	}
 	if failure.Code != "" {
@@ -126,7 +189,7 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	if !supported || failure.Code != "" {
 		for _, id := range ids {
 			if id != nil {
-				env[id.Name] = localTemplate{diagnosed: failure.Code != ""}
+				env[id.Name] = localTemplate{owner: owner.ID, diagnosed: failure.Code != ""}
 			}
 		}
 	}
