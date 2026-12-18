@@ -16,6 +16,7 @@ func (p IndexedProgram) Query() Query {
 		calls:         positions(p.Calls, func(c CallExpr) ExprID { return c.ID }),
 	}
 	p.index = x
+	p.index.buildTypeNames(p)
 	return Query{p}
 }
 
@@ -28,6 +29,7 @@ func (q Query) ResolveCallPlan(c CallExpr, id FunctionID) (ResolvedCallPlan, boo
 }
 
 type queryIndex struct {
+	typeNames
 	declarations  map[DeclID]int
 	functions     map[FunctionID]int
 	byDeclaration map[DeclID]int

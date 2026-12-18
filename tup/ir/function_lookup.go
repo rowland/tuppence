@@ -711,7 +711,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 		if count > 1 {
 			return nil
 		}
-		_, exportedAlias := p.Aliases.Find(selectedImport.Declaration)
+		_, exportedAlias := p.findTypeAlias(selectedImport.Declaration)
 		if selectedImport.Source == ImportAliasSourceSelective || selectedImport.Source == ImportAliasSourceProlog && exportedAlias {
 			if id, ok := p.resolveImportedType(current, selectedImport); ok {
 				return []TypeID{id}
@@ -719,13 +719,13 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 			return nil
 		}
 		hasType := false
-		for _, entry := range current.Entries {
+		for _, entry := range p.namedEntries(current, name) {
 			if entry.Name == name {
 				decl, found := p.findDeclaration(entry.Declaration)
 				hasType = hasType || found && decl.Kind == DeclType
 			}
 		}
-		for _, alias := range p.ImportAliases {
+		for _, alias := range p.namedAliases(current.ID, name) {
 			if alias.Scope == current.ID && alias.LocalName == name {
 				decl, found := p.findDeclaration(alias.Declaration)
 				hasType = hasType || found && decl.Kind == DeclType
@@ -737,7 +737,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 		break
 	}
 	if local := p.findFunctionScopedTypeDeclaration(scope, name); local.Valid() {
-		if alias, ok := p.Aliases.Find(local); ok {
+		if alias, ok := p.findTypeAlias(local); ok {
 			decl, declOK := p.findDeclaration(local)
 			owner, scopeOK := p.findScope(decl.Scope)
 			target, typeOK := p.findType(alias.Target)
@@ -760,11 +760,11 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 			distance++
 			continue
 		}
-		for _, entry := range current.Entries {
+		for _, entry := range p.namedEntries(current, name) {
 			if entry.Name != name {
 				continue
 			}
-			alias, ok := p.Aliases.Find(entry.Declaration)
+			alias, ok := p.findTypeAlias(entry.Declaration)
 			if !ok {
 				continue
 			}
@@ -779,7 +779,7 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 				bestDistance = distance
 			}
 		}
-		for _, alias := range p.ImportAliases {
+		for _, alias := range p.namedAliases(current.ID, name) {
 			if alias.Scope == current.ID && alias.LocalName == name {
 				if typ, ok := p.selectiveTypeAliasTarget(current, alias); ok {
 					matches = append(matches, typ)
@@ -789,24 +789,28 @@ func (p IndexedProgram) FindTypeCandidates(scope ScopeID, name string) []TypeID 
 		}
 		break
 	}
-	for _, typ := range p.Types {
-		if typ.Kind != TypeNominal || typ.Name != name || !typ.Declaration.Valid() {
-			continue
-		}
-		declaration, ok := p.findDeclaration(typ.Declaration)
-		if !ok {
-			continue
-		}
-		distance, visible := p.functionVisibilityDistance(scope, name, declaration)
-		if !visible {
-			continue
-		}
-		if distance < bestDistance {
-			bestDistance = distance
-			matches = matches[:0]
-		}
-		if distance == bestDistance {
-			matches = append(matches, typ.ID)
+	if p.index != nil {
+		matches = p.indexedNominals(scope, name, bestDistance, matches)
+	} else {
+		for _, typ := range p.Types {
+			if typ.Kind != TypeNominal || typ.Name != name || !typ.Declaration.Valid() {
+				continue
+			}
+			declaration, ok := p.findDeclaration(typ.Declaration)
+			if !ok {
+				continue
+			}
+			distance, visible := p.functionVisibilityDistance(scope, name, declaration)
+			if !visible {
+				continue
+			}
+			if distance < bestDistance {
+				bestDistance = distance
+				matches = matches[:0]
+			}
+			if distance == bestDistance {
+				matches = append(matches, typ.ID)
+			}
 		}
 	}
 	if len(matches) == 0 {
@@ -825,6 +829,14 @@ func (p IndexedProgram) syntheticTupleTypeFromScopeName(scope ScopeID, name stri
 	module := p.scopeModule(scope)
 	if !module.Valid() {
 		return 0, false
+	}
+	if p.index != nil {
+		decl, ok := row(p.Declarations, p.index.synthetic, moduleSpelling{module, name})
+		if !ok {
+			return 0, false
+		}
+		typ, ok := p.findType(TypeID(decl.ID))
+		return typ.ID, ok && typ.Kind == TypeTuple
 	}
 	for _, decl := range p.Declarations {
 		if decl.Kind != DeclType || decl.Name != name {
