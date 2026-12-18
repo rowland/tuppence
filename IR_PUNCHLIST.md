@@ -3,8 +3,11 @@
 - [x] [Index semantic lookup](SEMANTIC_INDEXES.md#handback-results) during body
   checking and validation. Guard raw versus borrowed results, speculative
   isolation and incremental checker work (`make test-call-work`).
-- [ ] Profile provider setup separately from call uses before extending indexes
-  to earlier declaration passes or specialized receiver-module searches.
+- [x] [Bound provider setup scans](SEMANTIC_INDEXES.md#construction-follow-up)
+  for signatures, simple value bodies and tuple result discovery. Guard total
+  identity comparisons independently of the slope for additional call sites.
+- [ ] Profile specialized receiver-module searches and workloads with many
+  modules and distinct types before extending these bounds to them.
 
 - [x] Publish ordered `Function.StraightLine` operations, use links and selected plans
   (`TestCheckedBodyPublication`, `tup/ir/testdata/snapshot/success/checked_body.txt`).

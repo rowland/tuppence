@@ -5,7 +5,7 @@ import "slices"
 // IndexedProgram is the first semantic snapshot: source identities have been
 // collected into validated lexical tables, with limited direct reference lowering.
 type IndexedProgram struct {
-	bodyRows         *bodyPositions    // direct value lowering only; never published
+	builderRows      *builderPositions // private signature and value readers only
 	delta            *constructorDelta // speculative suffix, never published
 	index            *queryIndex       // private phase copies only; never published
 	Modules          ModuleTable

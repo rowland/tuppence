@@ -139,6 +139,9 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	if c.Comparisons > 64*want+1024 {
 		t.Errorf("declaration comparisons grew beyond budget: %d for %d functions", c.Comparisons, want)
 	}
+	if c.Rows > 128*want+1024 {
+		t.Errorf("identity scans grew beyond budget: %d rows for %d functions", c.Rows, want)
+	}
 	if c.Builds != 3 || c.Nonempty != 2 || c.Setup != 2*(want-c.Installs) || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
 		t.Errorf("unexpected checker work: %+v", c)
 	}

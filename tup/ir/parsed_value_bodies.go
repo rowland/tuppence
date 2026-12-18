@@ -533,19 +533,13 @@ func (p *IndexedProgram) lowerParsedValueBodyReferences(bodies []parsedValueBody
 	// not a Query: speculative scopes can disappear and their rows be reused.
 	batch := *p
 	batch.index = nil
-	batch.bodyRows = &bodyPositions{
+	batch.builderRows = &builderPositions{
 		declarations: positions(p.Declarations, func(d Declaration) DeclID { return d.ID }),
 		functions:    positions(p.Functions, func(f Function) FunctionID { return f.ID }),
 		scopes:       positions(p.Scopes, func(s Scope) ScopeID { return s.ID }),
 	}
 	batch.lowerDirectBodies(bodies)
 	p.Scopes, p.Expressions, p.Diagnostics = batch.Scopes, batch.Expressions, batch.Diagnostics
-}
-
-type bodyPositions struct {
-	declarations map[DeclID]int
-	functions    map[FunctionID]int
-	scopes       map[ScopeID]int
 }
 
 func (p *IndexedProgram) lowerDirectBodies(bodies []parsedValueBodyReference) {
@@ -556,13 +550,13 @@ func (p *IndexedProgram) lowerDirectBodies(bodies []parsedValueBodyReference) {
 		if !ok {
 			continue
 		}
-		p.bodyRows.scopes[scope.ID] = len(p.Scopes) - 1
+		p.builderRows.scopes[scope.ID] = len(p.Scopes) - 1
 		expr, diag, built := p.buildBodyValueReference(scope, body, nextExpr)
 		if diag != nil {
 			p.Diagnostics = append(p.Diagnostics, *diag)
 		}
 		if !built {
-			delete(p.bodyRows.scopes, scope.ID)
+			delete(p.builderRows.scopes, scope.ID)
 			p.Scopes = p.Scopes[:len(p.Scopes)-1]
 			continue
 		}

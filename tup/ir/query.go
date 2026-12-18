@@ -39,6 +39,14 @@ func (q Query) ResolveCallPlan(c CallExpr, id FunctionID) (ResolvedCallPlan, boo
 	return q.program.ResolveCallPlan(c, id)
 }
 
+// Builder readers borrow identity positions only, not lexical routes or
+// resolution state. Keep them on private copies for one construction phase.
+type builderPositions struct {
+	declarations map[DeclID]int
+	functions    map[FunctionID]int
+	scopes       map[ScopeID]int
+}
+
 type queryIndex struct {
 	indexedTypes int
 	nextDecl     DeclID
@@ -79,8 +87,8 @@ func row[T any, K comparable](rows []T, m map[K]int, k K) (T, bool) {
 }
 func (p IndexedProgram) findDeclaration(id DeclID) (Declaration, bool) {
 	if p.index == nil {
-		if p.bodyRows != nil {
-			return row(p.Declarations, p.bodyRows.declarations, id)
+		if p.builderRows != nil {
+			return row(p.Declarations, p.builderRows.declarations, id)
 		}
 		return p.Declarations.Find(id)
 	}
@@ -95,8 +103,8 @@ func (p IndexedProgram) findDeclaration(id DeclID) (Declaration, bool) {
 }
 func (p IndexedProgram) findFunction(id FunctionID) (Function, bool) {
 	if p.index == nil {
-		if p.bodyRows != nil {
-			return row(p.Functions, p.bodyRows.functions, id)
+		if p.builderRows != nil {
+			return row(p.Functions, p.builderRows.functions, id)
 		}
 		return p.Functions.Find(id)
 	}
@@ -120,8 +128,8 @@ func (p IndexedProgram) findType(id TypeID) (Type, bool) {
 }
 func (p IndexedProgram) findScope(id ScopeID) (Scope, bool) {
 	if p.index == nil {
-		if p.bodyRows != nil {
-			return row(p.Scopes, p.bodyRows.scopes, id)
+		if p.builderRows != nil {
+			return row(p.Scopes, p.builderRows.scopes, id)
 		}
 		return p.Scopes.Find(id)
 	}

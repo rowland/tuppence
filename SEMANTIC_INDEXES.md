@@ -138,6 +138,38 @@ At 1,024 bindings, minimal Check 641/545/474 ms (76.1 MB, 1,267,486 allocations 
 
 **Boundaries.** This bounds incremental ordinary discovery, not total compiler work. Raw APIs and forward array inference before stable signatures retain compatibility scans. UFCS receiver-module requirements can admit private or owned providers beyond lexical/export buckets. Crossing or empty source spans use raw owner lookup. Structural interning, applied tuple installation, pre-body declaration passes and specialized validation still traverse tables. Binding history, expression/default links, type-constructor metadata and source file provenance retain raw joins outside the measured ordinary path; large default-heavy or generic workloads need separate measurement. No cached winners or cross-edit reuse.
 
+### Construction follow-up
+
+The original slope check missed setup work repeated for each declaration.
+`make test-call-work` now also bounds total raw declaration comparisons and
+function, scope and type `Find` row visits in the measured `Graph.Check`.
+Private functions exercise the tuple fallback, which previously scanned
+functions and then declarations for every name. Reconciliation now retains
+the first function per scoped spelling. Anonymous results are grouped before
+installing constructors in the original scope and type order.
+
+Signature resolution borrows positions from a private reader after scope
+collection. Direct value bodies use a separate batch and remove speculative
+scope positions on rollback. Neither reader is retained by the snapshot.
+With 2,048 unrelated functions and one ordinary hit, `DeclarationTable.Find`
+comparisons fell from 10,525,722 at `41ffa60` to zero. The nested hidden-hit
+fixture went from 40,236,177 to 32,793 combined function/scope/type row visits.
+
+Paired preloaded Check medians in ms (three single iterations per size):
+
+| Extra functions | `41ffa60` | After |
+|---:|---:|---:|
+| 256 | 11.26 | 7.91 |
+| 1024 | 160.41 | 82.00 |
+| 2048 | 1091.27 | 104.56 |
+
+At 2,048, allocated bytes per Check rose from 34,819,584 to 35,469,424
+(medians). Run from `tup/` with `go test ./compiler -run '^$' -bench
+'^BenchmarkUnrelatedFunctionsIndexed$/^extra=(256|1024|2048)$/^Check$'
+-benchtime=1x -benchmem -count=3`. These guards bound specific identity
+scans, not all loops or total compilation time. The fixtures keep module
+count and the type inventory bounded.
+
 ### Execution log
 
 M2 `2c891b7` and M3 type preflight `ee348f4`, ordinary `4235303`, alias validation `3cb45be`, alias routes `e7aa550`, qualified `951a5f1` passed independent review. Ordinary review caught a cyclic-scope mismatch: now stop at first repeat, preserving earlier matches (regression red then green and re-reviewed). At all five sizes one indexed hit visits one function and a miss none. Tests compare positions, distances and complete resolution with raw scans, including permuted declaration order on both sides. Owned discovery separates a resolved owner/member bucket from the exact default declaration of a constructed type. Production phase integration follows in M4.

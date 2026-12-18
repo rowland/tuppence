@@ -637,6 +637,19 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	}
 	var resolved, publishedResolved []ResolvedTypeReference
 	var resolutionDiagnostics []Diagnostic
+	// Collection has finished appending scopes. Borrow its positions only on
+	// the signature reader, never on the staged program we publish. Duplicate
+	// IDs make the builder's last position differ from ScopeTable.Find's first.
+	signatureReader := staged
+	readerScopes := scopeIndices
+	if len(scopeIndices) != len(staged.Scopes) {
+		readerScopes = positions(staged.Scopes, func(s Scope) ScopeID { return s.ID })
+	}
+	signatureReader.builderRows = &builderPositions{
+		declarations: positions(staged.Declarations, func(d Declaration) DeclID { return d.ID }),
+		functions:    positions(staged.Functions, func(f Function) FunctionID { return f.ID }),
+		scopes:       readerScopes,
+	}
 	privateResolutionFailed := false
 	for i := range pending {
 		candidate := &pending[i]
@@ -669,7 +682,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if candidate.result != nil {
 			collect(candidate.result)
 		}
-		candidateResolved, failures := staged.resolveTypeReferences(references, genericBindings)
+		candidateResolved, failures := signatureReader.resolveTypeReferences(references, genericBindings)
 		if len(failures) != 0 {
 			resolutionDiagnostics = append(resolutionDiagnostics, failures...)
 			if candidate.declaration.Exported {
@@ -848,10 +861,10 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		return false, nil
 	}
 	for _, candidate := range pending {
-		if _, exists := staged.Declarations.Find(candidate.declaration.ID); !candidate.declaration.ID.Valid() || exists {
+		if _, exists := signatureReader.findDeclaration(candidate.declaration.ID); !candidate.declaration.ID.Valid() || exists {
 			return false, nil
 		}
-		if _, exists := program.Functions.Find(candidate.function.ID); exists {
+		if _, exists := signatureReader.findFunction(candidate.function.ID); exists {
 			return false, nil
 		}
 	}
