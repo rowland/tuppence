@@ -9,6 +9,40 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+func TestExistingSelectorsCommitOnlyWithBatch(t *testing.T) {
+	p, report := compileNestedLiteralMain(t, "one = fn(x: Word) Word { x }\n")
+	if len(report.Diagnostics) != 0 {
+		t.Fatal(report.Formatted)
+	}
+	for i, f := range p.Functions {
+		d, _ := p.Declarations.Find(f.Declaration)
+		if d.Name != "one" {
+			continue
+		}
+		p.Functions[i].OverloadSelectors = nil
+		tokens, err := tok.Tokenize([]byte("other = fn(x: Word) Word { x }"), "main.tup")
+		if err != nil {
+			t.Fatal(err)
+		}
+		decl, rest, err := parse.FunctionDeclaration(tokens)
+		if err != nil || len(rest) != 1 {
+			t.Fatal(rest, err)
+		}
+		mod := ast.NewModule("main")
+		mod.AddTopLevelItem(decl)
+		scope, _ := p.Scopes.Find(d.Scope)
+		old := p.Functions
+		if ok, _ := CompileParsedModuleFunctionDeclarations(&p, mod, scope.Module, d.Scope, p.SourceFiles, p.Declarations[0].ID); ok || old[i].OverloadSelectors != nil {
+			t.Fatal("rejected batch edited old selector")
+		}
+		if ok, ds := CompileParsedModuleFunctionDeclarations(&p, mod, scope.Module, d.Scope, p.SourceFiles, nextDeclarationID(p.Declarations)); !ok || !slices.Equal(p.Functions[i].OverloadSelectors, canonicalOverloadSelectors(f)) || old[i].OverloadSelectors != nil {
+			t.Fatal("selector publication", ds)
+		}
+		return
+	}
+	t.Fatal("missing function")
+}
+
 func TestCanonicalOverloadSelectorsReturnFirst(t *testing.T) {
 	fn := Function{
 		Result:     TypeID(1),

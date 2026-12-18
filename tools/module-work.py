@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
         put('ir/' + name, text.replace(anchor, anchor + '\n' + code + '\n'))
 
     put('ir/inventory_meter.go', '''package ir
-    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, Types, Families int}
+    type InventoryCounts struct {Valid, Builds, Modules, Files, Decls, TypeBatchDecls, Types, Families int}
     var Counts InventoryCounts
     var validating int
     func InventoryControl(p IndexedProgram) {
@@ -39,8 +39,11 @@ with tempfile.TemporaryDirectory() as tmp:
     count('source_files.go', 'func (t SourceFileTable) Find(id FileID) (SourceFile, bool) {\n\tfor _, file := range t {',
           'if validating>0 {Counts.Files++}')
     count('declaration_table.go', 'for i := range t {', 'Counts.Decls++')
+    count('program_build.go', 'blockedFunctions, batches, err := program.compileParsedModuleTypes(parsed, plan)',
+          'Counts.TypeBatchDecls = Counts.Decls')
     count('type_table.go', 'func (t TypeTable) Find(id TypeID) (Type, bool) {\n\tfor _, typ := range t {', 'Counts.Types++')
-    count('overload_selectors.go', 'for i := range program.Functions {', 'Counts.Families++')
+    count('overload_selectors.go', 'for i := range existing {', 'Counts.Families++')
+    count('overload_selectors.go', 'candidate := &pending[i]', 'Counts.Families++')
     put('compiler/inventory_meter_test.go', '''package compiler
     import ("testing";"github.com/rowland/tuppence/tup/ir")
     func TestInventoryMeter(t *testing.T) {
@@ -53,6 +56,7 @@ with tempfile.TemporaryDirectory() as tmp:
             ir.Counts=ir.InventoryCounts{}
             inventoryVerify(t,p,m,256,256,1)
             if ir.Counts.Valid!=1 || ir.Counts.Builds!=2 {t.Fatal("inactive pass meter",ir.Counts)}
+            if c.Decls-c.TypeBatchDecls>4*len(p.Declarations) || c.Families>2*len(p.Functions) {t.Errorf("repeated family scan: %+v",c)}
             if c.Files!=0 || c.Modules!=0 {t.Errorf("raw ownership scan: %+v",c)}
             if c.Valid>m+1 {t.Errorf("unexpected whole-program validation beyond type batches: %d",c.Valid)}
             ir.Counts=ir.InventoryCounts{}

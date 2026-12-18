@@ -78,7 +78,7 @@ func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Ide
 // bodies, but not private declarations in exported bodies. It binds generic
 // type references and collects supported body requirements, not body IR.
 func CompileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID) (installed bool, reported []Diagnostic) {
-	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files), nil)
+	return compileParsedModuleFunctionDeclarations(program, module, moduleID, rootScope, files, first, nil, nil, numericTuplePreflight(module, files), nil, nil)
 }
 
 // numericTuplePreflight walks each top-level item exactly once, independently of
@@ -242,7 +242,7 @@ func tupleBodyMatchesResult(program *IndexedProgram, staged TypeTable, id TypeID
 	return ok && typ.Kind == TypeTuple && len(typ.Elements) == members
 }
 
-func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic, rolledBackPredicates map[TypeID]bool) (installed bool, reported []Diagnostic) {
+func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *ast.Module, moduleID ModuleID, rootScope ScopeID, files SourceFileTable, first DeclID, bodiesToLower *[]parsedValueBodyReference, tupleBodies *[]parsedPositionalTupleBody, numericPreflight [][]Diagnostic, rolledBackPredicates map[TypeID]bool, families *selectorPrefix) (installed bool, reported []Diagnostic) {
 	if program == nil || module == nil {
 		return false, nil
 	}
@@ -279,6 +279,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	// Stage lexical scopes for signature and selector lookup. Existing entries
 	// remain read-only until the entire module function batch has passed.
 	staged := *program
+	staged.Functions = slices.Clip(program.Functions)
 	staged.Defaults = slices.Clip(program.Defaults)
 	staged.Expressions = slices.Clip(program.Expressions)
 	staged.Scopes = slices.Clone(program.Scopes)
@@ -455,7 +456,17 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		name  string
 	}
 	genericNamesInScope := make(map[scopedName]bool)
-	for _, function := range program.Functions {
+	existing := len(program.Functions)
+	if families != nil && families.count == existing {
+		existing = 0
+		for _, scoped := range declarations {
+			if families.scopes[scoped.scope] {
+				existing = len(program.Functions)
+				break
+			}
+		}
+	}
+	for _, function := range program.Functions[:existing] {
 		if function.Generic {
 			if declaration, ok := program.Declarations.Find(function.Declaration); ok {
 				genericNamesInScope[scopedName{declaration.Scope, declaration.Name}] = true
@@ -841,7 +852,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 		}
 	}
-	diagnostics = append(diagnostics, validateAndAssignPendingOverloadSelectors(&staged, pending, files)...)
+	if existing != 0 {
+		// Existing members can acquire selectors even if a later check rejects the batch.
+		staged.Functions = slices.Clone(staged.Functions)
+	}
+	diagnostics = append(diagnostics, validateAndAssignPendingOverloadSelectors(staged.Functions[:existing], signatureReader, pending, files)...)
 	if len(diagnostics) != 0 {
 		return false, diagnostics
 	}
@@ -903,6 +918,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	staged.Types = append(staged.Types, stagedTypes...)
 	staged.TypeReferences = append(staged.TypeReferences, publishedResolved...)
 	// Allocate storage constructors after all pending function IDs are installed.
+	selectedCount := len(staged.Functions)
 	for _, candidate := range pending {
 		if candidate.invalidBody {
 			continue
@@ -956,6 +972,12 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			staged.recordRolledBackPredicates(pending, rolledBackPredicates)
 		}
 		return false, diagnostics
+	}
+	if families != nil && existing == 0 && families.count == len(program.Functions) {
+		for _, candidate := range pending {
+			families.scopes[candidate.declaration.Scope] = true
+		}
+		families.count = selectedCount
 	}
 	*program = staged
 	if bodiesToLower != nil {

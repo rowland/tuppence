@@ -125,7 +125,15 @@ type overloadFamilyMember struct {
 	name        string
 }
 
-func validateAndAssignPendingOverloadSelectors(program *IndexedProgram, pending []pendingFunction, files SourceFileTable) []Diagnostic {
+// During the append-only module signature phase, successfully selected
+// families in disjoint scopes cannot change. Preloaded functions and extra
+// constructors break the prefix (count differs); use the full join then.
+type selectorPrefix struct {
+	count  int
+	scopes map[ScopeID]bool
+}
+
+func validateAndAssignPendingOverloadSelectors(existing FunctionTable, reader IndexedProgram, pending []pendingFunction, files SourceFileTable) []Diagnostic {
 	var diagnostics []Diagnostic
 	pendingDecls := make(map[DeclID]bool, len(pending))
 	for i := range pending {
@@ -158,12 +166,12 @@ func validateAndAssignPendingOverloadSelectors(program *IndexedProgram, pending 
 			name:      candidate.declaration.Name,
 		})
 	}
-	for i := range program.Functions {
-		fn := &program.Functions[i]
+	for i := range existing {
+		fn := &existing[i]
 		if pendingDecls[fn.Declaration] || fn.Generic || fn.ResultPending {
 			continue
 		}
-		declaration, ok := program.Declarations.Find(fn.Declaration)
+		declaration, ok := reader.findDeclaration(fn.Declaration)
 		if !ok {
 			continue
 		}
@@ -187,8 +195,8 @@ func validateAndAssignPendingOverloadSelectors(program *IndexedProgram, pending 
 			member.candidate.function.OverloadSelectors = selectors
 			return
 		}
-		if member.functionIdx >= 0 && member.functionIdx < len(program.Functions) {
-			program.Functions[member.functionIdx].OverloadSelectors = selectors
+		if member.functionIdx >= 0 && member.functionIdx < len(existing) {
+			existing[member.functionIdx].OverloadSelectors = selectors
 		}
 	}
 	for _, group := range groups {
