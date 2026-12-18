@@ -404,25 +404,32 @@ func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declar
 		return 0, ok && v.Application != nil && v.Application.Base == owner && v.DefaultConstructor == declaration.ID
 	}
 	if owner.Valid() {
-		typ, ok := p.findType(owner)
 		name := call.Name
 		if call.Qualifier == "" {
 			name = "new"
 		}
-		ownerDeclaration := typ.Declaration
-		if ok && !ownerDeclaration.Valid() && typ.DefaultConstructor.Valid() {
-			if generated, found := p.findDeclaration(typ.DefaultConstructor); found {
-				if owner, exists := p.findDeclaration(generated.OwnerType); exists && owner.Kind == DeclType {
-					ownerDeclaration = owner.ID
-				}
-			}
-		}
-		return 0, ok && ownerDeclaration.Valid() && declaration.Name == name && declaration.OwnerType == ownerDeclaration
+		ownerDeclaration := p.memberOwner(owner)
+		return 0, ownerDeclaration.Valid() && declaration.Name == name && declaration.OwnerType == ownerDeclaration
 	}
 	if call.Qualifier != "" {
 		return 0, declaration.Name == call.Name && p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
 	}
 	return p.functionVisibilityDistance(call.Scope, call.Name, declaration)
+}
+
+func (p IndexedProgram) memberOwner(id TypeID) DeclID {
+	typ, ok := p.findType(id)
+	if !ok {
+		return 0
+	}
+	if !typ.Declaration.Valid() && typ.DefaultConstructor.Valid() {
+		if generated, found := p.findDeclaration(typ.DefaultConstructor); found {
+			if owner, exists := p.findDeclaration(generated.OwnerType); exists && owner.Kind == DeclType {
+				return owner.ID
+			}
+		}
+	}
+	return typ.Declaration
 }
 
 func (p IndexedProgram) functionVisibilityDistance(callScope ScopeID, name string, declaration Declaration) (int, bool) {

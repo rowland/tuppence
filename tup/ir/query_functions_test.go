@@ -20,6 +20,32 @@ func checkRoutes(t *testing.T, p IndexedProgram, c CallExpr, want ...functionRou
 	}
 }
 
+func TestOwnedRoutes(t *testing.T) {
+	p := IndexedProgram{Scopes: ScopeTable{{ID: 1, Module: 1, Initial: true, Kind: ScopeModule}},
+		Types:        TypeTable{{ID: 8, Kind: TypeNominal, Name: "T", Declaration: 5}, {ID: 9, Kind: TypeTuple, Application: &TupleApplication{Base: 8}, DefaultConstructor: 12}, {ID: 6, Kind: TypeTuple, DefaultConstructor: 12}},
+		Declarations: DeclarationTable{{ID: 5, Scope: 1, Name: "T", Kind: DeclType}, {ID: 6, Scope: 1, Name: "$tuple", Kind: DeclType}}}
+	for i, owner := range []DeclID{5, 7, 6, 0, 5} {
+		id := DeclID(10 + i)
+		p.Declarations = append(p.Declarations, Declaration{ID: id, Scope: 1, Name: "new", OwnerType: owner, Kind: DeclFunction})
+		p.Functions = append(p.Functions, Function{ID: FunctionID(90 - i), Declaration: id})
+	}
+	c := CallExpr{Scope: 1, Name: "T"}
+	checkRoutes(t, p, c, functionRoute{0, 0}, functionRoute{4, 0})
+	c.Qualifier, c.Name = "T", "new"
+	checkRoutes(t, p, c, functionRoute{0, 0}, functionRoute{4, 0})
+	c.Qualifier = "$tuple"
+	checkRoutes(t, p, c, functionRoute{2, 0})
+	c.Qualifier = ""
+	checkRoutes(t, p, c, functionRoute{3, 0})
+	c.Name, c.Constructed = "T", 9
+	checkRoutes(t, p, c, functionRoute{2, 0})
+	q := p.Query().program
+	delete(q.index.byDeclaration, 12)
+	for range q.visibleFunctions(c) {
+		t.Fatal("rescanned constructed default")
+	}
+}
+
 func TestQualifiedRoutes(t *testing.T) {
 	p := IndexedProgram{
 		Modules: ModuleTable{{ID: 1, Imports: []ImportBinding{{LocalName: "lib", Target: 2}}}},

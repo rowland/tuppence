@@ -9,7 +9,13 @@ import (
 // routes until applicability has run, even when an inner bucket is nonempty.
 type functionRoute struct{ position, distance int }
 
+type memberName struct {
+	owner DeclID
+	name  string
+}
+
 type functionNames struct {
+	owned     map[memberName][]int
 	exports   map[moduleSpelling][]int
 	direct    map[scopedFunctionName][]int
 	canonical map[scopedFunctionName][]ImportAlias
@@ -17,6 +23,7 @@ type functionNames struct {
 
 func (x *functionNames) buildFunctions(p IndexedProgram) {
 	x.direct = make(map[scopedFunctionName][]int)
+	x.owned = make(map[memberName][]int)
 	x.exports = make(map[moduleSpelling][]int)
 	x.canonical = make(map[scopedFunctionName][]ImportAlias)
 	for _, a := range p.ImportAliases {
@@ -32,7 +39,12 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 	}
 	for i, f := range p.Functions {
 		d, ok := p.findDeclaration(f.Declaration)
-		if !ok || d.OwnerType.Valid() {
+		if !ok {
+			continue
+		}
+		if d.OwnerType.Valid() {
+			k := memberName{d.OwnerType, d.Name}
+			x.owned[k] = append(x.owned[k], i)
 			continue
 		}
 		k := scopedFunctionName{d.Scope, d.Name}
@@ -47,12 +59,40 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 // visibleFunctions yields positions and lexical distances in table order.
 func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 	return func(yield func(int, int) bool) {
-		if p.index == nil || c.Constructed.Valid() {
+		if p.index == nil {
 			p.scanVisible(c, yield)
 			return
 		}
-		if owner := p.callConstructorType(c); owner.Valid() {
-			p.scanVisible(c, yield)
+		owner := p.callConstructorType(c)
+		if c.Constructed.Valid() {
+			v, ok := p.findType(c.Constructed)
+			if !ok || v.Application == nil || v.Application.Base != owner {
+				return
+			}
+			id := v.DefaultConstructor
+			if _, exists := p.findDeclaration(id); !exists {
+				return
+			}
+			if i, found := p.index.byDeclaration[id]; found && !yield(i, 0) {
+				return
+			}
+			for _, i := range p.index.extraSignatures[id] {
+				if !yield(i, 0) {
+					return
+				}
+			}
+			return
+		}
+		if owner.Valid() {
+			name := c.Name
+			if c.Qualifier == "" {
+				name = "new"
+			}
+			for _, i := range p.index.owned[memberName{p.memberOwner(owner), name}] {
+				if !yield(i, 0) {
+					return
+				}
+			}
 			return
 		}
 		if c.Qualifier != "" {
