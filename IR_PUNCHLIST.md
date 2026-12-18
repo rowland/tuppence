@@ -331,8 +331,8 @@ linked design/audit before choosing an answer.
    Is a final expression required after an unconditional exit? What diagnostic,
    if any, applies to statically unreachable code? (`CONTROL_FLOW_AUDIT.md`.)
 3. How should paths with no normal completion be represented independently of
-   union membership? What are the existing single-loop `break`/`continue` rules,
-   iterable protocol and effect ordering, including the status of zipped iteration?
+   union membership? How do nested loops select transfer targets, and what
+   iterable protocol and effect ordering apply, including zipped iteration?
    Labeled or multi-level breaks are not a designed feature.
 4. For unsupported parsed call heads, arguments and control-flow operands, what
    diagnostic policy prevents silent omission while preserving incomplete-program
@@ -600,17 +600,21 @@ language decision; resolve it explicitly before relying on it for lowering.
       spec and parser; condition-only traditional loops are not a defined form.
 - [x] Confirm `for`-`in` may omit its initializer, as the existing grammar,
       spec and examples indicate; the requirement applies to traditional loops.
-- [x] Specify traditional conditional-loop normal and `break` result typing,
-      including bare break and unions of multiple break values.
+- [x] Specify conditional-loop normal results and joins with valid breaks.
+- [x] Specify initializer-shape matching for `break` and `continue` in
+      conditional, infinite and iterable loops, including implicit `nil`.
+- [ ] Check both transfers in each initialized form: accept matching pairs,
+      reject scalar-for-pair and incompatible bare or explicit `nil` values.
+      Test infinite loops with and without state; only breaks supply results.
 - [x] Specify iterable no-initializer normal result (`Nil`) and break-result union.
 - [x] Analyze and document initialized iterable normal and break-result typing,
       including an empty iterable and step-shape compatibility.
 - [ ] Implement and test conditional-loop result joins for initial termination,
-      carried results, bare break, multiple break types, and step-shape checks.
+      carried results, multiple compatible breaks, and step-shape checks.
 - [ ] Implement and test iterable no-initializer normal completion, bare break,
       and multiple typed break results, including empty iteration.
 - [ ] Implement and test initialized iterable normal and break result joins,
-      including empty iteration, tuple state, bare and multiple typed breaks.
+      including empty iteration, tuple state and multiple compatible breaks.
 - [x] Specify bare `continue` as `continue nil` only when the loop carries a
       value; without one allow bare `continue` and reject every explicit operand.
 - [x] Specify that `continue` supplies the next state and bypasses either step

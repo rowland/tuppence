@@ -1826,6 +1826,13 @@ Tuppence supports several forms of `for` loops:
   2. Infinite `for` loops without a condition that use `break` statements to exit.
   3. `for`...`in` loops for iterating over iterable collections, including arrays, ranges, and user-defined iterables.
 
+In every `for` loop with an initializer, the step and the values supplied by
+`break` and `continue` must match the initializer's shape. `break` supplies the
+loop result; `continue` supplies the next loop-carried value. A bare `break` or
+`continue` supplies `nil` in these loops and is valid only if `nil` is compatible
+with the initializer. A mismatched `break` is an error, not another alternative
+in the result union.
+
 ### Traditional for Loops
 
 A conventional `for` loop consists of:
@@ -1840,13 +1847,9 @@ On normal termination, when the condition becomes false, the loop returns the
 final loop-carried value, which has the initializer's shape. If the condition is
 false on the first iteration, it returns the initializer value.
 
-A `break` exits the loop immediately and supplies its result instead of waiting
-for the conditional exit. `break` without an expression supplies `nil`. The
-loop's result type includes both the type of its normal result and the types of
-values supplied by its `break` expressions. Distinct types form a union; multiple
-breaks can therefore add several alternatives, including `Nil` for a bare
-`break`. The loop-carried step must still be compatible with the initializer;
-a break value need not have its shape.
+A `break` exits immediately with its supplied value. The result type combines
+the normal result type with the types of valid `break` values, forming a union
+when those types differ.
 
 Example:
 
@@ -1862,7 +1865,10 @@ The step expression, whether located in the header or at the end of the block, m
 
 ### Infinite Loops (No Condition)
 
-When no condition is provided, the loop runs indefinitely until a `break` statement is encountered. The return type and value of the loop are determined by the `break` statements, not the initializer shape. This allows breaking with a different type than the initializer.
+An infinite loop has no normal exit. Its result type is determined by its
+valid `break` values. With an initializer, each `break` must match the
+initializer's shape. Without an initializer, `break` may supply any result
+value; a bare `break` yields `nil`.
 
 Example with a single initializer:
 
@@ -1872,15 +1878,16 @@ Example with a single initializer:
     }
     # result is Int(10), determined by break i
 
-Example with tuple initializer breaking with a single value:
+Example with a tuple initializer:
 
-    sum = for acc, i = (0, 1) {
-        if i > 10 { break acc }
+    sum, _ = for acc, i = (0, 1) {
+        if i > 10 { break (acc, i) }
         (acc + i, i + 1)
     }
-    # sum is Int(55), determined by break acc, not a tuple
+    # The loop yields (55, 11); sum is 55.
 
-If `break` is used without an expression, the loop returns `nil`.
+Here `break acc` and `continue acc` would both be errors: each supplies a
+single integer instead of the pair.
 
 ### Continue Expressions
 
@@ -1927,11 +1934,9 @@ This behaves as:
 
 With an initializer, normal completion returns the final loop-carried value;
 if the iterable produces no elements, it returns the initializer value. A
-`break` instead exits immediately with its supplied value, or `nil` when no
-expression is supplied. The loop's result type combines the normal result type
-with the types of its break values, forming a union when those types differ.
-The step must remain compatible with the initializer; a break value need not
-have the initializer's shape.
+`break` instead exits immediately with a value matching the initializer's
+shape, not the iteration binding. The result type combines the normal result
+type with the types of valid `break` values, as in a conditional loop.
 
 Similarly, an index can be managed alongside iteration:
 

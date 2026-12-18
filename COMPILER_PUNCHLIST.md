@@ -169,7 +169,8 @@ and inspect binding evidence before expanding support.
 - [x] Check single-element append/prepend in bounded generic loops, unary
   constructor lookup and `String(bytes)` in the formatter. Reverse ASCII
   digits with a backward copy and add the sign to the finished magnitude.
-- [ ] Check break/continue paths separately. Track per-use provider selection
+- [ ] Check break/continue paths separately against the initializer shape
+  in loops with accumulators. Track per-use provider selection
   when the same signature is used both lexically and via UFCS.
   Exercise all bases 2–16 including signed minima on a Tuppence backend.
 - [x] Relax abs to Numeric via subtraction from zero; format digits with remainder abs.

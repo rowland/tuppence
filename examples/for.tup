@@ -1,5 +1,4 @@
-# simple, infinite loop, effectively
-#   for condition = true; true; true {}
+# Headerless infinite loop: no carried value or step.
 # the value of the for loop is determined by any break statements
 #   (in this case nil)
 for {
@@ -44,11 +43,10 @@ for i = 0; i < 10; i + 1 {}
 # (acc, i) takes the value of the block for successive iterations
 # it is an error for the block to have no final expression
 # or for the final expression to not match the shape of the initializer
-# the return type and value of the for loop are determined by break statements,
-# not the initializer shape - break acc returns Int, not a tuple
-# in this case the sum of the integers 1..10
-sum = for acc, i = (0, 1) {
-    if i > 10 { break acc }
+# Both break and continue must supply a pair, just like the step.
+# Destructure the loop result to keep only the sum of 1..10.
+sum, _ = for acc, i = (0, 1) {
+    if i > 10 { break (acc, i) }
     (acc + i, i + 1)
 }
 

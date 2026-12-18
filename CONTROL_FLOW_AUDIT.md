@@ -12,11 +12,11 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values
   from an initializer through a header or trailing-body step, infinite loops
   terminated by `break`, and iterable loops. Conditional loops return the
-  initializer when initially false; the step must match its shape. A break
-  overrides normal exit and contributes its value's type to the loop result,
-  including `Nil` for a bare break. Multiple distinct result types form a union. Infinite
-  loop results come from `break`, which can have a different shape; bare
-  `break` yields `nil`.
+  initializer when initially false. In all three forms with an initializer,
+  the step, `break` result and `continue` value must match its shape. Bare
+  transfers supply `nil` and must pass the same check. Only valid exits
+  contribute to result typing. Infinite loops have no normal result; without
+  an initializer they may break with any value (`nil` when bare).
 - The iterable section illustrates destructuring, optional accumulation and a
   header step. A loop without an initializer normally returns `nil`; breaks
   supply their own values and contribute their types to its result union.
@@ -46,6 +46,10 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 - `break` and `continue` each accept an optional expression in `tup.ebnf` and
   their dedicated parser functions. AST acceptance alone does not specify how
   those values interact with loop state or exit results.
+- The corrected tuple example in the spec and `examples/for.tup` parses
+  through EOF as both an assignment and a `ForExpression` on its right.
+  The `expressions.tup` parser golden uses scalar `break i` and `continue i + 1`
+  with scalar initializers; neither illustrates a shape mismatch.
 
 ### Boundaries and open decisions
 
@@ -54,13 +58,11 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
    headerless infinite form. The requirement applies to traditional loops, not
    `for`-`in`: the iterable grammar and examples correctly permit omitting the
    initializer.
-2. For traditional conditional loops, the spec now separates loop-carried step
-   compatibility from result typing: normal termination contributes the carried
-   type and breaks contribute their own types, possibly forming a union. For
-   `for`-`in` without an initializer, normal completion contributes `Nil` and
-   breaks contribute their types. Initialized iterable loops normally return
-   the carried value (the initializer when empty); their break types join the
-   normal type independently of step-shape compatibility.
+2. Reject mismatched transfers before joining exit types. For example,
+   `examples/for.tup` now breaks with `(acc, i)` and discards the counter
+   outside the loop. Neither `break acc` nor `continue acc` matches that pair.
+   Without an initializer, `for`-`in` still joins `Nil` on exhaustion with
+   the types of its breaks.
 3. Clarify body versus header step, including `continue` with and without a
    value, nested-loop targets, effect order and the behavior when an exit occurs
    before the step. A `for` block's optional expression is a syntax rule, not
@@ -91,12 +93,11 @@ separate unchecked punch-list work.
 
 The initialized `for`-`in` example in `SPECIFICATION.md` § Step Expressions in
 for...in Loops starts with the initializer and returns the final accumulator.
-`examples/for.tup` illustrates both single-value and tuple accumulators. Together
-with the specified general `break` result and set-union rules, the intended result
-is the final carried value on exhaustion (the initializer for an empty iterable),
-or the supplied break value on early exit. The result type combines the carried
-type with the break types; step compatibility and break-result typing are
-separate. § for...in Loops now states these consequences explicitly.
+`examples/for.tup` illustrates both single-value and tuple accumulators.
+On exhaustion the result is the final carried value (the initializer for an
+empty iterable). Check `break` and `continue` against the accumulator, not the
+item being iterated. Only compatible breaks join the normal result; a
+continuation supplies state, not a result.
 
 `tup/parse/for_expression_test.go` covers initialized iterable headers with and
 without a header step; parser tests establish syntax only. The current IR has no
