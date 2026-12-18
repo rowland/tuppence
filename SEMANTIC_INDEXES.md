@@ -230,6 +230,98 @@ tables, and import collection, origin discovery and result setup retain
 scans. Do not infer linear compilation: joint allocated bytes rose from 23,420,920 at
 128 to 79,934,312 at 256. The counters cover specific joins, not every loop.
 
+### Final scaling pass
+
+`ec6f83b` → `bccebb2`, Go 1.24.7 linux/amd64. Use the `BenchmarkInventory`
+command above for timings and `python3 tools/construction-work.py` for
+separate serial counts (also in `make test-call-work`). The latter resets
+after Load and before verification. At joint/256 the largest measured
+signature costs by **existing row payload** were:
+
+| Table | Mechanism | Old rows before → after | Estimated bytes before → after |
+|---|---|---:|---:|
+| Functions | append growth | 33,153 → 270 | 11,935,080 → 97,200 |
+| Declarations | append growth | 99,201 → 257 | 11,904,120 → 30,840 |
+| Scopes | shallow clone | 132,098 → 514 | 11,624,624 → 45,232 |
+| Type references | append growth | 66,304 → 576 | 7,426,048 → 64,512 |
+| Root entries | clone + growth | 516 → 516 | 12,384 → 12,384 |
+
+`Clip` moves nothing; count the old length only when append exceeds capacity.
+`Clone` counts outer rows, not their nested arrays. The **42,902,256 →
+250,168** bytes exclude suffix writes, spare capacity, allocator rounding,
+maps and other work. In both cases the instrumented appends added 258 each
+of declarations, functions and entries, plus 516 references; 257 prior root
+headers changed. Scope counts include the initial phase copy. The probe
+covers the explicit signature staging sites, not all constructor, alias or
+body helper writes. It charges attempted work, including both rejected
+installs in the separate rollback test (phase and standalone control).
+The copied-row budget is six times final scopes, declarations, functions,
+types and references combined plus 32, not a timing threshold. Before the
+fix the 64/128/256 cases failed with 21,384/83,720/331,272 rows moved.
+
+Of 99,464 raw type comparisons, signature term resolution accounted for
+66,308, array-union preflight for 33,154, and array call resolution for two.
+The 258 projection misses searched empty temporary tables; `bodyShape` did
+no work. This is identity retrieval, not a reason to change shape equality.
+At joint/256 Check now makes 1,817 `findType` requests and zero raw row
+visits. The budget allows one raw visit per request plus eight; a separate
+alternating hit/miss test on stable sparse prefixes requires zero scans or
+rebuilds (previously 6,176/24,640/98,432 visits). Raw last-hit and miss
+controls must still scan both full tables. Fixed inventory at 256 providers
+still has two validations, three query builds and 36 position builds.
+
+Median preloaded Check over three single iterations, cumulative allocation
+traffic, not retained memory. Timing is noisy even for equivalent endpoints.
+
+| Axis | ms before → after | B/op before → after | allocs/op before → after |
+|---|---:|---:|---:|
+| joint/64 | 7.60 → 5.02 | 6,718,488 → 1,722,784 | 10,269 → 10,016 |
+| joint/128 | 32.89 → 38.12 | 23,420,792 → 3,434,928 | 19,653 → 19,144 |
+| joint/256 | 94.01 → 67.27 | 79,969,400 → 6,885,856 | 38,324 → 37,294 |
+| modules/1 | 31.35 → 39.22 | 5,274,664 → 5,208,752 | 21,507 → 21,494 |
+| modules/256 | 114.45 → 88.38 | 79,992,024 → 6,908,336 | 38,327 → 37,295 |
+| types/1 | 8.07 → 10.21 | 3,613,224 → 3,612,880 | 14,879 → 14,877 |
+| types/256 | 21.48 → 36.00 | 5,275,320 → 5,208,752 | 21,510 → 21,494 |
+
+Joint bytes grew 1.99× then 2.00×, down 91.4% at 256. Separate joint/256
+Load and standalone Valid medians were 55.83 and 2.58 ms (3,650,304 and
+1,247,816 bytes). Position values cost more than membership flags. No
+whole-compiler complexity or uniform latency improvement is claimed.
+
+`TestSignaturePhaseOwnership` compares full and spare-capacity inputs with
+standalone installs. A scratch overlay also compared exported snapshot JSON,
+dumps, validity, installation results and diagnostics with `ec6f83b` at all
+11 ownership and rollback boundaries; all matched. From `tup/`:
+
+```sh
+go test ./compiler -run '^TestScalingComposition' -count=1 -v
+go test -c ./compiler -o "$TMPDIR/stress.test"
+# Run separately; inspect memory before increasing to 1024, 2048, declarations.
+TUP_SCALING_STRESS=512 GOMEMLIMIT=768MiB timeout 165s prlimit --as=3221225472 -- \
+  "$TMPDIR/stress.test" -test.run='^TestScalingStress$' -test.v -test.timeout=150s
+```
+
+Uninstrumented Go test binary, one local call, no core. Linux child peak RSS
+includes loading and verification; runtime allocation deltas surround Check only.
+
+| Providers | Final declarations | Check bytes | Peak RSS KiB |
+|---:|---:|---:|---:|
+| 512 | 1,027 | 14,003,888 | 18,140 |
+| 1,024 | 2,051 | 29,318,928 | 24,252 |
+| 2,048 | 4,099 | 59,520,432 | 36,612 |
+| 100 | 10,003 | 116,913,632 | 52,280 |
+
+The composition tests verify recorded frontend calls and plans, not execution
+of nested template reads. A separate serial overlay sampled Check only:
+the embedded resolved case visited 1,572 declaration rows in prolog injection,
+23,808 function rows in receiver-based operation discovery and 320,722 raw
+type rows overall. The exported receiver diamond used four dependent installer
+calls and four validations, with 12 receiver function visits. Both local alias
+cases staged two aliases; the late duplicate discarded them. These paths,
+preloaded selector families, complex-body scope copies, structural interning,
+trial suffix searches, import and origin scans remain outside the flat bounds.
+Do not expand this pass to optimize them.
+
 ### Execution log
 
 M2 `2c891b7` and M3 type preflight `ee348f4`, ordinary `4235303`, alias validation `3cb45be`, alias routes `e7aa550`, qualified `951a5f1` passed independent review. Ordinary review caught a cyclic-scope mismatch: now stop at first repeat, preserving earlier matches (regression red then green and re-reviewed). At all five sizes one indexed hit visits one function and a miss none. Tests compare positions, distances and complete resolution with raw scans, including permuted declaration order on both sides. Owned discovery separates a resolved owner/member bucket from the exact default declaration of a constructed type. Production phase integration follows in M4.

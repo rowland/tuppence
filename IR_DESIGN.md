@@ -44,6 +44,15 @@ removing speculative scope positions on rejection or a no-op. Previously
 selected functions in disjoint scopes need no selector reassignment. A prefix
 with preloaded functions, additional constructors or overlapping scopes takes
 the full family join; selector edits are private until the batch commits.
+`beginSignaturePhase` detaches scope headers and clips inherited table tails
+once. Intermediate versions are exclusive to the module loop, not snapshots
+available to borrowers. A batch may write beyond the committed lengths but
+cannot publish those lengths on rejection. For simple returns it replaces the
+root entry slice privately, restoring the old header on failure. Defaults and
+complex bodies keep separate scope headers with clipped nested tails because
+constructors can extend a different root. Standalone installs detach anew.
+Signature type positions retain the first row per ID; the private reader
+searches only the trial suffix after a miss. Structural interning is separate.
 Result constructors still install in scope and type order, without running a
 discarded validation after each scope. Public validation derives ownership,
 import paths and scope ancestry anew, independently of every construction view.

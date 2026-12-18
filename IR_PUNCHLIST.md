@@ -9,9 +9,10 @@
 - [x] [Bound ordinary module construction](SEMANTIC_INDEXES.md#module-inventory)
   at fixed nominal and function inventory. Check prefix rollback in IR tests;
   guard ownership, selectors, passes and position builds in `make test-call-work`.
-- [ ] Profile signature table copying, raw type searches and specialized
-  receiver-module lookups separately. Measure dependent batches and prolog
-  costs before extending the independent-inventory bounds to them.
+- [x] [Bound signature copying and type identity lookup](SEMANTIC_INDEXES.md#final-scaling-pass)
+  on ordinary inventories. Sample dependent batches, prolog injection,
+  receiver-module lookup and local aliases without extending the bounds.
+  Stop scaling work here; resume checked bodies with computed intermediates next.
 
 - [x] Publish ordered `Function.StraightLine` operations, use links and selected plans
   (`TestCheckedBodyPublication`, `tup/ir/testdata/snapshot/success/checked_body.txt`).
