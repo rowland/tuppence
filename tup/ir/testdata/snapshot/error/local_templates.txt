@@ -1,0 +1,69 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Small declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I8
+  3 kind=1 name=Wide declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=F32
+  4 kind=1 name=Octet declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
+  1610614017 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=4 elements=[] error_placeholder=false fixed_length=false length=0
+  5 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[1610614017] error_placeholder=false fixed_length=false length=0 element_defaults=[0]
+type_references:
+  1358955777 scope=1 name=Octet type=4 origin_file=1 generic_declaration=0
+  6 scope=1 name=Text type=5 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Wide type=3 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Text type=5 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Small type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Small:2,Wide:3,Octet:4,Text:5,String:6,new:7,take:8,wrong:9,order:10,short:11]
+declarations:
+  2 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Wide owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=51 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Octet owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=77 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=Text owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=78 declaration_origin_end=98 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=99 declaration_origin_end=112 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=5 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=89 declaration_origin_end=98 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=take owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=113 declaration_origin_end=162 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=wrong owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=163 declaration_origin_end=221 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=order owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=222 declaration_origin_end=296 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=short owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=297 declaration_origin_end=368 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=7 parameters=[{"" 1610614017 storage=0 default=0}] result=5 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[5 1610614017] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=8 parameters=[{"a" 2 storage=0 default=0} {"b" 3 storage=0 default=0} {"c" 5 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 3 5] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=9 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=10 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=11 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=6 target=5
+  declaration=5 target=5
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=take curry=false overload_selectors=[] arguments=[:0:literal=3:template=true:owner=3:local="s"@{1 188 189}:initializer="\"x\""@{1 192 195}:use={1 205 206},:0:literal=2:template=true,:0:literal=3:template=true:owner=3:local="s"@{1 188 189}:initializer="\"x\""@{1 192 195}:use={1 217 218}]
+  2 scope=1 callee=0 qualifier= name=take curry=false overload_selectors=[] arguments=[:0:literal=2:template=true:owner=4:local="f"@{1 250 251}:initializer="456.789"@{1 263 270}:use={1 286 287},:0:literal=1:template=true:owner=4:local="i"@{1 247 248}:initializer="123"@{1 258 261}:use={1 289 290}:integer="123":sign=1:base=10:magnitude=7b:literal_origin_file=1:literal_origin_start=258:literal_origin_end=261,:0:literal=3:template=true:owner=4:local="s"@{1 253 254}:initializer="\"x\""@{1 272 275}:use={1 292 293}]
+  3 scope=1 callee=0 qualifier= name=take curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:owner=5:local="i"@{1 322 323}:initializer="123"@{1 333 336}:use={1 361 362}:integer="123":sign=1:base=10:magnitude=7b:literal_origin_file=1:literal_origin_start=333:literal_origin_end=336,:0:literal=2:template=true:owner=5:local="f"@{1 325 326}:initializer="456.789"@{1 338 345}:use={1 364 365}]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=BODY_CALL_UNRESOLVED message=no applicable overload of "take" accepts these arguments origin_file=1 origin_path=main.tup origin_start=200 origin_end=219 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_CALL_UNRESOLVED message=no applicable overload of "take" accepts these arguments origin_file=1 origin_path=main.tup origin_start=281 origin_end=294 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_CALL_UNRESOLVED message=no applicable overload of "take" accepts these arguments origin_file=1 origin_path=main.tup origin_start=356 origin_end=366 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:9:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+main.tup:13:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+main.tup:17:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments

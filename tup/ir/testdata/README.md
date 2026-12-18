@@ -13,6 +13,12 @@ bindings, their distinct uses, parameter slots and terminal call. Compare
 [diagnostic snapshot](snapshot/error/body_effects.txt). These checks precede
 entry lowering.
 
+[Local literal templates](output/success/local_templates.txt) compares single
+assignments with a flat positional breakout. The [snapshot](snapshot/success/local_templates.txt)
+links each use to its function, definition and initializer. Compare the
+[rejected calls](output/error/local_templates.txt) for category, order and
+arity. `compiler/TestBodyLocalTemplate*` checks the selected plans separately.
+
 ## Unit-to-fixture audit
 
 The `gap_` cases add 57 accepted programs and 105 diagnostic programs to

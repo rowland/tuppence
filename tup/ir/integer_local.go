@@ -2,9 +2,11 @@ package ir
 
 import "github.com/rowland/tuppence/tup/ast"
 
-type integerLocal struct {
+type localTemplate struct {
 	Name        *ast.Identifier
 	Initializer ast.Expression
+	diagnosed   bool
+	breakout    bool
 }
 
 func immutableBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
@@ -31,31 +33,102 @@ func signedInteger(value ast.Expression) bool {
 	return ok && lit != nil
 }
 
-type integerEnvironment map[string]integerLocal
+type templateEnvironment map[string]localTemplate
 
-// Observe only after walking the RHS. Outside the straight-line subset we
-// cannot prove which names remain visible; leave subsequent sites to the
-// ordinary call and array walkers. Never undo an already recorded call.
-func (env integerEnvironment) after(stmt ast.Statement, owner Function) integerEnvironment {
+func templateValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS) ([]ast.Expression, bool) {
+	if bind.Mut || lhs.RestOperator != nil {
+		return nil, false
+	}
+	for _, id := range lhs.Identifiers {
+		if id == nil || id.Name == "" || id.Name == "_" {
+			return nil, false
+		}
+	}
+	values := []ast.Expression{bind.Right}
+	if len(lhs.Identifiers) > 1 {
+		tuple, _ := bind.Right.(*ast.TupleLiteral)
+		if tuple == nil || tuple.Labeled {
+			return nil, false
+		}
+		values = nil
+		for _, m := range tuple.Members {
+			if m == nil || m.Label != nil || m.NumericLabel != "" {
+				return nil, false
+			}
+			values = append(values, m.Value)
+		}
+	}
+	for _, v := range values {
+		if signedInteger(v) {
+			continue
+		}
+		if _, _, ok := fieldDefaultLiteral(v); !ok {
+			return nil, false
+		}
+	}
+	return values, true
+}
+
+// Observe the RHS before binding any names. An empty entry masks an outer
+// value even when this pass cannot represent the initializer.
+func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owner Function) templateEnvironment {
 	if env == nil {
 		return nil
 	}
 	if _, ok := stmt.(*ast.FunctionCall); ok {
 		return env
 	}
-	id, init := immutableBinding(stmt)
-	if _, call := init.(*ast.FunctionCall); call && id != nil {
-		env[id.Name] = integerLocal{}
-		return env
-	}
-	if id == nil || !signedInteger(init) {
+	bind, ok := stmt.(*ast.Assignment)
+	if !ok || bind == nil {
 		return nil
 	}
-	if _, seen := env[id.Name]; seen || namedParameterIndex(owner.Parameters, id.Name) >= 0 {
-		// A duplicate must not reuse the old definition or introduce a new one.
-		env[id.Name] = integerLocal{}
-	} else {
-		env[id.Name] = integerLocal{id, init}
+	lhs, _ := bind.Left.(*ast.OrdinalAssignmentLHS)
+	if lhs == nil || len(lhs.Identifiers) == 0 {
+		return nil
+	}
+	ids := lhs.Identifiers
+	breakout := len(ids) > 1
+	values, supported := templateValues(bind, lhs)
+	var failure Diagnostic
+	if supported && len(ids) != len(values) {
+		failure = parsedCallDiagnostic(bindingSite(bind, p.SourceFiles), "BODY_BINDING_ARITY", "positional binding count does not match tuple length")
+	}
+	for j, id := range ids {
+		if !supported || failure.Code != "" {
+			break
+		}
+		old, seen := env[id.Name]
+		at := parsedFunctionOriginNode(id, p.SourceFiles)
+		parameter := namedParameterIndex(owner.Parameters, id.Name) >= 0
+		switch {
+		case !breakout && signedInteger(values[j]) && parameter:
+			// Preserve the existing typed parameter path for integer assignments.
+			return env
+		case seen && old.Name == nil:
+			// An unmodeled initializer (including mutable state) stays opaque.
+			supported = false
+		case parameter:
+			failure = parsedCallDiagnostic(at, "BODY_BINDING_UNSUPPORTED", "local binding overlaps parameter "+id.Name)
+		case seen:
+			// Complete integer bodies own duplicate and independent operand diagnostics.
+			if !breakout && !old.breakout && signedInteger(values[j]) && signedInteger(old.Initializer) {
+				env[id.Name] = localTemplate{}
+				return env
+			}
+			failure = parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", "duplicate local binding "+id.Name)
+		default:
+			env[id.Name] = localTemplate{Name: id, Initializer: values[j], breakout: breakout}
+		}
+	}
+	if failure.Code != "" {
+		p.Diagnostics = append(p.Diagnostics, failure)
+	}
+	if !supported || failure.Code != "" {
+		for _, id := range ids {
+			if id != nil {
+				env[id.Name] = localTemplate{diagnosed: failure.Code != ""}
+			}
+		}
 	}
 	return env
 }

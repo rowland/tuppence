@@ -1,0 +1,21 @@
+Small = type(internal.I8)
+Wide = type(internal.F32)
+Octet = type(internal.U8)
+Text = type([]Octet)
+String = Text
+take = fn(a: Small, b: Wide, c: Text) Small { a }
+wrong = fn() Small {
+    s = "x"
+    take(s, 456.789, s)
+    # => main.tup:9:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+}
+order = fn() Small {
+    i, f, s = (123, 456.789, "x")
+    take(f, i, s)
+    # => main.tup:13:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+}
+short = fn() Small {
+    i, f, s = (123, 456.789, "x")
+    take(i, f)
+    # => main.tup:17:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+}

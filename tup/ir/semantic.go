@@ -717,6 +717,25 @@ func (p IndexedProgram) Valid() bool {
 	availableResults := map[ExprID]int{}
 	for index, call := range p.Calls {
 		availableResults[call.ID] = index
+		if len(call.LocalTemplates) > 0 {
+			fn, found := p.Functions.Find(call.LocalTemplates[0].Owner)
+			if !found || !fn.Origin.Primary.contains(call.Origin.Primary) {
+				return false
+			}
+			scope, ok := p.functionBodyScope(fn.ID)
+			if !ok {
+				d, _ := p.Declarations.Find(fn.Declaration)
+				scope = d.Scope
+			}
+			if scope != call.Scope {
+				return false
+			}
+			for _, u := range call.LocalTemplates {
+				if u.Owner != fn.ID || !fn.Origin.Primary.contains(u.Definition) || !fn.Origin.Primary.contains(u.Initializer) {
+					return false
+				}
+			}
+		}
 		if call.SelectorRest > 0 && call.SelectorRest < len(call.SelectorTypes) {
 			tail, ok := p.Types.Find(call.SelectorTypes[call.SelectorRest])
 			if !ok || tail.Callable == nil {

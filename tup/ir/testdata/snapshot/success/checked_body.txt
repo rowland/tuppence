@@ -47,8 +47,8 @@ expressions:
 defaults:
 calls:
   1 scope=1 callee=0 qualifier= name=zero curry=false overload_selectors=[] arguments=[]
-  2 scope=1 callee=0 qualifier= name=show curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=142:literal_origin_end=144,:0:literal=1:template=true:integer="42":sign=1:base=10:magnitude=2a:literal_origin_file=1:literal_origin_start=160:literal_origin_end=162]
-  3 scope=1 callee=0 qualifier= name=show curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=173:literal_origin_end=175,:0:literal=1:template=true:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=142:literal_origin_end=144,:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=show curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:owner=3:local="x"@{1 137 138}:initializer="-17"@{1 141 144}:use={1 157 158}:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=142:literal_origin_end=144,:0:literal=1:template=true:integer="42":sign=1:base=10:magnitude=2a:literal_origin_file=1:literal_origin_start=160:literal_origin_end=162]
+  3 scope=1 callee=0 qualifier= name=show curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:owner=3:local="y"@{1 168 169}:initializer="-17"@{1 172 175}:use={1 185 186}:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=173:literal_origin_end=175,:0:literal=1:template=true:owner=3:local="x"@{1 137 138}:initializer="-17"@{1 141 144}:use={1 188 189}:integer="17":sign=1:base=10:magnitude=11:literal_origin_file=1:literal_origin_start=142:literal_origin_end=144,:2:literal=0:template=false]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

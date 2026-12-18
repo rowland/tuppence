@@ -118,8 +118,13 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.assignGeneratedConstructorOverloadSelectors()
 	program.lowerTupleReturnsToConstructorCalls()
 	pending := program.collectParsedOverloadBracketCallSites(parsed)
-	selected := program.appendRecordedCallOverloadDiagnostics()
+	selected, pendingRange := program.appendRecordedCallOverloadDiagnostics()
 	program.publishCheckedBodies(pending, selected)
+	for _, call := range pendingRange {
+		if !program.entryReportsRange(parsed[program.PrimaryModule], call) {
+			program.Diagnostics = append(program.Diagnostics, unresolvedTemplateCall(call))
+		}
+	}
 	program.checkTruthPredicates(rolledBackPredicates)
 	program.checkTupleBounds()
 	return nil

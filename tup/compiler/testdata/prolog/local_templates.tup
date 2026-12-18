@@ -1,0 +1,6 @@
+take = fx(a: Int, b: Float, c: String) _ { debug(a) }
+main = fx() _ {
+    i, f, s = (123, 456.789, "x")
+    debug(i)
+    take(i, f, s)
+}

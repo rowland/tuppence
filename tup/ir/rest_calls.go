@@ -92,7 +92,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	// Storage applicability still matters for a unary literal outside the
 	// integer default range, even though Int cannot resolve a tie there.
 	integer := canDefault || (!call.Curry && len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger)
-	if !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
+	if len(call.LocalTemplates) == 0 && !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
 		return
 	}
 	trial := p.constructorProbe()
@@ -107,7 +107,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 		}
 		trial.provideCallLiterals(call, fn.Parameters)
 	}
-	// Retain competing integer constructors for the diagnostic pass. Dropping
+	// Retain competing integer and local template constructors. Dropping
 	// them can hide ambiguity or make an already materialized peer win.
 	matches := trial.selectCandidateTier(trial.FindCallCandidates(call))
 	// The lexical default can be distinct from every formal. Make its
@@ -117,7 +117,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 			trial.ensureStorageConstructor(target)
 		}
 	}
-	if len(matches) == 1 || (integer && len(matches) > 1) {
+	if len(matches) == 1 || (len(matches) > 1 && (integer || len(call.LocalTemplates) > 0)) {
 		*p = trial
 	}
 }

@@ -120,10 +120,43 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 	return true
 }
 
+func (p IndexedProgram) possibleEntryRange(call CallExpr) bool {
+	if len(call.Arguments) != 1 {
+		return false
+	}
+	arg := call.Arguments[0]
+	if arg.IntegerLiteral == nil || arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
+		return false
+	}
+	fn, _ := p.Functions.Find(call.LocalTemplates[0].Owner)
+	d, _ := p.Declarations.Find(fn.Declaration)
+	return d.Scope == ScopeID(p.PrimaryModule) && d.Name == "main" && fn.Effect == Effectful && len(fn.Parameters) == 0
+}
+
+// LowerPrimaryMain reports the initializer's range only for the failed call
+// linked from the published, sole main. An earlier failure can own that link.
+func (p IndexedProgram) entryReportsRange(primary *ast.Module, call CallExpr) bool {
+	if primary == nil || len(primary.TopLevelItems) != 1 {
+		return false
+	}
+	main, _ := parsedModuleFunction(primary.TopLevelItems[0])
+	if main == nil || main.Type == nil || !main.Type.InferredReturn || main.Type.ReturnType != nil ||
+		main.LHS == nil || main.LHS.ParameterTypes != nil || main.LHS.BoundedTypeParameter != nil {
+		return false
+	}
+	fn, _ := p.Functions.Find(call.LocalTemplates[0].Owner)
+	return fn.StraightLine != nil && fn.StraightLine.UnsupportedCall == call.ID
+}
+
+func unresolvedTemplateCall(call CallExpr) Diagnostic {
+	return parsedCallDiagnostic(call.Origin, "BODY_CALL_UNRESOLVED", fmt.Sprintf("no applicable overload of %q accepts these arguments", callLabel(call)))
+}
+
 // appendRecordedCallOverloadDiagnostics records ambiguity for each stored call site.
 // Return unique selections with their contextualized argument facts so body
 // publication need not perform a second candidate search.
-func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() map[ExprID]CallCandidateResult {
+func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() (map[ExprID]CallCandidateResult, []CallExpr) {
+	var pendingRange []CallExpr
 	selected := make(map[ExprID]CallCandidateResult)
 	deferred := make(map[FunctionID][]CallExpr)
 	for _, site := range p.Calls {
@@ -172,6 +205,13 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() map[ExprID]Call
 				p.Diagnostics = append(p.Diagnostics, *d)
 			} else if p.visibleRest(call) {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
+			} else if len(call.LocalTemplates) > 0 && !call.Curry {
+				// Only body publication can identify the first failed entry call.
+				if p.possibleEntryRange(call) {
+					pendingRange = append(pendingRange, call)
+					continue
+				}
+				p.Diagnostics = append(p.Diagnostics, unresolvedTemplateCall(call))
 			}
 		}
 		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {
@@ -183,5 +223,5 @@ func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics() map[ExprID]Call
 			})
 		}
 	}
-	return selected
+	return selected, pendingRange
 }

@@ -431,6 +431,11 @@ linked design/audit before choosing an answer.
       `BODY_EFFECT` (`fn` calling `fx`), `BODY_UNUSED_PURE_CALL` (statement,
       not terminal result) and `BODY_UNUSED_BINDING` (including an assigned
       effect result). Check immutable duplicates at the second definition.
+- [x] Resolve direct call operands from immutable integer, float and string
+      literals, individually or from a flat positional tuple. See
+      `TestBodyLocalTemplate*` for `Graph.Check`, owner/definition/use spans,
+      selected formals and constructor plans. This is call-site evidence,
+      not a complete execution schedule for mixed or destructured bodies.
 - [ ] Extend effect and use checks beyond direct calls with integer templates
       and parameter operands. Partial discovery is not proof of non-use.
       Cover nested calls, computed result consumers, branches and mutable
