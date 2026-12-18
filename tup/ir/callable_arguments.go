@@ -11,12 +11,13 @@ import (
 func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.FunctionCall, owner FunctionID, site parsedCallSite) bool {
 	var family []Function
 	onlyCallable := true
+	scan := p.callScan(head)
 	for _, fn := range p.Functions {
 		decl, ok := p.Declarations.Find(fn.Declaration)
-		if !ok {
+		if !ok || !scan.possible(decl) {
 			continue
 		}
-		if _, visible := p.callVisibilityDistance(head, decl); !visible {
+		if _, visible := p.callVisibilityForOwner(head, decl, scan.owner); !visible {
 			continue
 		}
 		if fn.Generic || fn.Any || !slices.ContainsFunc(fn.Parameters, func(param FunctionParameter) bool { t, _ := p.Types.Find(param.Type); return t.Callable != nil }) {

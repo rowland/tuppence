@@ -96,13 +96,13 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 		return
 	}
 	trial := p.constructorProbe()
-	owner := p.callConstructorType(call)
+	scan := p.callScan(call)
 	for _, fn := range p.Functions {
 		d, ok := p.Declarations.Find(fn.Declaration)
-		if !ok || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
+		if !ok || !scan.possible(d) || fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
 		}
-		if _, visible := p.callVisibilityForOwner(call, d, owner); !visible {
+		if _, visible := p.callVisibilityForOwner(call, d, scan.owner); !visible {
 			continue
 		}
 		trial.provideCallLiterals(call, fn.Parameters)

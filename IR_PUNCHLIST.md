@@ -436,6 +436,16 @@ linked design/audit before choosing an answer.
       `TestBodyLocalTemplate*` for `Graph.Check`, owner/definition/use spans,
       selected formals and constructor plans. This is call-site evidence,
       not a complete execution schedule for mixed or destructured bodies.
+- [x] Check immutable literal reads across nested functions. `TestLexicalTemplates`
+      checks shadowing and sibling isolation. `TestManyMixedBindingsInScope`
+      uses all 288 names across three scopes, alternating single assignments
+      with tuple destructuring. `TestManyLiveBindingsNative` separately runs
+      257 integer bindings through the existing output backend.
+- [x] Guard allocation growth in `TestCheckedBodyScale` and run `make test-call-work`
+      to count constructor and visibility lookups for additional core calls.
+      From `tup/`, `go test ./compiler -run '^$' -bench CheckedBodyScale -benchmem -benchtime=1x`
+      measures Load, Check and Valid separately through 1,024 bindings. The work
+      guard does not bound all table scans or promise linear running time.
 - [ ] Extend effect and use checks beyond direct calls with integer templates
       and parameter operands. Partial discovery is not proof of non-use.
       Cover nested calls, computed result consumers, branches and mutable

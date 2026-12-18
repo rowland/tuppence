@@ -200,14 +200,14 @@ func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
 		return result
 	}
 	bestDistance := int(^uint(0) >> 1)
-	ownerType := p.callConstructorType(call)
+	scan := p.callScan(call)
 candidates:
 	for _, function := range p.Functions {
 		declaration, ok := p.Declarations.Find(function.Declaration)
-		if !ok {
+		if !ok || !scan.possible(declaration) {
 			continue
 		}
-		distance, visible := p.callVisibilityForOwner(call, declaration, ownerType)
+		distance, visible := p.callVisibilityForOwner(call, declaration, scan.owner)
 		if !visible || distance > bestDistance {
 			continue
 		}
@@ -347,6 +347,40 @@ func (p IndexedProgram) importAliasVisible(scope ScopeID, declaration DeclID) bo
 		current, ok = p.Scopes.Find(current.Parent)
 	}
 	return false
+}
+
+// Screen unrelated spellings before walking scopes for every function.
+// An empty name disables screening: leave owned calls and multiple aliases
+// to the full visibility check, which handles provenance and shadowing.
+type callScan struct {
+	owner TypeID
+	name  string
+	alias *ImportAlias
+}
+
+func (p IndexedProgram) callScan(call CallExpr) callScan {
+	s := callScan{owner: p.callConstructorType(call)}
+	if s.owner.Valid() || call.Constructed.Valid() {
+		return s
+	}
+	if call.Qualifier == "" {
+		for i := range p.ImportAliases {
+			a := &p.ImportAliases[i]
+			if a.LocalName == call.Name {
+				if s.alias != nil {
+					return s
+				}
+				s.alias = a
+			}
+		}
+	}
+	s.name = call.Name
+	return s
+}
+
+func (s callScan) possible(d Declaration) bool {
+	return s.name == "" || d.Name == s.name ||
+		s.alias != nil && (s.alias.Declaration == d.ID || slices.Contains(s.alias.Overloads, d.ID))
 }
 
 // callConstructorType resolves both T(...) and T.new(...) through the visible type binding.
