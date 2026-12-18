@@ -15,18 +15,7 @@ import (
 func BenchmarkUnrelatedFunctions(b *testing.B) {
 	for _, n := range []int{0, 64, 256, 1024, 2048} {
 		b.Run(fmt.Sprintf("extra=%d", n), func(b *testing.B) {
-			dir := b.TempDir()
-			target := ir.CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: filepath.Join(dir, "app"), ModuleRoots: ir.ModuleResolutionConfig{ProgramRoot: dir}}
-			var src strings.Builder
-			src.WriteString("Word = type(internal.I64)\n")
-			for i := 0; i < n; i++ {
-				fmt.Fprintf(&src, "other%d = fn(x: Word) Word { x }\n", i)
-			}
-			src.WriteString("take = fn(x: Word) Word { x }\nrun = fn(x: Word) Word { take(x) }\n")
-			if err := os.WriteFile(target.PrimaryPath+".tup", []byte(src.String()), 0600); err != nil {
-				b.Fatal(err)
-			}
-			p := scaleCheck(b, scaleLoad(b, target))
+			p := scaleCheck(b, unrelatedGraph(b, n))
 			if !p.Valid() || len(p.Functions) != n+2 || len(p.Calls) != 1 || p.Calls[0].Name != "take" {
 				b.Fatalf("invalid fixture: %d functions, %d calls", len(p.Functions), len(p.Calls))
 			}
@@ -49,4 +38,19 @@ func BenchmarkUnrelatedFunctions(b *testing.B) {
 			}
 		})
 	}
+}
+
+func unrelatedGraph(b testing.TB, n int) *Graph {
+	dir := b.TempDir()
+	target := ir.CompilationTarget{OS: "linux", Architecture: "amd64", PrimaryPath: filepath.Join(dir, "app"), ModuleRoots: ir.ModuleResolutionConfig{ProgramRoot: dir}}
+	var src strings.Builder
+	src.WriteString("Word = type(internal.I64)\n")
+	for i := 0; i < n; i++ {
+		fmt.Fprintf(&src, "other%d = fn(x: Word) Word { x }\n", i)
+	}
+	src.WriteString("take = fn(x: Word) Word { x }\nrun = fn(x: Word) Word { take(x) }\n")
+	if err := os.WriteFile(target.PrimaryPath+".tup", []byte(src.String()), 0600); err != nil {
+		b.Fatal(err)
+	}
+	return scaleLoad(b, target)
 }

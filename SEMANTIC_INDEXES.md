@@ -2,7 +2,7 @@
 
 ## Assignment for the next session
 
-Work in `/home/brent/tuppence-semantic-indexes`, branch `feature/semantic-indexes`, forked from local `feature/body-foundation` at `1439b9a6930bd1a00d27f5855a16db1307dd60d2`. The foundation includes the C backend and concurrent array work. Do not start from main, create another worktree, merge, rebase or push. Check the branch, status and history before editing. Preserve other checkouts. The baseline benchmark is included; **implementation has not started**. Update this status and the checklist as work lands.
+Work in `/home/brent/tuppence-semantic-indexes`, branch `feature/semantic-indexes`, forked from local `feature/body-foundation` at `1439b9a6930bd1a00d27f5855a16db1307dd60d2`. The foundation includes the C backend and concurrent array work. Do not start from main, create another worktree, merge, rebase or push. Check the branch, status and history before editing. Preserve other checkouts. The baseline benchmark is included; **implementation underway**. Update this status and the checklist as work lands.
 
 Complete the milestones below autonomously. Read `AGENTS.md`, `IR_DESIGN.md` (identity, ownership and snapshots), `IR_PUNCHLIST.md` and `BODY_FOUNDATION.md` for context. Consult `SPECIFICATION.md` and `tup.ebnf` if semantics are unclear. Raise only material design conflicts. Work test-first: show the relevant failure or excess work, then a passing fix. Split each category into small green commits. Independently review the exact staged tree (`git write-tree`, `git diff --cached`) before each commit, fix blockers and re-review changed trees. Record evidence and remaining boundaries in this document. Do not change syntax, semantic rules, IR serialization, backend capabilities or runtime. No cross-edit caching, optimizer, wholesale IR rewrite or changes to overload ranking.
 
@@ -66,7 +66,7 @@ Collect a superset along the lexical parent chain. Include outer overloads when 
 
 ## Independently reviewable milestones
 
-- [ ] **M1 — characterization.** Reproduce the curve above. Instrument actual function rows visited and declaration comparisons before filtering; prove the new guard fails on the old path. Count index builds separately. Add slow-reference differential tests before changing selection.
+- [x] **M1 — characterization.** Reproduce the curve above. Instrument actual function rows visited and declaration comparisons before filtering; prove the new guard fails on the old path. Count index builds separately. Add slow-reference differential tests before changing selection.
 - [ ] **M2 — identity.** Add the identity view, thread it through read-only resolution and validation. Test sparse, shuffled, duplicate, invalid and missing identities; mutate a same-length copy between validations. Confirm the nested declaration scan disappears. Expect a residual linear function scan.
 - [ ] **M3 — discovery.** Add scoped name and type buckets. Migrate ordinary calls, aliases, qualified calls and owned calls in separate slices. Differential-test same spelling in unrelated modules, misses, ambiguity, inner fallback, ordered diagnostics, prolog shadowing and generated owners. Ensure no silent global fallback on a miss.
 - [ ] **M4 — builders and probes.** Share discovery with callable argument recording, rest and constructor probes, plus remaining repeated lookup sites. Test probe isolation, before/after materialization, unrelated peer calls and concurrent read-only views. Measure growth work as well as queries.
@@ -105,3 +105,7 @@ git status -sb
 - [ ] Report per-milestone commits and independent review outcomes, commands, environment, baseline and final measurements, allocations, retained index size estimate and remaining scans. Update `IR_DESIGN.md` and `IR_PUNCHLIST.md` to reflect what actually shipped.
 - [ ] Demonstrate bounded unrelated work on production paths, not just an isolated fast API. Show the guard going red on the old scan or a deliberate mutation and green after restoring the fix. Explain any retained compatibility scans and their callers. No machine-specific time thresholds.
 - [ ] Confirm formatting, full gates, native execution, clean worktree and unchanged backend. State any limitations honestly. Stop before merging or pushing.
+
+### Execution log
+
+M1: Go 1.24.7 linux/amd64 i7-4870HQ, GCC 16.2.1. Repeated baseline (ns, 16 B/2 allocs): 882/900, 5887/5466, 27964/27914, 409432/393306, 1802156/1551323. `python3 tools/lookup-work.py` overlay: a one-row/no-linear-comparisons limit failed (hit rows/comparisons 2/7 to 2050/2106375; miss 2/5 to 2050/2104325). Keep the raw positive control. Both golden suites now compare full results and plans with reversed declaration storage.
