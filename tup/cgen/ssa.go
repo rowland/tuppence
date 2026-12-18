@@ -7,7 +7,7 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
-// EmitSSA translates single-block functions in instruction order.
+// EmitSSA translates verified functions in topological block order.
 func EmitSSA(p ir.SSAProgram) (string, error) {
 	if err := ir.VerifySSA(p); err != nil {
 		return "", err
@@ -17,87 +17,128 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	symbols := make(map[ir.SSAOpcode]string)
 	prints, returnsInt := false, false
 	for _, f := range p.Functions {
-		// Until C supports these shapes, never silently emit just the first block.
-		if p.Bool != 0 || len(f.Blocks) != 1 {
-			return "", fmt.Errorf("unsupported SSA shape for function %d", f.ID)
-		}
 		if f.ID == p.Entry {
 			returnsInt = f.Result != 0
 		} else {
-			fmt.Fprintf(&code, "%s;\n", ssaSignature(f, p.Entry))
+			fmt.Fprintf(&code, "%s;\n", ssaSignature(f, p))
 		}
 	}
 	for _, f := range p.Functions {
-		fmt.Fprintf(&code, "%s {\n", ssaSignature(f, p.Entry))
-		block := f.Blocks[0]
+		fmt.Fprintf(&code, "%s {\n", ssaSignature(f, p))
 		values := make(map[ir.SSAValueID]string)
-		for _, param := range block.Parameters {
-			values[param.ID] = fmt.Sprintf("v%d", param.ID)
-			fmt.Fprintf(&code, "    (void)v%d;\n", param.ID)
+		params := make(map[ir.SSABlockID][]ir.SSAValue)
+		for _, block := range f.Blocks[1:] {
+			params[block.ID] = block.Parameters
+			for _, param := range block.Parameters {
+				fmt.Fprintf(&code, "    %s v%d;\n", ssaType(p, param.Type), param.ID)
+			}
+		}
+		// Forward edges and unique IDs make destinations disjoint from all
+		// sources, so these assignments implement a parallel copy directly.
+		edge := func(e ir.SSAEdge, indent string) {
+			for i, param := range params[e.Target] {
+				fmt.Fprintf(&code, "%sv%d = %s;\n", indent, param.ID, values[e.Args[i]])
+			}
+			fmt.Fprintf(&code, "%sgoto b%d;\n", indent, e.Target)
 		}
 		status := "tu_status status"
-		for _, op := range block.Instructions {
-			args := make([]string, 0, len(op.Args)+1)
-			for _, id := range op.Args {
-				args = append(args, values[id])
+		for i, block := range f.Blocks {
+			if i != 0 {
+				fmt.Fprintf(&code, "b%d: ;\n", block.ID)
 			}
-			var callee string
-			switch op.Op {
-			case ir.SSAConstI64:
-				values[op.Result.ID] = cInteger(op.Integer)
-				continue
-			case ir.SSAPrintI64Line:
-				prints = true
-				callee = "tu_print_i64_line"
-			case ir.SSACall:
-				callee = fmt.Sprintf("tu_fn_%d", op.Callee)
-			default:
-				callee = symbols[op.Op]
-				if callee == "" {
-					sig, ok := op.Op.ArithmeticSignature()
-					if !ok {
-						return "", fmt.Errorf("unsupported SSA opcode %d", op.Op)
-					}
-					helper, err := TemplateFor(sig)
-					if err != nil {
-						return "", err
-					}
-					// Emit once in first-use order, never map order.
-					helpers.WriteString(helper.Code)
-					callee = helper.Symbol
-					symbols[op.Op] = callee
+			for _, param := range block.Parameters {
+				values[param.ID] = fmt.Sprintf("v%d", param.ID)
+				fmt.Fprintf(&code, "    (void)v%d;\n", param.ID)
+			}
+			for _, op := range block.Instructions {
+				args := make([]string, 0, len(op.Args)+1)
+				for _, id := range op.Args {
+					args = append(args, values[id])
 				}
+				var callee string
+				switch op.Op {
+				case ir.SSAConstI64:
+					values[op.Result.ID] = cInteger(op.Integer)
+					continue
+				case ir.SSAPrintI64Line:
+					prints = true
+					callee = "tu_print_i64_line"
+				case ir.SSACall:
+					callee = fmt.Sprintf("tu_fn_%d", op.Callee)
+				default:
+					callee = symbols[op.Op]
+					if callee == "" {
+						helper, err := ssaTemplate(op.Op)
+						if err != nil {
+							return "", err
+						}
+						// Emit once in first-use order, never map order.
+						helpers.WriteString(helper.Code)
+						callee = helper.Symbol
+						symbols[op.Op] = callee
+					}
+				}
+				if id := op.Result.ID; id != 0 {
+					name := fmt.Sprintf("v%d", id)
+					values[id] = name
+					fmt.Fprintf(&code, "    %s %s;\n", ssaType(p, op.Result.Type), name)
+					args = append(args, "&"+name)
+				}
+				fmt.Fprintf(&code, "    %s = %s(%s);\n    if (status != TU_OK) return status;\n", status, callee, strings.Join(args, ", "))
+				status = "status"
 			}
-			if id := op.Result.ID; id != 0 {
-				name := fmt.Sprintf("v%d", id)
-				values[id] = name
-				fmt.Fprintf(&code, "    int64_t %s;\n", name)
-				args = append(args, "&"+name)
+			switch br := block.Branch; {
+			case br != nil:
+				fmt.Fprintf(&code, "    if (%s) {\n", values[br.Condition])
+				edge(br.True, "        ")
+				code.WriteString("    } else {\n")
+				edge(br.False, "        ")
+				code.WriteString("    }\n")
+			case block.Jump != nil:
+				edge(*block.Jump, "    ")
+			default:
+				if block.Return.Value != 0 {
+					fmt.Fprintf(&code, "    *out = %s;\n", values[block.Return.Value])
+				}
+				code.WriteString("    return TU_OK;\n")
 			}
-			fmt.Fprintf(&code, "    %s = %s(%s);\n    if (status != TU_OK) return status;\n", status, callee, strings.Join(args, ", "))
-			status = "status"
 		}
-		if block.Return.Value != 0 {
-			fmt.Fprintf(&code, "    *out = %s;\n", values[block.Return.Value])
-		}
-		code.WriteString("    return TU_OK;\n}\n")
+		code.WriteString("}\n")
 	}
 	return executableC(helpers.String()+code.String(), prints, returnsInt), nil
 }
 
+func ssaTemplate(op ir.SSAOpcode) (Template, error) {
+	if op == ir.SSALtI64 {
+		return TemplateFor(ir.LtI64Signature())
+	}
+	sig, ok := op.ArithmeticSignature()
+	if !ok {
+		return Template{}, fmt.Errorf("unsupported SSA opcode %d", op)
+	}
+	return TemplateFor(sig)
+}
+
+func ssaType(p ir.SSAProgram, t ir.TypeID) string {
+	if t == p.Bool {
+		return ctype(ir.StorageBOOL)
+	}
+	return ctype(ir.StorageI64)
+}
+
 // Data results are distinct from status and are written only on success.
-func ssaSignature(f ir.SSAFunction, entry ir.FunctionID) string {
+func ssaSignature(f ir.SSAFunction, p ir.SSAProgram) string {
 	var args []string
-	for _, p := range f.Blocks[0].Parameters {
-		args = append(args, fmt.Sprintf("int64_t v%d", p.ID))
+	for _, param := range f.Blocks[0].Parameters {
+		args = append(args, fmt.Sprintf("%s v%d", ssaType(p, param.Type), param.ID))
 	}
 	if f.Result != 0 {
-		args = append(args, "int64_t *out")
+		args = append(args, ssaType(p, f.Result)+" *out")
 	}
 	if len(args) == 0 {
 		args = append(args, "void")
 	}
-	if f.ID == entry {
+	if f.ID == p.Entry {
 		return fmt.Sprintf("static tu_status tu_user_main(%s)", strings.Join(args, ", "))
 	}
 	return fmt.Sprintf("tu_status tu_fn_%d(%s)", f.ID, strings.Join(args, ", "))
