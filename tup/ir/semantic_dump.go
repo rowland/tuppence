@@ -147,6 +147,10 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
+		if c := function.Conditional; c != nil {
+			fmt.Fprintf(&out, "  checked_conditional owner=%d scope=%d at=%v truth=%d predicate=%d\n", c.Owner, c.Scope, c.Origin, c.Truth.Mode, c.Truth.Predicate)
+			dumpBodyOperations(&out, []BodyOperation{c.Condition, c.True, c.False})
+		}
 		if body := function.StraightLine; body != nil {
 			body.dump(&out)
 		}

@@ -10,11 +10,18 @@ part of the input, not compiler evidence. Line numbers refer to the original
 `.tup` file. A step names the result of a nested call. These tests check
 semantics, not execution, allocation or lifetime.
 
+
 [Untyped integer folding](snapshot/success/integer_fold.txt) shows two uses of one
 immutable expression and a folded return. [Zero divisor](output/error/integer_fold.txt)
 points to the divisor expression. [Positional bindings](snapshot/success/integer_fold_breakout.txt)
 fold each initializer before binding; [both errors](output/error/integer_fold_breakout.txt)
 use the original environment, including the earlier `z`.
+
+[Terminal conditional](output/success/checked_conditional.txt): the
+[snapshot](snapshot/success/checked_conditional.txt) lists the comparison,
+true arm and false arm in that order, not as three eager operations. Compare
+[an effectful comparison in a pure function](output/error/checked_conditional_effect.txt).
+
 
 [Checked straight-line body](output/success/checked_body.txt): compare the
 [ordered snapshot](snapshot/success/checked_body.txt) for the two equal-valued

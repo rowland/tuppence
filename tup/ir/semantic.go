@@ -909,6 +909,9 @@ func (p IndexedProgram) Valid() bool {
 		if fn.StraightLine != nil && !p.validCheckedBody(fn) {
 			return false
 		}
+		if fn.Conditional != nil && !p.validConditional(fn) {
+			return false
+		}
 	}
 	for _, diagnostic := range p.Diagnostics {
 		if !diagnostic.Valid() {

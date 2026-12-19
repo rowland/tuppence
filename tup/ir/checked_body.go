@@ -120,7 +120,8 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 	if n, call := node.(*ast.FunctionCall); !call {
 		expr, _ := node.(ast.Expression)
 		// Inferred reads acquire their type after producer plans are selected.
-		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry())
+		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry() ||
+			!fn.ResultPending && len(b.Operations) == 0 && p.truthIdentity(fn, parsedCallArgumentValueName(expr)))
 		if scalar {
 			op.Result, op.Effect = fn.Result, EffectPure
 		}
@@ -319,21 +320,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 				b.UnsupportedCall = op.Call
 				continue
 			}
-			// Keep plan evidence independent of mutable CallTable payloads.
-			for k := range plan.Arguments {
-				src := &plan.Arguments[k].Source
-				if src.fold != nil {
-					*src = src.cloneFold()
-				} else if src.IntegerLiteral != nil {
-					literal := *src.IntegerLiteral
-					literal.Magnitude = slices.Clone(literal.Magnitude)
-					src.IntegerLiteral = &literal
-				}
-				if src.Ordinal != nil {
-					ordinal := *src.Ordinal
-					src.Ordinal = &ordinal
-				}
-			}
+			plan.detachBodySources()
 			op.Plan, op.Result, op.Effect = plan, f.Result, f.Effect
 		}
 		if !b.Unsupported.Valid() && duplicate != nil {
@@ -374,6 +361,24 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			continue
 		}
 		fn.StraightLine = b
+	}
+}
+
+// Keep plan evidence independent of mutable CallTable payloads.
+func (plan ResolvedCallPlan) detachBodySources() {
+	for k := range plan.Arguments {
+		src := &plan.Arguments[k].Source
+		if src.fold != nil {
+			*src = src.cloneFold()
+		} else if src.IntegerLiteral != nil {
+			literal := *src.IntegerLiteral
+			literal.Magnitude = slices.Clone(literal.Magnitude)
+			src.IntegerLiteral = &literal
+		}
+		if src.Ordinal != nil {
+			ordinal := *src.Ordinal
+			src.Ordinal = &ordinal
+		}
 	}
 }
 
@@ -476,7 +481,11 @@ func (b CheckedBody) dump(out *strings.Builder) {
 	if b.UnsupportedCall.Valid() {
 		fmt.Fprintf(out, "    unsupported_call=%d\n", b.UnsupportedCall)
 	}
-	for i, op := range b.Operations {
+	dumpBodyOperations(out, b.Operations)
+}
+
+func dumpBodyOperations(out *strings.Builder, ops []BodyOperation) {
+	for i, op := range ops {
 		fmt.Fprintf(out, "    %d at=%v", i+1, op.Origin)
 		if op.Name != "" {
 			fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)

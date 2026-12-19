@@ -1,0 +1,10 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+choose = fn(n: Int) Int {
+    if n < 0 { -1 } else { n }
+    # => lt?(Int, literal) -> Bool
+}

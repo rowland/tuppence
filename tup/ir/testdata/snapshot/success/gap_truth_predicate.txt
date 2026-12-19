@@ -25,6 +25,8 @@ declarations:
 bindings:
 functions:
   1 declaration=4 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 99 100} return="b" definition=0 parameter=1 result=2 effect=1
   2 declaration=5 parameters=[{"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
   3 declaration=6 parameters=[{"c" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 3] generic_parameters=[] any=false cast=false storage=0
 aliases:

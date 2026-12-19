@@ -60,6 +60,10 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 	} else if b.Result == 0 || b.Result != len(b.Operations) {
 		return false
 	}
+	return p.validBodyOperations(fn, b, owner)
+}
+
+func (p IndexedProgram) validBodyOperations(fn Function, b *CheckedBody, owner Span) bool {
 	// Postorder leaves each nested argument's subtree on top of the
 	// stack. Consume those roots right-to-left before checking siblings.
 	var roots []int
@@ -103,7 +107,11 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 				}
 				continue
 			}
-			if i+1 != b.Result || fn.ResultPending && !entry || !fn.ResultPending && fn.Result != op.Result || !p.checkedScalar(op.Result) || op.Effect != EffectPure {
+			if i+1 != b.Result || fn.ResultPending && !b.isEntry() || !fn.ResultPending && fn.Result != op.Result || op.Effect != EffectPure {
+				return false
+			}
+			if !p.checkedScalar(op.Result) && !(i == 0 && op.Integer == nil && len(op.Uses) == 1 && p.truthIdentity(fn, op.Uses[0].Name)) {
+
 				return false
 			}
 			if arg := op.Integer; arg != nil {

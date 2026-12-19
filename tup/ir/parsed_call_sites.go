@@ -252,6 +252,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
+	if branch, ok := tail.(*ast.IfExpression); ok && pending != nil && len(prefix) == 0 && !outer.partial {
+		if c := p.checkConditional(irFn, pending.Scope, branch); c != nil {
+			p.Functions[body.index].Conditional = c
+			return nil
+		}
+	}
 	current = tail
 	recorded = 0
 	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
