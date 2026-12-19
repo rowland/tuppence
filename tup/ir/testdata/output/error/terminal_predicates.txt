@@ -1,0 +1,9 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+eq? = fx(a: Int, b: Int) Bool { false }
+equal = fn(n: Int) Int {
+    if n == -1 { n } else { 0 }
+    # => main.tup:7:8: error[BODY_EFFECT]: a pure function cannot call an effectful function
+}

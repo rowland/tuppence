@@ -32,7 +32,11 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 		return nil
 	}
 	cmp, ok := n.Conditions[0].(*ast.RelationalComparison)
-	if !ok || cmp == nil || cmp.Operator != ast.OpLt || nilBodyNode(cmp.Left) || !signedInteger(cmp.Right) {
+	if !ok || cmp == nil || nilBodyNode(cmp.Left) || !signedInteger(cmp.Right) {
+		return nil
+	}
+	predicate := map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpEq: "eq?"}[cmp.Operator]
+	if predicate == "" {
 		return nil
 	}
 	c := &CheckedConditional{Owner: fn.ID, Scope: scope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
@@ -49,7 +53,7 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 	rhs := parsedFunctionOriginNode(cmp.Right, p.SourceFiles).Primary
 	// RelationalComparison itself has no parser span.
 	at := Span{File: lhs.File, Start: lhs.Start, End: rhs.End}
-	call := CallExpr{ID: p.nextCallExprID(), Scope: scope, Name: "lt?", Origin: Origin{Primary: at}, Arguments: []CallArgument{{Type: fn.Parameters[pos].Type}, right}}
+	call := CallExpr{ID: p.nextCallExprID(), Scope: scope, Name: predicate, Origin: Origin{Primary: at}, Arguments: []CallArgument{{Type: fn.Parameters[pos].Type}, right}}
 	// Do not leak a comparison call or storage constructors on a failed match.
 	trial := p.constructorProbe()
 	if !trial.recordCallExpr(call, nil, nil) {
@@ -134,8 +138,12 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional) boo
 		return false
 	}
 	call, ok := p.findCall(op.Call)
-	if !ok || call.Callee != 0 || call.Name != "lt?" || call.Qualifier != "" || len(call.SelectorTypes) != 0 || len(call.LocalTemplates) != 0 ||
+	if !ok || call.Callee != 0 || (call.Name != "lt?" && call.Name != "gt?" && call.Name != "eq?") || call.Qualifier != "" || len(call.SelectorTypes) != 0 || len(call.LocalTemplates) != 0 ||
 		call.Arguments[0].Name != "" || call.Arguments[1].Name != "" || call.Arguments[0].Ordinal != nil || call.Arguments[1].Ordinal != nil {
+		return false
+	}
+	// Equality needs two bytes between operands, not just one as for < and >.
+	if call.Name == "eq?" && uint64(op.Uses[0].Origin.End)+2 > uint64(op.Uses[1].Origin.Start) {
 		return false
 	}
 	r := p.FindCallCandidatesWithResolution(call)

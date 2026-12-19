@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+gt? = fn(a: Int, b: Int) Bool { internal.gt?(b.0, a.0) }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+upper = fn(n: Int) Int {
+    if n > 16 { 1 } else { 0 }
+}
+equal = fn(n: Int) Int {
+    if n == -1 { n } else { 0 }
+}

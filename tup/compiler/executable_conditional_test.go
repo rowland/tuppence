@@ -36,7 +36,7 @@ main = fx() { debug(choose(7, -9)) }`})
 
 func TestLowerExecutableConditionalReject(t *testing.T) {
 	for _, tc := range []struct{ name, prefix, want string }{
-		{"comparison", `lt? = fn(x: Int, y: Int) Bool { internal.eq?(x.0, y.0) }
+		{"comparison", `lt? = fn(x: Int, y: Int) Bool { internal.gte?(x.0, y.0) }
 `, "expected a checked I64 comparison wrapper"},
 		{"truth", `@bool
 Bool = type(internal.BOOL)

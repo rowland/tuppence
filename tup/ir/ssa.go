@@ -26,6 +26,8 @@ const (
 	SSADivI64
 	SSAModI64
 	SSALtI64
+	SSAGtI64
+	SSAEqI64
 )
 
 // These are unchecked storage operations, not source-level function names.
@@ -61,9 +63,33 @@ func AddI64Signature() IntrinsicSignature {
 	return sig
 }
 
+var comparisonNames = [...]string{SSALtI64: "lt?", SSAGtI64: "gt?", SSAEqI64: "eq?"}
+
+// ComparisonSignature maps a storage operation, not a lexical wrapper name.
+func (op SSAOpcode) ComparisonSignature() (IntrinsicSignature, bool) {
+	if int(op) >= len(comparisonNames) || comparisonNames[op] == "" {
+		return IntrinsicSignature{}, false
+	}
+	return IntrinsicSignature{Name: comparisonNames[op], Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageBOOL}, true
+}
+
+// ComparisonOpcode accepts only a complete, unchecked I64 predicate signature.
+func (s IntrinsicSignature) ComparisonOpcode() SSAOpcode {
+	for i, name := range comparisonNames {
+		if name == s.Name {
+			op := SSAOpcode(i)
+			if sig, ok := op.ComparisonSignature(); ok && sig == s {
+				return op
+			}
+		}
+	}
+	return 0
+}
+
 // LtI64Signature is the unchecked comparison contract for SSALtI64.
 func LtI64Signature() IntrinsicSignature {
-	return IntrinsicSignature{Name: "lt?", Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageBOOL}
+	sig, _ := SSALtI64.ComparisonSignature()
+	return sig
 }
 
 // Args are in formal order. The instruction sequence fixes evaluation order.
@@ -262,12 +288,12 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 				return fmt.Errorf("instruction %d: invalid constant", i)
 			}
 			result = p.I64
-		case SSAAddI64, SSASubI64, SSAMulI64, SSADivI64, SSAModI64, SSALtI64:
+		case SSAAddI64, SSASubI64, SSAMulI64, SSADivI64, SSAModI64, SSALtI64, SSAGtI64, SSAEqI64:
 			if op.Callee != 0 || len(op.Args) != 2 || op.Integer != 0 || seen[op.Args[0]] != p.I64 || seen[op.Args[1]] != p.I64 {
 				return fmt.Errorf("instruction %d: invalid binary operation", i)
 			}
 			result = p.I64
-			if op.Op == SSALtI64 {
+			if _, comparison := op.Op.ComparisonSignature(); comparison {
 				if p.Bool == 0 {
 					return fmt.Errorf("instruction %d: missing Bool type", i)
 				}

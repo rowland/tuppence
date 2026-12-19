@@ -21,6 +21,8 @@ use the original environment, including the earlier `z`.
 [snapshot](snapshot/success/checked_conditional.txt) lists the comparison,
 true arm and false arm in that order, not as three eager operations. Compare
 [an effectful comparison in a pure function](output/error/checked_conditional_effect.txt).
+For `>` and `==`, compare [selected predicates](output/success/terminal_predicates.txt)
+with [effectful equality](output/error/terminal_predicates.txt).
 
 
 [Checked straight-line body](output/success/checked_body.txt): compare the

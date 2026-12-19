@@ -151,10 +151,13 @@ func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDe
 		if call.Owner != fn.ID {
 			continue
 		}
-		op := call.Signature.ArithmeticOpcode()
-		if fn.Result == l.program.Bool && fn.Result.Valid() && call.Signature == ir.LtI64Signature() {
-			op = ir.SSALtI64
-		} else if op == 0 || fn.Result != l.program.I64 {
+		var op ir.SSAOpcode
+		if fn.Result == l.program.Bool && fn.Result.Valid() {
+			op = call.Signature.ComparisonOpcode()
+		} else if fn.Result == l.program.I64 {
+			op = call.Signature.ArithmeticOpcode()
+		}
+		if op == 0 {
 			continue
 		}
 		b := l.block(fn, node)

@@ -109,8 +109,8 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 }
 
 func ssaTemplate(op ir.SSAOpcode) (Template, error) {
-	if op == ir.SSALtI64 {
-		return TemplateFor(ir.LtI64Signature())
+	if sig, ok := op.ComparisonSignature(); ok {
+		return TemplateFor(sig)
 	}
 	sig, ok := op.ArithmeticSignature()
 	if !ok {

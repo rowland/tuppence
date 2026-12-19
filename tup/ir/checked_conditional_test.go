@@ -29,6 +29,19 @@ func TestCheckedConditional(t *testing.T) {
 	}
 }
 
+func TestEqualityNeedsTwoOperatorBytes(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, conditionalTypes+`eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+choose = fn(n: Int) Int { if n==0 { 1 } else { n } }`)
+	c := p.Functions[3].Conditional
+	if c == nil || !p.Valid() {
+		t.Fatal(p.Dump())
+	}
+	c.Condition.Uses[1].Origin.Start--
+	if p.Valid() {
+		t.Fatal("accepted a single byte for ==")
+	}
+}
+
 func TestCheckedConditionalTruthBody(t *testing.T) {
 	p := buildParsedSignatureTestProgram(t, conditionalTypes+`choose = fn(n: Int) Int { if n < 0 { 1 } else { n } }`)
 	c := p.Functions[2].Conditional

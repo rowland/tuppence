@@ -94,6 +94,39 @@ func TestSSALtI64Signature(t *testing.T) {
 	}
 }
 
+func TestSSAComparisonSignatures(t *testing.T) {
+	for name, op := range map[string]SSAOpcode{"lt?": SSALtI64, "gt?": SSAGtI64, "eq?": SSAEqI64} {
+		want := IntrinsicSignature{Name: name, Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageBOOL}
+		if got, ok := op.ComparisonSignature(); !ok || got != want || got.ComparisonOpcode() != op || got.ArithmeticOpcode() != 0 {
+			t.Fatalf("%d: got %+v, want %+v", op, got, want)
+		}
+		for _, change := range []func(*IntrinsicSignature){
+			func(s *IntrinsicSignature) { s.Checked = true },
+			func(s *IntrinsicSignature) { s.Result = StorageI64 },
+			func(s *IntrinsicSignature) { s.Inputs[0] = StorageI32 },
+			func(s *IntrinsicSignature) { s.Inputs[1] = StorageI32 },
+			func(s *IntrinsicSignature) { s.Inputs[2] = StorageI64 },
+		} {
+			bad := want
+			change(&bad)
+			if bad.ComparisonOpcode() != 0 {
+				t.Fatalf("accepted %+v", bad)
+			}
+		}
+		p := predicateSSA()
+		b := &p.Functions[0].Blocks[0]
+		b.Instructions[1].Op = op
+		if err := VerifySSA(p); err != nil {
+			t.Fatal(err)
+		}
+		b.Instructions = b.Instructions[:2]
+		b.Instructions[1].Result.Type = p.I64
+		if VerifySSA(p) == nil {
+			t.Fatalf("accepted integer result for %s", name)
+		}
+	}
+}
+
 func TestSSAVerifyPredicate(t *testing.T) {
 	p := predicateSSA()
 	if err := VerifySSA(p); err != nil {
