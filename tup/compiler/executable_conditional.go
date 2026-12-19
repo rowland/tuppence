@@ -1,0 +1,56 @@
+package compiler
+
+import "github.com/rowland/tuppence/tup/ir"
+
+func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) error {
+	c := fn.Conditional
+	at, boolean := c.Condition.Origin, c.Condition.Result
+	if l.program.Bool != 0 && l.program.Bool != boolean {
+		return unsupportedAt(b.source, at, "incompatible comparison result types")
+	}
+	l.program.Bool = boolean
+	comparison, err := l.call(b, c.Condition)
+	if err != nil {
+		return err
+	}
+
+	// A truth plan selects a declaration, not an implementation. Only a checked
+	// direct return of the Bool formal is executable here.
+	truth, _ := l.p.Functions.Find(c.Truth.Predicate)
+	body := truth.StraightLine
+	node := l.declaration(truth)
+	if node == nil || truth.Result != boolean || truth.Cast || len(truth.Parameters) != 1 ||
+		truth.Parameters[0].Type != boolean || truth.Parameters[0].Default != 0 || truth.Parameters[0].Rest ||
+		body == nil || body.Result != 1 || len(body.Operations) != 1 || body.Operations[0].Call != 0 ||
+		len(body.Operations[0].Uses) != 1 || body.Operations[0].Uses[0].Parameter != 1 {
+		return unsupportedAt(b.source, at, "expected a checked Bool identity predicate")
+	}
+	if !l.done[truth.ID] {
+		if err := l.function(truth, node); err != nil {
+			return err
+		}
+	}
+	test := b.value(boolean, at)
+	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSACall, Callee: truth.ID, Args: []ir.SSAValueID{comparison}, Result: test, Origin: at})
+	b.Branch = &ir.SSABranch{Condition: test.ID, Origin: c.Origin, True: ir.SSAEdge{Target: 2, Origin: c.True.Origin}, False: ir.SSAEdge{Target: 3, Origin: c.False.Origin}}
+	// Both paths terminate. Use the entry formals directly and allocate literal
+	// results only in their selected blocks, with function-wide value IDs.
+	var arms [2]ir.SSABlock
+	for i, op := range []ir.BodyOperation{c.True, c.False} {
+		arm := executableBlock{SSABlock: ir.SSABlock{ID: ir.SSABlockID(i + 2), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}
+		var result ir.SSAValueID
+		if op.Integer != nil {
+			result, err = arm.constant(*op.Integer, op.Origin)
+			if err != nil {
+				return err
+			}
+			b.next = arm.next
+		} else {
+			result = b.reference(op.Uses[0])
+		}
+		arm.Return = ir.SSAReturn{Value: result, Origin: op.Origin}
+		arms[i] = arm.SSABlock
+	}
+	l.finish(fn, b, arms[:]...)
+	return nil
+}

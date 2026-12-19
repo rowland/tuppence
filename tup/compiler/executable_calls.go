@@ -53,15 +53,21 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		}
 		if !l.done[target.ID] {
 			node := l.declaration(target)
-			if node == nil || node.Type == nil || node.Type.InferredReturn || (target.Result != b.integer && !statusOnly(target)) || target.Generic || target.Cast || target.GeneratedConstructor {
+			if node == nil || node.Type == nil || node.Type.InferredReturn || target.Generic || target.Cast || target.GeneratedConstructor {
 				return fail("expected a checked integer helper")
 			}
-			if target.StraightLine == nil {
-				if !l.arithmetic(target, node) {
+			if target.Result == l.program.Bool && target.Result.Valid() {
+				if !l.binaryIntrinsic(target, node) {
+					return fail("expected a checked I64 comparison wrapper")
+				}
+			} else if target.Result != b.integer && !statusOnly(target) {
+				return fail("expected a checked integer helper")
+			} else if target.StraightLine == nil && target.Conditional == nil {
+				if !l.binaryIntrinsic(target, node) {
 					return fail("expected a checked integer helper")
 				}
-			} else if at := target.StraightLine.Unsupported; at.Valid() {
-				return 0, unsupportedAt(node, at, "unsupported integer helper body")
+			} else if body := target.StraightLine; body != nil && body.Unsupported.Valid() {
+				return 0, unsupportedAt(node, body.Unsupported, "unsupported integer helper body")
 			} else if err := l.function(target, node); err != nil {
 				return 0, err
 			}
@@ -74,7 +80,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	}
 	ins.Args = args
 	if ins.Op == ir.SSACall && !statusOnly(target) {
-		ins.Result = b.value(op.Origin)
+		ins.Result = b.value(target.Result, op.Origin)
 	}
 	b.Instructions = append(b.Instructions, ins)
 	return ins.Result.ID, nil
@@ -83,6 +89,9 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 func (b *executableBlock) reference(use ir.BodyUse) ir.SSAValueID {
 	if use.Parameter != 0 {
 		return b.Parameters[use.Parameter-1].ID
+	}
+	if use.Definition == 0 {
+		return 0 // inline literal, including in a block without local definitions
 	}
 	return b.definitions[use.Definition]
 }

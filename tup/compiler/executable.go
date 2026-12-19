@@ -121,9 +121,9 @@ type executableBlock struct {
 	definitions []ir.SSAValueID
 }
 
-func (b *executableBlock) value(at ir.Span) ir.SSAValue {
+func (b *executableBlock) value(typ ir.TypeID, at ir.Span) ir.SSAValue {
 	b.next++
-	return ir.SSAValue{ID: b.next, Type: b.integer, Origin: at}
+	return ir.SSAValue{ID: b.next, Type: typ, Origin: at}
 }
 
 func (b *executableBlock) constant(arg ir.CallArgument, at ir.Span) (ir.SSAValueID, error) {
@@ -131,33 +131,35 @@ func (b *executableBlock) constant(arg ir.CallArgument, at ir.Span) (ir.SSAValue
 	if !ok {
 		return 0, unsupportedAt(b.source, arg.IntegerLiteral.Origin.Primary, integerRangeError)
 	}
-	v := b.value(at)
+	v := b.value(b.integer, at)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstI64, Result: v, Integer: n, Origin: at})
 	return v.ID, nil
 }
 
 func (l *executableLowerer) block(fn ir.Function, node *ast.FunctionDeclaration) *executableBlock {
 	b := &executableBlock{SSABlock: ir.SSABlock{ID: 1, Origin: fn.Origin.Primary}, source: node, integer: l.program.I64}
-	for range fn.Parameters {
-		b.Parameters = append(b.Parameters, b.value(b.Origin))
+	for _, param := range fn.Parameters {
+		b.Parameters = append(b.Parameters, b.value(param.Type, b.Origin))
 	}
 	return b
 }
 
 // Keep the selected wrapper as a real callee. Its storage projections may
 // repeat a parameter or use a different order than the function signature.
-func (l *executableLowerer) arithmetic(fn ir.Function, node *ast.FunctionDeclaration) bool {
+func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDeclaration) bool {
 	for _, call := range l.p.Intrinsics {
 		if call.Owner != fn.ID {
 			continue
 		}
 		op := call.Signature.ArithmeticOpcode()
-		if op == 0 {
+		if fn.Result == l.program.Bool && fn.Result.Valid() && call.Signature == ir.LtI64Signature() {
+			op = ir.SSALtI64
+		} else if op == 0 || fn.Result != l.program.I64 {
 			continue
 		}
 		b := l.block(fn, node)
 		at := call.Origin.Primary
-		result := b.value(at)
+		result := b.value(fn.Result, at)
 		args := []ir.SSAValueID{b.Parameters[call.Operands[0]].ID, b.Parameters[call.Operands[1]].ID}
 		b.Instructions = []ir.SSAInstruction{{Op: op, Args: args, Result: result, Origin: at}}
 		b.Return = ir.SSAReturn{Value: result.ID, Origin: at}
@@ -171,6 +173,9 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	body := fn.StraightLine
 	b := l.block(fn, node)
 	l.active[fn.ID] = true
+	if fn.Conditional != nil {
+		return l.conditional(fn, b)
+	}
 	b.definitions = make([]ir.SSAValueID, len(body.Operations)+1)
 	for i, op := range body.Operations {
 		var err error
@@ -198,8 +203,8 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	return nil
 }
 
-func (l *executableLowerer) finish(fn ir.Function, b *executableBlock) {
-	l.program.Functions = append(l.program.Functions, ir.SSAFunction{ID: fn.ID, Effect: fn.Effect, Result: fn.Result, Origin: b.Origin, Blocks: []ir.SSABlock{b.SSABlock}})
+func (l *executableLowerer) finish(fn ir.Function, b *executableBlock, rest ...ir.SSABlock) {
+	l.program.Functions = append(l.program.Functions, ir.SSAFunction{ID: fn.ID, Effect: fn.Effect, Result: fn.Result, Origin: b.Origin, Blocks: append([]ir.SSABlock{b.SSABlock}, rest...)})
 	delete(l.active, fn.ID)
 	l.done[fn.ID] = true
 	l.emitted[b.source] = true
