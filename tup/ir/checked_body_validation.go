@@ -13,18 +13,34 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 		if !op.Call.Valid() {
 			continue
 		}
-		call, _ := p.findCall(op.Call)
-		r := p.FindCallCandidatesWithResolution(call)
-		f, ok := p.checkedTarget(r)
-		if !ok {
-			return false
-		}
-		plan, ok := p.ResolveCallPlan(r.Call, f.ID)
-		if !ok || !reflect.DeepEqual(plan, op.Plan) || f.Result != op.Result || f.Effect != op.Effect {
+		if !p.validBodyCall(op) {
 			return false
 		}
 	}
 	return b.effectError(fn.Effect) == nil && b.unusedError() == nil
+}
+
+func (p IndexedProgram) validBodyCall(op BodyOperation) bool {
+	resolved := op
+	return p.resolveBodyCall(&resolved) && resolved.Result == op.Result && resolved.Effect == op.Effect && reflect.DeepEqual(resolved.Plan, op.Plan)
+}
+
+func (p IndexedProgram) resolveBodyCall(op *BodyOperation) bool {
+	call, ok := p.findCall(op.Call)
+	if !ok {
+		return false
+	}
+	r := p.FindCallCandidatesWithResolution(call)
+	f, ok := p.checkedTarget(r)
+	if !ok {
+		return false
+	}
+	plan, ok := p.ResolveCallPlan(r.Call, f.ID)
+	if !ok {
+		return false
+	}
+	op.Plan, op.Result, op.Effect = plan, f.Result, f.Effect
+	return true
 }
 
 func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) bool {
@@ -64,10 +80,17 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 }
 
 func (p IndexedProgram) validBodyOperations(fn Function, b *CheckedBody, owner Span) bool {
+	return p.validBodySuffix(fn, b, owner, 0)
+}
+
+// A checked prefix contributes visible definitions, not nested argument
+// roots or source spans inside the following comparison or return.
+func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span, start int) bool {
 	// Postorder leaves each nested argument's subtree on top of the
 	// stack. Consume those roots right-to-left before checking siblings.
 	var roots []int
-	for i, op := range b.Operations {
+	for i := start; i < len(b.Operations); i++ {
+		op := b.Operations[i]
 		for j := len(op.Uses) - 1; j >= 0; j-- {
 			u := op.Uses[j]
 			if u.Name == "" && u.Definition != 0 {

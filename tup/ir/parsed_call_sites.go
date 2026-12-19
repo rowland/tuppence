@@ -173,15 +173,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	block := declaration.Body.Body
-	if pending != nil && !outer.partial && len(block.Statements) == 1 && !nilBodyNode(block.Expression) &&
-		declaration.Type.ReturnType != nil && !declaration.Type.InferredReturn {
-		if guard, ok := block.Statements[0].(*ast.IfExpression); ok {
-			if c := p.checkConditional(irFn, pending.Scope, guard, block.Expression); c != nil {
-				p.Functions[body.index].Conditional = c
-				return nil
-			}
-		}
-	}
+
 	var recorded ExprID
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
@@ -216,8 +208,15 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		site.direct = site.expr == direct
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
-	for index, stmt := range declaration.Body.Body.Statements {
+	for index, stmt := range block.Statements {
 		if pending != nil && !pending.Unsupported.Valid() {
+			if guard, ok := stmt.(*ast.IfExpression); ok && index == len(block.Statements)-1 && !outer.partial &&
+				!nilBodyNode(block.Expression) && declaration.Type.ReturnType != nil && !declaration.Type.InferredReturn {
+				if c := p.checkConditional(irFn, pending, guard, block.Expression); c != nil {
+					p.Functions[body.index].Conditional = c
+					return nil
+				}
+			}
 			ops := runtimeOperators{p, &irFn, templates}
 			if _, rhs := immutableBinding(stmt); rhs != nil {
 				if e := ops.expression(rhs); e != rhs {
@@ -263,7 +262,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
 	if branch, ok := tail.(*ast.IfExpression); ok && pending != nil && len(prefix) == 0 && !outer.partial {
-		if c := p.checkConditional(irFn, pending.Scope, branch, nil); c != nil {
+		if c := p.checkConditional(irFn, pending, branch, nil); c != nil {
 			p.Functions[body.index].Conditional = c
 			return nil
 		}

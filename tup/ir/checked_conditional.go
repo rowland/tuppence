@@ -2,6 +2,7 @@ package ir
 
 import (
 	"reflect"
+	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 )
@@ -20,9 +21,12 @@ func (p IndexedProgram) truthIdentity(fn Function, name string) bool {
 // then (only if Logical requires it) tests Right using the same lexical Bool
 // truth plan. Only the selected arm returns. Parameter positions are one-based.
 type CheckedConditional struct {
-	Owner       FunctionID
-	Scope       ScopeID
-	Origin      Span
+	Owner  FunctionID
+	Scope  ScopeID
+	Origin Span
+	// Prefix runs once before a guard. Definition links in all paths
+	// are one-based positions in this ordered list of immutable calls.
+	Prefix      []BodyOperation
 	Condition   BodyOperation
 	Logical     string
 	Right       *BodyOperation
@@ -33,7 +37,7 @@ type CheckedConditional struct {
 	GuardReturn Span
 }
 
-func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfExpression, tail ast.Expression) *CheckedConditional {
+func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression) *CheckedConditional {
 	if n == nil || len(n.Conditions) != 1 || !p.checkedScalar(fn.Result) {
 		return nil
 	}
@@ -47,6 +51,7 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 	if nilBodyNode(n.Conditions[0]) {
 		return nil
 	}
+	scope := pending.Scope
 	c := &CheckedConditional{Owner: fn.ID, Scope: scope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
 	var operands []ast.Expression
 	switch v := n.Conditions[0].(type) {
@@ -63,10 +68,20 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 		return nil
 	}
 	fn.Conditional = c
+	for _, op := range pending.Operations {
+		if !p.resolveBodyCall(&op) {
+			return nil
+		}
+		op.Plan.detachBodySources()
+		c.Prefix = append(c.Prefix, op)
+	}
+	if !p.validGuardPrefix(fn, c) {
+		return nil
+	}
 	trial := p.constructorProbe()
 	valid := true
 	for i, expr := range operands {
-		op := trial.comparison(fn, scope, expr)
+		op := trial.comparison(fn, c, expr)
 		if op == nil || !trial.resolveCondition(fn, c, op) {
 			valid = false
 			continue
@@ -85,17 +100,21 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 			c.Right = op
 		}
 	}
-	if !valid {
+	// On failure, the normal checked-body pass still diagnoses selected
+	// prefix effects. Nothing from the comparison probe is published.
+	if !valid || c.effectError(fn) != nil || !trial.conditionalArms(fn, n, c, tail) {
 		return nil
 	}
-	if !trial.conditionalArms(fn, n, c, tail) {
+	if d := c.unusedError(); d != nil {
+		p.Diagnostics = append(p.Diagnostics, *d)
 		return nil
 	}
 	p.publishProbe(trial)
 	return c
 }
 
-func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Expression) *BodyOperation {
+func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast.Expression) *BodyOperation {
+	scope := c.Scope
 	cmp, ok := expr.(*ast.RelationalComparison)
 	if !ok || cmp == nil || nilBodyNode(cmp.Left) || nilBodyNode(cmp.Right) {
 		return nil
@@ -104,37 +123,60 @@ func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Express
 	if predicate == "" {
 		return nil
 	}
-	name := parsedCallArgumentValueName(cmp.Left)
-	pos := namedParameterIndex(fn.Parameters, name)
-	if name == "" || pos < 0 || !p.checkedScalar(fn.Parameters[pos].Type) {
-		return nil
-	}
-	lhs := parsedFunctionOriginNode(cmp.Left, p.SourceFiles).Primary
-	rhs := parsedFunctionOriginNode(cmp.Right, p.SourceFiles).Primary
-	use := BodyUse{Origin: rhs}
-	var right CallArgument
-	if signedInteger(cmp.Right) {
-		right, ok = p.parsedCallArgumentFromExpression(scope, fn.Origin, cmp.Right, fn.ID)
+	b := c.path()
+	args := make([]CallArgument, 2)
+	uses := make([]BodyUse, 2)
+	for i, e := range []ast.Expression{cmp.Left, cmp.Right} {
+		span := parsedFunctionOriginNode(e, p.SourceFiles).Primary
+		use := BodyUse{Origin: span}
+		var arg CallArgument
+		if i == 1 && signedInteger(e) {
+			arg, ok = p.parsedCallArgumentFromExpression(scope, fn.Origin, e, fn.ID)
+		} else {
+			use, ok = b.reference(fn, parsedCallArgumentValueName(e), span)
+			if ok {
+				_, arg.Type = b.scalarUse(fn, use)
+				ok = p.checkedScalar(arg.Type)
+			}
+		}
 		if !ok {
 			return nil
 		}
-	} else {
-		use.Name = parsedCallArgumentValueName(cmp.Right)
-		index := namedParameterIndex(fn.Parameters, use.Name)
-		if index < 0 {
-			return nil
-		}
-		use.Parameter = index + 1
-		right.Type = fn.Parameters[index].Type
+		args[i], uses[i] = arg, use
 	}
+	lhs, rhs := uses[0].Origin, uses[1].Origin
 	// RelationalComparison itself has no parser span.
 	at := Span{File: lhs.File, Start: lhs.Start, End: rhs.End}
-	call := CallExpr{ID: p.nextCallExprID(), Scope: scope, Name: predicate, Origin: Origin{Primary: at}, Arguments: []CallArgument{{Type: fn.Parameters[pos].Type}, right}}
+	call := CallExpr{ID: p.nextCallExprID(), Scope: scope, Name: predicate, Origin: Origin{Primary: at}, Arguments: args}
 	if !p.recordCallExpr(call, nil, nil) {
 		return nil
 	}
 	p.prepareCallLiterals(call)
-	return &BodyOperation{Origin: at, Call: call.ID, Uses: []BodyUse{{Name: name, Parameter: pos + 1, Origin: lhs}, use}}
+	return &BodyOperation{Origin: at, Call: call.ID, Uses: uses}
+}
+
+// A comparison or result sees only the prefix, never its sibling. Clip
+// before appending so checking one path cannot overwrite another.
+func (c *CheckedConditional) path(ops ...BodyOperation) CheckedBody {
+	return CheckedBody{Scope: c.Scope, Operations: append(slices.Clip(c.Prefix), ops...)}
+}
+
+func (p IndexedProgram) validGuardPrefix(fn Function, c *CheckedConditional) bool {
+	if len(c.Prefix) == 0 {
+		return true
+	}
+	integer, ok := p.ResolveTypeName(c.Scope, "Int")
+	if !ok || integer != fn.Result {
+		return false
+	}
+	for _, op := range c.Prefix {
+		if !op.Call.Valid() || op.Name == "" || op.Result != integer ||
+			op.Definition.Start <= fn.Origin.Primary.Start || op.Definition.End >= op.Origin.Start || op.Origin.End >= c.Origin.Start {
+			return false
+		}
+	}
+	b := c.path()
+	return p.validBodyOperations(fn, &b, fn.Origin.Primary)
 }
 
 func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *CheckedConditional, tail ast.Expression) bool {
@@ -161,18 +203,30 @@ func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *Ch
 		if nilBodyNode(expr) || !signedInteger(expr) && parsedCallArgumentValueName(expr) == "" {
 			return false
 		}
-		b := CheckedBody{Scope: c.Scope}
+		b := c.path()
 		b.observe(p, fn, expr, 0, true, nil)
-		if b.Unsupported.Valid() || b.Result != 1 || b.scalarResultError(fn) != nil {
+		if b.Unsupported.Valid() || b.Result != len(c.Prefix)+1 || b.scalarResultError(fn) != nil {
 			return false
 		}
-		*arm = b.Operations[0]
+		*arm = b.Operations[b.Result-1]
 	}
 	return p.validConditionalArms(fn, c)
 }
 
+func (c CheckedConditional) unusedError() *Diagnostic {
+	if len(c.Prefix) == 0 {
+		return nil
+	}
+	b := c.path()
+	consumers := []BodyOperation{c.Condition, c.True, c.False}
+	if c.Right != nil {
+		consumers = append(consumers, *c.Right)
+	}
+	return b.unusedError(consumers...)
+}
+
 func (c CheckedConditional) effectError(fn Function) *Diagnostic {
-	b := CheckedBody{Operations: []BodyOperation{c.Condition}}
+	b := c.path(c.Condition)
 	if c.Right != nil {
 		b.Operations = append(b.Operations, *c.Right)
 	}
@@ -181,13 +235,21 @@ func (c CheckedConditional) effectError(fn Function) *Diagnostic {
 
 func (p IndexedProgram) validConditional(fn Function) bool {
 	c := *fn.Conditional
+	if !p.validGuardPrefix(fn, &c) {
+		return false
+	}
+	for _, op := range c.Prefix {
+		if !p.validBodyCall(op) {
+			return false
+		}
+	}
 	if c.Right != nil {
 		right := *c.Right
 		if !p.resolveCondition(fn, &c, &right) || !reflect.DeepEqual(right, *c.Right) {
 			return false
 		}
 	}
-	return p.resolveCondition(fn, &c, &c.Condition) && c.effectError(fn) == nil && p.validConditionalArms(fn, &c) &&
+	return p.resolveCondition(fn, &c, &c.Condition) && c.effectError(fn) == nil && p.validConditionalArms(fn, &c) && c.unusedError() == nil &&
 		c.Truth == fn.Conditional.Truth && reflect.DeepEqual(c.Condition, fn.Conditional.Condition)
 }
 
@@ -212,15 +274,15 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 		}
 	}
 	op := *operation
-	if op.Name != "" || len(op.Uses) != 2 || op.Uses[0].Parameter == 0 ||
+	if op.Name != "" || len(op.Uses) != 2 || op.Uses[0].Name == "" ||
 		op.Origin.Start != op.Uses[0].Origin.Start || op.Origin.End != op.Uses[1].Origin.End ||
-		// The parameter must be separated from the if keyword.
+		// The first operand must be separated from the if keyword.
 		uint64(c.Origin.Start)+3 > uint64(op.Origin.Start) || op.Uses[0].Origin.End >= op.Uses[1].Origin.Start {
 		return false
 	}
 	// The comparison is not the function result. Each arm independently is.
-	b := CheckedBody{Scope: scope, Operations: []BodyOperation{op}}
-	if !p.validBodyOperations(fn, &b, c.Origin) {
+	b := c.path(op)
+	if !p.validBodySuffix(fn, &b, c.Origin, len(c.Prefix)) {
 		return false
 	}
 	call, ok := p.findCall(op.Call)
@@ -244,7 +306,7 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 		return false
 	}
 	right := plan.Arguments[1]
-	if op.Uses[1].Parameter != 0 {
+	if op.Uses[1].Name != "" {
 		// Equal storage does not make a distinct nominal type an Int.
 		integer, visible := p.ResolveTypeName(scope, "Int")
 		if !visible || call.Arguments[0].Type != integer || call.Arguments[1].Type != integer || right.Adaptation != AdaptExact {
@@ -282,14 +344,15 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 			return false
 		}
 		owners = [2]Span{ret, fn.Origin.Primary}
-	} else if end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
+	} else if len(c.Prefix) != 0 || end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
 		c.False.Origin.End >= c.Origin.End {
 		// Even without trivia the arms are separated by "}else{".
 		return false
 	}
 	for i, arm := range []BodyOperation{c.True, c.False} {
-		b := CheckedBody{Scope: c.Scope, Operations: []BodyOperation{arm}, Result: 1}
-		if arm.Call != 0 || !p.validBodyOperations(fn, &b, owners[i]) {
+		b := c.path(arm)
+		b.Result = len(b.Operations)
+		if arm.Call != 0 || !p.validBodySuffix(fn, &b, owners[i], len(c.Prefix)) {
 			return false
 		}
 		// Terminal branches default before joining. Guard results independently

@@ -587,6 +587,11 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [ ] Implement parser-backed conditional result typing and diagnostics with
       tests for same and different types, missing `else`, nonlocal exits, union
       members, and contextual types; do not invent casts to avoid a union.
+- [x] Execute immutable `Int` call bindings before a scalar return guard.
+      Reuse the computed values in either comparison, in the explicit return,
+      and on fallthrough. See `TestComputedGuardSSA`, `TestComputedGuardReuse`
+      and `TestBodyNativePrintFailure`. General statement sequences and nested
+      initializer calls before guards remain outside this slice.
 - [x] Execute `Int` parameter pairs in scalar guards and terminal `if`/`else`
       comparisons (`<`, `>`, `==`), including swapped and repeated operands
       in short-circuit pairs. See `TestEmbeddedParameterComparisons`.

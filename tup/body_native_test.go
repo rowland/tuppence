@@ -43,6 +43,28 @@ relay = fx(n: Int) {
 emit = fx(n: Int) { debug(n) }
 `, ""))
 	})
+	t.Run("computed guard", func(t *testing.T) {
+		a := executableFixture(t, `trace = fx(x: Int) Int {
+    debug(x)
+    x
+}
+choose = fx(x: Int) Int {
+    seen = trace(x)
+    if seen == x { return 7 }
+    seen
+}
+main = fx() {
+    debug(choose(41))
+    debug(41)
+}
+`, "")
+		// Use the embedded core for Bool and its comparison wrappers.
+		var stderr bytes.Buffer
+		if status := run([]string{"-c", a.app}, &stderr); status != 0 || stderr.Len() != 0 {
+			t.Fatalf("build: %d %s", status, stderr.String())
+		}
+		checkStagedPrintFailure(t, a)
+	})
 	t.Run("nested", func(t *testing.T) {
 		checkPrintFailure(t, executableFixture(t, `trace = fx(x: Int) Int {
     debug(x)
@@ -61,6 +83,11 @@ main = fx() _ { debug(relay(41)) }
 func checkPrintFailure(t *testing.T, a bodyApp) {
 	t.Helper()
 	a.check(t, "", "-c")
+	checkStagedPrintFailure(t, a)
+}
+
+func checkStagedPrintFailure(t *testing.T, a bodyApp) {
+	t.Helper()
 	generated, err := os.ReadFile(stagedC(a.app))
 	if err != nil {
 		t.Fatal(err)

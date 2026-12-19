@@ -9,6 +9,11 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 		return unsupportedAt(b.source, at, "incompatible comparison result types")
 	}
 	l.program.Bool = boolean
+	if len(c.Prefix) != 0 {
+		if err := l.operations(b, c.Prefix); err != nil {
+			return err
+		}
+	}
 	comparison, err := l.call(b, c.Condition)
 	if err != nil {
 		return err
@@ -48,7 +53,11 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 	branch(b, comparison, at, yes, no)
 	var rest []ir.SSABlock
 	if op := c.Right; op != nil {
-		rhs := executableBlock{SSABlock: ir.SSABlock{ID: 2, Origin: c.Origin}, source: b.source, integer: b.integer, next: b.next, formals: b.formals}
+		rhs := executableBlock{
+			SSABlock: ir.SSABlock{ID: 2, Origin: c.Origin},
+			source:   b.source, integer: b.integer, next: b.next,
+			formals: b.formals, definitions: b.definitions,
+		}
 		edge := ir.SSAEdge{Target: rhs.ID, Origin: op.Origin}
 		if c.Logical == "||" {
 			b.Branch.False = edge
@@ -63,7 +72,7 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 		b.next = rhs.next
 		rest = append(rest, rhs.SSABlock)
 	}
-	// Both paths terminate. Use the entry formals directly and allocate literal
+	// Both paths terminate. Use the entry values directly and allocate literal
 	// results only in their selected blocks, with function-wide value IDs.
 	for i, op := range []ir.BodyOperation{c.True, c.False} {
 		arm := executableBlock{SSABlock: ir.SSABlock{ID: first + ir.SSABlockID(i), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}

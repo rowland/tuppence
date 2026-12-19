@@ -32,6 +32,8 @@ the [ordered plans](snapshot/success/short_circuit.txt), and
 [independent effect diagnostics](output/error/short_circuit.txt).
 For a no-else guard, compare the [explicit return and normal result](snapshot/success/scalar_guard.txt)
 with [both comparison effects on a rejected body](output/error/scalar_guard.txt).
+For computed locals before a guard, follow the [ordered prefix and definition links](snapshot/success/scalar_guard_prefix.txt)
+through the comparisons and returns, or see [an unused binding](output/error/scalar_guard_prefix.txt).
 
 
 [Checked straight-line body](output/success/checked_body.txt): compare the

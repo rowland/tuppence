@@ -149,7 +149,10 @@ func (p IndexedProgram) Dump() string {
 	for _, function := range p.Functions {
 		if c := function.Conditional; c != nil {
 			fmt.Fprintf(&out, "  checked_conditional owner=%d scope=%d at=%v truth=%d predicate=%d\n", c.Owner, c.Scope, c.Origin, c.Truth.Mode, c.Truth.Predicate)
-			ops := []BodyOperation{c.Condition}
+			if len(c.Prefix) > 0 {
+				fmt.Fprintf(&out, "    prefix=%d\n", len(c.Prefix))
+			}
+			ops := c.path(c.Condition).Operations
 			if c.GuardReturn.Valid() {
 				fmt.Fprintf(&out, "    guard_return=%v fallthrough=%v\n", c.GuardReturn, c.False.Origin)
 			}

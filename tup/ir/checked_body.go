@@ -383,18 +383,21 @@ func (plan ResolvedCallPlan) detachBodySources() {
 }
 
 func (b *CheckedBody) scalarSource(fn Function, op BodyOperation) (*CallArgument, TypeID) {
-	value := op.Integer
-	var actual TypeID
 	if len(op.Uses) == 1 {
-		u := op.Uses[0]
-		if u.Definition != 0 {
-			def := b.Operations[u.Definition-1]
-			value, actual = def.Integer, def.Result
-		} else if u.Parameter != 0 {
-			actual = fn.Parameters[u.Parameter-1].Type
-		}
+		return b.scalarUse(fn, op.Uses[0])
 	}
-	return value, actual
+	return op.Integer, 0
+}
+
+func (b *CheckedBody) scalarUse(fn Function, u BodyUse) (*CallArgument, TypeID) {
+	if u.Definition != 0 {
+		def := b.Operations[u.Definition-1]
+		return def.Integer, def.Result
+	}
+	if u.Parameter != 0 {
+		return nil, fn.Parameters[u.Parameter-1].Type
+	}
+	return nil, 0
 }
 
 // Only integer templates default. A computed read keeps its producer's type.
@@ -439,7 +442,7 @@ func (b *CheckedBody) effectError(caller EffectKind) *Diagnostic {
 	return nil
 }
 
-func (b *CheckedBody) unusedError() *Diagnostic {
+func (b *CheckedBody) unusedError(consumers ...BodyOperation) *Diagnostic {
 	used := make([]bool, len(b.Operations)+1)
 	mark := func(a *CallArgument) {
 		if a != nil && a.fold != nil {
@@ -453,6 +456,13 @@ func (b *CheckedBody) unusedError() *Diagnostic {
 		for _, a := range op.Plan.Arguments {
 			mark(&a.Source)
 		}
+		for _, use := range op.Uses {
+			used[use.Definition] = true
+		}
+	}
+	// A guard reads prefix definitions without adding its comparisons or
+	// alternative results to the list of stand-alone statements.
+	for _, op := range consumers {
 		for _, use := range op.Uses {
 			used[use.Definition] = true
 		}

@@ -174,15 +174,11 @@ func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDe
 	return false
 }
 
-func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclaration) error {
-	body := fn.StraightLine
-	b := l.block(fn, node)
-	l.active[fn.ID] = true
-	if fn.Conditional != nil {
-		return l.conditional(fn, b)
-	}
-	b.definitions = make([]ir.SSAValueID, len(body.Operations)+1)
-	for i, op := range body.Operations {
+// Lower the ordered definitions once in the entry block. Guard successors
+// can reference these SSA values without repeating their producers.
+func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperation) error {
+	b.definitions = make([]ir.SSAValueID, len(ops)+1)
+	for i, op := range ops {
 		var err error
 		switch {
 		case op.Integer != nil:
@@ -195,6 +191,19 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 		if err != nil {
 			return err
 		}
+	}
+	return nil
+}
+
+func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclaration) error {
+	body := fn.StraightLine
+	b := l.block(fn, node)
+	l.active[fn.ID] = true
+	if fn.Conditional != nil {
+		return l.conditional(fn, b)
+	}
+	if err := l.operations(b, body.Operations); err != nil {
+		return err
 	}
 	// Bare return has no operand span; use the enclosing function.
 	b.Return = ir.SSAReturn{Origin: b.Origin}
