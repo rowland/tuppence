@@ -38,6 +38,8 @@ For consecutive guards, compare [definitions across guards](snapshot/success/sca
 with [a rejected sequence](output/error/scalar_guard_sequence.txt).
 [A rejected write](output/error/local_reassignment.txt) leaves the original
 array visible to the scalar return check.
+[An undefined initializer](output/error/invalid_dependency.txt) reports the
+missing name once, not the subsequent multiplication or subtraction.
 
 
 [Checked straight-line body](output/success/checked_body.txt): compare the

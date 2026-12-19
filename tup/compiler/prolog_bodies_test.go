@@ -30,7 +30,11 @@ func checkPrologBody(t *testing.T, src string, excluded bool) ir.IndexedProgram 
 		t.Fatal(err)
 	}
 	p, report, err := g.Check()
-	if err != nil || len(report.Diagnostics) != 0 || !p.Valid() {
+	ok := len(report.Diagnostics) == 0
+	if excluded {
+		ok = len(report.Diagnostics) == 1 && report.Diagnostics[0].Code == "BODY_UNDEFINED_IDENTIFIER"
+	}
+	if err != nil || !ok || !p.Valid() {
 		t.Fatalf("check: %v valid=%v diagnostics=%v", err, p.Valid(), report.Formatted)
 	}
 	return p

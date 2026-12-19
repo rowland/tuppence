@@ -55,7 +55,8 @@ func scalarGuardSyntax(n *ast.IfExpression) bool {
 // Decide ownership before collecting any guard calls. Once checking starts,
 // rejection discards the executable plan, not the lexical facts needed by
 // later diagnostics. Only a shape outside this traversal returns handled=false.
-func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression, rest []ast.Statement, env templateEnvironment, locals localBindings, returns *[]pendingArrayReturn) (*CheckedConditional, bool) {
+func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression, rest []ast.Statement, reads bodyReads, returns *[]pendingArrayReturn) (*CheckedConditional, bool) {
+	env, locals := reads.env, reads.locals
 	if !scalarGuardSyntax(n) || !p.checkedScalar(fn.Result) {
 		return nil, false
 	}
@@ -80,7 +81,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 				if call.FunctionBlock != nil {
 					return nil, false
 				}
-			case *ast.AddSubExpression, *ast.MulDivExpression:
+			case *ast.AddSubExpression, *ast.MulDivExpression, *ast.Identifier, *ast.FunctionIdentifier:
 			default:
 				// Integer templates participate in diagnosis, never execution.
 				if !signedInteger(rhs) {
@@ -93,6 +94,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 	}
 	before := len(p.Diagnostics)
 	trial := p.guardProbe()
+	reads.p, reads.env, reads.locals = &trial, env, locals
 	b := CheckedBody{Scope: pending.Scope, Operations: slices.Clone(pending.Operations)}
 	for i := range b.Operations {
 		op := &b.Operations[i]
@@ -113,10 +115,13 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 		if len(rest) > 0 {
 			c.Next = &CheckedConditional{}
 		}
-		if !trial.checkBranch(fn, c, n, tail, start, after) {
+		checkedReturn := false
+		var checked checkedPredicates
+		if !trial.checkBranch(fn, c, n, tail, start, after, &checked) {
+			checkedReturn = reads.checkArms(n, checked)
 			supported = false
 		}
-		if _, ret := arrayGuardReturn(n); trial.rejectArrayGuardResult(ret, locals) {
+		if _, ret := arrayGuardReturn(n); !checkedReturn && trial.rejectArrayGuardResult(ret, locals) {
 			supported = false
 		}
 		c.Prefix = slices.Clip(b.Operations[start:])
@@ -132,13 +137,13 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 				n = guard
 				break
 			}
-			if !trial.guardBinding(fn, &b, stmt, env, locals) {
+			if !trial.guardBinding(fn, &b, locals.planWrite(stmt, fn), reads, nil, 0) {
 				supported = false
 			}
 		}
 	}
 	if !supported && tail != nil {
-		trial.diagnoseGuardTail(fn, b.Scope, tail, env, locals, returns)
+		trial.diagnoseGuardTail(fn, b.Scope, tail, reads, returns)
 	}
 	if supported && len(trial.Diagnostics) == before {
 		if d := root.unusedError(); d != nil {
@@ -153,20 +158,120 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 	return root, true
 }
 
-func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.Expression, env templateEnvironment, locals localBindings, returns *[]pendingArrayReturn) {
+// A branch plan can record at most two direct predicates. Nested logical
+// operands may contain further comparisons that were never attempted.
+type checkedPredicates [2]*ast.RelationalComparison
+
+// Recover operand reads without replaying the predicate calls and effects
+// already checked by checkBranch. Neither side depends on the other.
+func (r bodyReads) checkConditionReads(expr ast.Node, checked checkedPredicates) {
+	if nilBodyNode(expr) {
+		return
+	}
+	var operands []ast.Expression
+	switch v := expr.(type) {
+	case *ast.LogicalOrExpression:
+		operands = v.Operands
+	case *ast.LogicalAndExpression:
+		operands = v.Operands
+	case *ast.RelationalComparison:
+		operands = []ast.Expression{v.Left, v.Right}
+		if !slices.Contains(checked[:], v) {
+			// An unsupported prefix bypasses checkBranch. Resolve each
+			// independent predicate privately, without an execution plan.
+			trial := r.p.guardProbe()
+			first := len(trial.Calls)
+			trial.comparison(*r.fn, &CheckedConditional{Scope: r.scope}, v, r.env)
+			trial.diagnoseCallSuffix(*r.fn, first, nil)
+			r.p.Diagnostics = append(r.p.Diagnostics, trial.Diagnostics[len(r.p.Diagnostics):]...)
+		}
+	case ast.Expression:
+		trial := r.p.guardProbe()
+		first := len(trial.Calls)
+		reads := trial.checkGuardExpression(*r.fn, r.scope, v, r, false)
+		trial.diagnoseCallSuffix(*r.fn, first, reads)
+		r.p.Diagnostics = append(r.p.Diagnostics, trial.Diagnostics[len(r.p.Diagnostics):]...)
+	}
+	for _, operand := range operands {
+		r.checkConditionReads(operand, checked)
+	}
+}
+
+// Unsupported scalar arms can still contain independently checkable reads.
+// Keep each arm private: a declaration shadows, never updates, the enclosing
+// binding. Neither calls nor bindings from this probe can escape the block.
+// Report whether a direct guard return was checked in its own scope, so
+// the array checker does not check it again against the outer bindings.
+func (r bodyReads) checkArms(n *ast.IfExpression, checked checkedPredicates) bool {
+	if !r.complete || !scalarGuardSyntax(n) {
+		return false
+	}
+	// Terminal if/else expressions retain their separate rollback policy.
+	if !n.HasElse {
+		r.checkConditionReads(n.Conditions[0], checked)
+	}
+	checkedReturn := false
+	for _, block := range n.Blocks {
+		if block == nil || block.Body == nil {
+			continue
+		}
+		if r.checkArm(block.Body) {
+			checkedReturn = true
+		}
+	}
+	return checkedReturn
+}
+
+func (r bodyReads) checkArm(block *ast.BlockBody) bool {
+	parent := r.p
+	trial := parent.guardProbe()
+	r.p = &trial
+	r.env = maps.Clone(r.env)
+	r.locals = maps.Clone(r.locals)
+	before := len(parent.Diagnostics)
+	defer func() {
+		parent.Diagnostics = append(parent.Diagnostics, trial.Diagnostics[before:]...)
+	}()
+	// Only arm declarations govern writes. Reads still see the enclosing
+	// parameters and locals until the first initializer has been checked.
+	declared := localBindings{}
+	b := CheckedBody{Owner: r.fn.ID, Scope: r.scope}
+	for index, stmt := range block.Statements {
+		write := declared.planWrite(stmt, Function{})
+		if write.bind == nil || nilBodyNode(write.bind.Right) {
+			return false
+		}
+		trial.guardBinding(*r.fn, &b, write, r, block, index)
+		declared[write.name] = r.locals[write.name]
+	}
+	ret, _ := block.Expression.(*ast.ReturnExpression)
+	if !trial.rejectArrayGuardResult(ret, r.locals) {
+		trial.diagnoseGuardTail(*r.fn, r.scope, block.Expression, r, nil)
+	}
+	return ret != nil
+}
+
+func (p *IndexedProgram) checkGuardExpression(fn Function, scope ScopeID, expr ast.Expression, deps bodyReads, result bool) map[ExprID]bool {
+	expr = (runtimeOperators{p, &fn, deps.env}).expression(expr)
+	reads := make(map[ExprID]bool)
+	deps.p, deps.computed = p, reads
+	deps.walk(expr, func(site parsedCallSite) {
+		site.result = result && site.expr == expr
+		site.templates, site.computedReads, site.locals = deps.env, reads, deps.locals
+		p.recordParsedCallSiteExpression(scope, site, fn.Origin, fn.ID, false)
+	}, nil)
+	p.diagnoseFold(expr, deps.env)
+	return reads
+}
+
+func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.Expression, deps bodyReads, returns *[]pendingArrayReturn) {
 	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
 		tail = ret.Expression
 	}
 	first := len(p.Calls)
-	reads := make(map[ExprID]bool)
-	walkParsedCallExpression(tail, func(site parsedCallSite) {
-		site.result = site.expr == tail
-		site.templates, site.computedReads, site.locals = env, reads, locals
-		p.recordParsedCallSiteExpression(scope, site, fn.Origin, fn.ID, false)
-	})
-	p.diagnoseFold(tail, env)
+	reads := p.checkGuardExpression(fn, scope, tail, deps, true)
 	if !p.checkFinalArrayCall(fn, scope, tail, first, returns, true) {
-		p.returnArrayCallLocal(fn, locals, tail)
+		p.returnArrayCallLocal(fn, deps.locals, tail)
 	}
 	// The probe is discarded. Resolve only new sites, not the prefix or guards.
 	p.diagnoseCallSuffix(fn, first, reads)
@@ -182,30 +287,40 @@ func (p *IndexedProgram) diagnoseCallSuffix(fn Function, first int, reads map[Ex
 	}
 }
 
-func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, stmt ast.Statement, env templateEnvironment, locals localBindings) bool {
-	name, rhs := immutableBinding(stmt)
+func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, write localWrite, deps bodyReads, block *ast.BlockBody, index int) bool {
+	env, locals := deps.env, deps.locals
+	bind := *write.bind
 	first, before := len(p.Calls), len(p.Diagnostics)
 	reads := make(map[ExprID]bool)
-	expr := (runtimeOperators{p, &fn, env}).expression(rhs)
+	expr := (runtimeOperators{p, &fn, env}).expression(bind.Right)
 	var id ExprID
-	walkParsedCallExpression(expr, func(site parsedCallSite) {
+	deps.computed, deps.consumed = reads, true
+	invalid := deps.walk(expr, func(site parsedCallSite) {
 		if site.expr == expr {
 			site.recorded = &id
 		}
 		site.templates, site.computedReads, site.locals = env, reads, locals
 		p.recordParsedCallSiteExpression(b.Scope, site, fn.Origin, fn.ID, false)
-	})
+	}, nil)
 	// The RHS sees only prior definitions. Observe into a private suffix so
 	// even a partially observed initializer cannot change the valid prefix.
 	candidate := *b
-	bind := *stmt.(*ast.Assignment)
 	bind.Right = expr
-	write := locals.planWrite(&bind, fn)
+	write.bind = &bind
 	// As in ordinary bodies, retain the selected producer's type before
 	// reporting call diagnostics. A forbidden effect does not make its
 	// result type unknown to subsequent consumers in this private trial.
 	defer p.diagnoseCallSuffix(fn, first, reads)
 	if p.rejectWrite(write, env) {
+		return false
+	}
+	if deps.failedWrite(write, invalid) {
+		return false
+	}
+	if block != nil && (bind.Mut || write.seen) {
+		// Mutable values are diagnostic-only, never reusable templates.
+		env.after(p, &bind, fn, write)
+		p.installLocal(write, block, index, fn, b.Scope, locals, p.Diagnostics[before:], nil)
 		return false
 	}
 	fresh := write.name != "" && !write.seen
@@ -219,25 +334,24 @@ func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, stmt ast.Stat
 		op := &candidate.Operations[n]
 		op.Plan.detachBodySources()
 		b.Operations = candidate.Operations
-		locals[name.Name] = localBinding{}
-		env[name.Name] = localTemplate{owner: fn.ID, computed: op.Result}
+		locals[write.name] = localBinding{}
+		env[write.name] = localTemplate{owner: fn.ID, computed: op.Result}
 		return true
 	}
 	if fresh {
 		if _, call := expr.(*ast.FunctionCall); call {
 			// Use the recorded producer, never replay the private prefix.
-			env[name.Name] = localTemplate{diagnosed: len(p.Diagnostics) > before}
+			env[write.name] = localTemplate{diagnosed: len(p.Diagnostics) > before}
 		} else {
-			// Diagnose the RHS once against the old bindings and retain its
-			// template for later diagnostics, not executable operations.
-			env.after(p, &bind, fn)
+			// Retain the template for diagnostics, not execution.
+			env.after(p, &bind, fn, write)
 		}
-		p.installLocal(write, nil, 0, fn, b.Scope, locals, p.Diagnostics[before:], env)
+		p.installLocal(write, block, index, fn, b.Scope, locals, p.Diagnostics[before:], env)
 	}
 	return false
 }
 
-func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.IfExpression, tail ast.Expression, start int, after uint32) bool {
+func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.IfExpression, tail ast.Expression, start int, after uint32, checked *checkedPredicates) bool {
 	if tail != nil {
 		if n.HasElse || len(n.Blocks) != 1 {
 			return false
@@ -267,7 +381,10 @@ func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.
 	valid := true
 	for i, expr := range operands {
 		first := len(p.Calls)
-		op := p.comparison(fn, c, expr)
+		op := p.comparison(fn, c, expr, nil)
+		if op != nil {
+			checked[i], _ = expr.(*ast.RelationalComparison)
+		}
 		p.diagnoseCallSuffix(fn, first, nil)
 		if op == nil || !p.resolveCondition(fn, c, op) {
 			valid = false
@@ -283,7 +400,7 @@ func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.
 	return valid && p.conditionalArms(fn, n, c, tail)
 }
 
-func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast.Expression) *BodyOperation {
+func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast.Expression, recovery templateEnvironment) *BodyOperation {
 	scope := c.Scope
 	cmp, ok := expr.(*ast.RelationalComparison)
 	if !ok || cmp == nil || nilBodyNode(cmp.Left) || nilBodyNode(cmp.Right) {
@@ -302,6 +419,9 @@ func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast
 		var arg CallArgument
 		if i == 1 && signedInteger(e) {
 			arg, ok = p.parsedCallArgumentFromExpression(scope, fn.Origin, e, fn.ID)
+		} else if local, found := recovery[parsedCallArgumentValueName(e)]; found {
+			arg.Type = local.computed
+			ok = !local.diagnosed && local.owner == fn.ID && p.checkedScalar(arg.Type)
 		} else {
 			use, ok = b.reference(fn, parsedCallArgumentValueName(e), span)
 			if ok {

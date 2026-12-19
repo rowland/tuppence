@@ -445,6 +445,12 @@ linked design/audit before choosing an answer.
       `BODY_EFFECT` (`fn` calling `fx`), `BODY_UNUSED_PURE_CALL` (statement,
       not terminal result) and `BODY_UNUSED_BINDING` (including an assigned
       effect result). Check immutable duplicates at the second definition.
+- [x] Track invalid single-name initializers through ordinary scalar arithmetic,
+      nested call arguments and scalar guard returns. Keep independent sibling
+      and reassignment diagnostics. See `TestInvalidDependencyProducer`,
+      `TestInvalidBindingDriver` and `error/invalid_dependency.tup`.
+- [ ] Extend invalid-read checking to generic bodies and incomplete lexical
+      environments as their binding information becomes available.
 - [x] Check effects of uniquely resolved direct body calls even without an
       executable operation. Ordinary bodies and discarded guard probes use
       the selected declaration; creating a curry is not an invocation. See

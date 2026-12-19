@@ -118,7 +118,16 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.installAnonymousResultConstructorsAndAttachBodies()
 	program.assignGeneratedConstructorOverloadSelectors()
 	program.lowerTupleReturnsToConstructorCalls()
-	pending, computedReads := program.collectParsedOverloadBracketCallSites(parsed)
+	// Include source names even when their values or imports could not be
+	// installed. An absent IR row alone does not prove an undefined read.
+	for id, lists := range selections {
+		for _, list := range lists {
+			for _, m := range list.members {
+				declaredNames[id][m.LocalName]++
+			}
+		}
+	}
+	pending, computedReads := program.collectParsedOverloadBracketCallSites(parsed, declaredNames)
 	selected, pendingRange := program.appendRecordedCallOverloadDiagnostics(computedReads)
 	program.publishCheckedBodies(pending, selected)
 	program.index = nil

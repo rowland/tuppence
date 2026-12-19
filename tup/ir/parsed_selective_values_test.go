@@ -385,7 +385,7 @@ local = fn() _ {
 }
 `, provider)
 			p, report := buildSelectiveFunctions(t, provider, "answer: 0x2_a\n", consumer)
-			if len(report.Diagnostics) != 0 || len(p.Expressions) != 3 || len(p.Bindings) != 0 || len(p.Calls) != 0 || len(p.Declarations) != len(p.Functions)+1 {
+			if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_UNDEFINED_IDENTIFIER" || len(p.Expressions) != 3 || len(p.Bindings) != 0 || len(p.Calls) != 0 || len(p.Declarations) != len(p.Functions)+1 {
 				t.Fatal(p.Dump())
 			}
 			main, _ := p.Modules.Find(p.PrimaryModule)
@@ -428,7 +428,7 @@ grouped: fn() _ { return (pick) }
 generic[t]: fn(other: t) _ { pick }
 `, provider)
 			p, report := buildSelectiveFunctions(t, provider, "answer: 42\n", consumer)
-			if len(report.Diagnostics) != 0 || len(p.Functions) != 6 || len(p.Expressions) != 3 || len(p.Bindings) != 0 || len(p.ImportAliases) != 1 {
+			if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_UNDEFINED_IDENTIFIER" || len(p.Functions) != 6 || len(p.Expressions) != 3 || len(p.Bindings) != 0 || len(p.ImportAliases) != 1 {
 				t.Fatal(p.Dump())
 			}
 			alias := p.ImportAliases[0]
@@ -465,7 +465,7 @@ use = fn(other: any) _ { pick }
 sibling = fn() _ { nope }
 `
 	p, report := buildSelectiveFunctions(t, "zlib", "answer: 42\nother: 99\n", consumer)
-	if len(report.Diagnostics) != 0 || len(p.Expressions) != 1 || len(p.Functions) != 2 || len(p.ImportAliases) != 1 {
+	if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_UNDEFINED_IDENTIFIER" || len(p.Expressions) != 1 || len(p.Functions) != 2 || len(p.ImportAliases) != 1 {
 		t.Fatal(p.Dump())
 	}
 	expr := p.Expressions[0]

@@ -381,6 +381,20 @@ result cannot be obtained by setting a public boolean. The language server may
 query candidate sets, definition links, inferred types, and diagnostics without
 requiring successful C compilation.
 
+### Recovery from invalid operands
+
+Distinguish a diagnosed failure from pending inference and unsupported
+lowering. Invalidity is an analysis fact, not a Tuppence `error` value, a
+wildcard type, or a runtime operand. A failed initializer still introduces
+its name and mutability. It does not license a lookup of an outer binding.
+
+Propagate the failure only through facts that depend on it. If `b = a` fails
+because `a` is undefined, `sub(b * b, b)` supplies no independent evidence
+of an invalid multiplication or overload. Check sibling operands, however:
+`sub(b * b, 10 / 0)` also has a zero divisor. A second assignment to an
+immutable `b` remains invalid regardless of its unknown type. Do not infer
+unused bindings from a failed analysis or publish a partial execution plan.
+
 ## 6. Types, literals, and constraints
 
 ### Type model

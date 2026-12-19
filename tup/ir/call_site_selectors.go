@@ -243,38 +243,51 @@ func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads m
 				}
 			}
 		}
-		if len(result.Functions) == 0 && len(result.RequirementFailures) > 0 && (len(call.SelectorTypes) == 0 || p.visibleArrayGeneric(call)) {
-			for _, failure := range result.RequirementFailures {
-				p.Diagnostics = append(p.Diagnostics, failure.Diagnostic)
+		if len(result.Functions) == 0 {
+			failures, pending := p.unresolvedCallDiagnostics(call, result, computedReads[call.ID])
+			p.Diagnostics = append(p.Diagnostics, failures...)
+			if pending {
+				pendingRange = append(pendingRange, call)
 			}
-			continue
-		}
-		if len(result.Functions) == 0 && len(call.SelectorTypes) == 0 {
-			if p.visibleArrayGeneric(call) {
-				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "GENERIC_ARRAY_MISMATCH", "arguments do not match the generic array shape or element bindings"))
-			} else if d := p.nestedArrayMismatch(call); d != nil {
-				p.Diagnostics = append(p.Diagnostics, *d)
-			} else if d := p.arrayShapeMismatch(call); d != nil {
-				p.Diagnostics = append(p.Diagnostics, *d)
-			} else if p.visibleRest(call) {
-				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
-			} else if !call.Curry && (computedReads[call.ID] || call.readsTemplate()) {
-				// Only body publication can identify the first failed entry call.
-				if p.possibleEntryRange(call) {
-					pendingRange = append(pendingRange, call)
-					continue
-				}
-				p.Diagnostics = append(p.Diagnostics, unresolvedTemplateCall(call))
-			}
-		}
-		if len(result.Functions) == 0 && len(call.SelectorTypes) > 0 {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{
-				Severity: SeverityError,
-				Code:     "OVERLOAD_CALL_UNRESOLVED",
-				Message:  fmt.Sprintf("no overload of %q matches call-site selectors", callLabel(call)),
-				Origin:   call.Origin,
-			})
 		}
 	}
 	return selected, pendingRange
+}
+
+// A lack of candidates is not itself an error. Keep the dependency walk
+// and final pass in agreement about which producers have a primary error.
+func (p IndexedProgram) unresolvedCallDiagnostics(call CallExpr, result CallCandidateResult, computed bool) ([]Diagnostic, bool) {
+	var ds []Diagnostic
+	if len(result.RequirementFailures) > 0 && (len(call.SelectorTypes) == 0 || p.visibleArrayGeneric(call)) {
+		for _, failure := range result.RequirementFailures {
+			ds = append(ds, failure.Diagnostic)
+		}
+		return ds, false
+	}
+	if len(call.SelectorTypes) == 0 {
+		if p.visibleArrayGeneric(call) {
+			ds = append(ds, parsedCallDiagnostic(call.Origin, "GENERIC_ARRAY_MISMATCH", "arguments do not match the generic array shape or element bindings"))
+		} else if d := p.nestedArrayMismatch(call); d != nil {
+			ds = append(ds, *d)
+		} else if d := p.arrayShapeMismatch(call); d != nil {
+			ds = append(ds, *d)
+		} else if p.visibleRest(call) {
+			ds = append(ds, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
+		} else if !call.Curry && (computed || call.readsTemplate()) {
+			// Only body publication can identify the first failed entry call.
+			if p.possibleEntryRange(call) {
+				return nil, true
+			}
+			ds = append(ds, unresolvedTemplateCall(call))
+		}
+	}
+	if len(call.SelectorTypes) > 0 {
+		ds = append(ds, Diagnostic{
+			Severity: SeverityError,
+			Code:     "OVERLOAD_CALL_UNRESOLVED",
+			Message:  fmt.Sprintf("no overload of %q matches call-site selectors", callLabel(call)),
+			Origin:   call.Origin,
+		})
+	}
+	return ds, false
 }

@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+sub = fn(a: Int, b: Int) Int { a }
+check = fn() Int {
+    b = a
+    sub(b * b, b)
+}

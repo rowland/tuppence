@@ -44,26 +44,24 @@ type integerFold struct {
 	env         templateEnvironment
 	files       SourceFileTable
 	reads       []foldRead
-	zero, limit ast.Expression
+	diagnostics *[]Diagnostic // nil during speculative evaluation
+}
+
+func (f *integerFold) report(e ast.Expression, code, message string) {
+	if f.diagnostics != nil {
+		at := parsedFunctionOriginNode(e, f.files)
+		*f.diagnostics = append(*f.diagnostics, parsedCallDiagnostic(at, code, message))
+	}
 }
 
 func (p *IndexedProgram) diagnoseFold(e ast.Expression, env templateEnvironment) bool {
 	if foldRoot(e) == nil {
 		return false
 	}
-	fold := integerFold{env: env, files: p.SourceFiles}
+	before := len(p.Diagnostics)
+	fold := integerFold{env: env, files: p.SourceFiles, diagnostics: &p.Diagnostics}
 	fold.eval(e)
-	if fold.limit != nil {
-		at := parsedFunctionOriginNode(fold.limit, p.SourceFiles)
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "INTEGER_FOLD_LIMIT", "integer template expression exceeds compiler resource limit"))
-		return true
-	}
-	if fold.zero == nil {
-		return false
-	}
-	at := parsedFunctionOriginNode(fold.zero, p.SourceFiles)
-	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "INTEGER_DIVISION_BY_ZERO", "division or remainder by zero in untyped integer constant"))
-	return true
+	return len(p.Diagnostics) != before
 }
 
 // Reusing results can double bit length per statement. Bound intermediates
@@ -74,7 +72,7 @@ func (f *integerFold) eval(e ast.Expression) *big.Int {
 	start := len(f.reads)
 	x := f.evaluate(e)
 	if x != nil && len(f.reads) > start && x.BitLen() > maxTemplateBits {
-		f.limit = e
+		f.report(e, "INTEGER_FOLD_LIMIT", "integer template expression exceeds compiler resource limit")
 		return nil
 	}
 	return x
@@ -138,7 +136,7 @@ func (f *integerFold) evaluate(e ast.Expression) *big.Int {
 				return x.Mul(x, y)
 			case ast.OpDiv, ast.OpMod:
 				if y.Sign() == 0 {
-					f.zero = n.Right
+					f.report(n.Right, "INTEGER_DIVISION_BY_ZERO", "division or remainder by zero in untyped integer constant")
 					return nil
 				}
 				if n.Operator == ast.OpDiv {

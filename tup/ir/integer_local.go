@@ -124,7 +124,7 @@ func templateValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS) ([]ast.
 
 // Observe the RHS before binding any names. An empty entry masks an outer
 // value even when this pass cannot represent the initializer.
-func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owner Function) templateEnvironment {
+func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owner Function, write localWrite) templateEnvironment {
 	if env == nil {
 		return nil
 	}
@@ -149,7 +149,8 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	for i, v := range values {
 		// Even after an unsupported sibling, check every initializer against
 		// the original environment before masking the entire binding.
-		if p.diagnoseFold(v, env) {
+		// Ordinary single writes were checked before installing the value.
+		if write.name == "" && p.diagnoseFold(v, env) {
 			diagnosed = true
 			supported = false
 		}
@@ -174,9 +175,11 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 			break
 		}
 		old, seen := env[id.Name]
-		seen = seen && old.owner == owner.ID
+		seen = seen && old.owner == owner.ID && (breakout || write.seen)
 		at := parsedFunctionOriginNode(id, p.SourceFiles)
-		parameter := namedParameterIndex(owner.Parameters, id.Name) >= 0
+		// A planned local already excludes same-scope parameters. An arm
+		// may shadow an enclosing parameter just like any other outer name.
+		parameter := write.name == "" && namedParameterIndex(owner.Parameters, id.Name) >= 0
 		switch {
 		case !breakout && signedInteger(values[j]) && parameter:
 			// Preserve the existing typed parameter path for integer assignments.

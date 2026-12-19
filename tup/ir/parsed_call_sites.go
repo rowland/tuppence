@@ -10,6 +10,7 @@ import (
 // Call collection appends constructor functions but never reorders the
 // installed declarations. Both passes use the same owner and lexical scope.
 type parsedCallBody struct {
+	moduleNames          map[string]int
 	definitions          map[FunctionID]*ast.BlockBody
 	index                int
 	declScope, callScope ScopeID
@@ -23,7 +24,7 @@ type pendingCallBody struct {
 	first, end int
 }
 
-func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) ([]pendingCallBody, map[ExprID]bool) {
+func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module, declared map[ModuleID]map[string]int) ([]pendingCallBody, map[ExprID]bool) {
 	// Match each syntax node only against its own overloads, retaining
 	// function table order for the exact-origin check.
 	groups := make(map[scopedFunctionName][]int)
@@ -41,6 +42,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 	}
 	var bodies []parsedCallBody
+	var moduleNames map[string]int
 	var nextScope ScopeID = 1
 	prologScopes := make(map[ScopeID]bool)
 	for _, alias := range p.ImportAliases {
@@ -79,7 +81,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			}
 		}
 		definitions[p.Functions[index].ID] = decl.Body.Body
-		bodies = append(bodies, parsedCallBody{definitions, index, scope, inner, decl})
+		bodies = append(bodies, parsedCallBody{moduleNames, definitions, index, scope, inner, decl})
 		for _, stmt := range decl.Body.Body.Statements {
 			if local, ok := stmt.(*ast.FunctionDeclaration); ok {
 				collect(inner, local)
@@ -87,6 +89,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 	}
 	for _, module := range p.Modules {
+		moduleNames = declared[module.ID]
 		syntax := parsed[module.ID]
 		if syntax == nil {
 			continue
@@ -183,6 +186,13 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	block := declaration.Body.Body
 
+	reads := func() bodyReads {
+		return bodyReads{
+			p: p, fn: &irFn, scope: callScope, locals: locals, env: templates,
+			computed: computedReads, moduleNames: body.moduleNames,
+			complete: prefixes != nil && templates != nil && !outer.partial,
+		}
+	}
 	var recorded ExprID
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
@@ -194,8 +204,6 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 					site.templates = templates
 					site.moduleValues = prefixes != nil && templates != nil && !outer.partial
 				}
-			} else if root, ok := current.(*ast.FunctionCall); ok && root.FunctionBlock == nil && call.FunctionBlock == nil && pending != nil && !pending.Unsupported.Valid() {
-				site.templates = templates
 			}
 			site.computedReads = computedReads
 		}
@@ -221,15 +229,18 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if pending != nil && !pending.Unsupported.Valid() {
 			if guard, ok := stmt.(*ast.IfExpression); ok && !outer.partial &&
 				!nilBodyNode(block.Expression) && declaration.Type.ReturnType != nil && !declaration.Type.InferredReturn {
-				if c, handled := p.checkConditional(irFn, pending, guard, block.Expression, block.Statements[index+1:], templates, locals, returns); handled {
+				if c, handled := p.checkConditional(irFn, pending, guard, block.Expression, block.Statements[index+1:], reads(), returns); handled {
 					p.Functions[body.index].Conditional = c
 					return nil
 				}
 			}
+		}
+		// Operator lookup is semantic work even after execution is ruled out.
+		if pending != nil {
 			ops := runtimeOperators{p, &irFn, templates}
-			if _, rhs := immutableBinding(stmt); rhs != nil {
-				if e := ops.expression(rhs); e != rhs {
-					bind := *stmt.(*ast.Assignment)
+			if assignment, _ := singleAssignment(stmt); assignment != nil {
+				if e := ops.expression(assignment.Right); e != assignment.Right {
+					bind := *assignment
 					bind.Right = e
 					stmt = &bind
 				}
@@ -247,22 +258,37 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		recorded = 0
 		prefix = declaration.Body.Body.Statements[:index]
 		before := len(p.Diagnostics)
-		if !genericBody && p.collectArrayGuard(body, stmt, locals, visit) {
+		checkedReturn := false
+		if branch, ok := current.(*ast.IfExpression); ok && !genericBody && p.checkedScalar(irFn.Result) {
+			checkedReturn = reads().checkArms(branch, checkedPredicates{})
+		}
+		if !genericBody && !checkedReturn && p.collectArrayGuard(body, stmt, locals, visit) {
 			pending.observe(p, irFn, stmt, 0, false, templates)
 			templates = nil
 			continue
 		}
-		walkParsedCallSites(stmt, visit)
+		invalid := false
+		_, blockStatement := stmt.(*ast.Block)
+		if e, ok := current.(ast.Expression); ok && !genericBody && !blockStatement {
+			deps := reads()
+			deps.consumed = write.name != ""
+			invalid = deps.walk(e, visit, nil)
+		} else {
+			walkParsedCallSites(stmt, visit)
+		}
 		if p.rejectWrite(write, templates) {
 			continue
 		}
 		pending.observe(p, irFn, stmt, recorded, false, templates)
+		if reads().failedWrite(write, invalid) {
+			continue
+		}
 		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
 			if prefixes != nil {
 				prefixes[child] = outer.child(templates, locals)
 			}
 		} else {
-			templates = templates.after(p, stmt, irFn)
+			templates = templates.after(p, stmt, irFn, write)
 		}
 		if write.name != "" {
 			var computed templateEnvironment
@@ -277,7 +303,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
 	if branch, ok := tail.(*ast.IfExpression); ok && pending != nil && len(prefix) == 0 && !outer.partial {
-		if c, handled := p.checkConditional(irFn, pending, branch, nil, nil, nil, locals, nil); handled {
+		if c, handled := p.checkConditional(irFn, pending, branch, nil, nil, reads(), nil); handled {
 			p.Functions[body.index].Conditional = c
 			return nil
 		}
@@ -294,19 +320,22 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			current = tail
 		}
 	}
-	if current == tail && tail != nil && pending != nil && !pending.Unsupported.Valid() {
+	if tail != nil && pending != nil {
+		original := tail
 		tail = (runtimeOperators{p, &irFn, templates}).expression(tail)
-		if direct == current {
+		if direct == original {
 			direct = tail
 		}
-		current = tail
+		if current == original {
+			current = tail
+		}
 	}
 	first := len(p.Calls)
 	beforeTail := len(p.Diagnostics)
-	walkParsedCallExpression(tail, func(site parsedCallSite) {
+	reads().walk(tail, func(site parsedCallSite) {
 		site.result = site.expr == tail
 		visit(site)
-	})
+	}, nil)
 	p.diagnoseFold(tail, templates)
 	if pending != nil && !pending.BareReturn {
 		pending.observe(p, irFn, current, recorded, true, templates)
@@ -366,7 +395,10 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 	case 0:
 		return 0, false
 	case 1:
-		return matches[0], true
+		// A rejected overload may have the same spelling as the sole survivor.
+		fn := p.Functions[matches[0]]
+		at := parsedFunctionOriginNode(declaration, p.SourceFiles)
+		return matches[0], !at.Valid() || !fn.Origin.Valid() || fn.Origin.Primary == at.Primary
 	default:
 		wantOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
 		if !wantOrigin.Valid() {
@@ -794,10 +826,6 @@ func walkParsedBlockCallSites(block *ast.Block, visit func(parsedCallSite)) {
 	}
 }
 
-func walkParsedArguments(args *ast.FunctionArguments, visit func(parsedCallSite)) {
-	visitArgumentExpressions(args, func(e ast.Expression) { walkParsedCallExpression(e, visit) })
-}
-
 func visitArgumentExpressions(args *ast.FunctionArguments, visit func(ast.Expression)) {
 	if args != nil {
 		if args.Args != nil {
@@ -827,42 +855,105 @@ func (p IndexedProgram) diagnosedChild(origin Origin) bool {
 }
 
 func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
+	bodyReads{}.walk(expr, visit, nil)
+}
+
+// Walk in postorder. Visit every operand even when a sibling failed, but
+// never try to lower a consumer with invalid inputs.
+func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferred *[]ast.Expression) bool {
 	if expr == nil {
-		return
+		return false
+	}
+	invalid := false
+	operand := r
+	operand.consumed = true
+	child := func(e ast.Expression) {
+		if operand.walk(e, visit, deferred) {
+			invalid = true
+		}
+	}
+	args := func(a *ast.FunctionArguments, operator bool) {
+		// Preserve legacy standalone argument diagnostics. If lowering is
+		// blocked by an invalid operand, check the other reads ourselves.
+		var names []ast.Expression
+		pending := &names
+		if operator {
+			// A synthesized call has no standalone argument diagnostic.
+			// Check its operands before attempting operator resolution.
+			pending = nil
+		}
+		visitArgumentExpressions(a, func(e ast.Expression) {
+			if operand.walk(e, visit, pending) {
+				invalid = true
+			}
+		})
+		if invalid {
+			for _, e := range names {
+				r.invalid(e, nil)
+			}
+			visitArgumentExpressions(a, func(e ast.Expression) { r.p.diagnoseFold(e, r.env) })
+		}
 	}
 	switch node := expr.(type) {
 	case *ast.FunctionCall:
-		walkParsedCallExpression(node.Function, visit)
-		walkParsedArguments(node.Arguments, visit)
+		if name := parsedBareName(node.Function); name != "" {
+			invalid = r.locals[name].failed || r.env[name].diagnosed
+		} else {
+			walkParsedCallExpression(node.Function, visit)
+		}
+		// runtimeOperators synthesizes a spanless head, not a written call.
+		head, _ := node.Function.(*ast.FunctionIdentifier)
+		args(node.Arguments, head != nil && head.Source == nil)
+		if invalid {
+			// Written type names do not depend on the argument values.
+			// Resolve them without recording or ranking the blocked call.
+			if _, d := r.p.overloadSelectorsForASTCall(r.scope, node, r.p.SourceFiles); d != nil {
+				r.p.Diagnostics = append(r.p.Diagnostics, *d)
+			}
+			return true
+		}
 		bracketed := node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0
-		visit(parsedCallSite{expr: node, bracketOverload: bracketed})
+		// Lexical facts belong to the expression being visited, regardless
+		// of the outer operation or whether it can execute.
+		site := parsedCallSite{expr: node, bracketOverload: bracketed}
+		if node.FunctionBlock == nil {
+			site.templates = r.env
+		}
+		return r.call(site, visit)
 	case *ast.TypeConstructorCall:
-		walkParsedArguments(node.Arguments, visit)
-		visit(parsedCallSite{expr: node, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0})
+		args(node.Arguments, false)
+		if invalid {
+			if _, d := r.p.overloadSelectorsForASTTypeConstructor(r.scope, node, r.p.SourceFiles); d != nil {
+				r.p.Diagnostics = append(r.p.Diagnostics, *d)
+			}
+			return true
+		}
+		return r.call(parsedCallSite{expr: node, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0}, visit)
 	case *ast.IndexedAccess:
-		walkParsedCallExpression(node.Object, visit)
-		walkParsedCallExpression(node.Index, visit)
+		child(node.Object)
+		child(node.Index)
 	case *ast.MemberAccess:
 		if object, ok := node.Object.(ast.Expression); ok {
-			walkParsedCallExpression(object, visit)
+			child(object)
 		}
 	case *ast.TupleLiteral:
 		for _, member := range node.Members {
 			if member != nil && member.Value != nil {
-				walkParsedCallExpression(member.Value, visit)
+				child(member.Value)
 			}
 		}
 	case *ast.AddSubExpression:
-		walkParsedCallExpression(node.Left, visit)
-		walkParsedCallExpression(node.Right, visit)
+		child(node.Left)
+		child(node.Right)
 	case *ast.MulDivExpression:
-		walkParsedCallExpression(node.Left, visit)
-		walkParsedCallExpression(node.Right, visit)
+		child(node.Left)
+		child(node.Right)
 	case *ast.UnaryExpression:
-		walkParsedCallExpression(node.Expression, visit)
+		child(node.Expression)
 	case *ast.ReturnExpression:
 		if node.Expression != nil {
-			walkParsedCallExpression(node.Expression, visit)
+			child(node.Expression)
 		}
 	}
+	return invalid || r.p != nil && r.invalid(expr, deferred)
 }

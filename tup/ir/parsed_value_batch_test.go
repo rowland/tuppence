@@ -12,7 +12,7 @@ shadow = fn(pick: any) _ { pick }
 last = fn() _ { pick }
 dangling = fn() _ { missing }
 `)
-	if len(report.Diagnostics) != 0 || len(p.Expressions) != 2 || len(p.Functions) != 4 {
+	if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_UNDEFINED_IDENTIFIER" || len(p.Expressions) != 2 || len(p.Functions) != 4 {
 		t.Fatal(p.Dump())
 	}
 	// Replay on a partial snapshot. A failed reference consumes a scope ID

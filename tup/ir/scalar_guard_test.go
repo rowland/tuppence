@@ -54,7 +54,7 @@ func TestScalarGuardUnsupported(t *testing.T) {
 		"if n<2{1}\n0", "if n<2{return}\n0", "if n<2{return 1} else {0}\n0",
 		"if n<2{return 1}", "if n<2{return 1}\nreturn 0", "if n<2{x=1\nreturn x}\n0",
 		"if n<2{return 1}\nx=1\nx", "if n<2{return 1}\nif n<3{return 2} else {3}\n0",
-		"if n<2{return 1}\nunknown", "if n<2||n != 3{return 1}\n0",
+		"if n<2||n != 3{return 1}\n0",
 		"if n<2{return 1}\n9223372036854775808",
 	} {
 		p := buildParsedSignatureTestProgram(t, conditionalTypes+`choose = fn(n: Int) Int {`+body+`}`)
