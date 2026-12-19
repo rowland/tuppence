@@ -153,11 +153,19 @@ concrete value conversion.
 
 ### Call matching priority
 
-Within one lookup location, applicable candidates are considered in this order:
+Scope takes precedence over overload priority. For an unqualified call, each
+lexical scope is a separate lookup location. Rank applicable overloads only
+within the same location, in this order:
 
 1. exact concrete matches;
 2. generic matches whose requirements can be satisfied;
 3. `any` matches.
+
+For example, suppose an inner scope declares `foo[a: Numeric] = fn(v: a) a { v }`
+and an outer scope declares concrete `foo` overloads for `Int` and `String`.
+For an argument of type `Int` satisfying `Numeric`, the inner generic wins.
+For an argument of type `String` that does not satisfy `Numeric`, the inner
+generic is inapplicable and lookup continues to the outer `String` overload.
 
 Fixed-arity and rest overloads may coexist. Within the same lookup location
 and priority tier, prefer an applicable fixed-arity overload over one that
@@ -183,9 +191,10 @@ do not supply a concrete contextual type.
 A variable whose concrete type is already known is an exact match only when its
 type equals the parameter type. It may use an existing suitable cast function as
 described above, but it does not become an exact match through that cast. A
-lower-priority candidate cannot displace an applicable higher-priority candidate;
-outer lookup locations are considered only when the current location has no
-applicable candidate.
+lower-priority candidate cannot displace an applicable higher-priority candidate
+in the same location. Ambiguity among the best candidates there is an error,
+not a reason to continue searching. See **Scope Resolution** for bindings that
+stop lookup even when a call is invalid.
 
 ### Tuple Types
 
@@ -449,8 +458,9 @@ Except for module initialization, all sequential statements are found within blo
       a * x^2 + b * x + c
     }
 
-Identifiers introduced within a block shadow any found within the surrounding scope, out to the module level,
-but go out of scope at the end of the block:
+An ordinary binding introduced within a block shadows the same name in enclosing
+scopes and goes out of scope at the end of the block. Function overloads follow
+the rules in **Scope Resolution**. For example:
 
     {
       a = 5
@@ -1491,6 +1501,25 @@ of `adjust` continues after the call, so its result is `1`.
 Unqualified names are looked up in the current lexical scope, then in
 enclosing scopes. An overloadable operator follows the same
 lookup rules as an unqualified call to its corresponding function name.
+
+Only function declarations can introduce overloads. Within a scope, functions
+with the same base name must have distinct selectors. A non-function binding
+cannot coexist with a function declaration of the same base name in that scope.
+
+For an unqualified call, first determine what the name denotes in the current
+scope. If absent, continue in the enclosing scope. If it denotes one or more
+function declarations, apply **Call matching priority** in that scope. Continue
+outward only if none applies. Argument types and generic substitutions may
+need to be determined together to decide applicability.
+
+Any other binding stops the search for that name. A parameter or value alias
+does not participate in overloading, even if its value is callable. The call
+must be valid for that binding; neither a non-callable value nor an argument
+mismatch permits fallback to an outer function. For example, a parameter
+`foo: fn(Int) Int` hides all outer `foo` overloads, including one taking
+`String`. A parameter `foo: Int` also hides them and cannot be called at all.
+
+By contrast, the following inner declaration supplies an applicable overload:
 
     foo = fn() String { "foo 1" }
     bar = fn() String {

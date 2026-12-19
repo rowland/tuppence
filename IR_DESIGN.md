@@ -949,13 +949,16 @@ Proposed resolution algorithm:
    availability. A known concrete argument matches an exact parameter when its
    type is already equal. It may also use an existing suitable cast function, but
    that cast is an inserted call rather than an exact match.
-3. Apply exact/concrete, generic-specialization, then `any` priority. An immutable
-   literal template is eligible for contextual storage-type instantiation in the
+3. Apply exact/concrete, generic-specialization, then `any` priority only within
+   the same lookup location. An applicable inner generic therefore wins over
+   an outer concrete overload. An immutable literal template is eligible for
+   contextual storage-type instantiation in the
    exact tier. If one non-generic candidate remains, try its type constructor over
    the admissible storage types in priority order. If multiple candidates remain,
    insert the applicable lexically resolved default construction described above,
-   and then consider existing cast functions. Proceed to an outer location only when
-   no candidate is applicable. Ambiguity in a preferred location is a diagnostic,
+   and then consider existing cast functions. An overload set permits fallback
+   only when no candidate is applicable. Parameters and value aliases stop lexical
+   lookup even if the call is invalid. Ambiguity in a preferred location is a diagnostic,
    not a reason to fall back.
 4. Select argument adaptations, type constructors, cast-function calls, and defaults
    only after choosing a viable candidate. The compiler may insert a call to an
