@@ -262,9 +262,13 @@ type Binding struct {
 }
 ```
 
-Every assignment creates a binding identity. The same-scope name environment is
-updated only after the right-hand side is resolved. Thus `x = x + 1` reads the old
-version. In an inner scope, the right-hand side can read an outer `x`, but the new
+Each accepted local assignment creates a binding identity. Check permission
+against the original declaration in this scope, independently of value type
+and initializer syntax. Only a `mut` declaration permits replacement. Resolve
+the right-hand side before installing a new binding, so `x = x + 1` reads the
+old version. Check the right-hand side for independent errors even when
+replacement is forbidden; keep the original binding available for later uses.
+In an inner scope, the right-hand side can read an outer `x`, but the new
 binding belongs to the inner scope. It never changes the parent's environment.
 
 An immutable binding that denotes a reusable literal uses a literal template,
@@ -1514,8 +1518,8 @@ Review these in small rounds rather than deciding the entire queue at once.
 | Runtime | Literal construction lowering and C ABI annotations | Ordinary constructor resolution is agreed; backend lowering and C ABI design remain. |
 | Later | Tag width, layout heuristics, split tags, SoA | Keep abstract; measure after a baseline implementation. |
 
-Documentation reconciliation after acceptance: add the exact `mut` scope/type
-rules and literal categories to the specification; formalize open unions and
+Documentation reconciliation after acceptance: reconcile literal categories
+with the specification; formalize open unions and
 overload ranking; clarify purity in examples that call printing from `fn`; keep
 logical/physical order and context-parameter notes aligned with chosen layouts.
 The existing AST README mentions traversal APIs not present in the current node

@@ -622,6 +622,16 @@ Named types, functions and values are always introduced through assignment.
     n = 5
     v = sqr(n)
 
+A local value binding is immutable by default. A second assignment to that
+name in the same scope is an error, whether the original or replacement
+value is a literal, a computed expression, or a function result. The rule is
+the same for integers, arrays, and other values.
+
+Write `mut` on the initial assignment to permit later assignments in that
+scope. Each replacement has the same type and its right-hand side sees the
+previous binding. An inner scope can shadow the name with its own binding;
+it does not inherit permission to reassign the outer one.
+
 ### Destructuring
 
 The left side of the `=` may contain multiple identifiers if the expression on the right side
