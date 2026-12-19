@@ -2,6 +2,31 @@ package main
 
 import "testing"
 
+func TestEmbeddedParameterComparisons(t *testing.T) {
+	checkEmbedded(t, `check = fn(x: Int, zero: Int) Int {if x==zero{return 1};0}
+order = fn(a: Int, b: Int) Int {if b<a&&a>b{return b};a}
+either = fn(a: Int, b: Int) Int {if a<b||b==a{1}else{0}}
+same = fn(x: Int) Int {if x==x{x}else{0}}
+main = fx() {
+ debug(check(6,6))
+ debug(check(6,5))
+ debug(order(7,-3))
+ debug(order(-5,2))
+ debug(either(2,2))
+ debug(either(3,2))
+ debug(same(42))
+}`, "1\n0\n-3\n-5\n1\n0\n42\n")
+}
+
+func TestEmbeddedParameterComparisonReplacement(t *testing.T) {
+	checkEmbedded(t, `lt? = fn(a: Int, b: Int) Bool { internal.gt?(a.0, b.0) }
+choose = fn(x: Int, y: Int) Int {if x<y||x<0{x}else{y}}
+main = fx() {
+ debug(choose(-3,-1))
+ debug(choose(-1,-2))
+}`, "-1\n-1\n")
+}
+
 func TestEmbeddedScalarGuard(t *testing.T) {
 	checkEmbedded(t, `check = fn(base: Int) Int {
     if base < 2 || base > 16 { return 1 }

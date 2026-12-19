@@ -7,6 +7,44 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
+func TestParameterComparisonSSA(t *testing.T) {
+	const src = `choose = fn(a: Int, b: Int) Int {if b<a||a==a{return a};b}
+main = fx() {debug(choose(1,2))}`
+	p, g := executableFixture(t, map[string]string{"app.tup": src})
+	prog, err := LowerExecutable(p, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range prog.Functions {
+		fn, _ := p.Functions.Find(f.ID)
+		c := fn.Conditional
+		if c == nil {
+			continue
+		}
+		entry := f.Blocks[0]
+		if len(f.Blocks) != 4 || entry.Branch.False.Target != f.Blocks[1].ID || entry.Branch.True.Target != f.Blocks[2].ID {
+			t.Fatal("missing short circuit")
+		}
+		a, b := entry.Parameters[0].ID, entry.Parameters[1].ID
+		for i, want := range [][]ir.SSAValueID{{b, a}, {a, a}} {
+			ins := f.Blocks[i].Instructions
+			if len(ins) != 2 || !slices.Equal(ins[0].Args, want) || ins[1].Callee != c.Truth.Predicate {
+				t.Fatal(ins)
+			}
+		}
+		// A consistent, same-width substitution still disagrees with the source.
+		c.Right.Uses[1].Name, c.Right.Uses[1].Parameter = "b", 2
+		if !p.Valid() {
+			t.Fatal("expected structurally valid substitution")
+		}
+		if got, err := LowerExecutable(p, g); err == nil || len(got.Functions) != 0 {
+			t.Fatal("lowered stale parameter reference")
+		}
+		return
+	}
+	t.Fatal("missing checked comparison")
+}
+
 func TestShortCircuitSSA(t *testing.T) {
 	for _, op := range []string{"||", "&&"} {
 		t.Run(op, func(t *testing.T) {

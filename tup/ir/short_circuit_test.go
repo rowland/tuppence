@@ -14,6 +14,8 @@ func TestShortCircuitEffects(t *testing.T) {
 		{"n < 1 || n > 2", []string{"n < 1"}},
 		{"n > 1 && n < 2", []string{"n < 2"}},
 		{"n < 1 || n < 2", []string{"n < 1", "n < 2"}},
+		{"n < 2 && n < n", []string{"n < 2", "n < n"}},
+		{"n > n || n < n", []string{"n < n"}},
 	} {
 		src := prefix + `choose = fn(n: Int) Int { if ` + tc.test + ` { n } else { missing() } }`
 		p, r := buildSelectiveFunctions(t, "lib", `Word: type(internal.I64)`, src)
@@ -33,7 +35,7 @@ func TestShortCircuitEffects(t *testing.T) {
 func TestShortCircuitRollback(t *testing.T) {
 	for _, test := range []string{
 		"n < 2 || n != 16", "n < 2 && n > 16", "n < 2 && n < 9223372036854775808",
-		"n < 2 || n < 3 || n < 4", "n < 2 || n < 3 && n < 4", "n < 2 && n < n",
+		"n < 2 || n < 3 || n < 4", "n < 2 || n < 3 && n < 4", "n < 2 && n < missing",
 	} {
 		p := buildParsedSignatureTestProgram(t, conditionalTypes+`choose = fn(n: Int) Int { if `+test+` { n } else { 0 } }`)
 		if !p.Valid() || len(p.Calls) != 0 || len(p.Functions) != 3 || p.Functions[2].Conditional != nil {

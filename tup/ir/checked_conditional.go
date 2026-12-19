@@ -97,7 +97,7 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 
 func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Expression) *BodyOperation {
 	cmp, ok := expr.(*ast.RelationalComparison)
-	if !ok || cmp == nil || nilBodyNode(cmp.Left) || !signedInteger(cmp.Right) {
+	if !ok || cmp == nil || nilBodyNode(cmp.Left) || nilBodyNode(cmp.Right) {
 		return nil
 	}
 	predicate := map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpEq: "eq?"}[cmp.Operator]
@@ -109,12 +109,24 @@ func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Express
 	if name == "" || pos < 0 || !p.checkedScalar(fn.Parameters[pos].Type) {
 		return nil
 	}
-	right, ok := p.parsedCallArgumentFromExpression(scope, fn.Origin, cmp.Right, fn.ID)
-	if !ok {
-		return nil
-	}
 	lhs := parsedFunctionOriginNode(cmp.Left, p.SourceFiles).Primary
 	rhs := parsedFunctionOriginNode(cmp.Right, p.SourceFiles).Primary
+	use := BodyUse{Origin: rhs}
+	var right CallArgument
+	if signedInteger(cmp.Right) {
+		right, ok = p.parsedCallArgumentFromExpression(scope, fn.Origin, cmp.Right, fn.ID)
+		if !ok {
+			return nil
+		}
+	} else {
+		use.Name = parsedCallArgumentValueName(cmp.Right)
+		index := namedParameterIndex(fn.Parameters, use.Name)
+		if index < 0 {
+			return nil
+		}
+		use.Parameter = index + 1
+		right.Type = fn.Parameters[index].Type
+	}
 	// RelationalComparison itself has no parser span.
 	at := Span{File: lhs.File, Start: lhs.Start, End: rhs.End}
 	call := CallExpr{ID: p.nextCallExprID(), Scope: scope, Name: predicate, Origin: Origin{Primary: at}, Arguments: []CallArgument{{Type: fn.Parameters[pos].Type}, right}}
@@ -122,7 +134,7 @@ func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Express
 		return nil
 	}
 	p.prepareCallLiterals(call)
-	return &BodyOperation{Origin: at, Call: call.ID, Uses: []BodyUse{{Name: name, Parameter: pos + 1, Origin: lhs}, {Origin: rhs}}}
+	return &BodyOperation{Origin: at, Call: call.ID, Uses: []BodyUse{{Name: name, Parameter: pos + 1, Origin: lhs}, use}}
 }
 
 func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *CheckedConditional, tail ast.Expression) bool {
@@ -200,7 +212,7 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 		}
 	}
 	op := *operation
-	if op.Name != "" || len(op.Uses) != 2 || op.Uses[0].Parameter == 0 || op.Uses[1].Parameter != 0 ||
+	if op.Name != "" || len(op.Uses) != 2 || op.Uses[0].Parameter == 0 ||
 		op.Origin.Start != op.Uses[0].Origin.Start || op.Origin.End != op.Uses[1].Origin.End ||
 		// The parameter must be separated from the if keyword.
 		uint64(c.Origin.Start)+3 > uint64(op.Origin.Start) || op.Uses[0].Origin.End >= op.Uses[1].Origin.Start {
@@ -228,7 +240,17 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 		return false
 	}
 	plan, ok := p.ResolveCallPlan(r.Call, target.ID)
-	if !ok || plan.Arguments[0].Adaptation != AdaptExact || plan.Arguments[1].Adaptation != AdaptLiteral || plan.Arguments[1].Storage != StorageI64 {
+	if !ok || plan.Arguments[0].Adaptation != AdaptExact {
+		return false
+	}
+	right := plan.Arguments[1]
+	if op.Uses[1].Parameter != 0 {
+		// Equal storage does not make a distinct nominal type an Int.
+		integer, visible := p.ResolveTypeName(scope, "Int")
+		if !visible || call.Arguments[0].Type != integer || call.Arguments[1].Type != integer || right.Adaptation != AdaptExact {
+			return false
+		}
+	} else if right.Adaptation != AdaptLiteral || right.Storage != StorageI64 {
 		return false
 	}
 	operation.Plan, operation.Result, operation.Effect = plan, target.Result, target.Effect

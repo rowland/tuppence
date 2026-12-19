@@ -587,6 +587,9 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [ ] Implement parser-backed conditional result typing and diagnostics with
       tests for same and different types, missing `else`, nonlocal exits, union
       members, and contextual types; do not invent casts to avoid a union.
+- [x] Execute `Int` parameter pairs in scalar guards and terminal `if`/`else`
+      comparisons (`<`, `>`, `==`), including swapped and repeated operands
+      in short-circuit pairs. See `TestEmbeddedParameterComparisons`.
 - [x] Execute terminal `if`/`else` with two checked Bool comparisons joined
       by `||` or `&&`. `TestShortCircuitSSA` checks the RHS bypass and
       `TestEmbeddedShortCircuit` checks both range boundaries natively.

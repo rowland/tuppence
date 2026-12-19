@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+choose = fn(x: Int, y: Int) Int {
+    if y<x || x==x { return y }
+    x
+}
+equal = fn(x: Int, y: Int) Int { if x==y { 1 } else { 0 } }

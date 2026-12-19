@@ -21,6 +21,10 @@ use the original environment, including the earlier `z`.
 [snapshot](snapshot/success/checked_conditional.txt) lists the comparison,
 true arm and false arm in that order, not as three eager operations. Compare
 [an effectful comparison in a pure function](output/error/checked_conditional_effect.txt).
+[Parameter comparisons](output/success/parameter_comparisons.txt) cover swapped and
+repeated `Int` operands in a guard and a terminal equality test. See the
+[checked calls](snapshot/success/parameter_comparisons.txt) and
+[rejected effectful guard](output/error/parameter_comparisons_effect.txt).
 For `>` and `==`, compare [selected predicates](output/success/terminal_predicates.txt)
 with [effectful equality](output/error/terminal_predicates.txt).
 For terminal `||` and `&&`, see [both comparisons](output/success/short_circuit.txt),
