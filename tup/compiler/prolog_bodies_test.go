@@ -245,19 +245,24 @@ func TestIntegerLocalVisibility(t *testing.T) {
 		}
 		p, report, err := g.Check()
 		calls := primaryCalls(p)
-		bad, good := strings.Index(src, "debug"), strings.LastIndex(src, "debug")
-		if strings.HasPrefix(body, "x =") {
-			bad, good = good, bad
-		}
+		bad := strings.Index(src, "debug")
+		good := []int{strings.LastIndex(src, "debug")}
 		code := "PARSED_CALL_ARGS_UNSUPPORTED"
-		if strings.Contains(body, "x = 17") {
-			bad, code = strings.Index(src, "x = 17"), "BODY_DUPLICATE_BINDING"
+		if strings.HasPrefix(body, "x =") {
+			// A rejected write cannot change either read of the first literal.
+			good = []int{bad, good[0]}
+			bad, code = strings.LastIndex(src, "x ="), "BODY_DUPLICATE_BINDING"
 		}
 		if err != nil || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != code || int(report.Diagnostics[0].Origin.Primary.Start) != bad {
 			t.Errorf("%s: %v %v", body, err, report.Formatted)
 		}
-		if len(calls) != 1 || int(calls[0].Origin.Primary.Start) != good || len(calls[0].Arguments) != 1 || calls[0].Arguments[0].IntegerLiteral == nil || calls[0].Arguments[0].IntegerLiteral.Text != "42" {
-			t.Errorf("%s: calls=%v", body, calls)
+		if len(calls) != len(good) {
+			t.Fatalf("%s: calls=%v", body, calls)
+		}
+		for i, call := range calls {
+			if int(call.Origin.Primary.Start) != good[i] || len(call.Arguments) != 1 || call.Arguments[0].IntegerLiteral == nil || call.Arguments[0].IntegerLiteral.Text != "42" {
+				t.Errorf("%s: calls=%v", body, calls)
+			}
 		}
 	}
 }

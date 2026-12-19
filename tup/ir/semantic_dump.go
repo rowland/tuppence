@@ -147,20 +147,29 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
-		if c := function.Conditional; c != nil {
+		for c := function.Conditional; c != nil; c = c.Next {
 			fmt.Fprintf(&out, "  checked_conditional owner=%d scope=%d at=%v truth=%d predicate=%d\n", c.Owner, c.Scope, c.Origin, c.Truth.Mode, c.Truth.Predicate)
 			if len(c.Prefix) > 0 {
 				fmt.Fprintf(&out, "    prefix=%d\n", len(c.Prefix))
 			}
 			ops := c.path(c.Condition).Operations
-			if c.GuardReturn.Valid() {
+			if c.Next != nil {
+				fmt.Fprintf(&out, "    guard_return=%v next=%v\n", c.GuardReturn, c.Next.Origin)
+			} else if c.GuardReturn.Valid() {
 				fmt.Fprintf(&out, "    guard_return=%v fallthrough=%v\n", c.GuardReturn, c.False.Origin)
 			}
 			if c.Right != nil {
 				fmt.Fprintf(&out, "    logical=%s\n", c.Logical)
 				ops = append(ops, *c.Right)
 			}
-			dumpBodyOperations(&out, append(ops, c.True, c.False))
+			ops = append(ops, c.True)
+			if c.Next == nil {
+				ops = append(ops, c.False)
+			}
+			dumpBodyOperations(&out, ops)
+			if c.Next != nil && c.Next.Origin.Start <= c.Origin.Start {
+				break // malformed or cyclic
+			}
 		}
 		if body := function.StraightLine; body != nil {
 			body.dump(&out)

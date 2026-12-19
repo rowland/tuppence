@@ -32,7 +32,7 @@ func (fn Function) arrayRoot(key uint32) *ArrayLocal {
 	return nil
 }
 
-func (b arrayBuilder) transferArray(def arrayBinding, root uint32, target TypeID, body *ast.BlockBody, index int) *Diagnostic {
+func (b arrayBuilder) transferArray(def localBinding, root uint32, target TypeID, body *ast.BlockBody, index int) *Diagnostic {
 	at := parsedFunctionOriginNode(def.assignment, b.p.SourceFiles)
 	if def.template != nil {
 		id, init, d := b.build(def.template, target)

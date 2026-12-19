@@ -10,37 +10,54 @@ type ArrayCallReturn struct {
 type pendingArrayReturn struct {
 	owner FunctionID
 	index int
+	// Diagnostic-only alternative for discarded scalar guard probes.
+	guardCallee FunctionID
+	site        Span
+}
+
+func (p *IndexedProgram) arrayCallMismatch(origin Origin) {
+	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "ARRAY_TYPE_MISMATCH", "array call does not match the function result type"))
 }
 
 // Publish known results immediately so later consumers can use them. Retry
 // only edges to pending signatures, never the expressions that produced them.
-func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending bool) {
+func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending FunctionID) {
+	if item.guardCallee.Valid() {
+		fn, ok := p.Functions.Find(item.guardCallee)
+		if ok && fn.ResultPending {
+			return fn.ID
+		}
+		if t, found := p.Types.Find(fn.Result); ok && found && t.Kind == TypeArray {
+			p.arrayCallMismatch(Origin{Primary: item.site})
+		}
+		return 0
+	}
 	call := p.Calls[item.index]
 	id, pending := p.resolvedArrayCall(call)
-	if pending {
-		return true
+	if pending.Valid() {
+		return pending
 	}
 	owner, _ := p.Functions.Find(item.owner)
 	if !id.Valid() {
 		if owner.DeclaredArrayUnion && len(p.FindCallCandidates(call)) == 1 {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "expected an array-valued call in the declared union"))
 		}
-		return false
+		return 0
 	}
 	typ, ok := p.Types.Find(id)
 	if owner.DeclaredArrayUnion {
 		if !p.acceptsArrayExit(owner, id) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "call result is outside the declared array union"))
-			return false
+			return 0
 		}
 	} else if p.isArrayUnion(id) {
 		if t, ok := p.Types.Find(owner.arrayTailType()); ok && t.Kind == TypeArray {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "not all call results match the declared array type"))
 		}
-		return false
+		return 0
 	}
 	if !ok || typ.Kind != TypeArray && !owner.DeclaredArrayUnion {
-		return false
+		return 0
 	}
 	for i := range p.Functions {
 		fn := &p.Functions[i]
@@ -53,20 +70,20 @@ func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending 
 			fn.Result = id
 			fn.ResultPending = false
 		} else if !p.sameArrayShape(fn.arrayTailType(), id) {
-			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "array call does not match the function result type"))
+			p.arrayCallMismatch(call.Origin)
 			break
 		}
 		fn.ArrayReturn = &ArrayCallReturn{Call: call.ID, Site: call.Origin.Primary}
 		break
 	}
-	return false
+	return 0
 }
 
 func (p *IndexedProgram) resolveArrayReturns(work []pendingArrayReturn) {
 	for len(work) > 0 {
 		remaining := work[:0]
 		for _, item := range work {
-			if p.checkArrayReturnCall(item) {
+			if p.checkArrayReturnCall(item).Valid() {
 				remaining = append(remaining, item)
 			}
 		}

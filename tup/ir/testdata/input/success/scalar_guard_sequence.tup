@@ -1,0 +1,15 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+sub = fn(a: Int, b: Int) Int { a }
+check = fn(x: Int) Int {
+    first = x - x
+    if x < 2 { return -1 }
+    second = sub(first, x)
+    if x == second && first < x { return second }
+    if first < 1 { return 1 }
+    first
+}

@@ -50,7 +50,7 @@ func (g scalarChecker) captureSource(e *ScalarSpecialization, prefix []ast.State
 	// not by the spelling used at the point of capture.
 	byName := map[string][]*ast.Assignment{}
 	for _, stmt := range prefix {
-		if a, n := guardAssignment(stmt); a != nil {
+		if a, n := singleAssignment(stmt); a != nil {
 			byName[n] = append(byName[n], a)
 		}
 	}
@@ -67,8 +67,9 @@ func (g scalarChecker) captureSource(e *ScalarSpecialization, prefix []ast.State
 			if site.Primary.Start >= limit {
 				break
 			}
-			if source != nil && (!item.Mutable || a.Mut) {
-				return scalarSlot{}, true
+			// Rejected writes do not create capture versions.
+			if source != nil && !canReassign(item.Mutable, a) {
+				continue
 			}
 			source = a
 			item = ScalarStatement{Name: name, Site: site, Mutable: a.Mut || item.Mutable}

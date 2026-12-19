@@ -1,6 +1,9 @@
 package ir
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestCheckedComputedChain(t *testing.T) {
 	p := buildParsedSignatureTestProgram(t, `Int = type(internal.I64)
@@ -105,8 +108,13 @@ run = `+effect+`(x: Int) Int {
 		}
 		b := p.Functions[1].StraightLine
 		if effect == "fn" {
-			if b != nil || len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "BODY_EFFECT" {
+			if b != nil || len(r.Diagnostics) != 3 {
 				t.Fatal(r.Formatted)
+			}
+			for i, d := range r.Diagnostics {
+				if d.Code != "BODY_EFFECT" || d.Origin.Primary != p.Calls[i].Origin.Primary {
+					t.Fatal(r.Formatted)
+				}
 			}
 			continue
 		}
@@ -134,10 +142,18 @@ emit = fx() Int { 1 }
 run = fn() ` + body
 		p, r := buildSelectiveFunctions(t, "lib", "", src)
 		b := p.Functions[2].StraightLine
-		if !p.Valid() || b != nil && len(b.Operations) != 0 || len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "BODY_EFFECT" {
-			t.Errorf("%s: %v", body, r.Formatted)
-		} else if s := r.Diagnostics[0].Origin.Primary; src[s.Start:s.End] != "emit()" {
-			t.Errorf("%s: wrong effect location: %v", body, r.Formatted)
+		want := []string{"emit()"}
+		// The rest call is selected even though its plan is not executable.
+		if strings.Contains(body, "log(") {
+			want = []string{"log(1, 2)", "emit()"}
+		}
+		if !p.Valid() || b != nil && len(b.Operations) != 0 || len(r.Diagnostics) != len(want) {
+			t.Fatalf("%s: %v", body, r.Formatted)
+		}
+		for j, d := range r.Diagnostics {
+			if s := d.Origin.Primary; d.Code != "BODY_EFFECT" || src[s.Start:s.End] != want[j] {
+				t.Errorf("%s: wrong effect location: %v", body, r.Formatted)
+			}
 		}
 	}
 }

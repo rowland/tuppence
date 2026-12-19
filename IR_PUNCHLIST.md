@@ -445,6 +445,15 @@ linked design/audit before choosing an answer.
       `BODY_EFFECT` (`fn` calling `fx`), `BODY_UNUSED_PURE_CALL` (statement,
       not terminal result) and `BODY_UNUSED_BINDING` (including an assigned
       effect result). Check immutable duplicates at the second definition.
+- [x] Check effects of uniquely resolved direct body calls even without an
+      executable operation. Ordinary bodies and discarded guard probes use
+      the selected declaration; creating a curry is not an invocation. See
+      `TestSelectedBodyEffects` and `TestEffectsWithoutExecutableOwner`.
+- [x] Check single-name local reassignment permission before installing a
+      replacement, independently of literal, operator or call syntax. Preserve
+      the previous binding after rejection. See `TestLocalReassignment`,
+      `TestRejectedWriteDiagnostics` and `error/local_reassignment.tup`.
+      This does not implement general mutable execution or tuple reassignment.
 - [x] Resolve direct call operands from immutable integer, float and string
       literals, individually or from a flat positional tuple. See
       `TestBodyLocalTemplate*` for `Graph.Check`, owner/definition/use spans,
@@ -587,6 +596,11 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [ ] Implement parser-backed conditional result typing and diagnostics with
       tests for same and different types, missing `else`, nonlocal exits, union
       members, and contextual types; do not invent casts to avoid a union.
+- [x] Execute consecutive scalar `Int` return guards with immutable call
+      bindings between them. Only a failed guard reaches the next bindings;
+      earlier definitions stay available through the final scalar result.
+      See `TestGuardSequenceNative`, `TestGuardSequenceEffects` and
+      `TestGuardSequenceSSA`. These probes return integers, not formatted strings.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.
       Reuse the computed values in either comparison, in the explicit return,
       and on fallthrough. See `TestComputedGuardSSA`, `TestComputedGuardReuse`

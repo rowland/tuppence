@@ -44,49 +44,49 @@ func (p IndexedProgram) arrayCallResult(child CallExpr) (TypeID, bool) {
 	return id, id.Valid()
 }
 
-// The second result indicates an unresolved signature worth revisiting,
+// The second result identifies an unresolved signature worth revisiting,
 // not an ambiguous, curried or otherwise unsupported expression.
-func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending bool) {
+func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending FunctionID) {
 	return p.resolvedCallResult(child, false)
 }
 
-func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending bool) {
+func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending FunctionID) {
 	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
-		return 0, false
+		return 0, 0
 	}
 	if child.Indirect != nil {
-		return child.Indirect.Result, false
+		return child.Indirect.Result, 0
 	}
 	candidates := p.FindCallCandidatesWithResolution(child)
 	if candidates.OverloadAmbiguity != nil || len(candidates.Functions) != 1 {
-		return 0, false
+		return 0, 0
 	}
 	fn, ok := p.Functions.Find(candidates.Functions[0])
 	if ok && fn.ResultPending {
-		return 0, true
+		return 0, fn.ID
 	}
 	if !ok || !fn.Result.Valid() {
-		return 0, false
+		return 0, 0
 	}
 	if fn.Generic {
 		result, found := p.genericArrayResult(child, fn, candidates)
 		if !found {
-			return 0, false
+			return 0, 0
 		}
-		return result, false
+		return result, 0
 	}
 	if scalar && p.straightLineSignature(fn) && p.checkedScalar(fn.Result) {
-		return fn.Result, false
+		return fn.Result, 0
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
-		return fn.Result, false
+		return fn.Result, 0
 	}
 	for _, arg := range child.Arguments {
 		if arg.Callback != nil || arg.Array != nil || arg.FromCall.Valid() {
-			return fn.Result, false
+			return fn.Result, 0
 		}
 	}
-	return 0, false
+	return 0, 0
 }
 
 func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgument, after uint32) bool {

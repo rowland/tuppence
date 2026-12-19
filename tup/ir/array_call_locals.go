@@ -5,74 +5,68 @@ import "github.com/rowland/tuppence/tup/ast"
 // Publish the new value only after walking its RHS with the old bindings.
 // A producer fixes the type of a new mutable series. A replacement must
 // match its root even when the replacement is never read.
-func (p *IndexedProgram) observeCallLocal(stmt ast.Statement, body *ast.BlockBody, index int, fn Function, scope ScopeID, locals arrayLocals, diagnostics []Diagnostic, computed templateEnvironment) bool {
-	bind, ok := stmt.(*ast.Assignment)
-	if !ok || fn.Generic {
-		return false
+func (p *IndexedProgram) installLocal(w localWrite, body *ast.BlockBody, index int, fn Function, scope ScopeID, locals localBindings, diagnostics []Diagnostic, computed templateEnvironment) {
+	bind, name, old := w.bind, w.name, w.old
+	// Permission is lexical even when value typing awaits specialization.
+	if fn.Generic {
+		locals.install(w, localBinding{mutable: bind.Mut || old.mutable})
+		return
 	}
-	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
-	if !ok || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
-		return false
-	}
-	name := lhs.Identifiers[0].Name
-	if name == "" || name == "_" || namedParameterIndex(fn.Parameters, name) >= 0 {
-		return false
-	}
-	old, seen := locals[name]
 	rhs := locals[parsedBareName(bind.Right)]
 	node, isCall := bind.Right.(*ast.FunctionCall)
-	if !isCall && !old.callDependent && !rhs.callDependent {
-		return false
-	}
 	at := parsedFunctionOriginNode(bind.Right, p.SourceFiles)
-	fail := func(code string) bool {
-		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, code, arrayBindingMessage(code)))
-		return true
+	deferred := w.deferred(rhs)
+	// A failed first definition still shadows outer names. A failed update
+	// leaves the previous version visible.
+	fail := func() {
+		if !w.seen {
+			locals[name] = localBinding{failed: true, mutable: bind.Mut}
+		}
 	}
-	if old.source != nil && !old.mutable {
-		return fail("ARRAY_IMMUTABLE")
-	}
-	if old.mutable && bind.Mut {
-		return fail("ARRAY_MUT_REDECLARED")
-	}
-	for _, d := range diagnostics {
-		if d.Severity == SeverityError {
-			locals[name] = arrayBinding{failed: true}
-			return true
+	if deferred {
+		for _, d := range diagnostics {
+			if d.Severity == SeverityError {
+				fail()
+				return
+			}
 		}
 	}
 	if !isCall {
-		def, code := locals.transition(bind, name, old, rhs, seen)
+		next, code := locals.transition(w, rhs)
 		if code != "" {
-			return fail(code)
+			if deferred {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, code, arrayBindingMessage(code)))
+			}
+			return
 		}
-		if def.mutable {
+		// Non-call-dependent constructions were checked at declaration time.
+		if deferred && next.mutable && next.source != nil {
 			builder := arrayBuilder{owner: fn, p: p, scope: scope, cache: arrayConstructors{}}
-			if d := builder.bindMutable(def, body, index); d != nil {
+			if d := builder.bindMutable(next, body, index); d != nil {
 				p.Diagnostics = append(p.Diagnostics, *d)
-				locals[name] = arrayBinding{failed: true}
+				fail()
+				return
 			}
 		}
-		return true
+		locals.install(w, next)
+		return
 	}
-	if seen && !old.mutable {
-		return false
-	}
-	// Share the initializer probe with scalar discovery. Only a direct,
-	// immutable operation in the complete prefix can introduce a typed local.
+	// Share the initializer probe with scalar discovery. A known scalar
+	// result remains useful for diagnostics even in an incomplete body.
 	result, ok := p.nestedCallArgument(scope, node, computed != nil)
 	if computed != nil && ok && result.FromCall.Valid() && p.checkedScalar(result.Type) {
 		computed[name] = localTemplate{owner: fn.ID, computed: result.Type}
 	}
 	typ, found := p.Types.Find(result.Type)
-	if !ok || !found || typ.Kind != TypeArray {
-		if old.mutable {
+	if !ok || !found || typ.Kind != TypeArray || w.seen && old.source == nil {
+		if old.source != nil {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "ARRAY_TYPE_MISMATCH", "expected a compatible array call result"))
-			return true
+		} else if !w.seen {
+			locals[name] = localBinding{mutable: bind.Mut}
 		}
-		return false
+		return
 	}
-	next := arrayBinding{source: node, mutable: bind.Mut || old.mutable, root: old.root, callDependent: true}
+	next := localBinding{source: node, mutable: bind.Mut || old.mutable, root: old.root, callDependent: true}
 	local := ArrayLocal{Type: result.Type, Producer: result.FromCall, CallSite: at.Primary}
 	if old.mutable {
 		local.MutableRoot = parsedFunctionOriginNode(old.root, p.SourceFiles).Primary.Start
@@ -80,7 +74,7 @@ func (p *IndexedProgram) observeCallLocal(stmt ast.Statement, body *ast.BlockBod
 		root := owner.arrayRoot(local.MutableRoot)
 		if root == nil || !p.sameArrayShape(root.Type, result.Type) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "ARRAY_TYPE_MISMATCH", "call result does not match the original array type"))
-			return true
+			return
 		}
 	} else if bind.Mut {
 		next.root = node
@@ -88,10 +82,9 @@ func (p *IndexedProgram) observeCallLocal(stmt ast.Statement, body *ast.BlockBod
 	}
 	p.bindArray(fn.ID, local)
 	locals[name] = next
-	return true
 }
 
-func (p *IndexedProgram) returnArrayCallLocal(fn Function, locals arrayLocals, expr ast.Expression) {
+func (p *IndexedProgram) returnArrayCallLocal(fn Function, locals localBindings, expr ast.Expression) {
 	binding := locals[parsedBareName(expr)]
 	if !binding.callDependent || binding.source == nil {
 		return
@@ -121,7 +114,7 @@ func (p IndexedProgram) validArrayProducer(owner Function, local ArrayLocal, sco
 
 // Suppress only the secondary unsupported-argument error from reading a
 // diagnosed producer. Other diagnostics from the call remain intact.
-func (l arrayLocals) failedCallArgument(args *ast.FunctionArguments) bool {
+func (l localBindings) failedCallArgument(args *ast.FunctionArguments) bool {
 	if len(l) == 0 || args == nil {
 		return false
 	}

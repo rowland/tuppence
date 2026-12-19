@@ -174,23 +174,27 @@ func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDe
 	return false
 }
 
-// Lower the ordered definitions once in the entry block. Guard successors
+// Lower the ordered definitions once in their reached block. Guard successors
 // can reference these SSA values without repeating their producers.
 func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperation) error {
-	b.definitions = make([]ir.SSAValueID, len(ops)+1)
-	for i, op := range ops {
+	if b.definitions == nil {
+		b.definitions = make([]ir.SSAValueID, 1, len(ops)+1)
+	}
+	for _, op := range ops {
+		var value ir.SSAValueID
 		var err error
 		switch {
 		case op.Integer != nil:
-			b.definitions[i+1], err = b.constant(*op.Integer, op.Origin)
+			value, err = b.constant(*op.Integer, op.Origin)
 		case op.Call.Valid():
-			b.definitions[i+1], err = l.call(b, op)
+			value, err = l.call(b, op)
 		default:
-			b.definitions[i+1] = b.reference(op.Uses[0])
+			value = b.reference(op.Uses[0])
 		}
 		if err != nil {
 			return err
 		}
+		b.definitions = append(b.definitions, value)
 	}
 	return nil
 }

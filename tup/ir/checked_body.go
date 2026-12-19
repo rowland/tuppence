@@ -183,9 +183,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			op.Uses = append(op.Uses, use)
 			return CallArgument{}, true
 		})
-		// Keep an unrecorded duplicate consumer pending only if every
-		// other operand is supported. Never publish it as a call.
-		if !ok || curry || !id.Valid() && !slices.ContainsFunc(op.Uses, b.duplicated) {
+		if !ok || curry || !id.Valid() {
 			// A failed argument tree leaves only the direct diagnostic site.
 			b.Operations = b.Operations[:start]
 			op.Uses = nil
@@ -199,41 +197,6 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 	if terminal {
 		b.Result = len(b.Operations)
 	}
-}
-
-func (b *CheckedBody) duplicated(use BodyUse) bool {
-	return use.Name != "" && use.Definition != 0 && slices.ContainsFunc(b.Operations[use.Definition:], func(op BodyOperation) bool {
-		return op.Name == use.Name
-	})
-}
-
-// Require a one-to-one match between unrecorded duplicate consumers and
-// argument errors. An independent error leaves every diagnostic intact.
-func (p *IndexedProgram) diagnoseDuplicate(fn Function, b *CheckedBody, duplicate *BodyOperation) {
-	consumers := make(map[Span]bool)
-	for _, op := range b.Operations {
-		if !op.Call.Valid() && op.Integer == nil && !op.Result.Valid() {
-			consumers[op.Origin] = false
-		}
-	}
-	matched := 0
-	for _, d := range p.Diagnostics {
-		span := d.Origin.Primary
-		if seen, ok := consumers[span]; ok && !seen && d.Code == "PARSED_CALL_ARGS_UNSUPPORTED" {
-			consumers[span] = true
-			matched++
-		} else if d.Severity == SeverityError && fn.Origin.Primary.contains(span) {
-			return
-		}
-	}
-	if matched != len(consumers) {
-		return
-	}
-	p.Diagnostics = slices.DeleteFunc(p.Diagnostics, func(d Diagnostic) bool {
-		return consumers[d.Origin.Primary] && d.Code == "PARSED_CALL_ARGS_UNSUPPORTED"
-	})
-	at := Origin{Primary: duplicate.Definition}
-	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", fmt.Sprintf("duplicate local binding %q", duplicate.Name)))
 }
 
 // The new scalar body subset is limited to I64-backed nominal types.
@@ -265,33 +228,23 @@ func (p IndexedProgram) checkedTarget(r CallCandidateResult) (Function, bool) {
 	return f, ok && p.straightLineSignature(f) && !f.ResultPending
 }
 
-func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected map[ExprID]CallCandidateResult) {
-	for i, b := range pending {
+func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {
+	for i, sites := range pending {
 		fn := &p.Functions[i]
+		p.checkSelectedEffects(*fn, p.Calls[sites.first:sites.end], selected, 0)
+		b := sites.body
 		if b == nil || !p.straightLineSignature(*fn) {
 			continue
 		}
-		var duplicate *BodyOperation
-		// Keep the first failed plan for publication, but still check effects
-		// of subsequent selected scalar calls in the observed body.
-		observedFailure := b.Unsupported
+		// Effects have already been checked for every selected call.
 		attempted := b.isEntry()
 		for j := range b.Operations {
 			op := &b.Operations[j]
-			if duplicate == nil && op.Name != "" && b.definition(op.Name) != j+1 {
-				duplicate = op
-			}
 			if !op.Call.Valid() {
 				continue
 			}
 			r, found := selected[op.Call]
 			f, eligible := p.checkedTarget(r)
-			if b.UnsupportedCall.Valid() {
-				if op.Origin != observedFailure && eligible && p.checkedScalar(f.Result) {
-					op.Effect = f.Effect
-				}
-				continue
-			}
 			// An unresolved direct call is a failed attempt. A selected
 			// array, rest or generic target belongs to another analysis.
 			attempted = attempted || !found || eligible
@@ -304,13 +257,8 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 				plan, ok = p.ResolveCallPlan(r.Call, f.ID)
 			}
 			if ok && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
-				// A selected call still has its effect when the result is wrong.
 				// Keep non-scalar conversions on their existing analysis path.
-				if !f.Result.Valid() {
-					op.Effect = f.Effect
-				}
 				if p.checkedScalar(fn.Result) && p.checkedScalar(f.Result) {
-					op.Effect = f.Effect
 					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_RESULT_MISMATCH", "returned call does not match the declared result type"))
 				}
 				ok = false
@@ -318,19 +266,10 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			if !ok {
 				b.Unsupported = op.Origin
 				b.UnsupportedCall = op.Call
-				continue
+				break
 			}
 			plan.detachBodySources()
 			op.Plan, op.Result, op.Effect = plan, f.Result, f.Effect
-		}
-		if !b.Unsupported.Valid() && duplicate != nil {
-			p.diagnoseDuplicate(*fn, b, duplicate)
-			continue
-		}
-		// Selected effects are known even if the result cannot be returned.
-		// Only absence of a use requires a complete, validated body.
-		if d := b.effectError(fn.Effect); d != nil {
-			p.Diagnostics = append(p.Diagnostics, *d)
 		}
 		if !b.Unsupported.Valid() && b.Result != 0 && fn.ResultPending {
 			op := &b.Operations[b.Result-1]
@@ -434,10 +373,17 @@ func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
 
 func (b *CheckedBody) effectError(caller EffectKind) *Diagnostic {
 	for _, op := range b.Operations {
-		if caller == EffectPure && op.Effect == Effectful {
-			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_EFFECT", "a pure function cannot call an effectful function")
-			return &d
+		if d := bodyEffectError(caller, op.Effect, op.Origin); d != nil {
+			return d
 		}
+	}
+	return nil
+}
+
+func bodyEffectError(caller, target EffectKind, at Span) *Diagnostic {
+	if caller == EffectPure && target == Effectful {
+		d := parsedCallDiagnostic(Origin{Primary: at}, "BODY_EFFECT", "a pure function cannot call an effectful function")
+		return &d
 	}
 	return nil
 }

@@ -13,7 +13,7 @@ type ScalarStatement struct {
 
 func scalarStatements(stmts []ast.Statement) bool {
 	for _, stmt := range stmts {
-		if bind, _ := guardAssignment(stmt); bind != nil && !bind.Mut {
+		if bind, _ := singleAssignment(stmt); bind != nil && !bind.Mut {
 			continue
 		}
 		path, ret := arrayGuardReturn(stmt)

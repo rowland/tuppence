@@ -1,0 +1,23 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+# => internal.eq?(a: I64, b: I64) -> BOOL
+sub = fn(a: Int, b: Int) Int { a }
+check = fn(x: Int) Int {
+    first = x - x
+    # => sub(Int, Int) -> Int
+    if x < 2 { return -1 }
+    # => lt?(Int, literal) -> Bool
+    second = sub(first, x)
+    # => sub(Int, Int) -> Int
+    if x == second && first < x { return second }
+    # => eq?(Int, Int) -> Bool
+    # => lt?(Int, Int) -> Bool
+    if first < 1 { return 1 }
+    # => lt?(Int, literal) -> Bool
+    first
+}

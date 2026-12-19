@@ -34,6 +34,10 @@ For a no-else guard, compare the [explicit return and normal result](snapshot/su
 with [both comparison effects on a rejected body](output/error/scalar_guard.txt).
 For computed locals before a guard, follow the [ordered prefix and definition links](snapshot/success/scalar_guard_prefix.txt)
 through the comparisons and returns, or see [an unused binding](output/error/scalar_guard_prefix.txt).
+For consecutive guards, compare [definitions across guards](snapshot/success/scalar_guard_sequence.txt)
+with [a rejected sequence](output/error/scalar_guard_sequence.txt).
+[A rejected write](output/error/local_reassignment.txt) leaves the original
+array visible to the scalar return check.
 
 
 [Checked straight-line body](output/success/checked_body.txt): compare the

@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"maps"
 	"reflect"
 	"slices"
 
@@ -24,8 +25,8 @@ type CheckedConditional struct {
 	Owner  FunctionID
 	Scope  ScopeID
 	Origin Span
-	// Prefix runs once before a guard. Definition links in all paths
-	// are one-based positions in this ordered list of immutable calls.
+	// Prefix contains only calls since the previous guard. Definition links
+	// index the concatenated prefixes from the first guard, starting at one.
 	Prefix      []BodyOperation
 	Condition   BodyOperation
 	Logical     string
@@ -33,26 +34,218 @@ type CheckedConditional struct {
 	Truth       TruthPlan
 	True, False BodyOperation
 	// For a guard, Origin covers only the if. True supplies the explicit
-	// return; False is the function's normal result outside that if.
+	// return. On failure continue at Next, or return False at the last guard.
 	GuardReturn Span
+	Next        *CheckedConditional
 }
 
-func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression) *CheckedConditional {
-	if n == nil || len(n.Conditions) != 1 || !p.checkedScalar(fn.Result) {
-		return nil
+// Classify syntax only. Non-scalar guards still belong to the ordinary
+// collector (in particular its array-return checks).
+func scalarGuardSyntax(n *ast.IfExpression) bool {
+	if n == nil || len(n.Conditions) != 1 || nilBodyNode(n.Conditions[0]) {
+		return false
 	}
+	switch n.Conditions[0].(type) {
+	case *ast.RelationalComparison, *ast.LogicalOrExpression, *ast.LogicalAndExpression:
+		return true
+	}
+	return false
+}
+
+// Decide ownership before collecting any guard calls. Once checking starts,
+// rejection discards the executable plan, not the lexical facts needed by
+// later diagnostics. Only a shape outside this traversal returns handled=false.
+func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression, rest []ast.Statement, env templateEnvironment, locals localBindings, returns *[]pendingArrayReturn) (*CheckedConditional, bool) {
+	if !scalarGuardSyntax(n) || !p.checkedScalar(fn.Result) {
+		return nil, false
+	}
+	if len(rest) > 0 {
+		// A trailing assignment is not a scalar fallthrough guard.
+		if _, ok := rest[len(rest)-1].(*ast.IfExpression); !ok {
+			return nil, false
+		}
+		for _, stmt := range rest {
+			if branch, guard := stmt.(*ast.IfExpression); guard {
+				if !scalarGuardSyntax(branch) {
+					return nil, false
+				}
+				continue
+			}
+			name, rhs := immutableBinding(stmt)
+			if name == nil || nilBodyNode(rhs) || env == nil {
+				return nil, false
+			}
+			switch call := rhs.(type) {
+			case *ast.FunctionCall:
+				if call.FunctionBlock != nil {
+					return nil, false
+				}
+			case *ast.AddSubExpression, *ast.MulDivExpression:
+			default:
+				// Integer templates participate in diagnosis, never execution.
+				if !signedInteger(rhs) {
+					return nil, false
+				}
+			}
+		}
+		env = maps.Clone(env)
+		locals = maps.Clone(locals)
+	}
+	before := len(p.Diagnostics)
+	trial := p.guardProbe()
+	b := CheckedBody{Scope: pending.Scope, Operations: slices.Clone(pending.Operations)}
+	for i := range b.Operations {
+		op := &b.Operations[i]
+		if !trial.resolveBodyCall(op) {
+			return nil, false
+		}
+		op.Plan.detachBodySources()
+	}
+	// The public prefix is diagnosed by the ordinary call pass. An invalid
+	// prefix still prevents publication of the private suffix.
+	supported := !p.diagnosedChild(fn.Origin) && b.effectError(fn.Effect) == nil
+	root := &CheckedConditional{}
+	fn.Conditional = root
+	start := 0
+	after := fn.Origin.Primary.Start
+	for c := root; ; c = c.Next {
+		c.Owner, c.Scope, c.Prefix = fn.ID, b.Scope, b.Operations
+		if len(rest) > 0 {
+			c.Next = &CheckedConditional{}
+		}
+		if !trial.checkBranch(fn, c, n, tail, start, after) {
+			supported = false
+		}
+		if _, ret := arrayGuardReturn(n); trial.rejectArrayGuardResult(ret, locals) {
+			supported = false
+		}
+		c.Prefix = slices.Clip(b.Operations[start:])
+		start = len(b.Operations)
+		after = c.Origin.End
+		if c.Next == nil {
+			break
+		}
+		for len(rest) > 0 {
+			stmt := rest[0]
+			rest = rest[1:]
+			if guard, ok := stmt.(*ast.IfExpression); ok {
+				n = guard
+				break
+			}
+			if !trial.guardBinding(fn, &b, stmt, env, locals) {
+				supported = false
+			}
+		}
+	}
+	if !supported && tail != nil {
+		trial.diagnoseGuardTail(fn, b.Scope, tail, env, locals, returns)
+	}
+	if supported && len(trial.Diagnostics) == before {
+		if d := root.unusedError(); d != nil {
+			trial.Diagnostics = append(trial.Diagnostics, *d)
+		}
+	}
+	if !supported || len(trial.Diagnostics) != before {
+		p.Diagnostics = append(p.Diagnostics, trial.Diagnostics[before:]...)
+		return nil, true
+	}
+	p.publishProbe(trial)
+	return root, true
+}
+
+func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.Expression, env templateEnvironment, locals localBindings, returns *[]pendingArrayReturn) {
+	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
+		tail = ret.Expression
+	}
+	first := len(p.Calls)
+	reads := make(map[ExprID]bool)
+	walkParsedCallExpression(tail, func(site parsedCallSite) {
+		site.result = site.expr == tail
+		site.templates, site.computedReads, site.locals = env, reads, locals
+		p.recordParsedCallSiteExpression(scope, site, fn.Origin, fn.ID, false)
+	})
+	p.diagnoseFold(tail, env)
+	if !p.checkFinalArrayCall(fn, scope, tail, first, returns, true) {
+		p.returnArrayCallLocal(fn, locals, tail)
+	}
+	// The probe is discarded. Resolve only new sites, not the prefix or guards.
+	p.diagnoseCallSuffix(fn, first, reads)
+}
+
+// Keep the complete call table available for FromCall lookups. Only the new
+// sites need diagnostics; the enclosing trial decides whether to publish them.
+func (p *IndexedProgram) diagnoseCallSuffix(fn Function, first int, reads map[ExprID]bool) {
+	if first != len(p.Calls) {
+		before := len(p.Diagnostics)
+		selected, _ := p.appendCallDiagnostics(p.Calls[first:], reads)
+		p.checkSelectedEffects(fn, p.Calls[first:], selected, before)
+	}
+}
+
+func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, stmt ast.Statement, env templateEnvironment, locals localBindings) bool {
+	name, rhs := immutableBinding(stmt)
+	first, before := len(p.Calls), len(p.Diagnostics)
+	reads := make(map[ExprID]bool)
+	expr := (runtimeOperators{p, &fn, env}).expression(rhs)
+	var id ExprID
+	walkParsedCallExpression(expr, func(site parsedCallSite) {
+		if site.expr == expr {
+			site.recorded = &id
+		}
+		site.templates, site.computedReads, site.locals = env, reads, locals
+		p.recordParsedCallSiteExpression(b.Scope, site, fn.Origin, fn.ID, false)
+	})
+	// The RHS sees only prior definitions. Observe into a private suffix so
+	// even a partially observed initializer cannot change the valid prefix.
+	candidate := *b
+	bind := *stmt.(*ast.Assignment)
+	bind.Right = expr
+	write := locals.planWrite(&bind, fn)
+	// As in ordinary bodies, retain the selected producer's type before
+	// reporting call diagnostics. A forbidden effect does not make its
+	// result type unknown to subsequent consumers in this private trial.
+	defer p.diagnoseCallSuffix(fn, first, reads)
+	if p.rejectWrite(write, env) {
+		return false
+	}
+	fresh := write.name != "" && !write.seen
+	if id.Valid() {
+		candidate.observe(p, fn, &bind, id, false, env)
+	} else if !fresh {
+		p.diagnoseFold(expr, env)
+	}
+	n := len(b.Operations)
+	if fresh && !candidate.Unsupported.Valid() && len(candidate.Operations) == n+1 && p.resolveBodyCall(&candidate.Operations[n]) {
+		op := &candidate.Operations[n]
+		op.Plan.detachBodySources()
+		b.Operations = candidate.Operations
+		locals[name.Name] = localBinding{}
+		env[name.Name] = localTemplate{owner: fn.ID, computed: op.Result}
+		return true
+	}
+	if fresh {
+		if _, call := expr.(*ast.FunctionCall); call {
+			// Use the recorded producer, never replay the private prefix.
+			env[name.Name] = localTemplate{diagnosed: len(p.Diagnostics) > before}
+		} else {
+			// Diagnose the RHS once against the old bindings and retain its
+			// template for later diagnostics, not executable operations.
+			env.after(p, &bind, fn)
+		}
+		p.installLocal(write, nil, 0, fn, b.Scope, locals, p.Diagnostics[before:], env)
+	}
+	return false
+}
+
+func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.IfExpression, tail ast.Expression, start int, after uint32) bool {
 	if tail != nil {
 		if n.HasElse || len(n.Blocks) != 1 {
-			return nil
+			return false
 		}
 	} else if !n.HasElse || len(n.Blocks) != 2 {
-		return nil
+		return false
 	}
-	if nilBodyNode(n.Conditions[0]) {
-		return nil
-	}
-	scope := pending.Scope
-	c := &CheckedConditional{Owner: fn.ID, Scope: scope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
+	c.Origin = parsedFunctionOriginNode(n, p.SourceFiles).Primary
 	var operands []ast.Expression
 	switch v := n.Conditions[0].(type) {
 	case *ast.LogicalOrExpression:
@@ -62,34 +255,21 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 	case *ast.RelationalComparison:
 		operands = []ast.Expression{v}
 	default:
-		return nil
+		return false
 	}
 	if c.Logical != "" && len(operands) != 2 {
-		return nil
+		return false
 	}
-	fn.Conditional = c
-	for _, op := range pending.Operations {
-		if !p.resolveBodyCall(&op) {
-			return nil
-		}
-		op.Plan.detachBodySources()
-		c.Prefix = append(c.Prefix, op)
+	if !p.validGuardPrefix(fn, c, start, after) {
+		return false
 	}
-	if !p.validGuardPrefix(fn, c) {
-		return nil
-	}
-	trial := p.constructorProbe()
+
 	valid := true
 	for i, expr := range operands {
-		op := trial.comparison(fn, c, expr)
-		if op == nil || !trial.resolveCondition(fn, c, op) {
-			valid = false
-			continue
-		}
-		// A sibling or arm that fails to lower must not hide a known effect.
-		b := CheckedBody{Operations: []BodyOperation{*op}}
-		if d := b.effectError(fn.Effect); d != nil {
-			p.Diagnostics = append(p.Diagnostics, *d)
+		first := len(p.Calls)
+		op := p.comparison(fn, c, expr)
+		p.diagnoseCallSuffix(fn, first, nil)
+		if op == nil || !p.resolveCondition(fn, c, op) {
 			valid = false
 			continue
 		}
@@ -100,17 +280,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 			c.Right = op
 		}
 	}
-	// On failure, the normal checked-body pass still diagnoses selected
-	// prefix effects. Nothing from the comparison probe is published.
-	if !valid || c.effectError(fn) != nil || !trial.conditionalArms(fn, n, c, tail) {
-		return nil
-	}
-	if d := c.unusedError(); d != nil {
-		p.Diagnostics = append(p.Diagnostics, *d)
-		return nil
-	}
-	p.publishProbe(trial)
-	return c
+	return valid && p.conditionalArms(fn, n, c, tail)
 }
 
 func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast.Expression) *BodyOperation {
@@ -161,22 +331,26 @@ func (c *CheckedConditional) path(ops ...BodyOperation) CheckedBody {
 	return CheckedBody{Scope: c.Scope, Operations: append(slices.Clip(c.Prefix), ops...)}
 }
 
-func (p IndexedProgram) validGuardPrefix(fn Function, c *CheckedConditional) bool {
-	if len(c.Prefix) == 0 {
+func (p IndexedProgram) validGuardPrefix(fn Function, c *CheckedConditional, start int, after uint32) bool {
+	// Strictly increasing source spans also rule out cycles in Next.
+	if c.Origin.Start <= after {
+		return false
+	}
+	if len(c.Prefix) == start {
 		return true
 	}
 	integer, ok := p.ResolveTypeName(c.Scope, "Int")
 	if !ok || integer != fn.Result {
 		return false
 	}
-	for _, op := range c.Prefix {
+	for _, op := range c.Prefix[start:] {
 		if !op.Call.Valid() || op.Name == "" || op.Result != integer ||
-			op.Definition.Start <= fn.Origin.Primary.Start || op.Definition.End >= op.Origin.Start || op.Origin.End >= c.Origin.Start {
+			op.Definition.Start <= after || op.Definition.End >= op.Origin.Start || op.Origin.End >= c.Origin.Start {
 			return false
 		}
 	}
 	b := c.path()
-	return p.validBodyOperations(fn, &b, fn.Origin.Primary)
+	return p.validBodySuffix(fn, &b, fn.Origin.Primary, start)
 }
 
 func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *CheckedConditional, tail ast.Expression) bool {
@@ -199,6 +373,9 @@ func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *Ch
 		values[0] = ret.Expression
 	}
 	for j, arm := range []*BodyOperation{&c.True, &c.False} {
+		if j == 1 && c.Next != nil {
+			break
+		}
 		expr := values[j]
 		if nilBodyNode(expr) || !signedInteger(expr) && parsedCallArgumentValueName(expr) == "" {
 			return false
@@ -213,14 +390,15 @@ func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *Ch
 	return p.validConditionalArms(fn, c)
 }
 
-func (c CheckedConditional) unusedError() *Diagnostic {
-	if len(c.Prefix) == 0 {
-		return nil
-	}
-	b := c.path()
-	consumers := []BodyOperation{c.Condition, c.True, c.False}
-	if c.Right != nil {
-		consumers = append(consumers, *c.Right)
+func (c *CheckedConditional) unusedError() *Diagnostic {
+	var b CheckedBody
+	var consumers []BodyOperation
+	for ; c != nil; c = c.Next {
+		b.Operations = append(b.Operations, c.Prefix...)
+		consumers = append(consumers, c.Condition, c.True, c.False)
+		if c.Right != nil {
+			consumers = append(consumers, *c.Right)
+		}
 	}
 	return b.unusedError(consumers...)
 }
@@ -234,23 +412,38 @@ func (c CheckedConditional) effectError(fn Function) *Diagnostic {
 }
 
 func (p IndexedProgram) validConditional(fn Function) bool {
-	c := *fn.Conditional
-	if !p.validGuardPrefix(fn, &c) {
-		return false
-	}
-	for _, op := range c.Prefix {
-		if !p.validBodyCall(op) {
+	var defs []BodyOperation
+	after := fn.Origin.Primary.Start
+	for node := fn.Conditional; node != nil; node = node.Next {
+		if node != fn.Conditional && !node.GuardReturn.Valid() {
+			return false
+		}
+		c := *node
+		start := len(defs)
+		defs = append(defs, c.Prefix...)
+		c.Prefix = defs
+		if c.Owner != fn.ID || !p.validGuardPrefix(fn, &c, start, after) {
+			return false
+		}
+		after = c.Origin.End
+		for _, op := range node.Prefix {
+			if !p.validBodyCall(op) {
+				return false
+			}
+		}
+		if c.Right != nil {
+			right := *c.Right
+			if !p.resolveCondition(fn, &c, &right) || !reflect.DeepEqual(right, *c.Right) {
+				return false
+			}
+		}
+		if !p.resolveCondition(fn, &c, &c.Condition) || node.effectError(fn) != nil ||
+			!p.validConditionalArms(fn, &c) || c.Truth != node.Truth ||
+			!reflect.DeepEqual(c.Condition, node.Condition) {
 			return false
 		}
 	}
-	if c.Right != nil {
-		right := *c.Right
-		if !p.resolveCondition(fn, &c, &right) || !reflect.DeepEqual(right, *c.Right) {
-			return false
-		}
-	}
-	return p.resolveCondition(fn, &c, &c.Condition) && c.effectError(fn) == nil && p.validConditionalArms(fn, &c) && c.unusedError() == nil &&
-		c.Truth == fn.Conditional.Truth && reflect.DeepEqual(c.Condition, fn.Conditional.Condition)
+	return fn.Conditional.unusedError() == nil
 }
 
 // Rebuild the call and truth plans from the structural links alone.
@@ -340,16 +533,19 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 		}
 		if !ok || integer != fn.Result || !c.Origin.contains(ret) || end >= ret.Start ||
 			minStart > uint64(c.True.Origin.Start) || ret.End != c.True.Origin.End ||
-			ret.End >= c.Origin.End || c.Origin.End >= c.False.Origin.Start || c.False.Origin.End >= fn.Origin.Primary.End {
+			ret.End >= c.Origin.End || c.Next == nil && (c.Origin.End >= c.False.Origin.Start || c.False.Origin.End >= fn.Origin.Primary.End) {
 			return false
 		}
 		owners = [2]Span{ret, fn.Origin.Primary}
-	} else if len(c.Prefix) != 0 || end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
+	} else if c.Next != nil || len(c.Prefix) != 0 || end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
 		c.False.Origin.End >= c.Origin.End {
 		// Even without trivia the arms are separated by "}else{".
 		return false
 	}
 	for i, arm := range []BodyOperation{c.True, c.False} {
+		if i == 1 && c.Next != nil {
+			return reflect.DeepEqual(arm, BodyOperation{})
+		}
 		b := c.path(arm)
 		b.Result = len(b.Operations)
 		if arm.Call != 0 || !p.validBodySuffix(fn, &b, owners[i], len(c.Prefix)) {

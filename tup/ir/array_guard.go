@@ -22,7 +22,16 @@ type ArrayGuard struct {
 	Parameter string
 }
 
-func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Statement, locals arrayLocals, visit func(parsedCallSite)) bool {
+func (p *IndexedProgram) rejectArrayGuardResult(ret *ast.ReturnExpression, locals localBindings) bool {
+	if ret == nil || locals.source(ret.Expression) == nil {
+		return false
+	}
+	at := parsedFunctionOriginNode(ret.Expression, p.SourceFiles)
+	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "ARRAY_TYPE_MISMATCH", "array guard does not match the function result type"))
+	return true
+}
+
+func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Statement, locals localBindings, visit func(parsedCallSite)) bool {
 	path, ret := arrayGuardReturn(stmt)
 	if ret == nil {
 		return false
@@ -33,12 +42,7 @@ func (p *IndexedProgram) collectArrayGuard(body parsedCallBody, stmt ast.Stateme
 		return false
 	}
 	if target.Kind != TypeArray && !fn.DeclaredArrayUnion {
-		if target.Kind != TypeUnion && target.Kind != TypeAny && locals.source(ret.Expression) != nil {
-			at := parsedFunctionOriginNode(ret.Expression, p.SourceFiles)
-			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "ARRAY_TYPE_MISMATCH", "array guard does not match the function result type"))
-			return true
-		}
-		return false
+		return target.Kind != TypeUnion && target.Kind != TypeAny && p.rejectArrayGuardResult(ret, locals)
 	}
 	n := path[0]
 	// A bare return has no operand span. Anchor it to the enclosing guard.

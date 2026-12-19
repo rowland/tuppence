@@ -45,28 +45,16 @@ func (p *IndexedProgram) materializeGuardLocal(body parsedCallBody, source ast.E
 	return true
 }
 
-func guardAssignment(stmt ast.Statement) (*ast.Assignment, string) {
-	bind, ok := stmt.(*ast.Assignment)
-	if !ok {
-		return nil, ""
-	}
-	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
-	if !ok || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil || lhs.Identifiers[0].Name == "_" {
-		return nil, ""
-	}
-	return bind, lhs.Identifiers[0].Name
-}
-
 // Read each RHS before publishing its name. A new block may shadow a
 // surrounding name, but may not rebind an immutable name in this block.
-func (p *IndexedProgram) guardBindings(body parsedCallBody, block *ast.BlockBody, locals arrayLocals, visit func(parsedCallSite), stage *ArrayGuardBlock, pending *[]ast.Expression) bool {
+func (p *IndexedProgram) guardBindings(body parsedCallBody, block *ast.BlockBody, locals localBindings, visit func(parsedCallSite), stage *ArrayGuardBlock, pending *[]ast.Expression) bool {
 	seen := map[string]bool{}
 	fail := func(node ast.Node, code, msg string) bool {
 		p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(parsedFunctionOriginNode(node, p.SourceFiles), code, msg))
 		return false
 	}
 	for _, stmt := range block.Statements {
-		bind, name := guardAssignment(stmt)
+		bind, name := singleAssignment(stmt)
 		if bind == nil || bind.Mut {
 			return fail(stmt, "ARRAY_GUARD_UNSUPPORTED", "expected one immutable array binding before the guarded return")
 		}
@@ -90,7 +78,7 @@ func (p *IndexedProgram) guardBindings(body parsedCallBody, block *ast.BlockBody
 				return fail(node, "ARRAY_TYPE_MISMATCH", "guard binding requires an array result")
 			}
 			p.bindArray(p.Functions[body.index].ID, ArrayLocal{Type: result.Type, Producer: result.FromCall, CallSite: rhs})
-			next = arrayBinding{source: node, callDependent: true}
+			next = localBinding{source: node, callDependent: true}
 		} else if next.source == nil {
 			fn := p.Functions[body.index]
 			i := namedParameterIndex(fn.Parameters, parsedBareName(bind.Right))

@@ -3,7 +3,20 @@ package compiler
 import "github.com/rowland/tuppence/tup/ir"
 
 func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) error {
-	c := fn.Conditional
+	var blocks []ir.SSABlock
+	for c := fn.Conditional; c != nil; c = c.Next {
+		if err := l.conditionalStep(b, c, &blocks); err != nil {
+			return err
+		}
+	}
+	b.SSABlock = blocks[0]
+	l.finish(fn, b, blocks[1:]...)
+	return nil
+}
+
+// Each false edge reaches the next guard's bindings or the final fallthrough.
+// Keep the value counter and dominating bindings when switching blocks.
+func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedConditional, blocks *[]ir.SSABlock) error {
 	at, boolean := c.Condition.Origin, c.Condition.Result
 	if l.program.Bool != 0 && l.program.Bool != boolean {
 		return unsupportedAt(b.source, at, "incompatible comparison result types")
@@ -40,7 +53,7 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 		block.Instructions = append(block.Instructions, ir.SSAInstruction{Op: ir.SSACall, Callee: truth.ID, Args: []ir.SSAValueID{value}, Result: test, Origin: origin})
 		block.Branch = &ir.SSABranch{Condition: test.ID, Origin: c.Origin, True: yes, False: no}
 	}
-	first := ir.SSABlockID(2)
+	first := b.ID + 1
 	if c.Right != nil {
 		first++
 	}
@@ -51,10 +64,10 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 		yes.Origin, no.Origin = c.GuardReturn, c.Origin
 	}
 	branch(b, comparison, at, yes, no)
-	var rest []ir.SSABlock
+	var rhs executableBlock
 	if op := c.Right; op != nil {
-		rhs := executableBlock{
-			SSABlock: ir.SSABlock{ID: 2, Origin: c.Origin},
+		rhs = executableBlock{
+			SSABlock: ir.SSABlock{ID: b.ID + 1, Origin: c.Origin},
 			source:   b.source, integer: b.integer, next: b.next,
 			formals: b.formals, definitions: b.definitions,
 		}
@@ -70,11 +83,21 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 		}
 		branch(&rhs, comparison, op.Origin, yes, no)
 		b.next = rhs.next
-		rest = append(rest, rhs.SSABlock)
 	}
-	// Both paths terminate. Use the entry values directly and allocate literal
-	// results only in their selected blocks, with function-wide value IDs.
+	*blocks = append(*blocks, b.SSABlock)
+	if c.Right != nil {
+		*blocks = append(*blocks, rhs.SSABlock)
+	}
+	// Allocate literals only in the selected return blocks.
 	for i, op := range []ir.BodyOperation{c.True, c.False} {
+		if i == 1 && c.Next != nil {
+			origin := c.Next.Origin
+			if len(c.Next.Prefix) != 0 {
+				origin.Start = c.Next.Prefix[0].Definition.Start
+			}
+			b.SSABlock = ir.SSABlock{ID: no.Target, Origin: origin}
+			return nil
+		}
 		arm := executableBlock{SSABlock: ir.SSABlock{ID: first + ir.SSABlockID(i), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}
 		var result ir.SSAValueID
 		if op.Integer != nil {
@@ -90,8 +113,7 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 			arm.Origin = c.GuardReturn
 		}
 		arm.Return = ir.SSAReturn{Value: result, Origin: arm.Origin}
-		rest = append(rest, arm.SSABlock)
+		*blocks = append(*blocks, arm.SSABlock)
 	}
-	l.finish(fn, b, rest...)
 	return nil
 }

@@ -14,7 +14,7 @@ type ArrayCondition struct {
 	Operands []ArrayCondition
 }
 
-func arrayCondition(node ast.Node, fn Function, locals arrayLocals) (ArrayCondition, ast.Node) {
+func arrayCondition(node ast.Node, fn Function, locals localBindings) (ArrayCondition, ast.Node) {
 	var test ArrayCondition
 	var args []ast.Expression
 	switch v := node.(type) {

@@ -6,15 +6,21 @@ primary_module:
   id=1
 types:
   2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=2 elements=[] error_placeholder=false fixed_length=false length=0
 type_references:
+  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,sample:3,new:4]
 declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=44 declaration_origin_end=68 declaration_origin_derived_from=[]
+  3 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=70 declaration_origin_end=139 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=44 declaration_origin_end=68 declaration_origin_derived_from=[]
 bindings:
 functions:
+  1 declaration=3 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0 array_local@107 type=1929379840 length=1 fill=false mutable_root@107 [2 "1" ctor=2]
+  2 declaration=4 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
 expressions:
 defaults:

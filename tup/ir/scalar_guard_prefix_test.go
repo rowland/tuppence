@@ -103,7 +103,7 @@ func TestScalarGuardPrefixUnsupported(t *testing.T) {
 		"y = x - x; if y<x{1}else{0}",
 		"y = x - x; if y<x{return y};missing",
 		"y = x - x; if y<x{return y};return x",
-		"y = x - x; if y<x{return y};if y<x{return y};x",
+		"y = x - x; if y<x{return y};if y<x{return missing};x",
 		"y = x - x; if y<x{return y};z = x - x;z",
 		"x = x - x; if x<x{return x};x",
 		"y = x - x; y = x - x; if y<x{return y};x",

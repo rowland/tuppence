@@ -115,48 +115,45 @@ work = fn() Word {
  x = 1
  x = 2
  `
-	for _, tc := range []struct{ body, code string }{
-		{"keep(x, missing)", "PARSED_CALL_ARGS_UNSUPPORTED"},
-		{"keep(missing, x)", "PARSED_CALL_ARGS_UNSUPPORTED"},
-		{"keep(a: x, b: missing)", "PARSED_CALL_ARGS_UNSUPPORTED"},
-		{"keep(x, 1)\n 42.5", "PARSED_CALL_ARGS_UNSUPPORTED"},
-		{"keep(x, 1)\n 42", "BODY_DUPLICATE_BINDING"},
-		{"42", "BODY_DUPLICATE_BINDING"},
-		{"keep(x, 1)\n if x { 1 } else { 2 }", "PARSED_CALL_ARGS_UNSUPPORTED"},
-		{"keep(x, 1)", "BODY_DUPLICATE_BINDING"},
-		{"keep(1, x)", "BODY_DUPLICATE_BINDING"},
-		{"keep(x, x)", "BODY_DUPLICATE_BINDING"},
-		{"keep(x, 1)\n keep(2, x)", "BODY_DUPLICATE_BINDING"},
+	// Reject the write even on a partial body. The original x still resolves;
+	// only an independently missing argument should fail argument lowering.
+	for _, body := range []string{
+		"keep(x, missing)", "keep(missing, x)", "keep(a: x, b: missing)",
+		"keep(x, 1)\n 42.5", "keep(x, 1)\n 42", "42", "keep(x, 1)\n if x { 1 } else { 2 }",
+		"keep(x, 1)", "keep(1, x)", "keep(x, x)", "keep(x, 1)\n keep(2, x)",
 	} {
-		t.Run(tc.body, func(t *testing.T) {
-			p, report := buildSelectiveFunctions(t, "lib", "", prefix+tc.body+"\n}\n")
-			if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != tc.code || len(p.Calls) != 0 || !p.Valid() {
-				t.Fatalf("want only %s and no calls, got %v, calls=%v", tc.code, report.Formatted, p.Calls)
+		t.Run(body, func(t *testing.T) {
+			p, report := buildSelectiveFunctions(t, "lib", "", prefix+body+"\n}\n")
+			want := "BODY_DUPLICATE_BINDING"
+			calls := strings.Count(body, "keep(")
+			if strings.Contains(body, "missing") {
+				want += ",PARSED_CALL_ARGS_UNSUPPORTED"
+				calls = 0
+			}
+			var codes []string
+			for _, d := range report.Diagnostics {
+				codes = append(codes, d.Code)
+			}
+			if strings.Join(codes, ",") != want || len(p.Calls) != calls || !p.Valid() || p.Functions[1].StraightLine != nil {
+				t.Fatalf("want %s and %d calls, got %v, calls=%d", want, calls, report.Formatted, len(p.Calls))
 			}
 		})
 	}
 }
 
 func TestCheckedBodyPartialDuplicate(t *testing.T) {
-	for _, tc := range []struct {
-		name, body string
-		attempted  bool
-	}{
-		{"branch", "x = 1\n x = 2\n if x { 1 } else { 2 }", false},
-		{"float literal", "x = 1\n x = 2\n 42.5", false},
-		{"nested RHS before unsupported tail", "x = 1\n x = keep(keep(1))\n 42.5", true},
-		{"unrelated call before branch", "x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }", true},
-		{"unresolved terminal", "x = 1\n x = 2\n missing()", true},
+	for _, body := range []string{
+		"x = 1\n x = 2\n if x { 1 } else { 2 }",
+		"x = 1\n x = 2\n 42.5",
+		"x = 1\n x = keep(keep(1))\n 42.5",
+		"x = 1\n x = 2\n keep(1)\n if x { 1 } else { 2 }",
+		"x = 1\n x = 2\n missing()",
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			src := "Word = type(internal.I64)\nwork = fn() Word {\n " + tc.body + "\n}\nkeep = fn(v: Word) Word { v }"
+		t.Run(body, func(t *testing.T) {
+			src := "Word = type(internal.I64)\nwork = fn() Word {\n " + body + "\n}\nkeep = fn(v: Word) Word { v }"
 			p, report := buildSelectiveFunctions(t, "lib", "", src)
-			if len(report.Diagnostics) != 0 || len(p.Functions) < 2 || !p.Valid() {
+			if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_DUPLICATE_BINDING" || len(p.Functions) < 2 || !p.Valid() || p.Functions[0].StraightLine != nil {
 				t.Fatalf("%v\n%s", report.Formatted, p.Dump())
-			}
-			b := p.Functions[0].StraightLine
-			if (b != nil) != tc.attempted || b != nil && (!b.Unsupported.Valid() || b.Result != 0 || len(b.Operations) != 0) {
-				t.Fatalf("partial body: %+v", b)
 			}
 		})
 	}

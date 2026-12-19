@@ -115,18 +115,18 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 	type use struct {
 		call    CallExpr
 		site    parsedCallSite
-		locals  arrayLocals
+		locals  localBindings
 		choices arrayChoices
 	}
 	var pending []use
-	locals := arrayLocals{}
+	locals := localBindings{}
 	collect := func(site parsedCallSite) {
 		call, args, ok := p.concreteCallHead(scope, site.expr)
 		if !ok || args == nil {
 			return
 		}
 		// Capture the bindings visible here, not later aliases or rebindings.
-		visible := arrayLocals{}
+		visible := localBindings{}
 		computed := false
 		locals.visitArguments(args, func(name string, source ast.Expression) bool {
 			if name != "" {
@@ -235,9 +235,9 @@ func (p *IndexedProgram) returnBoundArray(fn Function, at Origin) *Diagnostic {
 // Calls and the final result have their own contextual checkers. A bare alias
 // supplies no context; if its chain ends unused, check the definition here.
 func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Expression) (ast.Expression, *Diagnostic) {
-	locals := arrayLocals{}
+	locals := localBindings{}
 	type definition struct {
-		arrayBinding
+		localBinding
 		index int
 	}
 	var definitions []definition
@@ -264,12 +264,12 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 			locals = maps.Clone(outer)
 			for _, branch := range path {
 				for _, statement := range branch.Blocks[0].Body.Statements {
-					bind, name := guardAssignment(statement)
+					bind, name := singleAssignment(statement)
 					if bind == nil {
 						continue
 					}
 					walkParsedCallExpression(bind.Right, visit)
-					locals[name] = arrayBinding{source: locals.source(bind.Right)}
+					locals[name] = localBinding{source: locals.source(bind.Right)}
 					hidden[name] = true
 				}
 			}
@@ -313,7 +313,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	for _, def := range definitions {
 		source := def.source
 		if def.mutable {
-			if d := b.bindMutable(def.arrayBinding, body, def.index); d != nil {
+			if d := b.bindMutable(def.localBinding, body, def.index); d != nil {
 				return nil, d
 			}
 			continue
@@ -332,7 +332,7 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 
 // The first initializer fixes the complete array type, not its dynamic length.
 // Each later literal gets that context even when the new value goes unread.
-func (b arrayBuilder) bindMutable(def arrayBinding, body *ast.BlockBody, index int) *Diagnostic {
+func (b arrayBuilder) bindMutable(def localBinding, body *ast.BlockBody, index int) *Diagnostic {
 	root := parsedFunctionOriginNode(def.root, b.p.SourceFiles).Primary.Start
 	var target TypeID
 	site := def.assignment

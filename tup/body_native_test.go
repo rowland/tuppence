@@ -43,12 +43,14 @@ relay = fx(n: Int) {
 emit = fx(n: Int) { debug(n) }
 `, ""))
 	})
-	t.Run("computed guard", func(t *testing.T) {
-		a := executableFixture(t, `trace = fx(x: Int) Int {
+	for _, tc := range []struct{ name, before string }{{"computed guard", ""}, {"guard sequence", "if x < 0 { return -1 }"}} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := executableFixture(t, `trace = fx(x: Int) Int {
     debug(x)
     x
 }
 choose = fx(x: Int) Int {
+    `+tc.before+`
     seen = trace(x)
     if seen == x { return 7 }
     seen
@@ -58,13 +60,14 @@ main = fx() {
     debug(41)
 }
 `, "")
-		// Use the embedded core for Bool and its comparison wrappers.
-		var stderr bytes.Buffer
-		if status := run([]string{"-c", a.app}, &stderr); status != 0 || stderr.Len() != 0 {
-			t.Fatalf("build: %d %s", status, stderr.String())
-		}
-		checkStagedPrintFailure(t, a)
-	})
+			// Use the embedded core for Bool and its comparison wrappers.
+			var stderr bytes.Buffer
+			if status := run([]string{"-c", a.app}, &stderr); status != 0 || stderr.Len() != 0 {
+				t.Fatalf("build: %d %s", status, stderr.String())
+			}
+			checkStagedPrintFailure(t, a)
+		})
+	}
 	t.Run("nested", func(t *testing.T) {
 		checkPrintFailure(t, executableFixture(t, `trace = fx(x: Int) Int {
     debug(x)

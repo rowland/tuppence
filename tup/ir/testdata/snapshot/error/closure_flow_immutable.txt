@@ -32,6 +32,7 @@ defaults:
 calls:
   parameter_call owner=1 slot=1 type=1929379840 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=2 definition=0 site=1:162..170 types=[2] parameters=[""] fields=[] capture_sites=[{1 127 131}] body=capture:bias@127..131=[ parameter:n:2]; [ local:bias@127:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0
@@ -40,7 +41,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=CLOSURE_EXPRESSION message=expected a pure scalar expression matching the callback result type origin_file=1 origin_path=main.tup origin_start=164 origin_end=168 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_DUPLICATE_BINDING message=duplicate local binding bias origin_file=1 origin_path=main.tup origin_start=140 origin_end=144 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
-main.tup:6:16: error[CLOSURE_EXPRESSION]: expected a pure scalar expression matching the callback result type
+main.tup:5:5: error[BODY_DUPLICATE_BINDING]: duplicate local binding bias

@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 )
@@ -168,20 +169,56 @@ func unresolvedTemplateCall(call CallExpr) Diagnostic {
 	return parsedCallDiagnostic(call.Origin, "BODY_CALL_UNRESOLVED", fmt.Sprintf("no applicable overload of %q accepts these arguments", callLabel(call)))
 }
 
+// Only uniquely selected direct invocations have an effect here. Use the
+// declaration chosen by the resolver, not a name or an executable plan.
+func (p *IndexedProgram) checkSelectedEffects(caller Function, calls []CallExpr, selected map[ExprID]CallCandidateResult, start int) {
+	if caller.Effect != EffectPure {
+		return
+	}
+	for _, call := range calls {
+		r, ok := selected[call.ID]
+		if !ok || call.Curry || call.Callee.Valid() {
+			continue
+		}
+		callee, ok := p.findFunction(r.Functions[0])
+		if !ok {
+			continue
+		}
+		at := call.Origin.Primary
+		if d := bodyEffectError(caller.Effect, callee.Effect, at); d != nil {
+			// A later statement may already have a recording or resolution
+			// error. Keep nested calls in their recorded (child-first) order.
+			for start < len(p.Diagnostics) {
+				s := p.Diagnostics[start].Origin.Primary
+				if s.End > at.End && caller.Origin.Primary.contains(s) {
+					break
+				}
+				start++
+			}
+			p.Diagnostics = slices.Insert(p.Diagnostics, start, *d)
+			start++
+		}
+	}
+}
+
 // appendRecordedCallOverloadDiagnostics records ambiguity for each stored call site.
 // Return unique selections with their contextualized argument facts so body
 // publication need not perform a second candidate search.
 func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics(computedReads map[ExprID]bool) (map[ExprID]CallCandidateResult, []CallExpr) {
+	return p.appendCallDiagnostics(p.Calls, computedReads)
+}
+
+func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads map[ExprID]bool) (map[ExprID]CallCandidateResult, []CallExpr) {
 	var pendingRange []CallExpr
 	selected := make(map[ExprID]CallCandidateResult)
 	deferred := make(map[FunctionID][]CallExpr)
-	for _, site := range p.Calls {
+	for _, site := range calls {
 		if site.DeferredOwner.Valid() {
 			deferred[site.DeferredOwner] = append(deferred[site.DeferredOwner], site)
 		}
 	}
-	seen := make(map[ExprID]struct{}, len(p.Calls))
-	for _, call := range p.Calls {
+	seen := make(map[ExprID]struct{}, len(calls))
+	for _, call := range calls {
 		if !call.Valid() || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() {
 			continue
 		}

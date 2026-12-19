@@ -183,7 +183,7 @@ func (p *IndexedProgram) specializeScalar(call CallExpr, sig *CallableSignature,
 	}
 	for _, stmt := range body.Statements {
 		var item ScalarStatement
-		if bind, name := guardAssignment(stmt); bind != nil {
+		if bind, name := singleAssignment(stmt); bind != nil {
 			item.Name = name
 			item.Site = bindingSite(bind, p.SourceFiles)
 			typ := g.compile(bind.Right, e.Site, &item.Value)

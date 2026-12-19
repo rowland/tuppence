@@ -42,21 +42,7 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	return ok && p.validArraySource(fn, a.Init, t, scope)
 }
 
-// A name points at the value visible now. Aliases copy that value, never
-// the right to rebind the original name.
-type arrayBinding struct {
-	callDependent bool // Resolve this series in the postorder call pass.
-	failed        bool // The producer already reported an error.
-	source        ast.Expression
-	root          ast.Expression // first initializer of a mutable series, also on snapshots
-	mutable       bool
-	// Only present on the transition returned by observe, never on aliases.
-	assignment ast.Expression
-	template   *ast.ArrayLiteral
-}
-type arrayLocals map[string]arrayBinding
-
-func (l arrayLocals) source(e ast.Expression) ast.Expression {
+func (l localBindings) source(e ast.Expression) ast.Expression {
 	switch e.(type) {
 	case *ast.ArrayLiteral, *ast.ArrayFunctionCall:
 		return e
@@ -108,92 +94,81 @@ func templateElement(e ast.Expression) bool {
 // Observe after visiting the RHS. During declaration checking an ordinary
 // call has no recorded result yet. Defer its dependent names as well, so a
 // later statement cannot accidentally reuse the pre-call value.
-func (l arrayLocals) observe(stmt ast.Node, owner Function) (arrayBinding, string) {
-	bind, ok := stmt.(*ast.Assignment)
-	if !ok {
-		return arrayBinding{}, ""
+func (l localBindings) observe(stmt ast.Statement, owner Function) (localBinding, string) {
+	if owner.Generic {
+		return localBinding{}, "" // No concrete array context before specialization.
 	}
-	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
-	if !ok {
-		return arrayBinding{}, ""
+	w := l.planWrite(stmt, owner)
+	if w.name == "" {
+		l.maskBreakout(stmt)
+		return localBinding{}, ""
 	}
-	if len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
-		for _, id := range lhs.Identifiers {
-			l[id.Name] = arrayBinding{}
-		}
-		return arrayBinding{}, ""
+	// A rejected write cannot supply array context. Let the body pass check
+	// its RHS and diagnose it without aborting the signature batch here.
+	if !w.allowed() {
+		return localBinding{}, ""
 	}
-	name := lhs.Identifiers[0].Name
-	if name == "" || name == "_" || namedParameterIndex(owner.Parameters, name) >= 0 {
-		return arrayBinding{}, ""
+	next := l[parsedBareName(w.bind.Right)]
+	if w.deferred(next) {
+		l[w.name] = localBinding{callDependent: true, mutable: w.bind.Mut || w.old.mutable}
+		return localBinding{}, ""
 	}
-	old, seen := l[name]
-	next := l[parsedBareName(bind.Right)]
-	_, call := bind.Right.(*ast.FunctionCall)
-	if (call || old.callDependent || next.callDependent) && (old.source == nil || old.mutable) {
-		l[name] = arrayBinding{callDependent: true}
-		return arrayBinding{}, ""
+	next, code := l.transition(w, next)
+	if code != "" {
+		return localBinding{}, code
 	}
-	return l.transition(bind, name, old, next, seen)
-}
-
-func (l arrayLocals) transition(bind *ast.Assignment, name string, old, next arrayBinding, seen bool) (arrayBinding, string) {
-	next.callDependent = next.callDependent || old.callDependent
-	next.mutable = false
-	next.source = l.source(bind.Right)
-	direct := next.source != nil && next.source == bind.Right
-	if old.source != nil && !old.mutable {
-		return arrayBinding{}, "ARRAY_IMMUTABLE"
-	}
-	if old.mutable && bind.Mut {
-		return arrayBinding{}, "ARRAY_MUT_REDECLARED"
-	}
-	if old.mutable || bind.Mut && next.source != nil {
-		if !direct {
-			if next.source != nil {
-				// Capture the current value, but keep the destination's original type.
-				// An unmaterialized template instead gets a fresh use-site identity.
-				var template *ast.ArrayLiteral
-				if next.root == nil && templateArray(next.source) {
-					template = next.source.(*ast.ArrayLiteral)
-					next.source = bind.Right
-				}
-				next.mutable = true
-				next.root = old.root
-				if next.root == nil {
-					next.root = bind.Right
-				}
-				l[name] = next
-				next.assignment = bind.Right
-				next.template = template
-				return next, ""
-			}
-			if _, _, scalar := arrayScalar(bind.Right); scalar {
-				return arrayBinding{}, "ARRAY_TYPE_MISMATCH"
-			}
-			return arrayBinding{}, "ARRAY_REBIND_UNSUPPORTED"
-		}
-		next.mutable = true
-		next.root = old.root
-		if next.root == nil {
-			next.root = next.source
-		}
-	} else if seen {
-		next = arrayBinding{}
-	}
-	l[name] = next
-	if direct && next.source != nil && (next.mutable || !templateArray(next.source)) {
+	l.install(w, next)
+	if next.assignment != nil || next.source != nil && next.source == w.bind.Right && (next.mutable || !templateArray(next.source)) {
 		return next, ""
 	}
-	return arrayBinding{}, ""
+	return localBinding{}, ""
 }
 
-func (l arrayLocals) hasArgument(args *ast.FunctionArguments) bool {
+// Compute the next binding without replacing the visible value. The call
+// pass may still reject a transfer while checking its original array shape.
+func (l localBindings) transition(w localWrite, next localBinding) (localBinding, string) {
+	bind, old := w.bind, w.old
+	if w.seen && old.source == nil {
+		return old, "" // No array facts for an opaque mutable scalar.
+	}
+	next.callDependent = next.callDependent || old.callDependent
+	next.mutable = bind.Mut || old.mutable
+	next.source = l.source(bind.Right)
+	if !next.mutable || next.source == nil && !w.seen {
+		return next, ""
+	}
+	if next.source == nil {
+		if _, _, scalar := arrayScalar(bind.Right); scalar {
+			return localBinding{}, "ARRAY_TYPE_MISMATCH"
+		}
+		return localBinding{}, "ARRAY_REBIND_UNSUPPORTED"
+	}
+	if next.source != bind.Right {
+		// Capture the current value. A literal template gets a new use-site identity.
+		next.assignment = bind.Right
+		if next.root == nil && templateArray(next.source) {
+			next.template = next.source.(*ast.ArrayLiteral)
+			next.source = bind.Right
+		}
+	}
+	next.root = old.root
+	if next.root == nil {
+		next.root = bind.Right
+	}
+	return next, ""
+}
+
+func (l localBindings) install(w localWrite, next localBinding) {
+	next.assignment, next.template = nil, nil
+	l[w.name] = next
+}
+
+func (l localBindings) hasArgument(args *ast.FunctionArguments) bool {
 	return l.visitArguments(args, func(string, ast.Expression) bool { return true })
 }
 
 // Visit array sources in argument order. The name is empty for inline values.
-func (l arrayLocals) visitArguments(args *ast.FunctionArguments, visit func(string, ast.Expression) bool) bool {
+func (l localBindings) visitArguments(args *ast.FunctionArguments, visit func(string, ast.Expression) bool) bool {
 	check := func(expr ast.Expression) bool {
 		source := l.source(expr)
 		return source != nil && visit(parsedBareName(expr), source)
@@ -242,7 +217,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, own
 
 // Ambiguity publishes neither a candidate nor a diagnostic until the caller
 // has had a chance to propagate constraints from other uses of this binding.
-func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, locals arrayLocals, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
+func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, locals localBindings, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
 	var arguments *ast.FunctionArguments
 	switch node := site.expr.(type) {
 	case *ast.FunctionCall:

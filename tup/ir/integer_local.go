@@ -13,23 +13,14 @@ type localTemplate struct {
 	Initializer ast.Expression
 	folded      *CallArgument
 	diagnosed   bool
-	breakout    bool
 }
 
 func immutableBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
-	bind, ok := stmt.(*ast.Assignment)
-	if !ok || bind == nil || bind.Mut {
+	bind, _ := singleAssignment(stmt)
+	if bind == nil || bind.Mut {
 		return nil, nil
 	}
-	lhs, ok := bind.Left.(*ast.OrdinalAssignmentLHS)
-	if !ok || lhs == nil || len(lhs.Identifiers) != 1 || lhs.RestOperator != nil {
-		return nil, nil
-	}
-	id := lhs.Identifiers[0]
-	if id == nil || id.Name == "" || id.Name == "_" {
-		return nil, nil
-	}
-	return id, bind.Right
+	return bind.Left.(*ast.OrdinalAssignmentLHS).Identifiers[0], bind.Right
 }
 
 func signedInteger(value ast.Expression) bool {
@@ -47,7 +38,7 @@ type templatePrefix struct {
 	partial  bool // an opaque outer prefix may hide module values
 }
 
-func (outer templatePrefix) child(env templateEnvironment, locals arrayLocals) templatePrefix {
+func (outer templatePrefix) child(env templateEnvironment, locals localBindings) templatePrefix {
 	if env != nil {
 		return templatePrefix{bindings: maps.Clone(env), partial: outer.partial}
 	}
@@ -137,7 +128,9 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	if env == nil {
 		return nil
 	}
-	if _, ok := stmt.(*ast.FunctionCall); ok {
+	// Branch declarations cannot escape into the surrounding scope.
+	switch stmt.(type) {
+	case *ast.FunctionCall, *ast.IfExpression:
 		return env
 	}
 	bind, ok := stmt.(*ast.Assignment)
@@ -193,15 +186,10 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 			supported = false
 		case parameter:
 			failure = parsedCallDiagnostic(at, "BODY_BINDING_UNSUPPORTED", "local binding overlaps parameter "+id.Name)
-		case seen:
-			// Complete integer bodies own duplicate and independent operand diagnostics.
-			if !breakout && !old.breakout && signedInteger(values[j]) && signedInteger(old.Initializer) {
-				env[id.Name] = localTemplate{owner: owner.ID}
-				return env
-			}
+		case breakout && seen:
 			failure = parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", "duplicate local binding "+id.Name)
 		default:
-			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], folded: folds[j], breakout: breakout}
+			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], folded: folds[j]}
 		}
 	}
 	if failure.Code != "" {

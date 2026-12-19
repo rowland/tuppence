@@ -198,6 +198,17 @@ func TestBodyLocalTemplateErrors(t *testing.T) {
 show = fn(x: Word) Word { x }
 run = fn(i: Word) Word {
  `
+	// The original string still reaches show after the denied write; the
+	// independently incompatible argument must not disappear with it.
+	t.Run("duplicate retains initializer", func(t *testing.T) {
+		p, d := checkTemplateSource(t, pre+`a = "x"
+ a = 1
+ show(a)
+}`)
+		if len(d.Diagnostics) != 2 || d.Diagnostics[0].Code != "BODY_DUPLICATE_BINDING" || d.Diagnostics[1].Code != "BODY_CALL_UNRESOLVED" || len(p.Calls) != 1 || len(p.FindCallCandidates(p.Calls[0])) != 0 {
+			t.Fatal(d.Formatted, p.Calls)
+		}
+	})
 	t.Run("parameter hides callee", func(t *testing.T) {
 		p, d := checkTemplateSource(t, strings.Replace(pre, "run = fn(i:", "run = fn(show:", 1)+"a = 1.25\n show(a)\n}")
 		if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(p.Calls) != 0 {
@@ -210,9 +221,6 @@ run = fn(i: Word) Word {
 		{`a, b, c = (1, 2)
  show(a)`, "BODY_BINDING_ARITY"},
 		{`a, a = (1, 2)
- show(a)`, "BODY_DUPLICATE_BINDING"},
-		{`a = "x"
- a = 1
  show(a)`, "BODY_DUPLICATE_BINDING"},
 		{`i, b = (1, 2)
  show(i)`, "BODY_BINDING_UNSUPPORTED"},

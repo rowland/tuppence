@@ -16,7 +16,14 @@ type parsedCallBody struct {
 	declaration          *ast.FunctionDeclaration
 }
 
-func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) ([]*CheckedBody, map[ExprID]bool) {
+// Retain the exact owner's call range even when no executable body was
+// observed. Do not infer ownership from scope (which may be shared).
+type pendingCallBody struct {
+	body       *CheckedBody
+	first, end int
+}
+
+func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module) ([]pendingCallBody, map[ExprID]bool) {
 	// Match each syntax node only against its own overloads, retaining
 	// function table order for the exact-origin check.
 	groups := make(map[scopedFunctionName][]int)
@@ -96,13 +103,15 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 	*p = p.Query().program
 	var returns []pendingArrayReturn
 	// Keep unresolved operations off the function table until selection.
-	pending := make([]*CheckedBody, len(p.Functions))
+	pending := make([]pendingCallBody, len(p.Functions))
 	// Parents precede children. Snapshot each prefix once, at the declaration,
 	// rather than replaying assignments (and their diagnostics) for each child.
 	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
 	computedReads := make(map[ExprID]bool)
 	for _, body := range bodies {
-		pending[body.index] = p.collectBodyCalls(body, &returns, prefixes, computedReads)
+		first := len(p.Calls)
+		checked := p.collectBodyCalls(body, &returns, prefixes, computedReads)
+		pending[body.index] = pendingCallBody{checked, first, len(p.Calls)}
 	}
 	p.resolveArrayReturns(returns)
 	return pending, computedReads
@@ -151,7 +160,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	direct, _, _ := statementFreeBodyExpression(declaration)
-	locals := arrayLocals{}
+	locals := localBindings{}
 	var contexts arrayContexts
 	infer := func() arrayContexts {
 		if contexts.shapes == nil {
@@ -210,9 +219,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	for index, stmt := range block.Statements {
 		if pending != nil && !pending.Unsupported.Valid() {
-			if guard, ok := stmt.(*ast.IfExpression); ok && index == len(block.Statements)-1 && !outer.partial &&
+			if guard, ok := stmt.(*ast.IfExpression); ok && !outer.partial &&
 				!nilBodyNode(block.Expression) && declaration.Type.ReturnType != nil && !declaration.Type.InferredReturn {
-				if c := p.checkConditional(irFn, pending, guard, block.Expression); c != nil {
+				if c, handled := p.checkConditional(irFn, pending, guard, block.Expression, block.Statements[index+1:], templates, locals, returns); handled {
 					p.Functions[body.index].Conditional = c
 					return nil
 				}
@@ -230,9 +239,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				}
 			}
 		}
+		write := locals.planWrite(stmt, irFn)
 		current = stmt
-		if _, rhs := immutableBinding(stmt); rhs != nil {
-			current = rhs
+		if write.bind != nil {
+			current = write.bind.Right
 		}
 		recorded = 0
 		prefix = declaration.Body.Body.Statements[:index]
@@ -243,6 +253,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			continue
 		}
 		walkParsedCallSites(stmt, visit)
+		if p.rejectWrite(write, templates) {
+			continue
+		}
 		pending.observe(p, irFn, stmt, recorded, false, templates)
 		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
 			if prefixes != nil {
@@ -251,18 +264,20 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		} else {
 			templates = templates.after(p, stmt, irFn)
 		}
-		var computed templateEnvironment
-		if recorded.Valid() && pending != nil && !pending.Unsupported.Valid() {
-			computed = templates
-		}
-		if !p.observeCallLocal(stmt, declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:], computed) {
-			locals.observe(stmt, irFn)
+		if write.name != "" {
+			var computed templateEnvironment
+			if recorded.Valid() && pending != nil && !write.bind.Mut && !write.seen {
+				computed = templates
+			}
+			p.installLocal(write, block, index, irFn, callScope, locals, p.Diagnostics[before:], computed)
+		} else {
+			locals.maskBreakout(stmt)
 		}
 	}
 	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
 	if branch, ok := tail.(*ast.IfExpression); ok && pending != nil && len(prefix) == 0 && !outer.partial {
-		if c := p.checkConditional(irFn, pending, branch, nil); c != nil {
+		if c, handled := p.checkConditional(irFn, pending, branch, nil, nil, nil, locals, nil); handled {
 			p.Functions[body.index].Conditional = c
 			return nil
 		}
@@ -300,16 +315,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
 		parameter = guardTailParameter(irFn, prefix, tail)
 	}
-	if node, ok := tail.(*ast.FunctionCall); ok && !irFn.Generic && len(p.Calls) > first {
-		last := len(p.Calls) - 1
-		call := p.Calls[last]
-		if call.Scope == callScope && call.Origin.Primary == parsedFunctionOriginNode(node, p.SourceFiles).Primary {
-			item := pendingArrayReturn{irFn.ID, last}
-			if p.checkArrayReturnCall(item) && returns != nil {
-				*returns = append(*returns, item)
-			}
-		}
-	} else {
+	if !p.checkFinalArrayCall(irFn, callScope, tail, first, returns, false) {
 		if name := parsedBareName(tail); name != "" && parameter == "" && locals[name].source == nil && namedParameterIndex(irFn.Parameters, name) < 0 && p.Functions[body.index].guardName(name) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(parsedFunctionOriginNode(tail, p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard"))
 			return pending
@@ -327,6 +333,27 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	return pending
+}
+
+func (p *IndexedProgram) checkFinalArrayCall(fn Function, scope ScopeID, tail ast.Expression, first int, returns *[]pendingArrayReturn, private bool) bool {
+	node, ok := tail.(*ast.FunctionCall)
+	if !ok || fn.Generic || len(p.Calls) <= first {
+		return false
+	}
+	last := len(p.Calls) - 1
+	call := p.Calls[last]
+	if call.Scope == scope && call.Origin.Primary == parsedFunctionOriginNode(node, p.SourceFiles).Primary {
+		item := pendingArrayReturn{owner: fn.ID, index: last}
+		if callee := p.checkArrayReturnCall(item); callee.Valid() && returns != nil {
+			if private {
+				// A pending result already selected one callee. Retain only
+				// its identity and the site, never a discarded probe's call ID.
+				item = pendingArrayReturn{guardCallee: callee, site: call.Origin.Primary}
+			}
+			*returns = append(*returns, item)
+		}
+	}
+	return true
 }
 
 func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionName][]int, declScope ScopeID, declaration *ast.FunctionDeclaration) (int, bool) {
@@ -364,7 +391,7 @@ type parsedCallSite struct {
 	prefix          []ast.Statement
 	definitions     map[FunctionID]*ast.BlockBody
 	infer           func() arrayContexts
-	locals          arrayLocals
+	locals          localBindings
 	direct          bool
 	expr            ast.Expression
 	result          bool // final expression, including after local declarations

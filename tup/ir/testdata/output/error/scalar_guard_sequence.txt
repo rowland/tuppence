@@ -1,0 +1,14 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+sub = fn(a: Int, b: Int) Int { a }
+check = fn(x: Int) Int {
+    if x < 2 { return -1 }
+    dead = x - x
+    # => main.tup:10:5: error[BODY_UNUSED_BINDING]: unused local binding "dead"
+    if x == x { return 1 }
+    0
+}
