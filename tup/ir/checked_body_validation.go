@@ -91,6 +91,9 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 			return false
 		}
 		if op.Call == 0 {
+			if op.Integer != nil && !b.validFoldReads(*op.Integer, i) {
+				return false
+			}
 			if !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) {
 				return false
 			}
@@ -140,7 +143,7 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 				if !b.validBodyReference(fn, i, use, arg) {
 					return false
 				}
-			} else if use.Name != "" || !validBodyInteger(arg, use.Origin) {
+			} else if use.Name != "" || !validBodyInteger(arg, use.Origin) || !b.validFoldReads(arg, i) {
 				return false
 			}
 		}
@@ -177,6 +180,17 @@ func validBodyInteger(a CallArgument, span Span) bool {
 	if l == nil || !a.Valid() || !span.contains(l.Origin.Primary) {
 		return false
 	}
+	want := CallArgument{
+		IntegerLiteral: l, LiteralTemplate: true, Literal: LiteralInteger,
+		LiteralApplicability: l.Applicability(), LiteralNegated: a.LiteralNegated,
+		FoldedSource: a.FoldedSource, fold: a.fold,
+	}
+	if a != want {
+		return false
+	}
 	s := l.Origin.Primary
-	return s.End-s.Start == uint32(len(l.Text)) && (!a.LiteralNegated || s.Start > span.Start || l.Sign == IntegerLiteralSignNegative) && a == (CallArgument{IntegerLiteral: l, LiteralTemplate: true, Literal: LiteralInteger, LiteralApplicability: l.Applicability(), LiteralNegated: a.LiteralNegated})
+	if a.FoldedSource != "" {
+		return span == s
+	}
+	return s.End-s.Start == uint32(len(l.Text)) && (!a.LiteralNegated || s.Start > span.Start || l.Sign == IntegerLiteralSignNegative)
 }

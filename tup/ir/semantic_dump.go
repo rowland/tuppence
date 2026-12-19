@@ -349,6 +349,12 @@ func (p IndexedProgram) Dump() string {
 					fmt.Fprintf(&out, ":owner=%d:local=%q@%v:initializer=%q@%v:use=%v", u.Owner, u.Name, u.Definition, u.Text, u.Initializer, u.Use)
 				}
 			}
+			if argument.FoldedSource != "" {
+				fmt.Fprintf(&out, ":folded=%q", argument.FoldedSource)
+				if f := argument.fold; f != nil && len(f.reads) > 0 {
+					fmt.Fprintf(&out, ":reads=%+v", f.reads)
+				}
+			}
 			if literal := argument.IntegerLiteral; literal != nil {
 				span := literal.Origin.Primary
 				fmt.Fprintf(&out, ":integer=%q:sign=%d:base=%d:magnitude=%x:literal_origin_file=%d:literal_origin_start=%d:literal_origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)

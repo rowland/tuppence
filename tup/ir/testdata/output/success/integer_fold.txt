@@ -1,0 +1,10 @@
+Word = type(internal.I64)
+show = fx(n: Word) Word { n }
+run = fx() Word {
+    x = 6 * 7
+    show(x)
+    # => show(literal) -> Word
+    show(x)
+    # => show(literal) -> Word
+    7 % 3
+}

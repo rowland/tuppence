@@ -23,6 +23,10 @@ type CallArgument struct {
 	// IntegerLiteral preserves the exact parsed integer argument for backends
 	// that need its value, beyond the storage-applicability summary.
 	IntegerLiteral *IntegerLiteralTemplate
+	// FoldedSource retains the original expression when IntegerLiteral is the
+	// canonical unsigned decimal result rather than a source literal.
+	FoldedSource string
+	fold         *foldEvidence
 }
 
 // Valid reports whether the argument has either a known type or a literal
@@ -56,7 +60,11 @@ func (a CallArgument) Valid() bool {
 	if a.LiteralTemplate && !a.Literal.Valid() {
 		return false
 	}
-	if a.IntegerLiteral != nil && (a.Literal != LiteralInteger || !a.LiteralTemplate || !a.IntegerLiteral.Valid() || a.LiteralApplicability != a.IntegerLiteral.Applicability()) {
+	if a.FoldedSource != "" || a.fold != nil {
+		if a.Literal != LiteralInteger || !a.LiteralTemplate || !a.validFold() {
+			return false
+		}
+	} else if a.IntegerLiteral != nil && (a.Literal != LiteralInteger || !a.LiteralTemplate || !a.IntegerLiteral.Valid() || a.LiteralApplicability != a.IntegerLiteral.Applicability()) {
 		return false
 	}
 	if (a.LiteralAmbiguous || a.LiteralOutOfIntegerRange) && !a.Literal.Valid() {
@@ -91,6 +99,9 @@ func (u LocalTemplateUse) valid(c CallExpr) bool {
 	switch a.Literal {
 	case LiteralInteger:
 		l := a.IntegerLiteral
+		if a.FoldedSource != "" {
+			return l != nil && v == l.Origin.Primary && u.Text == a.FoldedSource
+		}
 		return l != nil && v.contains(l.Origin.Primary) && ((a.LiteralNegated && u.Text == "-"+l.Text) || (!a.LiteralNegated && (u.Text == l.Text || u.Text == "+"+l.Text)))
 	case LiteralFloat:
 		return isFloatLiteralSpelling(u.Text)
@@ -149,7 +160,15 @@ func (c CallExpr) Valid() bool {
 	named := false
 	seenNames := make(map[string]struct{})
 	seenOrdinals := make(map[int]struct{})
-	for _, argument := range c.Arguments {
+	link := 0
+	for index, argument := range c.Arguments {
+		local := link < len(c.LocalTemplates) && c.LocalTemplates[link].Argument == index
+		if local {
+			link++
+		}
+		if argument.fold != nil && !local && !c.Origin.Primary.contains(argument.fold.span) {
+			return false
+		}
 		if !argument.Valid() {
 			return false
 		}

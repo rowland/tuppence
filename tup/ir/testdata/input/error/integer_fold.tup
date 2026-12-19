@@ -1,0 +1,2 @@
+Word = type(internal.I64)
+bad = fn() Word { 7 / (2 - 2) }

@@ -570,6 +570,14 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [ ] Implement and test constant division- and remainder-by-zero diagnostics;
       implement core library division behavior and test replacement typed overloads
       without imposing core-library semantics on them.
+- [x] Fold earlier immutable integer locals inside straight-line assignment,
+      call and scalar tail arithmetic. Check repeated dependencies, unused
+      bindings and template zero divisors; execute `debug(x * 7)` and chained
+      results. Template-dependent intermediates above 65,536 bits currently
+      produce `INTEGER_FOLD_LIMIT` rather than expanding repeated squaring.
+- [ ] Revisit the compiler resource budget for large exact constants. This
+      slice does not add module lookup, alias chains, capture execution,
+      mutable/deferred inputs, typed operator resolution or checked arithmetic.
 - [ ] Implement and test exact untyped integer constant folding and reusable
       bindings through tokenizer/parser, semantic IR and multiple typed consumers;
       test huge values and typed-operator shadowing without host-width overflow.

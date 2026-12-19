@@ -21,7 +21,7 @@ Count = type(value: Int)
 Tag = type(value: Int)
 number_from_string[Count] = fn(s: String) Count { Count.new(0) }
 number_from_string[Tag] = fn(s: String) Tag { Tag.new(0) }
-bad = fn() Count { number_from_string[Count](1 + 2) }
+bad = fn() Count { number_from_string[Count](1 ?/ 2) }
 `
 	p, report := compileNestedLiteralMain(t, src)
 	if !slices.Contains(diagnosticCodes(report), "OVERLOAD_CALL_ARGS_UNSUPPORTED") {
@@ -240,7 +240,7 @@ String = Text
 Text = type(value: String)
 Count = type(value: Int)
 identity = fn(x: Count) Count { x }
-bad = fn() Count { identity(1 + 2) }
+bad = fn() Count { identity(1 ?/ 2) }
 `
 
 	p, report := compileNestedLiteralMain(t, src)

@@ -215,12 +215,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		prefix = declaration.Body.Body.Statements[:index]
 		before := len(p.Diagnostics)
 		if !genericBody && p.collectArrayGuard(body, stmt, locals, visit) {
-			pending.observe(p, irFn, stmt, 0, false)
+			pending.observe(p, irFn, stmt, 0, false, templates)
 			templates = nil
 			continue
 		}
 		walkParsedCallSites(stmt, visit)
-		pending.observe(p, irFn, stmt, recorded, false)
+		pending.observe(p, irFn, stmt, recorded, false, templates)
 		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
 			if prefixes != nil {
 				prefixes[child] = outer.child(templates, locals)
@@ -257,8 +257,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		site.result = site.expr == tail
 		visit(site)
 	})
+	p.diagnoseFold(tail, templates)
 	if pending != nil && !pending.BareReturn {
-		pending.observe(p, irFn, current, recorded, true)
+		pending.observe(p, irFn, current, recorded, true, templates)
 	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
@@ -455,6 +456,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
 		}
+		// Determine lexical shadowing before argument adaptation. The body
+		// checker still owns diagnostics outside the local-read path.
+		shadowedHead := p.parameterShadowsHead(scope, enclosing, localHead)
 		var diagnosedLocal, readsComputed bool
 		var uses []LocalTemplateUse
 		index := -1
@@ -481,6 +485,13 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 						Use:         parsedFunctionOriginNode(expr, p.SourceFiles).Primary,
 					})
 				}
+				if local.folded != nil {
+					if len(uses) == 0 || uses[len(uses)-1].Argument != index {
+						return CallArgument{}, false
+					}
+					uses[len(uses)-1].Text = local.folded.FoldedSource
+					return local.folded.cloneFold(), true
+				}
 				expr = local.Initializer
 			}
 			// Reuse a recorded scalar child: re-lowering its arguments here
@@ -494,6 +505,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 					readsComputed = readsComputed || site.computedReads[a.FromCall]
 					return a, true
 				}
+			}
+			if arg, ok := p.foldInteger(expr, site.templates); ok {
+				return arg, true
 			}
 			arg, ok := p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
 			if !ok && site.moduleValues {
@@ -514,6 +528,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		if !argsOK {
+			// Lowering stops at the first unsupported operand. Check every
+			// argument for independent fold errors before reporting the parent.
+			before := len(p.Diagnostics)
+			visitArgumentExpressions(node.Arguments, func(e ast.Expression) {
+				p.diagnoseFold(e, site.templates)
+			})
+			if len(p.Diagnostics) > before {
+				return
+			}
 			if fn, found := p.findFunction(enclosing); found && len(fn.ArrayGuards) > 0 {
 				before := len(p.Diagnostics)
 				lowerArguments(node.Arguments, func(e ast.Expression) (CallArgument, bool) {
@@ -550,14 +573,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry, LocalTemplates: uses,
 		}
-		if (readsComputed || call.readsTemplate()) && p.parameterShadowsHead(scope, enclosing, localHead) {
+		readsComputed = readsComputed || call.readsTemplate()
+		if shadowedHead && readsComputed {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+localHead))
 			return
 		}
 		if p.recordCallExpr(call, node, nil) {
 			// A nested result is computed even when its only local input
 			// was a literal template. Keep the use link on this call alone.
-			if (readsComputed || len(uses) > 0) && site.computedReads != nil {
+			if readsComputed && site.computedReads != nil {
 				site.computedReads[id] = true
 			}
 			if site.recorded != nil {
@@ -709,18 +733,22 @@ func walkParsedBlockCallSites(block *ast.Block, visit func(parsedCallSite)) {
 }
 
 func walkParsedArguments(args *ast.FunctionArguments, visit func(parsedCallSite)) {
+	visitArgumentExpressions(args, func(e ast.Expression) { walkParsedCallExpression(e, visit) })
+}
+
+func visitArgumentExpressions(args *ast.FunctionArguments, visit func(ast.Expression)) {
 	if args != nil {
 		if args.Args != nil {
 			for _, arg := range args.Args.Args {
 				if arg != nil {
-					walkParsedCallExpression(arg.Expr, visit)
+					visit(arg.Expr)
 				}
 			}
 		}
 		if args.LabeledArgs != nil {
 			for _, arg := range args.LabeledArgs.Args {
 				if arg != nil && arg.Argument != nil {
-					walkParsedCallExpression(arg.Argument.Expr, visit)
+					visit(arg.Argument.Expr)
 				}
 			}
 		}

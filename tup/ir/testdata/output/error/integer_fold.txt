@@ -1,0 +1,3 @@
+Word = type(internal.I64)
+bad = fn() Word { 7 / (2 - 2) }
+# => main.tup:2:24: error[INTEGER_DIVISION_BY_ZERO]: division or remainder by zero in untyped integer constant

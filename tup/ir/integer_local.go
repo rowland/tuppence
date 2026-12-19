@@ -11,6 +11,7 @@ type localTemplate struct {
 	computed    TypeID // fixed call result, never a literal template or capture
 	Name        *ast.Identifier
 	Initializer ast.Expression
+	folded      *CallArgument
 	diagnosed   bool
 	breakout    bool
 }
@@ -127,14 +128,6 @@ func templateValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS) ([]ast.
 			values = append(values, m.Value)
 		}
 	}
-	for _, v := range values {
-		if signedInteger(v) {
-			continue
-		}
-		if _, _, ok := fieldDefaultLiteral(v); !ok {
-			return nil, false
-		}
-	}
 	return values, true
 }
 
@@ -158,6 +151,27 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	ids := lhs.Identifiers
 	breakout := len(ids) > 1
 	values, supported := templateValues(bind, lhs)
+	diagnosed := false
+	var folds map[int]*CallArgument
+	for i, v := range values {
+		// Even after an unsupported sibling, check every initializer against
+		// the original environment before masking the entire binding.
+		if p.diagnoseFold(v, env) {
+			diagnosed = true
+			supported = false
+		}
+		if !supported || signedInteger(v) {
+			continue
+		}
+		if a, ok := p.foldInteger(v, env); ok {
+			if folds == nil {
+				folds = make(map[int]*CallArgument)
+			}
+			folds[i] = &a
+		} else if _, _, ok := fieldDefaultLiteral(v); !ok {
+			supported = false
+		}
+	}
 	var failure Diagnostic
 	if supported && len(ids) != len(values) {
 		failure = parsedCallDiagnostic(bindingSite(bind, p.SourceFiles), "BODY_BINDING_ARITY", "positional binding count does not match tuple length")
@@ -187,7 +201,7 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 			}
 			failure = parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", "duplicate local binding "+id.Name)
 		default:
-			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], breakout: breakout}
+			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], folded: folds[j], breakout: breakout}
 		}
 	}
 	if failure.Code != "" {
@@ -196,7 +210,7 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	if !supported || failure.Code != "" {
 		for _, id := range ids {
 			if id != nil {
-				env[id.Name] = localTemplate{owner: owner.ID, diagnosed: failure.Code != ""}
+				env[id.Name] = localTemplate{owner: owner.ID, diagnosed: diagnosed || failure.Code != ""}
 			}
 		}
 	}

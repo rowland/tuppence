@@ -1,10 +1,20 @@
 # Reviewing semantic changes
 
+For immutable integer operands, compare [direct and bound arithmetic](output/success/integer_template_operands.txt)
+with the [template zero divisor](output/error/integer_template_operands.txt).
+The success snapshot records direct reads in source order, not expanded initializers.
+
 Read **`output/`** first. Each golden shows the original Tuppence with
 `# =>` annotations from the checked program. Comments without the arrow are
 part of the input, not compiler evidence. Line numbers refer to the original
 `.tup` file. A step names the result of a nested call. These tests check
 semantics, not execution, allocation or lifetime.
+
+[Untyped integer folding](snapshot/success/integer_fold.txt) shows two uses of one
+immutable expression and a folded return. [Zero divisor](output/error/integer_fold.txt)
+points to the divisor expression. [Positional bindings](snapshot/success/integer_fold_breakout.txt)
+fold each initializer before binding; [both errors](output/error/integer_fold_breakout.txt)
+use the original environment, including the earlier `z`.
 
 [Checked straight-line body](output/success/checked_body.txt): compare the
 [ordered snapshot](snapshot/success/checked_body.txt) for the two equal-valued

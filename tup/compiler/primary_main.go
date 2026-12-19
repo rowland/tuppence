@@ -283,6 +283,9 @@ func matchesOutputCall(src *source.Source, node ast.Node, op ir.BodyOperation, r
 }
 
 func matchesInteger(src *source.Source, expr ast.Expression, span ir.Span, arg ir.CallArgument) bool {
+	if arg.FoldedSource != "" {
+		return arg.MatchesFold(expr, span, src)
+	}
 	template := arg.IntegerLiteral
 	if template == nil || template.Sign != ir.IntegerLiteralSignPositive {
 		return false

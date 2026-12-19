@@ -154,6 +154,9 @@ func (call CallExpr) readsTemplate() bool {
 	}
 	// Indexed module reads retain the initializer's origin, unlike inline literals.
 	for _, arg := range call.Arguments {
+		if arg.fold != nil && len(arg.fold.reads) != 0 {
+			return true
+		}
 		if lit := arg.IntegerLiteral; lit != nil && !call.Origin.Primary.contains(lit.Origin.Primary) {
 			return true
 		}

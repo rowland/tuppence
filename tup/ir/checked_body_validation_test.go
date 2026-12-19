@@ -100,7 +100,7 @@ func TestCheckedBodyObserveTypedNil(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			var b CheckedBody
-			b.observe(&p, p.Functions[1], node, 0, false)
+			b.observe(&p, p.Functions[1], node, 0, false, nil)
 			if !b.Unsupported.Valid() || len(b.Operations) != 0 {
 				t.Fatal("accepted typed nil")
 			}

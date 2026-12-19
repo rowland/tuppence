@@ -1,0 +1,8 @@
+Word = type(internal.I64)
+run = fn() Word {
+    z = 0
+    z, y = (7 / 0, 7 % z)
+    # => main.tup:4:17: error[INTEGER_DIVISION_BY_ZERO]: division or remainder by zero in untyped integer constant
+    # => main.tup:4:24: error[INTEGER_DIVISION_BY_ZERO]: division or remainder by zero in untyped integer constant
+    1
+}

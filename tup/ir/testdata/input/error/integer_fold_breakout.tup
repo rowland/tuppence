@@ -1,0 +1,6 @@
+Word = type(internal.I64)
+run = fn() Word {
+    z = 0
+    z, y = (7 / 0, 7 % z)
+    1
+}

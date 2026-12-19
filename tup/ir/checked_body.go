@@ -82,7 +82,7 @@ func nilBodyNode(node ast.Node) bool {
 	return node == nil || v.Kind() == reflect.Pointer && v.IsNil()
 }
 
-func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool) {
+func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool, env templateEnvironment) {
 	if b == nil || b.Unsupported.Valid() {
 		return
 	}
@@ -132,11 +132,14 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 			}
 			op.Uses = []BodyUse{use}
 		} else {
-			if op.Name == "" && !scalar || !signedInteger(expr) {
+			if op.Name == "" && !scalar {
 				b.Unsupported = span
 				return
 			}
-			arg, ok := p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, expr, fn.ID)
+			arg, ok := p.foldInteger(expr, env)
+			if signedInteger(expr) {
+				arg, ok = p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, expr, fn.ID)
+			}
 			if !ok || arg.IntegerLiteral == nil {
 				b.Unsupported = span
 				return
@@ -162,7 +165,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 				if !ok || !arg.FromCall.Valid() || !p.checkedScalar(arg.Type) {
 					return CallArgument{}, false
 				}
-				b.observe(p, fn, child, arg.FromCall, false)
+				b.observe(p, fn, child, arg.FromCall, false, env)
 				if b.Unsupported.Valid() {
 					return CallArgument{}, false
 				}
@@ -173,7 +176,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 				if !ok {
 					return CallArgument{}, false
 				}
-			} else if !signedInteger(e) {
+			} else if _, folded := p.foldInteger(e, env); !folded && !signedInteger(e) {
 				return CallArgument{}, false
 			}
 			op.Uses = append(op.Uses, use)
@@ -319,7 +322,9 @@ func (p *IndexedProgram) publishCheckedBodies(pending []*CheckedBody, selected m
 			// Keep plan evidence independent of mutable CallTable payloads.
 			for k := range plan.Arguments {
 				src := &plan.Arguments[k].Source
-				if src.IntegerLiteral != nil {
+				if src.fold != nil {
+					*src = src.cloneFold()
+				} else if src.IntegerLiteral != nil {
 					literal := *src.IntegerLiteral
 					literal.Magnitude = slices.Clone(literal.Magnitude)
 					src.IntegerLiteral = &literal
@@ -431,7 +436,18 @@ func (b *CheckedBody) effectError(caller EffectKind) *Diagnostic {
 
 func (b *CheckedBody) unusedError() *Diagnostic {
 	used := make([]bool, len(b.Operations)+1)
+	mark := func(a *CallArgument) {
+		if a != nil && a.fold != nil {
+			for _, r := range a.fold.reads {
+				used[b.definition(r.Name)] = true
+			}
+		}
+	}
 	for _, op := range b.Operations {
+		mark(op.Integer)
+		for _, a := range op.Plan.Arguments {
+			mark(&a.Source)
+		}
 		for _, use := range op.Uses {
 			used[use.Definition] = true
 		}
@@ -468,6 +484,12 @@ func (b CheckedBody) dump(out *strings.Builder) {
 		if op.Integer != nil {
 			if op.Result.Valid() {
 				fmt.Fprintf(out, " result=%d effect=%d", op.Result, op.Effect)
+			}
+			if op.Integer.FoldedSource != "" {
+				fmt.Fprintf(out, " folded=%q", op.Integer.FoldedSource)
+				if f := op.Integer.fold; f != nil && len(f.reads) > 0 {
+					fmt.Fprintf(out, " reads=%+v", f.reads)
+				}
 			}
 			l := op.Integer.IntegerLiteral
 			fmt.Fprintf(out, " integer=%q sign=%d negated=%t base=%d magnitude=%x at=%v\n", l.Text, l.Sign, op.Integer.LiteralNegated, l.Base, l.Magnitude, l.Origin.Primary)

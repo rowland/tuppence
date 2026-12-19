@@ -1,0 +1,6 @@
+Word = type(internal.I64)
+bad = fn() Word {
+    x = 7
+    zero = x - x
+    x % zero
+}
