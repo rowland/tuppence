@@ -6,6 +6,7 @@ apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
 # => invoke parameter transform(Int) -> Int
 adjust = fn(n: Int) Int {
     flag = n < 0
+    # => lt?(Int, literal) -> Bool
     apply(n) {
         # => apply(Int, closure[Int] fn(Int) Int: flag from line 6; if flag@6 return 1; return it) -> Int
         if flag { return 1 }

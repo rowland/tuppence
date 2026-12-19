@@ -33,6 +33,7 @@ type BodyOperation struct {
 	Name       string
 	Definition Span
 	Integer    *CallArgument
+	Choice     *CheckedChoice
 	Call       ExprID
 	Uses       []BodyUse
 	Plan       ResolvedCallPlan
@@ -83,6 +84,10 @@ func nilBodyNode(node ast.Node) bool {
 }
 
 func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool, env templateEnvironment) {
+	b.observeExpression(p, fn, node, id, terminal, env, nil)
+}
+
+func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool, env templateEnvironment, choices choiceResults) {
 	if b == nil || b.Unsupported.Valid() {
 		return
 	}
@@ -117,7 +122,14 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 		return
 	}
 	op.Origin = span
-	if n, call := node.(*ast.FunctionCall); !call {
+	if n, ok := node.(*ast.IfExpression); ok && terminal {
+		var valid bool
+		op, valid = choices[n]
+		if !valid {
+			b.Unsupported = span
+			return
+		}
+	} else if n, call := node.(*ast.FunctionCall); !call {
 		expr, _ := node.(ast.Expression)
 		// Inferred reads acquire their type after producer plans are selected.
 		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry() ||
@@ -161,12 +173,19 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 				return CallArgument{}, false
 			}
 			use := BodyUse{Origin: parsedFunctionOriginNode(e, p.SourceFiles).Primary}
-			if child, nested := e.(*ast.FunctionCall); nested {
+			if branch, ok := e.(*ast.IfExpression); ok {
+				choice, ok := choices[branch]
+				if !ok {
+					return CallArgument{}, false
+				}
+				b.Operations = append(b.Operations, choice)
+				use.Definition = len(b.Operations)
+			} else if child, nested := e.(*ast.FunctionCall); nested {
 				arg, ok := p.nestedCallArgument(b.Scope, child, true)
 				if !ok || !arg.FromCall.Valid() || !p.checkedScalar(arg.Type) {
 					return CallArgument{}, false
 				}
-				b.observe(p, fn, child, arg.FromCall, false, env)
+				b.observeExpression(p, fn, child, arg.FromCall, false, env, choices)
 				if b.Unsupported.Valid() {
 					return CallArgument{}, false
 				}
@@ -322,6 +341,10 @@ func (plan ResolvedCallPlan) detachBodySources() {
 }
 
 func (b *CheckedBody) scalarSource(fn Function, op BodyOperation) (*CallArgument, TypeID) {
+	if op.Choice != nil {
+		// The use is the Boolean test, not the value of the join.
+		return nil, op.Result
+	}
 	if len(op.Uses) == 1 {
 		return b.scalarUse(fn, op.Uses[0])
 	}
@@ -359,12 +382,16 @@ func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
 		return nil
 	}
 	value, actual := b.scalarSource(fn, op)
+	expected := op.Result
+	if op.Choice != nil {
+		expected = fn.Result
+	}
 	at := Origin{Primary: op.Origin}
 	if value != nil && !value.LiteralApplicability.Allows(value.LiteralNegated, StorageI64) {
 		d := parsedCallDiagnostic(at, "BODY_INTEGER_RANGE", "returned integer is outside the signed 64-bit range")
 		return &d
 	}
-	if actual.Valid() && actual != op.Result {
+	if expected.Valid() && actual.Valid() && actual != expected {
 		d := parsedCallDiagnostic(at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
 		return &d
 	}
@@ -399,6 +426,13 @@ func (b *CheckedBody) unusedError(consumers ...BodyOperation) *Diagnostic {
 	}
 	for _, op := range b.Operations {
 		mark(op.Integer)
+		if c := op.Choice; c != nil {
+			for _, arm := range []BodyOperation{c.True, c.False} {
+				for _, u := range arm.Uses {
+					used[u.Definition] = true
+				}
+			}
+		}
 		for _, a := range op.Plan.Arguments {
 			mark(&a.Source)
 		}
@@ -442,33 +476,47 @@ func (b CheckedBody) dump(out *strings.Builder) {
 
 func dumpBodyOperations(out *strings.Builder, ops []BodyOperation) {
 	for i, op := range ops {
-		fmt.Fprintf(out, "    %d at=%v", i+1, op.Origin)
-		if op.Name != "" {
-			fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
+		fmt.Fprintf(out, "    %d", i+1)
+		dumpBodyOperation(out, op)
+	}
+}
+
+func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
+	fmt.Fprintf(out, " at=%v", op.Origin)
+	if op.Name != "" {
+		fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
+	}
+	if op.Integer != nil {
+		if op.Result.Valid() {
+			fmt.Fprintf(out, " result=%d effect=%d", op.Result, op.Effect)
 		}
-		if op.Integer != nil {
-			if op.Result.Valid() {
-				fmt.Fprintf(out, " result=%d effect=%d", op.Result, op.Effect)
+		if op.Integer.FoldedSource != "" {
+			fmt.Fprintf(out, " folded=%q", op.Integer.FoldedSource)
+			if f := op.Integer.fold; f != nil && len(f.reads) > 0 {
+				fmt.Fprintf(out, " reads=%+v", f.reads)
 			}
-			if op.Integer.FoldedSource != "" {
-				fmt.Fprintf(out, " folded=%q", op.Integer.FoldedSource)
-				if f := op.Integer.fold; f != nil && len(f.reads) > 0 {
-					fmt.Fprintf(out, " reads=%+v", f.reads)
-				}
-			}
-			l := op.Integer.IntegerLiteral
-			fmt.Fprintf(out, " integer=%q sign=%d negated=%t base=%d magnitude=%x at=%v\n", l.Text, l.Sign, op.Integer.LiteralNegated, l.Base, l.Magnitude, l.Origin.Primary)
-			continue
 		}
-		if op.Call == 0 {
-			u := op.Uses[0]
-			fmt.Fprintf(out, " return=%q definition=%d parameter=%d result=%d effect=%d\n", u.Name, u.Definition, u.Parameter, op.Result, op.Effect)
-			continue
-		}
-		fmt.Fprintf(out, " call=%d function=%d result=%d effect=%d defaults=%v rest=%v\n", op.Call, op.Plan.Function, op.Result, op.Effect, op.Plan.Defaults, op.Plan.Rest)
-		for j, u := range op.Uses {
-			a := op.Plan.Arguments[j]
-			fmt.Fprintf(out, "      use=%q@%v definition=%d parameter=%d slot=%d adaptation=%d cast=%d constructor=%d storage=%d type=%d negated=%t\n", u.Name, u.Origin, u.Definition, u.Parameter, a.Parameter, a.Adaptation, a.Cast, a.Constructor, a.Storage, a.ResolvedType, a.Source.LiteralNegated)
-		}
+		l := op.Integer.IntegerLiteral
+		fmt.Fprintf(out, " integer=%q sign=%d negated=%t base=%d magnitude=%x at=%v\n", l.Text, l.Sign, op.Integer.LiteralNegated, l.Base, l.Magnitude, l.Origin.Primary)
+		return
+	}
+	if c := op.Choice; c != nil {
+		u := op.Uses[0]
+		fmt.Fprintf(out, " choice=%q@%v definition=%d truth=%d predicate=%d result=%d effect=%d\n", u.Name, u.Origin, u.Definition, c.Truth.Mode, c.Truth.Predicate, op.Result, op.Effect)
+		out.WriteString("      true")
+		dumpBodyOperation(out, c.True)
+		out.WriteString("      false")
+		dumpBodyOperation(out, c.False)
+		return
+	}
+	if op.Call == 0 {
+		u := op.Uses[0]
+		fmt.Fprintf(out, " return=%q definition=%d parameter=%d result=%d effect=%d\n", u.Name, u.Definition, u.Parameter, op.Result, op.Effect)
+		return
+	}
+	fmt.Fprintf(out, " call=%d function=%d result=%d effect=%d defaults=%v rest=%v\n", op.Call, op.Plan.Function, op.Result, op.Effect, op.Plan.Defaults, op.Plan.Rest)
+	for j, u := range op.Uses {
+		a := op.Plan.Arguments[j]
+		fmt.Fprintf(out, "      use=%q@%v definition=%d parameter=%d slot=%d adaptation=%d cast=%d constructor=%d storage=%d type=%d negated=%t\n", u.Name, u.Origin, u.Definition, u.Parameter, a.Parameter, a.Adaptation, a.Cast, a.Constructor, a.Storage, a.ResolvedType, a.Source.LiteralNegated)
 	}
 }

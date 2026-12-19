@@ -5,6 +5,8 @@ import "github.com/rowland/tuppence/tup/ast"
 // A failed read depends on an already diagnosed expression. An opaque local
 // or an incomplete lexical path is not evidence of an undefined name.
 type bodyReads struct {
+	prefix      *CheckedBody
+	choices     choiceResults
 	computed    map[ExprID]bool
 	moduleNames map[string]int
 	p           *IndexedProgram

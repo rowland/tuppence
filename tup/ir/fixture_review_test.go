@@ -71,6 +71,7 @@ func TestFixtureSemanticEvidence(t *testing.T) {
 
 func TestReviewValueFlow(t *testing.T) {
 	for name, fragments := range map[string][]string{
+		"success/checked_choice":          {"if neg from line 10 -> Int"},
 		"success/array_storage_rest":      {"if argument 3 stops: discard partial array; drop 2 rest entries"},
 		"success/array_storage_arguments": {"if argument 5 stops: discard partial array; release temporaries 3, 1"},
 		"success/array_storage_nested":    {"if [1][2] stops after 2 stores: drop prefixes 2, 2, 1; release locals: 9"},
@@ -419,6 +420,14 @@ func (r reviewFile) annotate() {
 		at := fn.Origin.Primary
 		if at.File != r.file || fn.Storage.Valid() || fn.GeneratedConstructor {
 			continue
+		}
+		if b := fn.StraightLine; b != nil {
+			for _, op := range b.Operations {
+				if op.Choice != nil {
+					def := b.Operations[op.Uses[0].Definition-1]
+					r.note(op.Origin, fmt.Sprintf("if %s from line %d -> %s", def.Name, r.line(def.Definition.Start)+1, r.typ(op.Result)))
+				}
+			}
 		}
 		header, _, _ := strings.Cut(string(r.data[at.Start:at.End]), "{")
 		resultType, _ := r.Types.Find(fn.Result)

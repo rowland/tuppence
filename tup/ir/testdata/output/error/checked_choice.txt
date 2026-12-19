@@ -1,0 +1,14 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fx(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+sub = fn(a: Int, b: Int) Int { a }
+add = fn(a: Int, b: Int) Int { b }
+choose = fn(x: Int, width: Int) Int {
+    zero = x - x
+    neg = x < zero
+    # => main.tup:10:11: error[BODY_EFFECT]: a pure function cannot call an effectful function
+    size = width + if neg { 1 } else { 0 }
+    size + if neg { 1 } else { 0 }
+}

@@ -1,0 +1,20 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+sub = fn(a: Int, b: Int) Int { a }
+add = fn(a: Int, b: Int) Int { b }
+choose = fn(x: Int, width: Int) Int {
+    zero = x - x
+    # => sub(Int, Int) -> Int
+    neg = x < zero
+    # => lt?(Int, Int) -> Bool
+    size = width + if neg { 1 } else { 0 }
+    # => if neg from line 10 -> Int
+    # => add(Int, Int) -> Int
+    size + if neg { 1 } else { 0 }
+    # => if neg from line 10 -> Int
+    # => add(Int, Int) -> Int
+}

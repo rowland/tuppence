@@ -79,6 +79,18 @@ func (p FunctionParameter) bindingType() TypeID {
 	return p.Type
 }
 
+func (p IndexedProgram) callLiteralProbe(call CallExpr) IndexedProgram {
+	trial := p.constructorProbe()
+	for i := range p.visibleFunctions(call) {
+		fn := p.functionAt(i)
+		if fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
+			continue
+		}
+		trial.provideCallLiterals(call, fn.Parameters)
+	}
+	return trial
+}
+
 // Probe every visible peer before ranking. Integer calls need the same
 // on-demand storage constructors as rest calls, even without a rest peer.
 func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
@@ -89,14 +101,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	if len(call.LocalTemplates) == 0 && !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
 		return
 	}
-	trial := p.constructorProbe()
-	for i := range p.visibleFunctions(call) {
-		fn := p.functionAt(i)
-		if fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
-			continue
-		}
-		trial.provideCallLiterals(call, fn.Parameters)
-	}
+	trial := p.callLiteralProbe(call)
 	// Retain competing integer and local template constructors. Dropping
 	// them can hide ambiguity or make an already materialized peer win.
 	matches := trial.selectCandidateTier(trial.FindCallCandidates(call))

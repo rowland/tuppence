@@ -33,6 +33,7 @@ bindings:
 functions:
   1 declaration=4 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2 2] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[{"value" 2 storage=0 default=0} {"transform" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 1929379840] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=0 unsupported={1 228 284}
   3 declaration=6 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=7 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
@@ -42,7 +43,8 @@ intrinsic owner=1 internal.lt? inputs=I64,I64, operands=[0 1 0] result=BOOL chec
 calls:
   parameter_call owner=2 slot=1 type=1929379840 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:237..284 types=[2] parameters=[""] fields=[] capture_sites=[{1 211 215}] body=capture:flag@211..215=[ parameter:n:2 [2 "0" ctor=4] lt?:1:3]; stmt:@247..267=[ local:flag@211:3] return=[ [2 "1" ctor=4]]; [ parameter:it:2]]
+  2 scope=1 callee=0 qualifier= name=lt? curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="0":sign=1:base=10:magnitude=00:literal_origin_file=1:literal_origin_start=222:literal_origin_end=223]
+  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:237..284 types=[2] parameters=[""] fields=[] capture_sites=[{1 211 215}] body=capture:flag@211..215=[ parameter:n:2 [2 "0" ctor=4] lt?:1:3]; stmt:@247..267=[ local:flag@211:3] return=[ [2 "1" ctor=4]]; [ parameter:it:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

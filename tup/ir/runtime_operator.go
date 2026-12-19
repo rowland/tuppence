@@ -45,6 +45,12 @@ func (r runtimeOperators) expression(expr ast.Expression) ast.Expression {
 		if _, ok := e.(*ast.FunctionCall); ok {
 			return true
 		}
+		if branch, ok := e.(*ast.IfExpression); ok {
+			// A choice defaults independently, even beside another choice or
+			// an untyped literal. The argument checker proves its actual type.
+			local := r.env[parsedCallArgumentValueName(choiceCondition(branch))]
+			return local.owner == r.fn.ID
+		}
 		name := parsedCallArgumentValueName(e)
 		if local, ok := r.env[name]; ok {
 			return local.owner == r.fn.ID && local.computed.Valid()
@@ -55,11 +61,81 @@ func (r runtimeOperators) expression(expr ast.Expression) ast.Expression {
 	if !typed(left) && !typed(right) {
 		return expr
 	}
+	return operatorCall(name, left, right, pos)
+}
+
+func operatorCall(name string, left, right ast.Expression, pos ast.BaseNode) *ast.FunctionCall {
 	args := ast.NewArguments([]*ast.Argument{ast.NewArgument(left, false), ast.NewArgument(right, false)})
 	head := ast.NewFunctionIdentifier(name, nil, 0, 0)
 	call := ast.NewFunctionCall(head, nil, ast.NewFunctionArguments(args, nil, false), nil)
 	call.SetPos(pos.Source, pos.StartOffset, pos.Length)
 	return call
+}
+
+// A comparison has no parser span. Use the written operands, not the
+// assignment, as the origin of its ordinary lexical call.
+func (r runtimeOperators) initializer(bind *ast.Assignment) ast.Expression {
+	id, rhs := immutableBinding(bind)
+	cmp, ok := rhs.(*ast.RelationalComparison)
+	if !ok || cmp == nil || id == nil || id.Source == nil || nilBodyNode(cmp.Left) || nilBodyNode(cmp.Right) {
+		return r.expression(bind.Right)
+	}
+	name := comparisonName(cmp.Operator)
+	start, end := cmp.Left.Pos(), cmp.Right.End()
+	if name == "" || start.Filename != id.Source.Filename || end.Filename != start.Filename || end.Offset <= start.Offset {
+		return rhs
+	}
+	return operatorCall(name, cmp.Left, cmp.Right, ast.BaseNode{Source: id.Source, StartOffset: int32(start.Offset), Length: int32(end.Offset - start.Offset)})
+}
+
+func comparisonName(op ast.RelOp) string {
+	return map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpEq: "eq?"}[op]
+}
+
+// Diagnose a saved comparison only when the real literal has no applicable
+// overload and fixing that slot to the other operand's lexical Int uniquely
+// selects an Int comparison. Never publish the diagnostic probe as a call.
+func (p *IndexedProgram) comparisonRange(call CallExpr, node *ast.RelationalComparison) *Diagnostic {
+	if len(call.Arguments) != 2 {
+		return nil
+	}
+	for i, arg := range call.Arguments {
+		if arg.IntegerLiteral == nil || arg.LiteralApplicability.Allows(arg.LiteralNegated, StorageI64) {
+			continue
+		}
+		expr := [2]ast.Expression{node.Left, node.Right}[i]
+		integer, ok := p.ResolveTypeName(call.Scope, "Int")
+		if !ok || !p.checkedScalar(integer) || call.Arguments[1-i].Type != integer {
+			return nil
+		}
+		at := parsedFunctionOriginNode(expr, p.SourceFiles)
+		if !signedInteger(expr) && !slices.ContainsFunc(call.LocalTemplates, func(u LocalTemplateUse) bool {
+			return u.Argument == i && u.Use == at.Primary && u.Name == parsedCallArgumentValueName(expr) && u.valid(call)
+		}) {
+			return nil
+		}
+		trial := p.callLiteralProbe(call)
+		if matches := trial.FindCallCandidates(call); len(matches) != 0 {
+			// Materialize only the viable providers, not unrelated peers.
+			for _, id := range matches {
+				if fn, found := p.findFunction(id); found && !fn.Generic {
+					p.provideCallLiterals(call, fn.Parameters)
+				}
+			}
+			return nil
+		}
+		call.Arguments = slices.Clone(call.Arguments)
+		call.Arguments[i] = CallArgument{Type: integer}
+		// Both probe operands are now typed; neither instantiates a template.
+		call.LocalTemplates = nil
+		fn, ok := p.checkedTarget(p.FindCallCandidatesWithResolution(call))
+		if !ok || len(fn.Parameters) != 2 || fn.Parameters[0].Type != integer || fn.Parameters[1].Type != integer {
+			return nil
+		}
+		d := parsedCallDiagnostic(at, "BODY_INTEGER_RANGE", "comparison integer is outside the signed 64-bit range")
+		return &d
+	}
+	return nil
 }
 
 // Copy only argument paths containing operators. Parsed nodes are shared by

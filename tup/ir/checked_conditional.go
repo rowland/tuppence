@@ -397,7 +397,7 @@ func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.
 			c.Right = op
 		}
 	}
-	return valid && p.conditionalArms(fn, n, c, tail)
+	return valid && (tail != nil || len(c.Prefix) == 0) && p.conditionalArms(fn, n, c, tail)
 }
 
 func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast.Expression, recovery templateEnvironment) *BodyOperation {
@@ -406,7 +406,7 @@ func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast
 	if !ok || cmp == nil || nilBodyNode(cmp.Left) || nilBodyNode(cmp.Right) {
 		return nil
 	}
-	predicate := map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpEq: "eq?"}[cmp.Operator]
+	predicate := comparisonName(cmp.Operator)
 	if predicate == "" {
 		return nil
 	}
@@ -496,18 +496,28 @@ func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *Ch
 		if j == 1 && c.Next != nil {
 			break
 		}
-		expr := values[j]
-		if nilBodyNode(expr) || !signedInteger(expr) && parsedCallArgumentValueName(expr) == "" {
+		value, _, ok := p.conditionalArm(fn, c, values[j])
+		if !ok {
 			return false
 		}
-		b := c.path()
-		b.observe(p, fn, expr, 0, true, nil)
-		if b.Unsupported.Valid() || b.Result != len(c.Prefix)+1 || b.scalarResultError(fn) != nil {
-			return false
-		}
-		*arm = b.Operations[b.Result-1]
+		*arm = value
 	}
 	return p.validConditionalArms(fn, c)
+}
+
+func (p *IndexedProgram) conditionalArm(fn Function, c *CheckedConditional, expr ast.Expression) (BodyOperation, *Diagnostic, bool) {
+	if nilBodyNode(expr) || !signedInteger(expr) && parsedCallArgumentValueName(expr) == "" {
+		return BodyOperation{}, nil, false
+	}
+	b := c.path()
+	b.observe(p, fn, expr, 0, true, nil)
+	if b.Unsupported.Valid() || b.Result != len(c.Prefix)+1 {
+		return BodyOperation{}, nil, false
+	}
+	if d := b.scalarResultError(fn); d != nil {
+		return BodyOperation{}, d, false
+	}
+	return b.Operations[b.Result-1], nil, true
 }
 
 func (c *CheckedConditional) unusedError() *Diagnostic {
@@ -542,7 +552,7 @@ func (p IndexedProgram) validConditional(fn Function) bool {
 		start := len(defs)
 		defs = append(defs, c.Prefix...)
 		c.Prefix = defs
-		if c.Owner != fn.ID || !p.validGuardPrefix(fn, &c, start, after) {
+		if !c.GuardReturn.Valid() && len(c.Prefix) != 0 || c.Owner != fn.ID || !p.validGuardPrefix(fn, &c, start, after) {
 			return false
 		}
 		after = c.Origin.End
@@ -586,51 +596,77 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 			return false
 		}
 	}
-	op := *operation
-	if op.Name != "" || len(op.Uses) != 2 || op.Uses[0].Name == "" ||
-		op.Origin.Start != op.Uses[0].Origin.Start || op.Origin.End != op.Uses[1].Origin.End ||
-		// The first operand must be separated from the if keyword.
-		uint64(c.Origin.Start)+3 > uint64(op.Origin.Start) || op.Uses[0].Origin.End >= op.Uses[1].Origin.Start {
+	// The first operand must be separated from the if keyword.
+	if operation.Name != "" || uint64(c.Origin.Start)+3 > uint64(operation.Origin.Start) {
 		return false
 	}
 	// The comparison is not the function result. Each arm independently is.
-	b := c.path(op)
-	if !p.validBodySuffix(fn, &b, c.Origin, len(c.Prefix)) {
+	b := c.path(*operation)
+	if !p.validBodySuffix(fn, &b, c.Origin, len(c.Prefix)) || !p.resolveBodyCall(operation) {
 		return false
 	}
+	c.Truth, ok = p.comparisonTruth(scope, *operation, nil)
+	return ok
+}
+
+// A direct condition and a saved comparison use the same resolved call.
+// The body validator independently rechecks that plan against lexical lookup.
+func (p IndexedProgram) comparisonTruth(scope ScopeID, op BodyOperation, body *CheckedBody) (TruthPlan, bool) {
 	call, ok := p.findCall(op.Call)
-	if !ok || call.Callee != 0 || (call.Name != "lt?" && call.Name != "gt?" && call.Name != "eq?") || call.Qualifier != "" || len(call.SelectorTypes) != 0 || len(call.LocalTemplates) != 0 ||
+	if !ok || len(op.Uses) != 2 || len(call.Arguments) != 2 || len(op.Plan.Arguments) != 2 ||
+		op.Uses[0].Name == "" && (op.Name == "" || op.Uses[1].Name == "") || op.Origin.Start != op.Uses[0].Origin.Start || op.Origin.End != op.Uses[1].Origin.End ||
+		op.Uses[0].Origin.End >= op.Uses[1].Origin.Start || call.Callee != 0 ||
+		(call.Name != "lt?" && call.Name != "gt?" && call.Name != "eq?") || call.Qualifier != "" || len(call.SelectorTypes) != 0 ||
 		call.Arguments[0].Name != "" || call.Arguments[1].Name != "" || call.Arguments[0].Ordinal != nil || call.Arguments[1].Ordinal != nil {
-		return false
+		return TruthPlan{}, false
 	}
 	// Equality needs two bytes between operands, not just one as for < and >.
 	if call.Name == "eq?" && uint64(op.Uses[0].Origin.End)+2 > uint64(op.Uses[1].Origin.Start) {
-		return false
+		return TruthPlan{}, false
 	}
-	r := p.FindCallCandidatesWithResolution(call)
-	target, ok := p.checkedTarget(r)
+	target, ok := p.findFunction(op.Plan.Function)
 	boolean, visible := p.ResolveTypeName(scope, "Bool")
-	if !ok || !visible || target.Result != boolean || p.IntrinsicStorage(boolean) != StorageBOOL ||
+	if !ok || !visible || op.Result != boolean || p.IntrinsicStorage(boolean) != StorageBOOL ||
 		len(target.Parameters) != 2 || !p.checkedScalar(target.Parameters[0].Type) || !p.checkedScalar(target.Parameters[1].Type) {
-		return false
+		return TruthPlan{}, false
 	}
-	plan, ok := p.ResolveCallPlan(r.Call, target.ID)
-	if !ok || plan.Arguments[0].Adaptation != AdaptExact {
-		return false
-	}
-	right := plan.Arguments[1]
-	if op.Uses[1].Name != "" {
-		// Equal storage does not make a distinct nominal type an Int.
+	// Equal storage is not enough. Require lexical Int for saved comparisons
+	// (including literal adaptation), and for two named operands.
+	if op.Name != "" || op.Uses[1].Name != "" {
 		integer, visible := p.ResolveTypeName(scope, "Int")
-		if !visible || call.Arguments[0].Type != integer || call.Arguments[1].Type != integer || right.Adaptation != AdaptExact {
-			return false
+		if !visible || target.Parameters[0].Type != integer || target.Parameters[1].Type != integer {
+			return TruthPlan{}, false
 		}
-	} else if right.Adaptation != AdaptLiteral || right.Storage != StorageI64 {
-		return false
 	}
-	operation.Plan, operation.Result, operation.Effect = plan, target.Result, target.Effect
-	c.Truth, ok = p.PlanTruthTest(target.Result)
-	return ok && c.Truth.Mode == TruthPredicate
+	// A named operand may instantiate an untyped template. Match the
+	// call's ordered use records to the same definitions as the body.
+	templates := call.LocalTemplates
+	for i, arg := range op.Plan.Arguments {
+		u := op.Uses[i]
+		if arg.Adaptation == AdaptExact && u.Name != "" {
+			continue
+		}
+		if arg.Adaptation != AdaptLiteral || arg.Storage != StorageI64 {
+			return TruthPlan{}, false
+		}
+		if u.Name == "" {
+			continue
+		}
+		if body == nil || u.Definition <= 0 || u.Definition > len(body.Operations) || len(templates) == 0 {
+			return TruthPlan{}, false
+		}
+		def, link := body.Operations[u.Definition-1], templates[0]
+		if def.Integer == nil || link.Owner != body.Owner || link.Argument != i || link.Name != u.Name ||
+			link.Use != u.Origin || link.Definition != def.Definition || link.Initializer != def.Origin {
+			return TruthPlan{}, false
+		}
+		templates = templates[1:]
+	}
+	if len(templates) != 0 {
+		return TruthPlan{}, false
+	}
+	truth, ok := p.PlanTruthTest(op.Result)
+	return truth, ok && truth.Mode == TruthPredicate
 }
 
 func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional) bool {
@@ -657,7 +693,7 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 			return false
 		}
 		owners = [2]Span{ret, fn.Origin.Primary}
-	} else if c.Next != nil || len(c.Prefix) != 0 || end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
+	} else if c.Next != nil || end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
 		c.False.Origin.End >= c.Origin.End {
 		// Even without trivia the arms are separated by "}else{".
 		return false
@@ -668,7 +704,7 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 		}
 		b := c.path(arm)
 		b.Result = len(b.Operations)
-		if arm.Call != 0 || !p.validBodySuffix(fn, &b, owners[i], len(c.Prefix)) {
+		if arm.Choice != nil || arm.Call != 0 || !p.validBodySuffix(fn, &b, owners[i], len(c.Prefix)) {
 			return false
 		}
 		// Terminal branches default before joining. Guard results independently

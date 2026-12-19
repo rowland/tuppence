@@ -117,6 +117,12 @@ func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span,
 		if !owner.contains(op.Origin) || op.Origin.Start < end || op.Origin.Start >= op.Origin.End {
 			return false
 		}
+		if op.Choice != nil {
+			if !p.validChoice(fn, b, i) {
+				return false
+			}
+			continue
+		}
 		if op.Call == 0 {
 			if op.Integer != nil && !b.validFoldReads(*op.Integer, i) {
 				return false
@@ -156,7 +162,7 @@ func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span,
 			continue
 		}
 		call, ok := p.findCall(op.Call)
-		if op.Integer != nil || !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
+		if op.Integer != nil || !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Callee != 0 || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
 			return false
 		}
 		if b.shadowsHead(fn, i, call.Qualifier, call.Name) || i+1 == b.Result && fn.Result.Valid() && fn.Result != op.Result {
@@ -194,7 +200,7 @@ func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, a
 		return false
 	}
 	if def.Name == "" {
-		return def.Call.Valid() && def.Result.Valid() && def.Origin == use.Origin && def.Origin != b.Operations[before].Origin &&
+		return (def.Call.Valid() || def.Choice != nil) && def.Result.Valid() && def.Origin == use.Origin && def.Origin != b.Operations[before].Origin &&
 			arg == (CallArgument{Type: def.Result, FromCall: def.Call})
 	}
 	if def.Integer != nil {
