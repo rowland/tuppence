@@ -31,6 +31,7 @@ bindings:
 functions:
   1 declaration=3 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
   2 declaration=4 parameters=[{"value" 2 storage=0 default=0} {"transform" 1929379840 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 1929379840] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=0 unsupported={1 200 222}
   3 declaration=5 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=6 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
@@ -40,7 +41,8 @@ intrinsic owner=1 internal.add inputs=I64,I64, operands=[0 1 0] result=I64 check
 calls:
   parameter_call owner=2 slot=1 type=1929379840 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:209..222 types=[2] parameters=[""] fields=[] capture_sites=[{1 183 187}] body=capture:bias@183..187=[ parameter:n:2 [2 "1" ctor=4] add:1:2]; [ parameter:it:2 local:bias@183:2 add:1:2]]
+  2 scope=1 callee=0 qualifier= name=add curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=194:literal_origin_end=195]
+  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:1929379840:literal=0:template=false:specialization owner=3 definition=0 site=1:209..222 types=[2] parameters=[""] fields=[] capture_sites=[{1 183 187}] body=capture:bias@183..187=[ parameter:n:2 [2 "1" ctor=4] add:1:2]; [ parameter:it:2 local:bias@183:2 add:1:2]]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

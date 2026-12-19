@@ -56,6 +56,16 @@ pick[Done, Word]: fx(n: Word) Done { done }
     say(x)
     say(x)
 }`, ""},
+		{"effectful infix in fn", `mul = fx(a: Word, b: Word) Word { a }
+work = fn(x: Word, y: Word) Word {
+    x * y
+    x
+}`, "3:5: error[BODY_EFFECT]"},
+		{"discarded pure infix", `add = fn(a: Word, b: Word) Word { a }
+work = fx(x: Word, y: Word) Word {
+    x + y
+    x
+}`, "3:5: error[BODY_UNUSED_PURE_CALL]"},
 		{"discarded pure call", `work = fx() Done {
     keep(42)
     say(42)

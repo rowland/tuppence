@@ -207,6 +207,20 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	for index, stmt := range declaration.Body.Body.Statements {
+		if pending != nil && !pending.Unsupported.Valid() {
+			ops := runtimeOperators{p, &irFn, templates}
+			if _, rhs := immutableBinding(stmt); rhs != nil {
+				if e := ops.expression(rhs); e != rhs {
+					bind := *stmt.(*ast.Assignment)
+					bind.Right = e
+					stmt = &bind
+				}
+			} else if expr, ok := stmt.(ast.Expression); ok {
+				if call, ok := ops.expression(expr).(*ast.FunctionCall); ok {
+					stmt = call
+				}
+			}
+		}
 		current = stmt
 		if _, rhs := immutableBinding(stmt); rhs != nil {
 			current = rhs
@@ -232,7 +246,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if recorded.Valid() && pending != nil && !pending.Unsupported.Valid() {
 			computed = templates
 		}
-		if !p.observeCallLocal(declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:], computed) {
+		if !p.observeCallLocal(stmt, declaration.Body.Body, index, irFn, callScope, locals, p.Diagnostics[before:], computed) {
 			locals.observe(stmt, irFn)
 		}
 	}
@@ -245,11 +259,17 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if tail == nil && pending.allowsBareReturn(irFn) {
 			pending.BareReturn = true
 		}
-		// For a terminal return in main the operand is the entire result.
-		// Record a direct call on that operand, not on its return wrapper.
+		// Only main observes a terminal return's operand as its result.
 		if pending.isEntry() {
 			current = tail
 		}
+	}
+	if current == tail && tail != nil && pending != nil && !pending.Unsupported.Valid() {
+		tail = (runtimeOperators{p, &irFn, templates}).expression(tail)
+		if direct == current {
+			direct = tail
+		}
+		current = tail
 	}
 	first := len(p.Calls)
 	beforeTail := len(p.Diagnostics)

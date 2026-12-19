@@ -43,7 +43,14 @@ func TestParameterCallPlans(t *testing.T) {
 			if len(d.Diagnostics) != 0 || len(p.Calls) == 0 {
 				t.Fatal(d.Formatted)
 			}
+			// double's x * 2 contributes a direct mul before compose.
 			c := p.Calls[0]
+			if name == "compose" {
+				if len(p.Calls) != 4 || c.Name != "mul" {
+					t.Fatal(p.Calls)
+				}
+				c = p.Calls[1]
+			}
 			v := c.Indirect
 			plan, ok := p.ResolveParameterCall(c)
 			if !ok || v == nil || plan.Function.Valid() || len(plan.Arguments) != len(c.Arguments) || len(p.FindCallCandidates(c)) != 0 {
@@ -62,11 +69,14 @@ func TestParameterCallPlans(t *testing.T) {
 					t.Fatal(plan)
 				}
 			case "compose":
-				if len(p.Calls) != 3 || p.Calls[1].Arguments[0].FromCall != c.ID || p.Calls[1].Indirect.Position != 0 || v.Position != 1 {
+				if p.Calls[2].Arguments[0].FromCall != c.ID || p.Calls[2].Indirect.Position != 0 || v.Position != 1 {
 					t.Fatal(p.Calls)
 				}
 			case "apply", "export":
-				outer := p.Calls[1]
+				if len(p.Calls) != 3 || p.Calls[1].Name != "mul" {
+					t.Fatal(p.Calls)
+				}
+				outer := p.Calls[2]
 				direct, ok := p.ResolveCallPlan(outer, v.Owner)
 				if !ok || len(direct.Arguments) != 2 || v.Position != 1 {
 					t.Fatal(direct)

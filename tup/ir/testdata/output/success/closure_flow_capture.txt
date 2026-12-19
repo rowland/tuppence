@@ -5,6 +5,7 @@ apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
 # => invoke parameter transform(Int) -> Int
 result = fn(n: Int) Int {
     bias = n + 1
+    # => add(Int, literal) -> Int
     apply(n) { it + bias }
     # => apply(Int, closure[Int] fn(Int) Int: bias from line 5; return add(it, bias@5)) -> Int
 }

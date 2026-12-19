@@ -21,7 +21,7 @@ type_references:
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Transform:3,apply:4,mul:5,double:6,result:7]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Transform:3,apply:4,mul:5,double:6,result:7,new:8]
 declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Transform owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=34 declaration_origin_derived_from=[]
@@ -29,12 +29,18 @@ declarations:
   5 scope=1 kind=2 name=mul owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=119 declaration_origin_end=174 declaration_origin_derived_from=[]
   6 scope=1 kind=2 name=double owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=175 declaration_origin_end=208 declaration_origin_derived_from=[]
   7 scope=1 kind=2 name=result owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=209 declaration_origin_end=253 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=4 parameters=[{"value" 2 storage=0 default=0} {"transform" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 3] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 201 206} call=2 function=2 result=2 effect=1 defaults=[] rest=<nil>
+      use="x"@{1 201 202} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use=""@{1 205 206} definition=0 parameter=0 slot=1 adaptation=3 cast=0 constructor=5 storage=4 type=0 negated=false
   3 declaration=6 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=7 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=8 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
 expressions:
 defaults:
@@ -42,7 +48,8 @@ intrinsic owner=2 internal.mul inputs=I64,I64, operands=[0 1 0] result=I64 check
 calls:
   parameter_call owner=1 slot=1 type=3 result=2
   1 scope=1 callee=0 qualifier= name=transform curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:3:literal=0:template=false:callback={Function:3 Name:double}]
+  2 scope=1 callee=0 qualifier= name=mul curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="2":sign=1:base=10:magnitude=02:literal_origin_file=1:literal_origin_start=205:literal_origin_end=206]
+  3 scope=1 callee=0 qualifier= name=apply curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:3:literal=0:template=false:callback={Function:3 Name:double}]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

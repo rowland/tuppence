@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+sub = fn(a: Int, b: Int) Int { a }
+mul = fn(a: Int, b: Int) Int { b }
+mix = fn(x: Int, y: Int) Int { x - x * y }
+# => step 1: mul(Int, Int) -> Int
+# => sub(Int, step 1) -> Int

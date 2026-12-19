@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+mul = fx(a: Int, b: Int) Int { a }
+product = fn(x: Int, y: Int) Int { x * y }
+# => main.tup:3:36: error[BODY_EFFECT]: a pure function cannot call an effectful function

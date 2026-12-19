@@ -29,6 +29,9 @@ alongside invalid scalar results. No rejected prefix is executable.
 [Nested calls](snapshot/success/checked_nested.txt) evaluate in source order
 before formal mapping; [nested effects](output/error/checked_nested.txt) are
 still rejected in a pure caller.
+[Infix arithmetic](output/success/runtime_infix.txt) uses the same nested
+[call plans](snapshot/success/runtime_infix.txt) and rejects an
+[effectful operator in a pure caller](output/error/runtime_infix.txt).
 
 [Local literal templates](output/success/local_templates.txt) compares single
 assignments with a flat positional breakout. The [snapshot](snapshot/success/local_templates.txt)

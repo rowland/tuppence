@@ -5,8 +5,8 @@ import "github.com/rowland/tuppence/tup/ast"
 // Publish the new value only after walking its RHS with the old bindings.
 // A producer fixes the type of a new mutable series. A replacement must
 // match its root even when the replacement is never read.
-func (p *IndexedProgram) observeCallLocal(body *ast.BlockBody, index int, fn Function, scope ScopeID, locals arrayLocals, diagnostics []Diagnostic, computed templateEnvironment) bool {
-	bind, ok := body.Statements[index].(*ast.Assignment)
+func (p *IndexedProgram) observeCallLocal(stmt ast.Statement, body *ast.BlockBody, index int, fn Function, scope ScopeID, locals arrayLocals, diagnostics []Diagnostic, computed templateEnvironment) bool {
+	bind, ok := stmt.(*ast.Assignment)
 	if !ok || fn.Generic {
 		return false
 	}

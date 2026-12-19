@@ -1,0 +1,59 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+type_references:
+  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,sub:3,mul:4,mix:5]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=2 name=sub owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=59 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=mul owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=60 declaration_origin_end=94 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=mix owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=95 declaration_origin_end=137 declaration_origin_derived_from=[]
+bindings:
+functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 56 57} return="a" definition=0 parameter=1 result=2 effect=1
+  1 declaration=3 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 91 92} return="b" definition=0 parameter=2 result=2 effect=1
+  2 declaration=4 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=2 unsupported={0 0 0}
+    1 at={1 130 135} call=1 function=2 result=2 effect=1 defaults=[] rest=<nil>
+      use="x"@{1 130 131} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use="y"@{1 134 135} definition=0 parameter=2 slot=1 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+    2 at={1 126 135} call=2 function=1 result=2 effect=1 defaults=[] rest=<nil>
+      use="x"@{1 126 127} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use=""@{1 130 135} definition=1 parameter=0 slot=1 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+  3 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=mul curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=sub curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false:from_call=1]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

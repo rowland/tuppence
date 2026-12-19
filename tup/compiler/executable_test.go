@@ -26,6 +26,20 @@ func executableFixture(t *testing.T, files map[string]string) (ir.IndexedProgram
 	return p, g
 }
 
+func TestEntryReturnInfixPreservesAST(t *testing.T) {
+	p, g := executableFixture(t, map[string]string{"app.tup": `id = fn(x: Int) Int { x }
+main = fx() _ { return debug(id(6) * 7) }`})
+	if _, err := LowerExecutable(p, g); err != nil {
+		t.Fatal(err)
+	}
+	main := g.Modules[g.target.PrimaryPath].TopLevelItems[1].(*ast.FunctionDeclaration)
+	ret := main.Body.Body.Expression.(*ast.ReturnExpression)
+	call := ret.Expression.(*ast.FunctionCall)
+	if _, ok := call.Arguments.Args.Args[0].Expr.(*ast.MulDivExpression); !ok {
+		t.Fatal("checking replaced the parsed multiplication")
+	}
+}
+
 func TestLowerExecutableBareReturn(t *testing.T) {
 	for _, tc := range []struct {
 		src string
@@ -134,6 +148,28 @@ main = fx() _ {
 	}
 	if bad, err := LowerExecutable(p, g); err == nil || len(bad.Functions) != 0 {
 		t.Fatal("accepted forged return")
+	}
+}
+
+func TestLowerExecutableRejectsStaleInfixStatement(t *testing.T) {
+	p, g := executableFixture(t, map[string]string{"app.tup": `mul = fx(a: Int, b: Int) Int { a }
+div = fx(a: Int, b: Int) Int { b }
+f = fx(x: Int, y: Int) Int {
+ x * y
+ x / y
+ x * y
+ x
+}
+main = fx() _ { debug(f(6, 7)) }`})
+	if _, err := LowerExecutable(p, g); err != nil {
+		t.Fatal(err)
+	}
+	fn := g.Modules[g.target.PrimaryPath].TopLevelItems[2].(*ast.FunctionDeclaration)
+	op := fn.Body.Body.Statements[0].(*ast.MulDivExpression)
+	op.Operator = ast.OpDiv
+	op.Source.Contents[op.StartOffset+2] = '/'
+	if got, err := LowerExecutable(p, g); err == nil || !reflect.DeepEqual(got, ir.SSAProgram{}) {
+		t.Fatalf("accepted changed infix statement: %+v, %v", got, err)
 	}
 }
 

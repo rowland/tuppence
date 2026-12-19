@@ -701,6 +701,10 @@ language decision; resolve it explicitly before relying on it for lowering.
       verified `SSAAddI64`. `TestEmbeddedAddition*` covers signed wraparound,
       lexical shadowing, repeated projections and ordered effects. This is a
       named call, not infix lowering or checked arithmetic.
+- [x] Execute straight-line unchecked I64 infix `+ - * / %` through ordinary
+      lexical calls. `TestRuntimeInfix*` covers precedence, local results,
+      replacement operators and ordered effects. Untyped constant subtrees
+      still require the separate folding work above.
 - [x] Execute named unchecked I64 `sub`, `mul`, `div` and `mod` calls.
       `TestEmbeddedArithmetic*` checks reversed named arguments with effects,
       signed wraparound, zero divisors, minimum divided by −1, operand
