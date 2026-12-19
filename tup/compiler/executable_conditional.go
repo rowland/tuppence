@@ -30,14 +30,39 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 			return err
 		}
 	}
-	test := b.value(boolean, at)
-	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSACall, Callee: truth.ID, Args: []ir.SSAValueID{comparison}, Result: test, Origin: at})
-	b.Branch = &ir.SSABranch{Condition: test.ID, Origin: c.Origin, True: ir.SSAEdge{Target: 2, Origin: c.True.Origin}, False: ir.SSAEdge{Target: 3, Origin: c.False.Origin}}
+	branch := func(block *executableBlock, value ir.SSAValueID, origin ir.Span, yes, no ir.SSAEdge) {
+		test := block.value(boolean, origin)
+		block.Instructions = append(block.Instructions, ir.SSAInstruction{Op: ir.SSACall, Callee: truth.ID, Args: []ir.SSAValueID{value}, Result: test, Origin: origin})
+		block.Branch = &ir.SSABranch{Condition: test.ID, Origin: c.Origin, True: yes, False: no}
+	}
+	first := ir.SSABlockID(2)
+	if c.Right != nil {
+		first++
+	}
+	yes := ir.SSAEdge{Target: first, Origin: c.True.Origin}
+	no := ir.SSAEdge{Target: first + 1, Origin: c.False.Origin}
+	branch(b, comparison, at, yes, no)
+	var rest []ir.SSABlock
+	if op := c.Right; op != nil {
+		rhs := executableBlock{SSABlock: ir.SSABlock{ID: 2, Origin: c.Origin}, source: b.source, integer: b.integer, next: b.next, formals: b.formals}
+		edge := ir.SSAEdge{Target: rhs.ID, Origin: op.Origin}
+		if c.Logical == "||" {
+			b.Branch.False = edge
+		} else {
+			b.Branch.True = edge
+		}
+		comparison, err := l.call(&rhs, *op)
+		if err != nil {
+			return err
+		}
+		branch(&rhs, comparison, op.Origin, yes, no)
+		b.next = rhs.next
+		rest = append(rest, rhs.SSABlock)
+	}
 	// Both paths terminate. Use the entry formals directly and allocate literal
 	// results only in their selected blocks, with function-wide value IDs.
-	var arms [2]ir.SSABlock
 	for i, op := range []ir.BodyOperation{c.True, c.False} {
-		arm := executableBlock{SSABlock: ir.SSABlock{ID: ir.SSABlockID(i + 2), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}
+		arm := executableBlock{SSABlock: ir.SSABlock{ID: first + ir.SSABlockID(i), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}
 		var result ir.SSAValueID
 		if op.Integer != nil {
 			result, err = arm.constant(*op.Integer, op.Origin)
@@ -49,8 +74,8 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 			result = b.reference(op.Uses[0])
 		}
 		arm.Return = ir.SSAReturn{Value: result, Origin: op.Origin}
-		arms[i] = arm.SSABlock
+		rest = append(rest, arm.SSABlock)
 	}
-	l.finish(fn, b, arms[:]...)
+	l.finish(fn, b, rest...)
 	return nil
 }

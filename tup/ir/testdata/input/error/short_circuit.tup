@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fx(a: Int, b: Int) Bool { false }
+choose = fn(a: Int, b: Int) Int {
+    if a < 2 && b < 17 { a } else { b }
+}

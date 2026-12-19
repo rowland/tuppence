@@ -587,6 +587,9 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [ ] Implement parser-backed conditional result typing and diagnostics with
       tests for same and different types, missing `else`, nonlocal exits, union
       members, and contextual types; do not invent casts to avoid a union.
+- [x] Execute terminal `if`/`else` with two checked Bool comparisons joined
+      by `||` or `&&`. `TestShortCircuitSSA` checks the RHS bypass and
+      `TestEmbeddedShortCircuit` checks both range boundaries natively.
 - [ ] Test conditional evaluation order and skipped effects end to end once
       execution exists, including known-truth conditions with effectful evaluation,
       `@bool` tests, nested exits, and short-circuit operators in conditions.

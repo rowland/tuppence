@@ -17,12 +17,15 @@ func (p IndexedProgram) truthIdentity(fn Function, name string) bool {
 }
 
 // CheckedConditional evaluates Condition once, applies Truth to that result,
-// and returns only the selected arm. Parameter positions are one-based.
+// then (only if Logical requires it) tests Right using the same lexical Bool
+// truth plan. Only the selected arm returns. Parameter positions are one-based.
 type CheckedConditional struct {
 	Owner       FunctionID
 	Scope       ScopeID
 	Origin      Span
 	Condition   BodyOperation
+	Logical     string
+	Right       *BodyOperation
 	Truth       TruthPlan
 	True, False BodyOperation
 }
@@ -31,7 +34,59 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 	if n == nil || !n.HasElse || len(n.Blocks) != 2 || len(n.Conditions) != 1 || !p.checkedScalar(fn.Result) {
 		return nil
 	}
-	cmp, ok := n.Conditions[0].(*ast.RelationalComparison)
+	if nilBodyNode(n.Conditions[0]) {
+		return nil
+	}
+	c := &CheckedConditional{Owner: fn.ID, Scope: scope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
+	var operands []ast.Expression
+	switch v := n.Conditions[0].(type) {
+	case *ast.LogicalOrExpression:
+		c.Logical, operands = "||", v.Operands
+	case *ast.LogicalAndExpression:
+		c.Logical, operands = "&&", v.Operands
+	case *ast.RelationalComparison:
+		operands = []ast.Expression{v}
+	default:
+		return nil
+	}
+	if c.Logical != "" && len(operands) != 2 {
+		return nil
+	}
+	fn.Conditional = c
+	trial := p.constructorProbe()
+	valid := true
+	for i, expr := range operands {
+		op := trial.comparison(fn, scope, expr)
+		if op == nil || !trial.resolveCondition(fn, c, op) {
+			valid = false
+			continue
+		}
+		// A sibling or arm that fails to lower must not hide a known effect.
+		b := CheckedBody{Operations: []BodyOperation{*op}}
+		if d := b.effectError(fn.Effect); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			valid = false
+			continue
+		}
+		op.Plan.detachBodySources()
+		if i == 0 {
+			c.Condition = *op
+		} else {
+			c.Right = op
+		}
+	}
+	if !valid {
+		return nil
+	}
+	if !trial.conditionalArms(fn, n, c) {
+		return nil
+	}
+	p.publishProbe(trial)
+	return c
+}
+
+func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Expression) *BodyOperation {
+	cmp, ok := expr.(*ast.RelationalComparison)
 	if !ok || cmp == nil || nilBodyNode(cmp.Left) || !signedInteger(cmp.Right) {
 		return nil
 	}
@@ -39,7 +94,6 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 	if predicate == "" {
 		return nil
 	}
-	c := &CheckedConditional{Owner: fn.ID, Scope: scope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
 	name := parsedCallArgumentValueName(cmp.Left)
 	pos := namedParameterIndex(fn.Parameters, name)
 	if name == "" || pos < 0 || !p.checkedScalar(fn.Parameters[pos].Type) {
@@ -54,59 +108,55 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 	// RelationalComparison itself has no parser span.
 	at := Span{File: lhs.File, Start: lhs.Start, End: rhs.End}
 	call := CallExpr{ID: p.nextCallExprID(), Scope: scope, Name: predicate, Origin: Origin{Primary: at}, Arguments: []CallArgument{{Type: fn.Parameters[pos].Type}, right}}
-	// Do not leak a comparison call or storage constructors on a failed match.
-	trial := p.constructorProbe()
-	if !trial.recordCallExpr(call, nil, nil) {
+	if !p.recordCallExpr(call, nil, nil) {
 		return nil
 	}
-	trial.prepareCallLiterals(call)
-	c.Condition = BodyOperation{Origin: at, Call: call.ID, Uses: []BodyUse{{Name: name, Parameter: pos + 1, Origin: lhs}, {Origin: rhs}}}
-	fn.Conditional = c
-	// The comparison executes even when an arm cannot be lowered.
-	if !trial.resolveCondition(fn, c) {
-		return nil
-	}
-	if d := c.effectError(fn); d != nil {
-		p.Diagnostics = append(p.Diagnostics, *d)
-		return nil
-	}
+	p.prepareCallLiterals(call)
+	return &BodyOperation{Origin: at, Call: call.ID, Uses: []BodyUse{{Name: name, Parameter: pos + 1, Origin: lhs}, {Origin: rhs}}}
+}
+
+func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *CheckedConditional) bool {
 	for j, arm := range []*BodyOperation{&c.True, &c.False} {
 		block := n.Blocks[j]
 		if block == nil || block.Body == nil || len(block.Body.Statements) != 0 {
-			return nil
+			return false
 		}
 		expr := block.Body.Expression
 		if nilBodyNode(expr) || !signedInteger(expr) && parsedCallArgumentValueName(expr) == "" {
-			return nil
+			return false
 		}
-		b := CheckedBody{Scope: scope}
-		b.observe(&trial, fn, expr, 0, true, nil)
+		b := CheckedBody{Scope: c.Scope}
+		b.observe(p, fn, expr, 0, true, nil)
 		if b.Unsupported.Valid() || b.Result != 1 || b.scalarResultError(fn) != nil {
-			return nil
+			return false
 		}
 		*arm = b.Operations[0]
 	}
-	if !trial.validConditionalArms(fn, c) {
-		return nil
-	}
-	c.Condition.Plan.detachBodySources()
-	p.publishProbe(trial)
-	return c
+	return p.validConditionalArms(fn, c)
 }
 
 func (c CheckedConditional) effectError(fn Function) *Diagnostic {
 	b := CheckedBody{Operations: []BodyOperation{c.Condition}}
+	if c.Right != nil {
+		b.Operations = append(b.Operations, *c.Right)
+	}
 	return b.effectError(fn.Effect)
 }
 
 func (p IndexedProgram) validConditional(fn Function) bool {
 	c := *fn.Conditional
-	return p.resolveCondition(fn, &c) && c.effectError(fn) == nil && p.validConditionalArms(fn, &c) &&
+	if c.Right != nil {
+		right := *c.Right
+		if !p.resolveCondition(fn, &c, &right) || !reflect.DeepEqual(right, *c.Right) {
+			return false
+		}
+	}
+	return p.resolveCondition(fn, &c, &c.Condition) && c.effectError(fn) == nil && p.validConditionalArms(fn, &c) &&
 		c.Truth == fn.Conditional.Truth && reflect.DeepEqual(c.Condition, fn.Conditional.Condition)
 }
 
 // Rebuild the call and truth plans from the structural links alone.
-func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional) bool {
+func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, operation *BodyOperation) bool {
 	decl, ok := p.findDeclaration(fn.Declaration)
 	span := fn.Origin.Primary
 	if !ok || !fn.Valid() || !p.straightLineSignature(fn) || !p.checkedScalar(fn.Result) ||
@@ -125,7 +175,7 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional) boo
 			return false
 		}
 	}
-	op := c.Condition
+	op := *operation
 	if op.Name != "" || len(op.Uses) != 2 || op.Uses[0].Parameter == 0 || op.Uses[1].Parameter != 0 ||
 		op.Origin.Start != op.Uses[0].Origin.Start || op.Origin.End != op.Uses[1].Origin.End ||
 		// The parameter must be separated from the if keyword.
@@ -157,14 +207,23 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional) boo
 	if !ok || plan.Arguments[0].Adaptation != AdaptExact || plan.Arguments[1].Adaptation != AdaptLiteral || plan.Arguments[1].Storage != StorageI64 {
 		return false
 	}
-	c.Condition.Plan, c.Condition.Result, c.Condition.Effect = plan, target.Result, target.Effect
+	operation.Plan, operation.Result, operation.Effect = plan, target.Result, target.Effect
 	c.Truth, ok = p.PlanTruthTest(target.Result)
 	return ok && c.Truth.Mode == TruthPredicate
 }
 
 func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional) bool {
+	end := c.Condition.Origin.End
+	if c.Right != nil {
+		if (c.Logical != "||" && c.Logical != "&&") || uint64(end)+2 > uint64(c.Right.Origin.Start) {
+			return false
+		}
+		end = c.Right.Origin.End
+	} else if c.Logical != "" {
+		return false
+	}
 	// Even without trivia the arms are separated by "}else{".
-	if c.Condition.Origin.End >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
+	if end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
 		c.False.Origin.End >= c.Origin.End {
 		return false
 	}

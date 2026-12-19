@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+gt? = fn(a: Int, b: Int) Bool { internal.gt?(a.0, b.0) }
+outside = fn(base: Int) Int {
+    if base < 2 || base > 16 { 1 } else { 0 }
+}
+inside = fn(base: Int) Int {
+    if base > 1 && base < 17 { base } else { -1 }
+}

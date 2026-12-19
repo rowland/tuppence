@@ -88,7 +88,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 
 func (b *executableBlock) reference(use ir.BodyUse) ir.SSAValueID {
 	if use.Parameter != 0 {
-		return b.Parameters[use.Parameter-1].ID
+		return b.formals[use.Parameter-1].ID
 	}
 	if use.Definition == 0 {
 		return 0 // inline literal, including in a block without local definitions

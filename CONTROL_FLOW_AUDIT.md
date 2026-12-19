@@ -181,14 +181,18 @@ is established by those tests.
   skipped. It also specifies preservation of observable effects and exits.
 - § Logical Operators explicitly requires short-circuiting for `&&` and `||`;
   that is a separate expression-level rule, not a complete `if` chain rule.
+  The terminal integer helper path implements pairs of checked Bool comparisons
+  only: the entry branches to a shared return or to a second test block. The
+  RHS literal, comparison and truth call occur only in that block (see
+  `TestShortCircuitSSA`). This does not establish general effectful execution.
   Calls in a condition can matter even if its result type has statically known
   truth; the conditional evaluation rule explicitly preserves those effects.
-- No conditional execution or `ast.IfExpression` lowering was found under
-  `tup/ir`; existing parser tests do not exercise runtime order or reachability.
+- `tup/ir/checked_conditional.go` handles a terminal `ast.IfExpression` with
+  one condition and an explicit `else`, not general chains or nested exits.
   Compile-time diagnostics for unreachable branches are also unspecified.
 
 These evaluation rules do not settle reachability diagnostics or the details of
-legal optimizations. Runtime tests remain outstanding.
+legal optimizations. Runtime tests for general chains remain outstanding.
 
 ### Conditional result-type audit
 

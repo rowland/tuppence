@@ -119,6 +119,7 @@ type executableBlock struct {
 	integer     ir.TypeID
 	next        ir.SSAValueID
 	definitions []ir.SSAValueID
+	formals     []ir.SSAValue // entry parameters also dominate successor blocks
 }
 
 func (b *executableBlock) value(typ ir.TypeID, at ir.Span) ir.SSAValue {
@@ -141,6 +142,7 @@ func (l *executableLowerer) block(fn ir.Function, node *ast.FunctionDeclaration)
 	for _, param := range fn.Parameters {
 		b.Parameters = append(b.Parameters, b.value(param.Type, b.Origin))
 	}
+	b.formals = b.Parameters
 	return b
 }
 

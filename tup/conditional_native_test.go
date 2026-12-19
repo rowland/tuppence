@@ -2,6 +2,35 @@ package main
 
 import "testing"
 
+func TestEmbeddedShortCircuit(t *testing.T) {
+	checkEmbedded(t, `outside = fn(base: Int) Int { if base < 2 || base > 16 { 1 } else { 0 } }
+inside = fn(base: Int) Int { if base > 1 && base < 17 { 1 } else { 0 } }
+main = fx() {
+ debug(outside(1))
+ debug(outside(2))
+ debug(outside(16))
+ debug(outside(17))
+ debug(inside(1))
+ debug(inside(2))
+ debug(inside(16))
+ debug(inside(17))
+}`, "1\n0\n0\n1\n0\n1\n1\n0\n")
+}
+
+func TestEmbeddedShortCircuitReplacements(t *testing.T) {
+	checkEmbedded(t, `lt? = fn(x: Int, y: Int) Bool { internal.eq?(x.0, y.0) }
+gt? = fn(x: Int, y: Int) Bool { internal.lt?(x.0, y.0) }
+either = fn(n: Int) Int { if n < 17 || n > 2 { 1 } else { 0 } }
+both = fn(n: Int) Int { if n > 17 && n < 2 { 1 } else { 0 } }
+main = fx() {
+ debug(either(17))
+ debug(either(1))
+ debug(either(16))
+ debug(both(2))
+ debug(both(1))
+}`, "1\n1\n0\n1\n0\n")
+}
+
 func TestEmbeddedTerminalConditional(t *testing.T) {
 	checkEmbedded(t, `choose = fn(n: Int) Int { if n < 0 { 1 } else { 2 } }
 main = fx() {

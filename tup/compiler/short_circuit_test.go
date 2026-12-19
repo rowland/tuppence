@@ -1,0 +1,56 @@
+package compiler
+
+import (
+	"slices"
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+func TestShortCircuitSSA(t *testing.T) {
+	for _, op := range []string{"||", "&&"} {
+		t.Run(op, func(t *testing.T) {
+			p, g := executableFixture(t, map[string]string{"app.tup": `choose = fn(a: Int, b: Int) Int { if a < 2 ` + op + ` b == -1 { a } else { b } }
+main = fx() { debug(choose(1, -1)) }`})
+			prog, err := LowerExecutable(p, g)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if err := ir.VerifySSA(prog); err != nil {
+				t.Fatal(err)
+			}
+			for _, f := range prog.Functions {
+				fn, _ := p.Functions.Find(f.ID)
+				c := fn.Conditional
+				if c == nil {
+					continue
+				}
+				if len(f.Blocks) != 4 {
+					t.Fatalf("want separate RHS and two returns, got %d blocks", len(f.Blocks))
+				}
+				entry, rhs, yes, no := f.Blocks[0], f.Blocks[1], f.Blocks[2], f.Blocks[3]
+				for i, b := range []ir.SSABlock{entry, rhs} {
+					ins := b.Instructions
+					cmp := []ir.BodyOperation{c.Condition, *c.Right}[i]
+					if len(ins) != 3 || ins[0].Op != ir.SSAConstI64 || ins[0].Integer != []int64{2, -1}[i] ||
+						ins[1].Callee != cmp.Plan.Function || !slices.Equal(ins[1].Args, []ir.SSAValueID{entry.Parameters[i].ID, ins[0].Result.ID}) ||
+						ins[2].Callee != c.Truth.Predicate || !slices.Equal(ins[2].Args, []ir.SSAValueID{ins[1].Result.ID}) ||
+						b.Branch == nil || b.Branch.Condition != ins[2].Result.ID {
+						t.Fatal(b)
+					}
+				}
+				y, n := yes.ID, rhs.ID
+				if op == "&&" {
+					y, n = rhs.ID, no.ID
+				}
+				if entry.Branch.True.Target != y || entry.Branch.False.Target != n ||
+					rhs.Branch.True.Target != yes.ID || rhs.Branch.False.Target != no.ID ||
+					len(yes.Instructions)+len(no.Instructions) != 0 || yes.Return.Value != entry.Parameters[0].ID || no.Return.Value != entry.Parameters[1].ID {
+					t.Fatal(f)
+				}
+				return
+			}
+			t.Fatal("missing conditional")
+		})
+	}
+}
