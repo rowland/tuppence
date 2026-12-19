@@ -1,0 +1,14 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+gt? = fn(a: Int, b: Int) Bool { internal.gt?(a.0, b.0) }
+# => internal.gt?(a: I64, b: I64) -> BOOL
+check = fn(base: Int) Int {
+    if base < 2 || base > 16 { return 1 }
+    # => lt?(Int, literal) -> Bool
+    # => gt?(Int, literal) -> Bool
+    0
+}

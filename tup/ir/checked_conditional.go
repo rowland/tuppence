@@ -28,10 +28,20 @@ type CheckedConditional struct {
 	Right       *BodyOperation
 	Truth       TruthPlan
 	True, False BodyOperation
+	// For a guard, Origin covers only the if. True supplies the explicit
+	// return; False is the function's normal result outside that if.
+	GuardReturn Span
 }
 
-func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfExpression) *CheckedConditional {
-	if n == nil || !n.HasElse || len(n.Blocks) != 2 || len(n.Conditions) != 1 || !p.checkedScalar(fn.Result) {
+func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfExpression, tail ast.Expression) *CheckedConditional {
+	if n == nil || len(n.Conditions) != 1 || !p.checkedScalar(fn.Result) {
+		return nil
+	}
+	if tail != nil {
+		if n.HasElse || len(n.Blocks) != 1 {
+			return nil
+		}
+	} else if !n.HasElse || len(n.Blocks) != 2 {
 		return nil
 	}
 	if nilBodyNode(n.Conditions[0]) {
@@ -78,7 +88,7 @@ func (p *IndexedProgram) checkConditional(fn Function, scope ScopeID, n *ast.IfE
 	if !valid {
 		return nil
 	}
-	if !trial.conditionalArms(fn, n, c) {
+	if !trial.conditionalArms(fn, n, c, tail) {
 		return nil
 	}
 	p.publishProbe(trial)
@@ -115,13 +125,27 @@ func (p *IndexedProgram) comparison(fn Function, scope ScopeID, expr ast.Express
 	return &BodyOperation{Origin: at, Call: call.ID, Uses: []BodyUse{{Name: name, Parameter: pos + 1, Origin: lhs}, {Origin: rhs}}}
 }
 
-func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *CheckedConditional) bool {
-	for j, arm := range []*BodyOperation{&c.True, &c.False} {
-		block := n.Blocks[j]
+func (p *IndexedProgram) conditionalArms(fn Function, n *ast.IfExpression, c *CheckedConditional, tail ast.Expression) bool {
+	values := [2]ast.Expression{nil, tail}
+	for j, block := range n.Blocks {
 		if block == nil || block.Body == nil || len(block.Body.Statements) != 0 {
 			return false
 		}
-		expr := block.Body.Expression
+		values[j] = block.Body.Expression
+	}
+	if tail != nil {
+		ret, ok := values[0].(*ast.ReturnExpression)
+		if !ok || ret == nil {
+			return false
+		}
+		c.GuardReturn = parsedFunctionOriginNode(ret, p.SourceFiles).Primary
+		if !c.GuardReturn.Valid() {
+			return false
+		}
+		values[0] = ret.Expression
+	}
+	for j, arm := range []*BodyOperation{&c.True, &c.False} {
+		expr := values[j]
 		if nilBodyNode(expr) || !signedInteger(expr) && parsedCallArgumentValueName(expr) == "" {
 			return false
 		}
@@ -222,17 +246,32 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 	} else if c.Logical != "" {
 		return false
 	}
-	// Even without trivia the arms are separated by "}else{".
-	if end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
-		c.False.Origin.End >= c.Origin.End {
-		return false
-	}
-	for _, arm := range []BodyOperation{c.True, c.False} {
-		b := CheckedBody{Scope: c.Scope, Operations: []BodyOperation{arm}, Result: 1}
-		if arm.Call != 0 || !p.validBodyOperations(fn, &b, c.Origin) {
+	owners := [2]Span{c.Origin, c.Origin}
+	if ret := c.GuardReturn; ret != (Span{}) {
+		integer, ok := p.ResolveTypeName(c.Scope, "Int")
+		// Only a unary sign can immediately follow the keyword (return-1).
+		minStart := uint64(ret.Start) + uint64(len("return "))
+		if a := c.True.Integer; a != nil && a.IntegerLiteral != nil && a.IntegerLiteral.Origin.Primary.Start > c.True.Origin.Start {
+			minStart--
+		}
+		if !ok || integer != fn.Result || !c.Origin.contains(ret) || end >= ret.Start ||
+			minStart > uint64(c.True.Origin.Start) || ret.End != c.True.Origin.End ||
+			ret.End >= c.Origin.End || c.Origin.End >= c.False.Origin.Start || c.False.Origin.End >= fn.Origin.Primary.End {
 			return false
 		}
-		// A runtime branch defaults before joining, never from the return annotation.
+		owners = [2]Span{ret, fn.Origin.Primary}
+	} else if end >= c.True.Origin.Start || uint64(c.True.Origin.End)+6 > uint64(c.False.Origin.Start) ||
+		c.False.Origin.End >= c.Origin.End {
+		// Even without trivia the arms are separated by "}else{".
+		return false
+	}
+	for i, arm := range []BodyOperation{c.True, c.False} {
+		b := CheckedBody{Scope: c.Scope, Operations: []BodyOperation{arm}, Result: 1}
+		if arm.Call != 0 || !p.validBodyOperations(fn, &b, owners[i]) {
+			return false
+		}
+		// Terminal branches default before joining. Guard results independently
+		// match the lexical Int; the if statement contributes no joined value.
 		if arm.Integer != nil {
 			if id, ok := p.defaultLiteralType(c.Scope, *arm.Integer); !ok || id != fn.Result {
 				return false

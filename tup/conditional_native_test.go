@@ -2,6 +2,27 @@ package main
 
 import "testing"
 
+func TestEmbeddedScalarGuard(t *testing.T) {
+	checkEmbedded(t, `check = fn(base: Int) Int {
+    if base < 2 || base > 16 { return 1 }
+    0
+}
+small = fn(n: Int) Int {if n<2{return-1}
+n}
+inside = fn(n: Int) Int {if n>1&&n<17{return n}
+0}
+main = fx() {
+ debug(check(1))
+ debug(check(2))
+ debug(check(16))
+ debug(check(17))
+ debug(small(1))
+ debug(small(2))
+ debug(inside(16))
+ debug(inside(17))
+}`, "1\n0\n0\n1\n-1\n2\n16\n0\n")
+}
+
 func TestEmbeddedShortCircuit(t *testing.T) {
 	checkEmbedded(t, `outside = fn(base: Int) Int { if base < 2 || base > 16 { 1 } else { 0 } }
 inside = fn(base: Int) Int { if base > 1 && base < 17 { 1 } else { 0 } }

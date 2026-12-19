@@ -172,6 +172,16 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			pending.EntrySourceSHA256 = sha256.Sum256(declaration.Source.Contents)
 		}
 	}
+	block := declaration.Body.Body
+	if pending != nil && !outer.partial && len(block.Statements) == 1 && !nilBodyNode(block.Expression) &&
+		declaration.Type.ReturnType != nil && !declaration.Type.InferredReturn {
+		if guard, ok := block.Statements[0].(*ast.IfExpression); ok {
+			if c := p.checkConditional(irFn, pending.Scope, guard, block.Expression); c != nil {
+				p.Functions[body.index].Conditional = c
+				return nil
+			}
+		}
+	}
 	var recorded ExprID
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
@@ -253,7 +263,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	prefix = declaration.Body.Body.Statements
 	tail := declaration.Body.Body.Expression
 	if branch, ok := tail.(*ast.IfExpression); ok && pending != nil && len(prefix) == 0 && !outer.partial {
-		if c := p.checkConditional(irFn, pending.Scope, branch); c != nil {
+		if c := p.checkConditional(irFn, pending.Scope, branch, nil); c != nil {
 			p.Functions[body.index].Conditional = c
 			return nil
 		}

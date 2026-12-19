@@ -41,6 +41,10 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 	}
 	yes := ir.SSAEdge{Target: first, Origin: c.True.Origin}
 	no := ir.SSAEdge{Target: first + 1, Origin: c.False.Origin}
+	if c.GuardReturn.Valid() {
+		// The false edge leaves the guard, not a source-level else arm.
+		yes.Origin, no.Origin = c.GuardReturn, c.Origin
+	}
 	branch(b, comparison, at, yes, no)
 	var rest []ir.SSABlock
 	if op := c.Right; op != nil {
@@ -73,7 +77,10 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 		} else {
 			result = b.reference(op.Uses[0])
 		}
-		arm.Return = ir.SSAReturn{Value: result, Origin: op.Origin}
+		if i == 0 && c.GuardReturn.Valid() {
+			arm.Origin = c.GuardReturn
+		}
+		arm.Return = ir.SSAReturn{Value: result, Origin: arm.Origin}
 		rest = append(rest, arm.SSABlock)
 	}
 	l.finish(fn, b, rest...)

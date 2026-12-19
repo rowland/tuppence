@@ -150,6 +150,9 @@ func (p IndexedProgram) Dump() string {
 		if c := function.Conditional; c != nil {
 			fmt.Fprintf(&out, "  checked_conditional owner=%d scope=%d at=%v truth=%d predicate=%d\n", c.Owner, c.Scope, c.Origin, c.Truth.Mode, c.Truth.Predicate)
 			ops := []BodyOperation{c.Condition}
+			if c.GuardReturn.Valid() {
+				fmt.Fprintf(&out, "    guard_return=%v fallthrough=%v\n", c.GuardReturn, c.False.Origin)
+			}
 			if c.Right != nil {
 				fmt.Fprintf(&out, "    logical=%s\n", c.Logical)
 				ops = append(ops, *c.Right)

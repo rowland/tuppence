@@ -26,6 +26,8 @@ with [effectful equality](output/error/terminal_predicates.txt).
 For terminal `||` and `&&`, see [both comparisons](output/success/short_circuit.txt),
 the [ordered plans](snapshot/success/short_circuit.txt), and
 [independent effect diagnostics](output/error/short_circuit.txt).
+For a no-else guard, compare the [explicit return and normal result](snapshot/success/scalar_guard.txt)
+with [both comparison effects on a rejected body](output/error/scalar_guard.txt).
 
 
 [Checked straight-line body](output/success/checked_body.txt): compare the
