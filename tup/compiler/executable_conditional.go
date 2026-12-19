@@ -9,8 +9,7 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 			return err
 		}
 	}
-	b.SSABlock = blocks[0]
-	l.finish(fn, b, blocks[1:]...)
+	l.finish(fn, b.source, blocks)
 	return nil
 }
 
@@ -23,7 +22,7 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 	}
 	l.program.Bool = boolean
 	if len(c.Prefix) != 0 {
-		if err := l.operations(b, c.Prefix); err != nil {
+		if err := l.operations(b, c.Prefix, nil); err != nil {
 			return err
 		}
 	}
@@ -32,26 +31,8 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 		return err
 	}
 
-	// A truth plan selects a declaration, not an implementation. Only a checked
-	// direct return of the Bool formal is executable here.
-	truth, _ := l.p.Functions.Find(c.Truth.Predicate)
-	body := truth.StraightLine
-	node := l.declaration(truth)
-	if node == nil || truth.Result != boolean || truth.Cast || len(truth.Parameters) != 1 ||
-		truth.Parameters[0].Type != boolean || truth.Parameters[0].Default != 0 || truth.Parameters[0].Rest ||
-		body == nil || body.Result != 1 || len(body.Operations) != 1 || body.Operations[0].Call != 0 ||
-		len(body.Operations[0].Uses) != 1 || body.Operations[0].Uses[0].Parameter != 1 {
-		return unsupportedAt(b.source, at, "expected a checked Bool identity predicate")
-	}
-	if !l.done[truth.ID] {
-		if err := l.function(truth, node); err != nil {
-			return err
-		}
-	}
-	branch := func(block *executableBlock, value ir.SSAValueID, origin ir.Span, yes, no ir.SSAEdge) {
-		test := block.value(boolean, origin)
-		block.Instructions = append(block.Instructions, ir.SSAInstruction{Op: ir.SSACall, Callee: truth.ID, Args: []ir.SSAValueID{value}, Result: test, Origin: origin})
-		block.Branch = &ir.SSABranch{Condition: test.ID, Origin: c.Origin, True: yes, False: no}
+	if err := l.ensureTruth(b, c.Truth, at); err != nil {
+		return err
 	}
 	first := b.ID + 1
 	if c.Right != nil {
@@ -63,7 +44,7 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 		// The false edge leaves the guard, not a source-level else arm.
 		yes.Origin, no.Origin = c.GuardReturn, c.Origin
 	}
-	branch(b, comparison, at, yes, no)
+	b.branch(c.Truth, boolean, comparison, at, c.Origin, yes, no)
 	var rhs executableBlock
 	if op := c.Right; op != nil {
 		rhs = executableBlock{
@@ -81,7 +62,7 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 		if err != nil {
 			return err
 		}
-		branch(&rhs, comparison, op.Origin, yes, no)
+		rhs.branch(c.Truth, boolean, comparison, op.Origin, c.Origin, yes, no)
 		b.next = rhs.next
 	}
 	*blocks = append(*blocks, b.SSABlock)
@@ -99,16 +80,12 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 			return nil
 		}
 		arm := executableBlock{SSABlock: ir.SSABlock{ID: first + ir.SSABlockID(i), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}
-		var result ir.SSAValueID
-		if op.Integer != nil {
-			result, err = arm.constant(*op.Integer, op.Origin)
-			if err != nil {
-				return err
-			}
-			b.next = arm.next
-		} else {
-			result = b.reference(op.Uses[0])
+		arm.formals, arm.definitions = b.formals, b.definitions
+		result, err := arm.scalar(op)
+		if err != nil {
+			return err
 		}
+		b.next = arm.next
 		if i == 0 && c.GuardReturn.Valid() {
 			arm.Origin = c.GuardReturn
 		}

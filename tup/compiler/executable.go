@@ -168,7 +168,7 @@ func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDe
 		args := []ir.SSAValueID{b.Parameters[call.Operands[0]].ID, b.Parameters[call.Operands[1]].ID}
 		b.Instructions = []ir.SSAInstruction{{Op: op, Args: args, Result: result, Origin: at}}
 		b.Return = ir.SSAReturn{Value: result.ID, Origin: at}
-		l.finish(fn, b)
+		l.finish(fn, b.source, []ir.SSABlock{b.SSABlock})
 		return true
 	}
 	return false
@@ -176,20 +176,34 @@ func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDe
 
 // Lower the ordered definitions once in their reached block. Guard successors
 // can reference these SSA values without repeating their producers.
-func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperation) error {
+func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperation, blocks *[]ir.SSABlock) error {
 	if b.definitions == nil {
 		b.definitions = make([]ir.SSAValueID, 1, len(ops)+1)
+	}
+	// Establish the nominal Bool identity before lowering the comparison
+	// producer. The choice may be separated from it by other operations.
+	for _, op := range ops {
+		if choice := op.Choice; choice != nil {
+			truth, ok := l.p.Functions.Find(choice.Truth.Predicate)
+			if !ok || !truth.Result.Valid() || l.program.Bool.Valid() && l.program.Bool != truth.Result {
+				return unsupportedAt(b.source, op.Origin, "incompatible truth predicate")
+			}
+			l.program.Bool = truth.Result
+		}
 	}
 	for _, op := range ops {
 		var value ir.SSAValueID
 		var err error
 		switch {
-		case op.Integer != nil:
-			value, err = b.constant(*op.Integer, op.Origin)
+		case op.Choice != nil:
+			if blocks == nil || op.Result != b.integer || len(op.Uses) != 1 {
+				return unsupportedAt(b.source, op.Origin, "expected an integer choice")
+			}
+			value, err = l.joinChoice(b, blocks, op)
 		case op.Call.Valid():
 			value, err = l.call(b, op)
 		default:
-			value = b.reference(op.Uses[0])
+			value, err = b.scalar(op)
 		}
 		if err != nil {
 			return err
@@ -206,7 +220,8 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	if fn.Conditional != nil {
 		return l.conditional(fn, b)
 	}
-	if err := l.operations(b, body.Operations); err != nil {
+	var blocks []ir.SSABlock
+	if err := l.operations(b, body.Operations, &blocks); err != nil {
 		return err
 	}
 	// Bare return has no operand span; use the enclosing function.
@@ -217,13 +232,13 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 			return unsupportedAt(node, b.Return.Origin, "a no-result function cannot return a value")
 		}
 	}
-	l.finish(fn, b)
+	l.finish(fn, b.source, append(blocks, b.SSABlock))
 	return nil
 }
 
-func (l *executableLowerer) finish(fn ir.Function, b *executableBlock, rest ...ir.SSABlock) {
-	l.program.Functions = append(l.program.Functions, ir.SSAFunction{ID: fn.ID, Effect: fn.Effect, Result: fn.Result, Origin: b.Origin, Blocks: append([]ir.SSABlock{b.SSABlock}, rest...)})
+func (l *executableLowerer) finish(fn ir.Function, source *ast.FunctionDeclaration, blocks []ir.SSABlock) {
+	l.program.Functions = append(l.program.Functions, ir.SSAFunction{ID: fn.ID, Effect: fn.Effect, Result: fn.Result, Origin: blocks[0].Origin, Blocks: blocks})
 	delete(l.active, fn.ID)
 	l.done[fn.ID] = true
-	l.emitted[b.source] = true
+	l.emitted[source] = true
 }

@@ -607,6 +607,11 @@ language decision; resolve it explicitly before relying on it for lowering.
       earlier definitions stay available through the final scalar result.
       See `TestGuardSequenceNative`, `TestGuardSequenceEffects` and
       `TestGuardSequenceSSA`. These probes return integers, not formatted strings.
+- [x] Reuse an immutable `Bool` comparison result for multiple `Int` choices
+      in straight-line helpers. Pass the selected literal or reference through
+      a typed SSA block parameter before consuming it in arithmetic. See
+      `TestChoiceSSA`, `TestChoiceNative`, and `TestChoiceLeftOperand`. This
+      checks the sign adjustment, not `max_digits` or formatter execution.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.
       Reuse the computed values in either comparison, in the explicit return,
       and on fallthrough. See `TestComputedGuardSSA`, `TestComputedGuardReuse`

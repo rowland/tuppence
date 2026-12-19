@@ -68,6 +68,26 @@ main = fx() {
 			checkStagedPrintFailure(t, a)
 		})
 	}
+	t.Run("choice", func(t *testing.T) {
+		a := executableFixture(t, `trace = fx(x: Int) Int {
+ debug(x)
+ x
+}
+choose = fx(x: Int) Int {
+ seen = trace(x)
+ same = seen == x
+ if same { 7 } else { 0 }
+}
+main = fx() {
+ debug(choose(41))
+ debug(41)
+}`, "")
+		var stderr bytes.Buffer
+		if status := run([]string{"-c", a.app}, &stderr); status != 0 || stderr.Len() != 0 {
+			t.Fatalf("build: %d %s", status, stderr.String())
+		}
+		checkStagedPrintFailure(t, a)
+	})
 	t.Run("nested", func(t *testing.T) {
 		checkPrintFailure(t, executableFixture(t, `trace = fx(x: Int) Int {
     debug(x)
