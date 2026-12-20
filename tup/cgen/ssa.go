@@ -7,7 +7,7 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
-// EmitSSA translates verified functions in topological block order.
+// EmitSSA translates verified functions in block order.
 func EmitSSA(p ir.SSAProgram) (string, error) {
 	if err := ir.VerifySSA(p); err != nil {
 		return "", err
@@ -33,11 +33,23 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				fmt.Fprintf(&code, "    %s v%d;\n", ssaType(p, param.Type), param.ID)
 			}
 		}
-		// Forward edges and unique IDs make destinations disjoint from all
-		// sources, so these assignments implement a parallel copy directly.
 		edge := func(e ir.SSAEdge, indent string) {
-			for i, param := range params[e.Target] {
-				fmt.Fprintf(&code, "%sv%d = %s;\n", indent, param.ID, values[e.Args[i]])
+			dst := params[e.Target]
+			// Only a backedge targets already emitted parameters. Snapshot all
+			// sources before overwriting any of them, including cyclic swaps.
+			if len(dst) != 0 && values[dst[0].ID] != "" {
+				fmt.Fprintf(&code, "%s{\n", indent)
+				for i, param := range dst {
+					fmt.Fprintf(&code, "%s    %s next%d = %s;\n", indent, ssaType(p, param.Type), i, values[e.Args[i]])
+				}
+				for i, param := range dst {
+					fmt.Fprintf(&code, "%s    v%d = next%d;\n", indent, param.ID, i)
+				}
+				fmt.Fprintf(&code, "%s}\n", indent)
+			} else {
+				for i, param := range dst {
+					fmt.Fprintf(&code, "%sv%d = %s;\n", indent, param.ID, values[e.Args[i]])
+				}
 			}
 			fmt.Fprintf(&code, "%sgoto b%d;\n", indent, e.Target)
 		}

@@ -107,3 +107,47 @@ int main(void) {
 		t.Fatalf("mistyped edge yielded %d bytes, err=%v", len(code), err)
 	}
 }
+
+func TestEmitSSALoopParallelCopy(t *testing.T) {
+	p := ssaExample()
+	p.Bool = 44
+	f := &p.Functions[1]
+	at := f.Origin
+	v := func(id ir.SSAValueID) ir.SSAValue { return ir.SSAValue{ID: id, Type: p.I64, Origin: at} }
+	edge := func(target ir.SSABlockID, args ...ir.SSAValueID) *ir.SSAEdge {
+		return &ir.SSAEdge{Target: target, Args: args, Origin: at}
+	}
+	// Count down the first input, swapping the second input and 1 each trip.
+	f.Blocks = []ir.SSABlock{
+		{ID: 1, Origin: at, Parameters: []ir.SSAValue{v(1), v(2)}, Instructions: []ir.SSAInstruction{
+			{Op: ir.SSAConstI64, Result: v(3), Origin: at},
+			{Op: ir.SSAConstI64, Result: v(4), Integer: 1, Origin: at},
+		}, Jump: edge(10, 1, 2, 4)},
+		{ID: 10, Origin: at, Parameters: []ir.SSAValue{v(5), v(6), v(7)}, Instructions: []ir.SSAInstruction{
+			{Op: ir.SSAGtI64, Args: []ir.SSAValueID{5, 3}, Result: ir.SSAValue{ID: 8, Type: p.Bool, Origin: at}, Origin: at},
+		}, Branch: &ir.SSABranch{Condition: 8, True: *edge(2), False: *edge(3), Origin: at}},
+		{ID: 2, Origin: at, Instructions: []ir.SSAInstruction{
+			{Op: ir.SSASubI64, Args: []ir.SSAValueID{5, 4}, Result: v(9), Origin: at},
+		}, Jump: edge(10, 9, 7, 6)},
+		{ID: 3, Origin: at, Instructions: []ir.SSAInstruction{
+			{Op: ir.SSASubI64, Args: []ir.SSAValueID{6, 7}, Result: v(10), Origin: at},
+		}, Return: ir.SSAReturn{Value: 10, Origin: at}},
+	}
+	source, err := EmitSSA(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	runC(t, `#include <assert.h>
+#define main generated_main
+`+source+`
+#undef main
+int main(void) {
+    int64_t out = 0;
+    assert(tu_fn_7(0, 42, &out) == TU_OK && out == 41);
+    assert(tu_fn_7(1, 42, &out) == TU_OK && out == -41);
+    assert(tu_fn_7(10000, 42, &out) == TU_OK && out == 41);
+    assert(tu_fn_7(10001, 42, &out) == TU_OK && out == -41);
+    return 0;
+}
+`)
+}

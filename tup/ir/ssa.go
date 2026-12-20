@@ -130,7 +130,7 @@ type SSAFunction struct {
 	ID     FunctionID
 	Effect EffectKind
 	Result TypeID
-	Blocks []SSABlock // Entry first, then reachable blocks in topological order.
+	Blocks []SSABlock // Entry first, topological order ignoring natural backedges.
 	Origin Span
 }
 
@@ -204,7 +204,7 @@ func (p SSAProgram) verifySSAFunction(f SSAFunction, funcs map[FunctionID]SSAFun
 		index[b.ID] = i
 	}
 	// IDs are unique function-wide, but a definition is available only if it
-	// reaches this block on every incoming path. Forward edges make one pass sufficient.
+	// reaches this block on every incoming path. Intersect only forward paths.
 	defined := make(map[SSAValueID]bool)
 	incoming := make([]map[SSAValueID]TypeID, len(f.Blocks))
 	incoming[0] = make(map[SSAValueID]TypeID)
@@ -220,8 +220,18 @@ func (p SSAProgram) verifySSAFunction(f SSAFunction, funcs map[FunctionID]SSAFun
 		// Transfer ownership on jumps. Only a fork needs a second set.
 		send := func(edge SSAEdge, owner Span, values map[SSAValueID]TypeID) error {
 			j, ok := index[edge.Target]
-			if !ok || j <= i || !ssaInside(owner, edge.Origin) || !ssaArgsMatch(values, edge.Args, f.Blocks[j].Parameters) {
+			if !ok || !ssaInside(owner, edge.Origin) || !ssaArgsMatch(values, edge.Args, f.Blocks[j].Parameters) {
 				return fmt.Errorf("invalid edge %d -> %d", b.ID, edge.Target)
+			}
+			if j <= i {
+				// A unique header parameter is available exactly where the
+				// header dominates. Such a jump only repeats a path through
+				// the header, so it cannot shrink the header's incoming set.
+				params := f.Blocks[j].Parameters
+				if b.Jump == nil || j == 0 || j == i || len(params) == 0 || values[params[0].ID] == 0 {
+					return fmt.Errorf("invalid backedge %d -> %d", b.ID, edge.Target)
+				}
+				return nil
 			}
 			if incoming[j] == nil {
 				incoming[j] = values
