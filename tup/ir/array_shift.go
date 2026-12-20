@@ -331,8 +331,12 @@ func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (call
 	if s.receiver {
 		call.Receiver = s.leftName
 	}
+	return p.resolveArrayUpdate(call, input, s.written)
+}
+
+func (p IndexedProgram) resolveArrayUpdate(call CallExpr, input Type, written bool) (callee FunctionID, result TypeID, mismatch bool) {
 	callee, result, mismatch = p.resolveArrayShift(call, input)
-	if s.written && !callee.Valid() {
+	if written && !callee.Valid() {
 		return 0, 0, mismatch
 	}
 	return callee, result, mismatch

@@ -12,4 +12,5 @@ reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
     }
     String(result)
 }
-shl = fn(a: []Byte, b: Int) Int { b }
+shl[Int] = fn(a: []Byte, b: Int) Int { b }
+shl[[]Byte] = fn(a: []Byte, b: Byte) []Byte { a }

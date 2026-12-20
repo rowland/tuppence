@@ -565,8 +565,11 @@ func (p IndexedProgram) Valid() bool {
 		if function.BodyArray != nil && !p.validArrayReturn(function, declaration.Scope) {
 			return false
 		}
-		for _, edge := range function.OpenCalls {
-			if !p.validOpenCall(function, edge) {
+		if len(function.openSyntax) != len(function.OpenCalls) {
+			return false
+		}
+		for i, edge := range function.OpenCalls {
+			if function.openSyntax[i] != edge.syntax() || !p.validOpenCall(function, edge) {
 				return false
 			}
 		}

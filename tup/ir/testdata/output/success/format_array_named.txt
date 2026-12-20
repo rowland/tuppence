@@ -12,8 +12,9 @@ reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
     # => requires div(t, Int) t
     result, _ = for acc, n = (array(Byte, base), x); n != x {
         (shl(acc, b), n / base)
-        # => array shl([]Byte, Byte) -> []Byte
+        # => helper shl([]Byte, Byte) -> []Byte
     }
     String(result)
     # => construct String.new([]Byte) -> String
 }
+shl = fn(a: []Byte, b: Byte) []Byte { a }

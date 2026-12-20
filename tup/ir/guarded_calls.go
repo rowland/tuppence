@@ -127,10 +127,14 @@ func (g *guardedBodyChecker) helperCall(n *ast.FunctionCall) TypeID {
 	}
 	if method {
 		receiver, ok := access.Object.(ast.Expression)
-		if !ok || g.expression(receiver) != g.term {
+		if !ok {
 			return 0
 		}
-		edge.Arguments = append(edge.Arguments, g.term)
+		typ := g.expression(receiver)
+		if typ != g.term {
+			edge.arrayReceiver = parsedBareName(receiver)
+		}
+		edge.Arguments = append(edge.Arguments, typ)
 	}
 	if args.Args != nil {
 		for _, arg := range args.Args.Args {
@@ -184,11 +188,25 @@ type OpenCall struct {
 	IndexFallback bool   // Fallible lexical index with direct return on the false branch.
 	Name          string
 	UFCS          bool       // Receiver is argument zero.
+	shiftOperator bool       // Only source << and >> permit implicit array fallback.
+	arrayReceiver string     // Written receiver of a concrete array update.
 	Callee        FunctionID // Zero for a built-in array shift or an operation selected at specialization.
 	TypeArgument  TypeID
 	Arguments     []TypeID
 	Result        TypeID
 	Origin        Origin
+}
+
+// Resolution alone cannot distinguish a direct call from an operator or
+// a receiver call when all three select the same declaration.
+type openCallSyntax struct {
+	at                            Span
+	name, qualifier, receiver     string
+	operator, ufcs, indexFallback bool
+}
+
+func (edge OpenCall) syntax() openCallSyntax {
+	return openCallSyntax{edge.Origin.Primary, edge.Name, edge.Qualifier, edge.arrayReceiver, edge.shiftOperator, edge.UFCS, edge.IndexFallback}
 }
 
 func (p IndexedProgram) validOpenCall(owner Function, edge OpenCall) bool {
@@ -245,6 +263,10 @@ func (p IndexedProgram) truthyIndexPayload(callee FunctionID, result TypeID) (Fu
 }
 
 func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID) {
+	if edge.shiftOperator && (edge.UFCS || edge.Name != "shl" && edge.Name != "shr" || len(edge.Arguments) != 2) ||
+		edge.arrayReceiver != "" && (!edge.UFCS || len(edge.Arguments) != 2 || edge.Arguments[0] == g.term) {
+		return 0, 0
+	}
 	if edge.Qualifier != "" && (edge.Name != "new" || edge.UFCS || edge.IndexFallback || len(edge.Arguments) != 1) {
 		return 0, 0
 	}
@@ -268,7 +290,7 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 		}
 		return g.p.truthyIndexPayload(0, result)
 	}
-	if edge.UFCS {
+	if edge.UFCS && edge.arrayReceiver == "" {
 		if len(edge.Arguments) == 0 || edge.Arguments[0] != g.term {
 			return 0, 0
 		}
@@ -311,11 +333,16 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 		}
 		return fn.ID, fn.Result
 	}
-	if !edge.UFCS && (edge.Name == "shl" || edge.Name == "shr") && len(edge.Arguments) == 2 {
+	// Leave calls involving the enclosing binder to helper matching.
+	if len(edge.Arguments) == 2 && edge.Arguments[1] != g.term {
 		if a, ok := g.p.findType(edge.Arguments[0]); ok && a.Kind == TypeArray {
-			callee, result, _ := g.p.resolveArrayShift(call, a)
+			call.Receiver = edge.arrayReceiver
+			callee, result, _ := g.p.resolveArrayUpdate(call, a, !edge.shiftOperator)
 			return callee, result
 		}
+	}
+	if edge.arrayReceiver != "" {
+		return 0, 0
 	}
 	return g.resolveHelper(call)
 }

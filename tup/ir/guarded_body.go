@@ -47,6 +47,9 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction, newArray func(Type
 				}
 				p.Functions[i].Requirements = reqs
 				p.Functions[i].OpenCalls = g.calls
+				for _, edge := range g.calls {
+					p.Functions[i].openSyntax = append(p.Functions[i].openSyntax, edge.syntax())
+				}
 				break
 			}
 		}
@@ -180,7 +183,7 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 			if g.infer || g.names[name].Valid() {
 				return 0
 			}
-			edge := OpenCall{Name: name, TypeArgument: g.term, Origin: parsedFunctionOriginNode(n, g.p.SourceFiles), Arguments: []TypeID{g.expression(n.Left), g.expression(n.Right)}}
+			edge := OpenCall{Name: name, shiftOperator: true, TypeArgument: g.term, Origin: parsedFunctionOriginNode(n, g.p.SourceFiles), Arguments: []TypeID{g.expression(n.Left), g.expression(n.Right)}}
 			if !edge.Origin.Valid() {
 				return 0
 			}

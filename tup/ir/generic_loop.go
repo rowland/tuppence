@@ -16,6 +16,7 @@ func loopFrame(f Function, integer TypeID) Function {
 	f.GenericParameters = nil
 	f.Requirements = nil
 	f.OpenCalls = nil
+	f.openSyntax = nil
 	return f
 }
 
@@ -313,8 +314,11 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 			op := r.Operations[0]
 			if text && op.Shift != nil {
 				s := op.Shift
-				if len(op.Uses) != 2 || read(op.Uses[0]) != terms[i] || read(op.Uses[1]) != s.Element ||
-					!fixed(OpenCall{Name: s.Operator, Callee: s.Callee, Arguments: []TypeID{s.Input, s.Element}, Result: op.Result}, op.Origin) {
+				want := OpenCall{Name: s.Operator, shiftOperator: !s.written, UFCS: s.receiver, Callee: s.Callee, Arguments: []TypeID{s.Input, s.Element}, Result: op.Result}
+				if s.receiver {
+					want.arrayReceiver = s.leftName
+				}
+				if len(op.Uses) != 2 || read(op.Uses[0]) != terms[i] || read(op.Uses[1]) != s.Element || !fixed(want, op.Origin) {
 					return false
 				}
 			} else if !op.Call.Valid() {

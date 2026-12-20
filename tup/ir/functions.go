@@ -125,8 +125,9 @@ type Function struct {
 	loop                 *CheckedLoop
 	selection            *CheckedSwitch
 	Conditional          *CheckedConditional
-	StraightLine         *CheckedBody // nil outside the checked straight-line subset
-	OpenCalls            []OpenCall   // Definition-site calls with symbolic arguments, not concrete call sites.
+	StraightLine         *CheckedBody     // nil outside the checked straight-line subset
+	OpenCalls            []OpenCall       // Definition-site calls with symbolic arguments, not concrete call sites.
+	openSyntax           []openCallSyntax // Independent of executable loop eligibility.
 	ID                   FunctionID
 	Declaration          DeclID
 	Parameters           []FunctionParameter

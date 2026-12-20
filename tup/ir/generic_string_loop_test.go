@@ -25,6 +25,42 @@ render[a: Digits] = fn(x: a, base: Int) String {
 relay = fn(x: Int, base: Int) String { render(x,base) }
 `
 
+func TestGenericStringLoopArrayCalls(t *testing.T) {
+	for _, form := range loopArrayForms {
+		t.Run(form.expr, func(t *testing.T) {
+			src := strings.Replace(genericStringLoop, "out << b", form.expr, 1)
+			written := strings.Contains(form.expr, "(")
+			if written {
+				p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+				f, _ := functionByName(p, "render")
+				if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_CONTRACT_BODY_UNSUPPORTED" || len(f.OpenCalls) != 0 || f.loop != nil {
+					t.Errorf("missing provider: %v, calls=%v", d.Formatted, f.OpenCalls)
+				}
+			}
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src+form.name+" = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }\n")
+			f, _ := functionByName(p, "render")
+			provider, _ := functionByName(p, form.name)
+			relay, _ := functionByName(p, "relay")
+			if len(d.Diagnostics) != 0 || !p.Valid() || len(f.OpenCalls) != 3 || !p.StringForward(relay.ID) {
+				t.Fatal(d.Formatted, f.OpenCalls)
+			}
+			edge := &f.OpenCalls[1]
+			if edge.Callee != provider.ID || edge.Result != provider.Result || edge.UFCS != strings.Contains(form.expr, ".") || edge.shiftOperator == written {
+				t.Fatal(edge)
+			}
+			edge.shiftOperator = written
+			if p.Valid() || p.StringForward(relay.ID) {
+				t.Fatal("accepted changed operator evidence")
+			}
+			edge.shiftOperator = !written
+			edge.UFCS = !edge.UFCS
+			if p.Valid() || p.StringForward(relay.ID) {
+				t.Fatal("accepted changed call syntax")
+			}
+		})
+	}
+}
+
 func TestGenericStringLoopProvider(t *testing.T) {
 	const provider = `shl[[]Byte] = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }
 `
