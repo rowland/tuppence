@@ -119,6 +119,8 @@ func TestDependentLoop(t *testing.T) {
 	}
 	for i, mutate := range []func(*CheckedLoop){
 		func(l *CheckedLoop) { l.Next = nil }, func(l *CheckedLoop) { l.Next = l },
+		func(l *CheckedLoop) { l.terminalReads = []BodyUse{{Name: "stale"}} },
+		func(l *CheckedLoop) { l.Next.terminalReads = []BodyUse{{Name: "stale"}} },
 		func(l *CheckedLoop) { l.Next.Step = nil }, func(l *CheckedLoop) { l.Next.Origin.End++ },
 		func(l *CheckedLoop) { l.Outputs[1].Use.Start++ }, func(l *CheckedLoop) { l.Construction.Binding.Definition.Start++ },
 		func(l *CheckedLoop) { l.Construction.Function = f.ID }, func(l *CheckedLoop) { l.Next.Construction.Function = f.ID },
@@ -231,6 +233,60 @@ func TestDependentLoopProjectionReplay(t *testing.T) {
 			}
 			if !ok || f.loop != nil || f.StraightLine != nil || !p.Valid() || len(p.Calls) != 0 || strings.Join(got, ";") != tc.want+late {
 				t.Errorf("%v calls=%d", got, len(p.Calls))
+			}
+		})
+	}
+}
+
+func TestDependentLoopRepeatedTerminal(t *testing.T) {
+	types := strings.Replace(loopIndexTypes, "add =", "add[Int] =", 1) + "add[String] = fn(a: String, b: String) String { b }\n"
+	for _, expr := range []string{"packed + packed", "add(packed, packed)", "add(packed, add(packed, packed))"} {
+		t.Run(expr, func(t *testing.T) {
+			src := types + strings.Replace(dependentLoop, "String(ordered)", "packed = String(ordered)\n    "+expr, 1)
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+			f, _ := functionByName(p, "flip")
+			integer := f.Parameters[0].Type
+			l, ok := p.LoopBody(f.ID, integer)
+			if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Next == nil || l.Next.Terminal == nil {
+				t.Fatal(d.Formatted, ok)
+			}
+			reads := l.Next.continuationReads()
+			start := strings.LastIndex(src, expr)
+			if int(l.Next.Construction.Binding.Use.Start) != start+strings.Index(expr, "packed") {
+				t.Fatal("wrong first read", l.Next.Construction.Binding)
+			}
+			for i := 0; i < len(expr); i++ {
+				if !strings.HasPrefix(expr[i:], "packed") {
+					continue
+				}
+				found := 0
+				for _, u := range reads {
+					if u.Parameter == 8 && u.Name == "packed" && int(u.Origin.Start) == start+i && int(u.Origin.End) == start+i+len("packed") {
+						found++
+					}
+				}
+				if found != 1 {
+					t.Fatal(i, reads)
+				}
+			}
+			ops := l.Next.Terminal.Operations
+			ops[0].Uses[1].Origin = ops[0].Uses[0].Origin
+			l.Next.terminalReads[1].Origin.Start++
+			if !p.Valid() {
+				t.Fatal("shared query reads")
+			}
+			uses := f.loop.Next.Terminal.Operations[0].Uses
+			saved := uses[1]
+			for _, corrupt := range []func(){
+				func() { uses[1].Origin = uses[0].Origin },
+				func() { uses[1].Origin.Start--; uses[1].Origin.End-- },
+				func() { uses[1].Name, uses[1].Parameter = "source", 6 },
+			} {
+				corrupt()
+				if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+					t.Fatal("accepted forged read", uses)
+				}
+				uses[1] = saved
 			}
 		})
 	}
@@ -349,6 +405,7 @@ func TestDependentLoopRollback(t *testing.T) {
 		want    string
 	}{
 		{[]string{"String(ordered)", "packed = String(ordered)\n    late(packed)"}, "BODY_CALL_UNRESOLVED:late(packed)"},
+		{[]string{"String(ordered)", "packed = String(ordered)\n    late(packed, packed)"}, "BODY_CALL_UNRESOLVED:late(packed, packed)"},
 		{[]string{"String(ordered)", "packed = String(ordered)\n    next"}, "BODY_UNDEFINED_IDENTIFIER:next"},
 		{[]string{"size + 1", "missing(size)", "out << next", "out << n, absent"}, "ARRAY_SHIFT_MISMATCH:out << n;BODY_UNDEFINED_IDENTIFIER:absent;BODY_LOOP_SHAPE:(out << n, absent, i);BODY_CALL_UNRESOLVED:missing(size)"},
 		{[]string{"size + 1", "missing(size)", "out << next, i", "out << n, absent"}, "ARRAY_SHIFT_MISMATCH:out << n;BODY_UNDEFINED_IDENTIFIER:absent;BODY_CALL_UNRESOLVED:missing(size)"},

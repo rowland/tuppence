@@ -8,7 +8,8 @@ import (
 )
 
 // LoopOutput records a binding on normal exit. Discards retain their
-// underscore and definition site, but have no use.
+// underscore and definition site, but have no use. Use identifies the
+// first source read; terminal operations retain every individual read.
 type LoopOutput struct {
 	Name            string
 	Definition, Use Span
@@ -209,16 +210,23 @@ func (l *CheckedLoop) continuationReads() []BodyUse {
 	return reads
 }
 
-// Each named projection has exactly one consumer: the construction or
-// a read in the following stage. Prefix slots remain freely reusable.
+// Each named projection has one consumer: the construction, a read in
+// the next loop, or a terminal expression that may read it repeatedly.
 func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 	record := diagnostics != nil
 	// Count all later reads before diagnosing non-use. Inner slots expire
 	// and may be reused by a later projection, so only count outer slots
 	// already in scope at the reading stage.
-	uses := map[int]BodyUse{}
+	uses := map[int][]BodyUse{}
 	outer := base
-	for s := l; s.continues(); s = s.Next {
+	for s := l; s != nil; s = s.Next {
+		continues := s.continues()
+		if len(s.terminalReads) != 0 && (s.Next != nil || !continues) {
+			return false
+		}
+		if !continues {
+			break
+		}
 		if s.Construction == nil {
 			return false
 		}
@@ -228,32 +236,45 @@ func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 			}
 		}
 		outer++ // construction binding
-		for _, u := range s.continuationReads() {
+		reads := s.continuationReads()
+		if s.Terminal != nil {
+			if record {
+				s.terminalReads = reads
+			} else if !slices.Equal(s.terminalReads, reads) {
+				return false
+			}
+		}
+		for _, u := range reads {
 			if u.Parameter <= base || u.Parameter > outer {
 				continue
 			}
-			if _, seen := uses[u.Parameter]; seen {
-				uses[u.Parameter] = BodyUse{}
-			} else {
-				uses[u.Parameter] = u
-			}
+			uses[u.Parameter] = append(uses[u.Parameter], u)
 		}
 	}
 	ok := true
 	for ; l.continues(); l = l.Next {
 		c := l.Construction
 		link := func(o *LoopOutput) bool {
-			u, found := uses[base]
+			reads, found := uses[base]
 			if !found && record {
 				*diagnostics = append(*diagnostics, parsedCallDiagnostic(Origin{Primary: o.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", o.Name)))
 			}
-			if u.Parameter != base || u.Name != o.Name || !l.nextOrigin.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(o.Name)) {
+			if !found || l.Terminal == nil && len(reads) != 1 {
 				return false
 			}
-			if record {
-				o.Use = u.Origin
+			first := reads[0].Origin
+			for _, u := range reads {
+				if u.Name != o.Name || !l.nextOrigin.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(o.Name)) {
+					return false
+				}
+				if u.Origin.Start < first.Start {
+					first = u.Origin
+				}
 			}
-			return o.Use == u.Origin
+			if record {
+				o.Use = first
+			}
+			return o.Use == first
 		}
 		for i, o := range l.Outputs {
 			if o.Name == "_" {

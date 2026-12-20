@@ -38,6 +38,7 @@ type CheckedLoop struct {
 	names               []string
 	outputs             []LoopOutput // independent source evidence
 	parameters          []BodyUse    // source-selected reads, independent of mutable operations
+	terminalReads       []BodyUse    // terminal operands in operation order, after inner slots expire
 }
 
 // A guard exits before the remaining prefix bindings and initializers.
@@ -144,6 +145,7 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	out.Outputs = slices.Clone(out.Outputs)
 	out.outputs = slices.Clone(out.outputs)
 	out.parameters = slices.Clone(out.parameters)
+	out.terminalReads = slices.Clone(out.terminalReads)
 	out.Condition = out.Condition.clone()
 	out.guardSites = slices.Clone(l.guardSites)
 	out.Guards = slices.Clone(l.Guards)

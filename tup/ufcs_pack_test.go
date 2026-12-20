@@ -39,6 +39,16 @@ func TestDependentLoopUFCSNative(t *testing.T) {
 			checkEmbedded(t, strings.Replace(src, "String(ordered)", "magnitude = String(ordered)\n    "+tc.expr, 1), tc.want)
 		})
 	}
+	doubled := strings.TrimSuffix(src, "}") + `    debug(read(convert(Int(-123), 10), 4))
+    debug(read(convert(Int(-123), 10), 5))
+    debug(read(convert(Int(-123), 10), 6))
+}`
+	for _, expr := range []string{"magnitude + magnitude", "add(magnitude, magnitude)"} {
+		t.Run(expr, func(t *testing.T) {
+			program := strings.Replace(doubled, "String(ordered)", "magnitude = String(ordered)\n    "+expr, 1)
+			checkEmbedded(t, program, "49\n50\n51\n49\n50\n51\n-1\n")
+		})
+	}
 	for _, rhs := range []string{"Int(0)", "Int.new(0)", "base - base"} {
 		t.Run(rhs, func(t *testing.T) {
 			program := strings.NewReplacer("digits =", "zero = "+rhs+"\n    digits =", "n != 0", "n != zero").Replace(src)
