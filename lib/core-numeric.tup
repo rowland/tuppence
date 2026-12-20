@@ -29,8 +29,9 @@ SignedInt[a] = Numeric[a] | contract(
 
 UnsignedInt[a] = Numeric[a]
 
-# Both operations retain the dividend type, including unsigned digit indexes.
+# Construct zero directly. Division and remainder retain the dividend type.
 IntegerFormat[a] = Numeric[a] | contract(
+    new = fn(0) a
     div = fn(a, Int) a
     mod = fn(a, Int) a
 )
@@ -53,7 +54,7 @@ format_int[a: IntegerFormat] = fn(x: a, base: Int) String {
     if base < 2 || base > 16 {
         return "invalid base"
     }
-    zero = x - x
+    zero = a(0)
     if x == zero {
         return "0"
     }

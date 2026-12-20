@@ -48,10 +48,11 @@ gt? = fn(x: Int, y: Int) Bool { internal.gt?(x.0,y.0) }`
 	for _, tc := range []struct{ old, new string }{
 		{`return "0"`, `return x`}, {`return "invalid base"`, `return base`},
 		{"base > 16", "unknown > 16"}, {"base > 16", "base"},
-		{"x - x", "x - base"}, {"x == zero", "x == digits"},
+		{"a(0)", "x - base"}, {"x == zero", "x == digits"},
+		{"a(0)", "a(1)"},
 		{"neg = x < zero", "zero = x < zero"}, {"neg = x < zero", "neg = missing(x)"},
 		{"    digits\n}", "    neg\n}"}, {"gt? = fn(x: Int", "other = fn(x: Int"},
-		{"sub = fn(a, a) a", "other = fn(a, a) a"},
+		{"new = fn(0) a", "new = fn(1) a"},
 		{"eq? = fn(a, a) Bool", "other? = fn(a, a) Bool"},
 	} {
 		t.Run(tc.new, func(t *testing.T) {
@@ -65,7 +66,11 @@ gt? = fn(x: Int, y: Int) Bool { internal.gt?(x.0,y.0) }`
 					t.Fatalf("failed batch published function %v", fn)
 				}
 			}
-			if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_CONTRACT_BODY_UNSUPPORTED" || d.Diagnostics[0].Origin.Primary.Start == 0 {
+			want := "GENERIC_CONTRACT_BODY_UNSUPPORTED"
+			if tc.new == "a(1)" || tc.new == "new = fn(1) a" {
+				want = "GENERIC_CONTRACT_UNCOVERED"
+			}
+			if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != want || d.Diagnostics[0].Origin.Primary.Start == 0 {
 				t.Fatal(d.Formatted, len(p.Functions))
 			}
 		})

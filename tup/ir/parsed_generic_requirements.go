@@ -6,8 +6,29 @@ import (
 	"github.com/rowland/tuppence/tup/ast"
 )
 
-// Infer requirements for a directly returned projection, self-addition, self-multiplication, or
-// Numeric abs-style if in a statement-free body. Locals and general expressions need body analysis.
+// Inference cannot resolve concrete helpers before overload publication. Use
+// the guarded body traversal for symbolic constructors and their operands;
+// never publish partial requirements when another expression is unsupported.
+func inferConstructorBody(parsed *ast.FunctionDeclaration, fn Function, types TypeTable, files SourceFileTable) []OperationRequirement {
+	if !fn.Generic || fn.Effect != EffectPure || len(fn.GenericParameters) != 1 || !fn.Result.Valid() || parsed.Body == nil || parsed.Body.Body == nil {
+		return nil
+	}
+	term := fn.Result
+	for _, param := range fn.Parameters {
+		if v, ok := types.Find(param.Type); ok && v.Kind == TypeGenericParameter && v.Declaration == fn.Declaration {
+			term = v.ID
+			break
+		}
+	}
+	g := guardedBodyChecker{p: &IndexedProgram{Types: types, SourceFiles: files}, fn: fn, term: term, infer: true}
+	if g.check(parsed) == nil && slices.ContainsFunc(g.fn.Requirements, func(op OperationRequirement) bool { return op.Name == "new" }) {
+		return g.fn.Requirements
+	}
+	return nil
+}
+
+// Infer requirements for a directly returned projection, self-addition,
+// self-multiplication, or Numeric abs-style if in a statement-free body.
 func inferParsedGenericRequirements(parsed *ast.FunctionDeclaration, function Function, types TypeTable, files SourceFileTable, addType func(Type) TypeID) ([]FieldProjectionRequirement, []OperationRequirement) {
 	if !function.Generic || len(function.Parameters) != 1 || parsed.Type == nil || len(parsed.Type.Parameters) != 1 ||
 		parsed.Body == nil || parsed.Body.Body == nil || len(parsed.Body.Body.Statements) != 0 {

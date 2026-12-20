@@ -366,7 +366,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 			return nil
 		}
 	}
-	// The bound describes the declaration-owned input, not the result.
+	// Bind to a declaration-owned term, never an unrelated concrete result.
 	term := f.Result
 	if binder != nil {
 		term = 0
@@ -386,6 +386,12 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 				break
 			}
 		}
+		if !term.Valid() {
+			// A constructor can constrain a binder used only in the result.
+			if result, ok := types.Find(f.Result); ok && result.Kind == TypeGenericParameter && result.Declaration == f.Declaration && result.Name == binder.Name.Name {
+				term = result.ID
+			}
+		}
 	} else if len(f.Parameters) != 1 || f.Parameters[0].Type != f.Result {
 		return diagnose("GENERIC_CONTRACT_BOUND_UNSUPPORTED", "expected one input matching the result", f.Origin)
 	}
@@ -399,11 +405,23 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 	for _, field := range f.FieldRequirements {
 		return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover field %q", field.Name), field.Origin)
 	}
-	if binder != nil && f.Effect == EffectPure && candidate.parsed.Body != nil && candidate.parsed.Body.Body != nil && len(candidate.parsed.Body.Body.Statements) > 0 {
-		// Concrete operators require the complete overload set, not source order.
-		candidate.guardedTerm = term
-		f.Requirements = declared
-		return nil
+	// Check direct construction in the same environment as local initializers.
+	// Concrete operators require the complete overload set, not source order.
+	if binder != nil && f.Effect == EffectPure && candidate.parsed.Body != nil && candidate.parsed.Body.Body != nil {
+		body := candidate.parsed.Body.Body
+		guarded := len(body.Statements) > 0
+		if !guarded {
+			walkParsedCallExpression(body.Expression, func(site parsedCallSite) {
+				if call, ok := site.expr.(*ast.FunctionCall); ok && parsedConstructorBinder(call.Function) == binder.Name.Name {
+					guarded = true
+				}
+			})
+		}
+		if guarded {
+			candidate.guardedTerm = term
+			f.Requirements = declared
+			return nil
+		}
 	}
 	if binder != nil && (len(f.Parameters) > 1 || term != f.Result) {
 		if expr, _, ok := statementFreeBodyExpression(candidate.parsed); ok && f.Effect == EffectPure {
@@ -424,7 +442,7 @@ func applyExplicitOperationBound(p IndexedProgram, contractScope ScopeID, candid
 	}
 	for _, needed := range f.Requirements {
 		if !slices.ContainsFunc(declared, func(member OperationRequirement) bool {
-			return member.Name == needed.Name && member.Fallible == needed.Fallible && member.Effect == needed.Effect && member.Result == needed.Result && slices.Equal(member.Parameters, needed.Parameters)
+			return sameTupleOperation(member, needed)
 		}) {
 			return diagnose("GENERIC_CONTRACT_UNCOVERED", fmt.Sprintf("explicit contract does not cover operation %q", needed.Name), needed.Origin)
 		}

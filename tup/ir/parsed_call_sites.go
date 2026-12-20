@@ -3,6 +3,7 @@ package ir
 import (
 	"crypto/sha256"
 	"fmt"
+	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
 )
@@ -224,6 +225,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	var recorded ExprID
+	hasConstructor := genericBody && slices.ContainsFunc(irFn.Requirements, func(op OperationRequirement) bool { return op.Name == "new" })
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
 		site.shadows = outer.bindings
@@ -245,6 +247,14 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		site.infer = infer
 		site.definitions = body.definitions
+		// A construction through a visible binder is not a free call. As
+		// with open edges, defer concrete lookup until substitution.
+		if call, ok := site.expr.(*ast.FunctionCall); hasConstructor && ok {
+			name := parsedConstructorBinder(call.Function)
+			if _, local := site.locals[name]; !local && namedParameterIndex(irFn.Parameters, name) < 0 && slices.Contains(irFn.GenericParameters, name) {
+				return
+			}
+		}
 		// Already checked and retained on the generic owner. A concrete
 		// CallExpr cannot contain the caller's open type parameter.
 		if len(irFn.OpenCalls) > 0 {

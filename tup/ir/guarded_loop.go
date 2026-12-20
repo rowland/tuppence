@@ -36,18 +36,18 @@ func (g *guardedBodyChecker) arrayType(n *ast.ArrayFunctionCall) TypeID {
 
 // An ordinal pattern consumes every position, including discarded ones.
 // Install names only after the entire right-hand side has been checked.
-func (g *guardedBodyChecker) bind(lhs *ast.OrdinalAssignmentLHS, types []TypeID) *Diagnostic {
-	if len(lhs.Identifiers) != len(types) {
+func (g *guardedBodyChecker) bind(lhs *ast.OrdinalAssignmentLHS, values []CallArgument) *Diagnostic {
+	if len(lhs.Identifiers) != len(values) {
 		return g.fail(lhs.Identifiers[0], "binding arity does not match the value")
 	}
 	for i, id := range lhs.Identifiers {
 		if id.Name == "_" {
 			continue
 		}
-		if g.names[id.Name].Valid() {
+		if _, exists := g.names[id.Name]; exists {
 			return g.fail(id, "expected a fresh local name")
 		}
-		g.names[id.Name] = types[i]
+		g.names[id.Name] = values[i]
 	}
 	return nil
 }
@@ -64,41 +64,51 @@ func (g *guardedBodyChecker) assignment(n *ast.Assignment) *Diagnostic {
 		}
 		return g.bind(lhs, types)
 	}
-	types := g.values(n.Right)
-	if types == nil {
+	values := g.values(n.Right, true)
+	if values == nil {
 		return g.fail(lhs.Identifiers[0], fmt.Sprintf("cannot type-check initializer of %q", lhs.Identifiers[0].Name))
 	}
-	return g.bind(lhs, types)
+	return g.bind(lhs, values)
 }
 
-func (g *guardedBodyChecker) values(expr ast.Expression) []TypeID {
+// Immutable bindings preserve templates per slot. Loop-carried values
+// instead require a concrete type shared by the initial and next values.
+func (g *guardedBodyChecker) values(expr ast.Expression, preserveTemplates bool) []CallArgument {
+	value := func(e ast.Expression) CallArgument {
+		if preserveTemplates {
+			if a := g.operand(e); a.Valid() {
+				return a
+			}
+		}
+		return CallArgument{Type: g.expression(e)}
+	}
 	tuple, ok := expr.(*ast.TupleLiteral)
 	if !ok {
-		if typ := g.expression(expr); typ.Valid() {
-			return []TypeID{typ}
+		if a := value(expr); a.Valid() {
+			return []CallArgument{a}
 		}
 		return nil
 	}
 	if tuple.Labeled || len(tuple.Members) < 2 {
 		return nil
 	}
-	var types []TypeID
+	var values []CallArgument
 	for _, member := range tuple.Members {
 		if member == nil || member.Label != nil || member.NumericLabel != "" {
 			return nil
 		}
-		typ := g.expression(member.Value)
-		if !typ.Valid() {
+		a := value(member.Value)
+		if !a.Valid() {
 			return nil
 		}
-		types = append(types, typ)
+		values = append(values, a)
 	}
-	return types
+	return values
 }
 
 // On the zero-iteration path the initializer is also the result. This slice
 // excludes break/continue, so every normal step must reproduce that shape.
-func (g *guardedBodyChecker) carriedLoop(loop *ast.ForExpression, at ast.Node) ([]TypeID, *Diagnostic) {
+func (g *guardedBodyChecker) carriedLoop(loop *ast.ForExpression, at ast.Node) ([]CallArgument, *Diagnostic) {
 	header, ok := loop.Header.(*ast.ForHeader)
 	if !ok || header.Initializer == nil || header.Initializer.Assignment == nil || loop.Block == nil {
 		return nil, g.fail(at, "expected a traditional loop with initializer")
@@ -108,7 +118,7 @@ func (g *guardedBodyChecker) carriedLoop(loop *ast.ForExpression, at ast.Node) (
 	if !ok || init.Mut || lhs.RestOperator != nil || len(lhs.Identifiers) == 0 {
 		return nil, g.fail(at, "expected immutable loop bindings")
 	}
-	types := g.values(init.Right)
+	types := g.values(init.Right, false)
 	if types == nil {
 		return nil, g.fail(at, "cannot type-check loop initializer")
 	}
@@ -121,19 +131,19 @@ func (g *guardedBodyChecker) carriedLoop(loop *ast.ForExpression, at ast.Node) (
 	if !g.boolean.Valid() || g.expression(header.Condition) != g.boolean {
 		return nil, g.fail(at, "expected a checked Bool loop condition")
 	}
-	var next []TypeID
+	var next []CallArgument
 	if header.StepExpr != nil {
 		if loop.Block.Expression != nil {
 			return nil, g.fail(at, "loop has both header and body steps")
 		}
 		// The header step is outside the body-local scope.
-		next = g.values(header.StepExpr.Expression)
+		next = g.values(header.StepExpr.Expression, false)
 	}
 	if d := g.statements(loop.Block.Statements); d != nil {
 		return nil, d
 	}
 	if header.StepExpr == nil {
-		next = g.values(loop.Block.Expression)
+		next = g.values(loop.Block.Expression, false)
 	}
 	if !slices.Equal(types, next) {
 		return nil, g.fail(at, "loop step must match initializer arity and types")

@@ -53,6 +53,61 @@ func (g *guardedBodyChecker) construct(expr ast.Expression) TypeID {
 	return edge.Result
 }
 
+// Both a(x) and a.new(x) name the binder a, not a free function or UFCS.
+func parsedConstructorBinder(head ast.Expression) string {
+	qualifier, name, ok := parsedCallExpressionHead(head)
+	if ok && qualifier != "" && name == "new" {
+		return qualifier
+	}
+	return parsedBareName(head)
+}
+
+// The binder names a type only while no value binding hides it. Keep the
+// literal open: a concrete constructor, not Int, will choose its storage.
+func (g *guardedBodyChecker) binderConstructor(n *ast.FunctionCall) TypeID {
+	args := n.Arguments
+	if _, shadowed := g.names[g.binder]; shadowed || n.ParameterTypes != nil || n.FunctionBlock != nil {
+		return 0
+	}
+	if args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 1 {
+		return 0
+	}
+	value := args.Args.Args[0]
+	if value == nil || value.Spread {
+		return 0
+	}
+	origin := parsedFunctionOriginNode(n, g.p.SourceFiles)
+	if !origin.Valid() || !g.fn.Origin.Primary.contains(origin.Primary) {
+		return 0
+	}
+	arg := g.operand(value.Expr)
+	if !arg.Valid() {
+		return 0
+	}
+	return g.require(integerConstructorRequirement(g.term, arg, origin))
+}
+
+func integerConstructorRequirement(term TypeID, arg CallArgument, origin Origin) OperationRequirement {
+	req := OperationRequirement{Name: "new", Result: term, Effect: EffectPure, Origin: origin}
+	req.appendArgument(arg)
+	return req
+}
+
+func (g *guardedBodyChecker) require(needed OperationRequirement) TypeID {
+	if slices.ContainsFunc(g.fn.Requirements, func(op OperationRequirement) bool { return sameTupleOperation(op, needed) }) {
+		return needed.Result
+	}
+	if g.infer {
+		g.fn.Requirements = append(g.fn.Requirements, needed)
+		return needed.Result
+	}
+	if g.uncovered == nil {
+		g.uncovered = &Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_UNCOVERED",
+			Message: `explicit contract does not cover operation "` + needed.Name + `"`, Origin: needed.Origin}
+	}
+	return 0
+}
+
 // Open arguments are deliberately excluded from concrete overload lookup.
 // Check the generic helper at the caller's definition site without creating
 // a specialization or recording the caller's binder as a concrete type.

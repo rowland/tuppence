@@ -885,6 +885,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			continue
 		} else {
 			candidate.function.FieldRequirements, candidate.function.Requirements = inferParsedGenericRequirements(candidate.parsed, candidate.function, stagedTypes, files, addType)
+			if candidate.bound == nil && len(candidate.function.FieldRequirements) == 0 && len(candidate.function.Requirements) == 0 {
+				candidate.function.Requirements = inferConstructorBody(candidate.parsed, candidate.function, stagedTypes, files)
+			}
 		}
 		if candidate.function.Generic {
 			staged.inheritTupleBounds(&candidate.function, stagedTypes)

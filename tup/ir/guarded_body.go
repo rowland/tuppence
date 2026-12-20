@@ -13,32 +13,22 @@ type guardedBodyChecker struct {
 	fn                           Function
 	scope                        ScopeID
 	term, boolean, integer, text TypeID
-	names                        map[string]TypeID
+	names                        map[string]CallArgument
+	binder                       string
+	infer                        bool
+	uncovered                    *Diagnostic
 	calls                        []OpenCall
 	newArray                     func(Type) TypeID
 }
 
 func (p *IndexedProgram) checkGuardedBody(c *pendingFunction, newArray func(Type) TypeID) *Diagnostic {
 	scope := c.declaration.Scope
-	g := guardedBodyChecker{newArray: newArray, p: p, fn: c.function, scope: scope, term: c.guardedTerm, names: map[string]TypeID{}}
+	g := guardedBodyChecker{newArray: newArray, p: p, fn: c.function, scope: scope, term: c.guardedTerm}
 	g.boolean, _ = p.ResolveTypeName(scope, "Bool")
 	g.integer, _ = p.ResolveTypeName(scope, "Int")
 	g.text, _ = p.ResolveTypeName(scope, "String")
-	for _, param := range g.fn.Parameters {
-		if param.Name != "" {
-			g.names[param.Name] = param.Type
-		}
-	}
-	body := c.parsed.Body.Body
-	if d := g.statements(body.Statements); d != nil {
+	if d := g.check(c.parsed); d != nil {
 		return d
-	}
-	result := body.Expression
-	if ret, ok := result.(*ast.ReturnExpression); ok {
-		result = ret.Expression
-	}
-	if g.expression(result) != g.fn.Result {
-		return g.fail(c.parsed, "cannot verify the final expression against the declared result")
 	}
 	if len(g.calls) > 0 {
 		for i := range p.Functions {
@@ -64,7 +54,35 @@ func (p *IndexedProgram) checkGuardedBody(c *pendingFunction, newArray func(Type
 	return nil
 }
 
+func (g *guardedBodyChecker) check(parsed *ast.FunctionDeclaration) *Diagnostic {
+	g.names = map[string]CallArgument{}
+	binder, _ := g.p.Types.Find(g.term)
+	if binder.Kind == TypeGenericParameter && binder.Declaration == g.fn.Declaration {
+		g.binder = binder.Name
+	}
+	for _, param := range g.fn.Parameters {
+		if param.Name != "" {
+			g.names[param.Name] = CallArgument{Type: param.Type}
+		}
+	}
+	body := parsed.Body.Body
+	if d := g.statements(body.Statements); d != nil {
+		return d
+	}
+	result := body.Expression
+	if ret, ok := result.(*ast.ReturnExpression); ok {
+		result = ret.Expression
+	}
+	if g.expression(result) != g.fn.Result {
+		return g.fail(parsed, "cannot verify the final expression against the declared result")
+	}
+	return nil
+}
+
 func (g *guardedBodyChecker) fail(node ast.Node, message string) *Diagnostic {
+	if g.uncovered != nil {
+		return g.uncovered
+	}
 	origin := parsedFunctionOriginNode(node, g.p.SourceFiles)
 	if !origin.Valid() || !g.fn.Origin.Primary.contains(origin.Primary) {
 		origin = g.fn.Origin
@@ -102,25 +120,55 @@ func (g *guardedBodyChecker) statements(statements []ast.Statement) *Diagnostic 
 	return nil
 }
 
+// An immutable name retains the original operand until a use needs a type.
+// Never fall through to module lookup for a shadowing parameter or local.
+func (g *guardedBodyChecker) operand(e ast.Expression) CallArgument {
+	if signedInteger(e) {
+		arg, ok := g.p.operationInteger(g.scope, g.fn.Origin, e)
+		if ok && g.fn.Origin.Primary.contains(arg.IntegerLiteral.Origin.Primary) {
+			return arg
+		}
+		return CallArgument{}
+	}
+	return g.names[parsedBareName(e)]
+}
+
 func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
+	if arg := g.operand(e); arg.IntegerLiteral != nil {
+		if g.integer.Valid() {
+			g.p.ensureStorageConstructor(g.integer)
+			if _, _, ok := g.p.literalConstructor(g.scope, g.integer, arg); ok {
+				return g.integer
+			}
+		}
+		return 0
+	} else if arg.Type.Valid() {
+		return arg.Type
+	}
+	if g.infer {
+		switch e.(type) {
+		case *ast.FunctionCall, *ast.AddSubExpression, *ast.MulDivExpression:
+		default:
+			return 0
+		}
+	}
 	switch n := e.(type) {
 	case *ast.TypeConstructorCall:
 		return g.construct(n)
 	case *ast.FunctionCall:
+		if g.binder != "" && parsedConstructorBinder(n.Function) == g.binder {
+			return g.binderConstructor(n)
+		}
+		if g.infer {
+			return 0
+		}
 		if q, name, ok := parsedCallExpressionHead(n.Function); ok && q != "" && name == "new" {
 			return g.construct(n)
 		}
 		return g.helperCall(n)
 	case *ast.IfExpression:
 		return g.conditional(n)
-	case *ast.IntegerLiteral:
-		arg, _, ok := fieldDefaultLiteral(n)
-		if ok && g.integer.Valid() {
-			g.p.ensureStorageConstructor(g.integer)
-			if _, _, ok := g.p.literalConstructor(g.scope, g.integer, arg); ok {
-				return g.integer
-			}
-		}
+
 	case *ast.StringLiteral:
 		if _, _, ok := fieldDefaultLiteral(n); ok && g.p.IntrinsicStorage(g.text) == StorageBytes {
 			return g.text
@@ -133,7 +181,7 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 			if n.Operator == ast.OpShiftRight {
 				name = "shr"
 			}
-			if g.names[name].Valid() {
+			if g.infer || g.names[name].Valid() {
 				return 0
 			}
 			edge := OpenCall{Name: name, TypeArgument: g.term, Origin: parsedFunctionOriginNode(n, g.p.SourceFiles), Arguments: []TypeID{g.expression(n.Left), g.expression(n.Right)}}
@@ -148,16 +196,16 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 		}
 		op := map[ast.MulDivOp]string{ast.OpMul: "mul", ast.OpDiv: "div", ast.OpMod: "mod"}[n.Operator]
 		if op != "" {
-			return g.binary(op, n.Left, n.Right)
+			return g.binary(n, op, n.Left, n.Right)
 		}
 	case *ast.AddSubExpression:
 		op, ok := lowerParsedAddSub(n, g.p.SourceFiles)
 		if ok {
-			return g.binary(op.Name, n.Left, n.Right)
+			return g.binary(n, op.Name, n.Left, n.Right)
 		}
 	case *ast.RelationalComparison:
 		op := map[ast.RelOp]string{ast.OpEq: "eq?", ast.OpNeq: "eq?", ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpLte: "lte?", ast.OpGte: "gte?"}[n.Operator]
-		if op != "" && g.binary(op, n.Left, n.Right) == g.boolean {
+		if op != "" && g.binary(n, op, n.Left, n.Right) == g.boolean {
 			return g.boolean
 		}
 	case *ast.LogicalOrExpression:
@@ -176,15 +224,22 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 		}
 		return g.boolean
 	default:
-		return g.names[parsedBareName(e)]
+		return 0
 	}
 	return 0
 }
 
-func (g *guardedBodyChecker) binary(name string, left, right ast.Expression) TypeID {
+func (g *guardedBodyChecker) binary(node ast.Node, name string, left, right ast.Expression) TypeID {
 	a, b := g.expression(left), g.expression(right)
 	if !a.Valid() || !b.Valid() || g.names[name].Valid() {
 		return 0
+	}
+	if g.infer {
+		origin := parsedFunctionOriginNode(node, g.p.SourceFiles)
+		if a != g.term || b != g.term || !origin.Valid() || !g.fn.Origin.Primary.contains(origin.Primary) {
+			return 0
+		}
+		return g.require(OperationRequirement{Name: name, Parameters: []TypeID{a, b}, Result: g.term, Effect: EffectPure, Origin: origin})
 	}
 	if a == g.term || b == g.term {
 		var result TypeID
