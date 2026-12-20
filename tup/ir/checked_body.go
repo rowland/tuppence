@@ -317,7 +317,7 @@ func (a ResolvedCallArgument) IntegerOperand(integer TypeID) bool {
 // Execution still uses the declaration ID as the callee key. Only one
 // substitution, the definition's lexical I64-backed Int, may use that key.
 func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (Function, bool) {
-	if !f.Generic || r.Call.Curry || len(r.GenericBindings) != 1 || len(r.Call.Arguments) != len(f.Parameters) {
+	if !f.Generic || r.Call.Curry || len(r.GenericBindings) != 1 || len(r.Call.Arguments) > len(f.Parameters) {
 		return Function{}, false
 	}
 	bound := r.GenericBindings[0]
@@ -325,12 +325,21 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 		return Function{}, false
 	}
 	integer := bound.TypeArguments[0]
-	if bound.Deferred {
+	if bound.Deferred || len(r.Call.Arguments) < len(f.Parameters) {
 		// Signature matching defers even literals in fixed slots. Only the
 		// ordinary plan can discharge those; never infer a binder from it.
 		plan, ok := p.ResolveCallPlan(r.Call, f.ID)
-		if !ok || plan.Rest != nil || len(plan.Defaults) != 0 {
+		if !ok || plan.Rest != nil || len(plan.Arguments)+len(plan.Defaults) != len(f.Parameters) {
 			return Function{}, false
+		}
+		if len(plan.Defaults) != 0 {
+			// Only scalar switches and loops admit fixed slots alongside the binder.
+			if f.selection == nil && f.loop == nil {
+				return Function{}, false
+			}
+			if _, ok := p.integerDefaults(f, plan); !ok {
+				return Function{}, false
+			}
 		}
 		literal := false
 		for _, arg := range plan.Arguments {
@@ -344,7 +353,7 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 				literal = true
 			}
 		}
-		if !literal {
+		if bound.Deferred && !literal {
 			return Function{}, false
 		}
 	} else {
@@ -355,7 +364,11 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 		}
 	}
 	if f.selection != nil {
-		return f, integer == f.Result && p.switchSignature(f)
+		if integer != f.Result || !p.switchSignature(f) {
+			return f, false
+		}
+		_, ok := p.integerProviders(f, integer, bound.ProjectedResult, r.OperationEvidence)
+		return f, ok
 	}
 	if f.loop != nil {
 		return f, integer == f.loop.Integer && p.validateLoop(f, r.OperationEvidence, nil)
@@ -366,6 +379,33 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 	}
 	concrete, ok := p.integerConstruction(f, r.OperationEvidence)
 	return concrete, ok && concrete.Result == integer
+}
+
+// Replay requirements in declaration order at the definition site. Loop body
+// validation without a call needs the providers even when no evidence was supplied.
+func (p IndexedProgram) integerProviders(f Function, integer, projected TypeID, evidence []GenericOperationEvidence) ([]GenericOperationEvidence, bool) {
+	d, ok := p.findDeclaration(f.Declaration)
+	if !ok || evidence != nil && len(evidence) != len(f.Requirements) {
+		return nil, false
+	}
+	providers := evidence
+	if evidence == nil {
+		providers = make([]GenericOperationEvidence, len(f.Requirements))
+	}
+	m := genericArgumentMatch{TypeArguments: []TypeID{integer}}
+	for i, req := range f.Requirements {
+		id, _, _ := p.checkDirectOperation(f, req, d.Scope, m, projected)
+		if !id.Valid() {
+			return nil, false
+		}
+		want := GenericOperationEvidence{Candidate: f.ID, Operation: id}
+		if evidence == nil {
+			providers[i] = want
+		} else if evidence[i] != want {
+			return nil, false
+		}
+	}
+	return providers, true
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {

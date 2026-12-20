@@ -27,6 +27,14 @@ func TestGenericCountLiteralBase(t *testing.T) {
 	checkEmbedded(t, src, "3\n7\n")
 }
 
+func TestGenericCountDefaultBase(t *testing.T) {
+	src := strings.Replace(genericCount, "base: Int", "base: 10", 1)
+	src = strings.Replace(src, "debug(digits(Int(-123),Int(10)))", `debug(digits(Int(-123)))
+ debug(digits(base: 2, x: Int(-123)))
+ debug(digits(x: Int(0)))`, 1)
+	checkEmbedded(t, src, "3\n7\n0\n")
+}
+
 func TestGenericCountProviders(t *testing.T) {
 	for _, tc := range []struct{ name, provider, want string }{
 		{"comparison", `eq? = fn(a: Int,b: Int) Bool { internal.lt?(a.0,b.0) }`, "0\n"},

@@ -28,7 +28,7 @@ type CheckedCase struct {
 
 // SwitchBody returns a detached checked body for an ordinary function or a
 // single lexical Int substitution. Callers still check generic requirements
-// and supply every argument explicitly, including formals with defaults.
+// and use the call plan to supply omitted fixed Int defaults.
 func (p IndexedProgram) SwitchBody(id FunctionID, integer TypeID) (*CheckedSwitch, bool) {
 	f, ok := p.findFunction(id)
 	if !ok || f.selection == nil || integer != f.Result || !p.validSwitchBody(f) {
@@ -54,7 +54,7 @@ func (p IndexedProgram) scalarRegionSignature(f Function, collection TypeID) boo
 			continue
 		}
 		t, ok := p.findType(param.Type)
-		if !ok || !f.Generic || len(f.GenericParameters) != 1 || t.Kind != TypeGenericParameter || t.Declaration != f.Declaration || t.Name != f.GenericParameters[0] {
+		if !ok || !f.Generic || param.Default.Valid() || len(f.GenericParameters) != 1 || t.Kind != TypeGenericParameter || t.Declaration != f.Declaration || t.Name != f.GenericParameters[0] {
 			return false
 		}
 		bound = true

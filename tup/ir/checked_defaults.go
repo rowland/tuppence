@@ -1,15 +1,21 @@
 package ir
 
 // IntegerDefaults resolves omitted slots without adding synthetic source arguments.
-// Only concrete, definition-site Int literals with representation constructors
+// Only fixed, definition-site Int literals with representation constructors
 // can be materialized without evaluating a default expression at each call.
 func (p IndexedProgram) IntegerDefaults(op BodyOperation) ([]ResolvedCallArgument, bool) {
 	plan := op.Plan
 	fn, ok := p.findFunction(plan.Function)
-	if !ok || fn.Generic || fn.GeneratedConstructor || fn.Any || plan.Rest != nil || len(plan.Defaults) == 0 ||
+	if !ok || fn.GeneratedConstructor || fn.Any || plan.Rest != nil || len(plan.Defaults) == 0 ||
 		len(plan.Arguments)+len(plan.Defaults) != len(fn.Parameters) || !p.validBodyCall(op) {
 		return nil, false
 	}
+	return p.integerDefaults(fn, plan)
+}
+
+// Use the original signature, before specialization replaces binder types.
+// The plan comes from resolution, not a caller-supplied list of slots.
+func (p IndexedProgram) integerDefaults(fn Function, plan ResolvedCallPlan) ([]ResolvedCallArgument, bool) {
 	decl, ok := p.findDeclaration(fn.Declaration)
 	if !ok || len(fn.defaultSpans) != len(fn.Parameters) {
 		return nil, false

@@ -91,6 +91,71 @@ func TestGenericLoopEvidence(t *testing.T) {
 	}
 }
 
+func TestGenericIntegerSwitchDefaults(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, countSource+`
+choose[a: Digits] = fn(x: a, base: 2, other: 3) Int {
+ switch base { 2 { other } else { 4 } }
+}
+use = fn(x: Int) Int { choose(x, other: 7) }
+all = fn(x: Int) Int { choose(x) }`)
+	for _, name := range []string{"use", "all"} {
+		caller, _ := functionByName(p, name)
+		if !p.Valid() || caller.StraightLine == nil || caller.StraightLine.Result != 1 {
+			t.Fatalf("missing %s default call", name)
+		}
+		op := caller.StraightLine.Operations[0]
+		call, _ := p.findCall(op.Call)
+		resolution := p.FindCallCandidatesWithResolution(call)
+		args, ok := p.IntegerDefaults(op)
+		target, valid := p.IntegerCallee(op, caller.Result)
+		if !ok || !valid || len(args) != 3-len(op.Uses) || args[0].Parameter != 1 ||
+			args[0].Source.IntegerLiteral.Text != "2" || len(target.Parameters) != 3 || len(resolution.OperationEvidence) == 0 {
+			t.Fatal(name, args, valid)
+		}
+		// A typed binder is required even if every fixed slot has a default.
+		decl, _ := p.findFunction(op.Plan.Function)
+		decl.Parameters[0].Default = decl.Parameters[1].Default
+		if _, ok := p.IntegerCallee(op, caller.Result); ok {
+			t.Fatal("accepted default on binder formal")
+		}
+		decl.Parameters[0].Default = 0
+		savedEvidence := resolution.OperationEvidence[0]
+		resolution.OperationEvidence[0].Operation = decl.ID
+		if _, ok := p.checkedTarget(resolution); ok {
+			t.Error("accepted substituted operation provider")
+		}
+		resolution.OperationEvidence[0] = savedEvidence
+		resolution.OperationEvidence[0].Candidate = caller.ID
+		if _, ok := p.checkedTarget(resolution); ok {
+			t.Error("accepted evidence for another candidate")
+		}
+		resolution.OperationEvidence[0] = savedEvidence
+		resolution.OperationEvidence = resolution.OperationEvidence[1:]
+		if _, ok := p.checkedTarget(resolution); ok {
+			t.Fatal("omission discharged a missing requirement")
+		}
+		slot := &op.Plan.Defaults[0]
+		saved := *slot
+		slot.Parameter = 0
+		if _, ok := p.IntegerCallee(op, caller.Result); ok || p.Valid() {
+			t.Fatal("accepted default for binder")
+		}
+		*slot = saved
+		def, _ := p.Defaults.Find(slot.Default)
+		for i := range p.Expressions {
+			e := &p.Expressions[i]
+			if e.ID == def.Expression {
+				ctor := e.Constructor
+				e.Constructor = 0
+				if _, ok := p.IntegerCallee(op, caller.Result); ok {
+					t.Fatal("accepted stale constructor")
+				}
+				e.Constructor = ctor
+			}
+		}
+	}
+}
+
 func TestGenericIntegerSwitchLiteralEvidence(t *testing.T) {
 	p := buildParsedSignatureTestProgram(t, countSource+`
 choose[a: Digits] = fn(x: a, base: Int) Int {

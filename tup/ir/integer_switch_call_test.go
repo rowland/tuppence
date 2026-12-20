@@ -37,6 +37,7 @@ func TestCheckedIntegerSwitchCall(t *testing.T) {
  max_digits(x, base) + if neg { 1 } else { 0 }
 }
 terminal = fn(x: Int, base: Int) Int { max_digits(x, base) }
+omitted = fn(x: Int) Int { max_digits(x) }
 local = fn(x: Int, base: Int) Int {
  digits = max_digits(base: base, x: x)
  digits
@@ -49,6 +50,17 @@ local = fn(x: Int, base: Int) Int {
 	target := functions["max_digits"]
 	if !target.Generic || len(target.Parameters) != 2 || target.Parameters[1].Default == 0 {
 		t.Fatalf("expected generic core declaration with default: %+v", target)
+	}
+	omitted := functions["omitted"].StraightLine
+	if omitted == nil || omitted.Result != 1 || len(omitted.Operations) != 1 {
+		t.Fatal("missing checked default call", omitted)
+	}
+	op := omitted.Operations[0]
+	defaults, ok := p.IntegerDefaults(op)
+	if !ok || op.Plan.Function != target.ID || len(op.Uses) != 1 || len(op.Plan.Arguments) != 1 ||
+		op.Plan.Arguments[0].Parameter != 0 || len(op.Plan.Defaults) != 1 || op.Plan.Defaults[0].Default != target.Parameters[1].Default ||
+		len(defaults) != 1 || defaults[0].Parameter != 1 || defaults[0].Source.IntegerLiteral.Text != "10" {
+		t.Fatal("expected one supplied argument and the declared decimal base", op, defaults)
 	}
 	for _, tc := range []struct {
 		name          string
@@ -96,7 +108,7 @@ local = fn(x: Int, base: Int) Int {
 }
 
 func TestCheckedIntegerSwitchCallLimits(t *testing.T) {
-	p := switchConsumer(t, `omitted = fn(x: Int) Int { max_digits(x) }
+	p := switchConsumer(t, `omitted = fn(x: UInt8) Int { max_digits(x) }
 other = fn(x: UInt8, base: Int) Int { max_digits(x, base) }
 shadow = fn(max_digits: Int, base: Int) Int { max_digits(max_digits, base) }
 `)

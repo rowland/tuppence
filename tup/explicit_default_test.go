@@ -24,11 +24,23 @@ func TestExplicitDefaultFormalOmitted(t *testing.T) {
 }`, "12\n70\n12\n")
 }
 
-func TestGenericSwitchOmittedDefaultRejected(t *testing.T) {
+func TestMaxDigitsOmittedDefault(t *testing.T) {
+	checkEmbedded(t, explicitDefaultHelper+`capacity = fn(v: Int) Int { v.max_digits() }
+main = fx() _ {
+    debug(scale(3, 4))
+    debug(max_digits(Int(7)))
+    debug(max_digits(Int(7), 2))
+    debug(max_digits(x: Int(-9223372036854775808)))
+    debug(max_digits(0: Int(0)))
+    debug(capacity(42))
+}`, "12\n20\n64\n20\n20\n20\n")
+}
+
+func TestGenericSwitchUnboundDefaultRejected(t *testing.T) {
 	t.Parallel()
 	a := embeddedFixture(t, explicitDefaultHelper+`main = fx() _ {
     debug(scale(3, 4))
-    debug(max_digits(Int(7)))
+    debug(max_digits(7))
 }`)
 	var stderr bytes.Buffer
 	if status := run([]string{"-o", a.exe, a.app}, &stderr); status != 1 || !strings.Contains(stderr.String(), "app.tup:4:") || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") {

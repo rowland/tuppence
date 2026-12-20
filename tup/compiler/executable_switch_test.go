@@ -19,6 +19,7 @@ width = fn(x: Int, base: Int) Int {
 main = fx() {
  debug(capacity(1, 2))
  debug(width(-1, 10))
+ debug(max_digits(Int(7)))
 }`})
 	prog, err := LowerExecutable(p, g)
 	if err != nil {
@@ -54,7 +55,7 @@ main = fx() {
 			}
 		}
 	}
-	if instances != 1 || uses != 2 {
+	if instances != 1 || uses != 3 {
 		t.Fatalf("got %d instances for %d calls", instances, uses)
 	}
 	if !executableSourceMatches(p, g) {

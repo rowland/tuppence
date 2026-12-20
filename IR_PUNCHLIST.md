@@ -682,8 +682,10 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Execute a generic switch with an explicit literal in a fixed `Int`
       slot and a typed binder (`TestMaxDigitsLiteralBase`). Require complete
       operation evidence (`TestGenericIntegerSwitchLiteralEvidence`).
-- [ ] Extend switch specialization to omitted defaults and other layouts
-      separately from explicitly supplied arguments.
+- [x] Execute omitted fixed `Int` literal defaults in integer switch and
+      loop specializations (`TestMaxDigitsOmittedDefault`, `TestMaxDigitsSSA`,
+      `TestGenericIntegerSwitchDefaults`, `TestGenericCountDefaultBase`).
+- [ ] Extend switch specialization to other layouts separately from `Int`.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.
       Reuse the computed values in either comparison, in the explicit return,
       and on fallthrough. See `TestComputedGuardSSA`, `TestComputedGuardReuse`

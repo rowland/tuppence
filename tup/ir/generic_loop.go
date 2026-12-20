@@ -55,11 +55,9 @@ func (p *IndexedProgram) checkIntegerLoop(body parsedCallBody) bool {
 // open even though its specialized representation is also Int.
 func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEvidence) bool {
 	l := f.loop
-	d, ok := p.findDeclaration(f.Declaration)
 	integer := l.Integer
 	text := f.Result != integer
-	if !ok || len(f.FieldRequirements) != 0 || evidence != nil && len(evidence) != len(f.Requirements) ||
-		len(l.Initial) != len(l.Step) || len(l.names) != len(l.Initial) {
+	if len(f.FieldRequirements) != 0 || len(l.Initial) != len(l.Step) || len(l.names) != len(l.Initial) {
 		return false
 	}
 	var binder TypeID
@@ -74,25 +72,20 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		return frame.Parameters[u.Parameter-1].Type
 	}
 	for _, a := range f.Parameters {
-		if a.Default.Valid() || a.Name == f.GenericParameters[0] {
+		if a.Name == f.GenericParameters[0] {
 			return false
 		}
 		if a.Type != integer {
 			binder = a.Type
 		}
 	}
-	m := genericArgumentMatch{TypeArguments: []TypeID{integer}}
-	providers := make([]FunctionID, len(f.Requirements))
-	for i, req := range f.Requirements {
-		id, _, _ := p.checkDirectOperation(f, req, d.Scope, m, 0)
-		if !id.Valid() || evidence != nil && evidence[i] != (GenericOperationEvidence{Candidate: f.ID, Operation: id}) {
-			return false
-		}
-		providers[i] = id
+	providers, ok := p.integerProviders(f, integer, 0, evidence)
+	if !ok {
+		return false
 	}
 	matches := func(needed OperationRequirement, op BodyOperation) bool {
 		i := slices.IndexFunc(f.Requirements, func(req OperationRequirement) bool { return sameTupleOperation(req, needed) })
-		return i >= 0 && providers[i] == op.Plan.Function
+		return i >= 0 && providers[i].Operation == op.Plan.Function
 	}
 
 	positional := func(op BodyOperation) (CallExpr, bool) {

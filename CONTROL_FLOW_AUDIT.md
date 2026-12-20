@@ -123,8 +123,12 @@ zero and positive inputs in bases 2, 10 and 16 and invalid bases -1, 0,
 1 and 17. The decimal cases also check `string(x)` against the same bytes
 and bounds. Concrete calls materialize omitted `Int` literals from their
 formal declarations after explicit operands, then use the same SSA call.
-This does not cover arbitrary widths, generic callees with omitted slots,
-or evaluation of general default expressions.
+Generic integer switches and loops use that same rule for fixed `Int`
+slots after binding the type and checking the required operations.
+`max_digits(Int(7))` returns the decimal capacity 20; the reduced digit
+loop counts three digits for -123 with the base omitted. Defaults do not
+bind generic parameters. Other widths and general default expressions
+remain outside this execution proof.
 
 ### Intended forms and values
 
