@@ -5,6 +5,7 @@ import "github.com/rowland/tuppence/tup/ast"
 // A failed read depends on an already diagnosed expression. An opaque local
 // or an incomplete lexical path is not evidence of an undefined name.
 type bodyReads struct {
+	bindingRHS  ast.Expression // explicit construction at the root of a fixed region binding
 	prefix      *CheckedBody
 	operands    operandResults
 	computed    map[ExprID]bool
@@ -17,6 +18,19 @@ type bodyReads struct {
 	complete    bool
 	consumed    bool  // a parent expression or binding needs this result
 	regionOK    *bool // shared by the operand walk of a single switch region
+	failedRead  *bool // a dependency already diagnosed by an earlier binding
+	binding     *bindingProbe
+	resolution  *[]Diagnostic // function-wide deferred call diagnostics in loop probes
+
+	independentOperand bool // operator rewrite introduced only for region recovery
+}
+
+func (r bodyReads) failedName(name string) bool {
+	failed := r.locals[name].failed || r.env[name].diagnosed
+	if failed && r.failedRead != nil {
+		*r.failedRead = true
+	}
+	return failed
 }
 
 // Keep the first definition as a blocker, but never replace a previous
@@ -74,11 +88,11 @@ func (r bodyReads) invalid(e ast.Expression, deferred *[]ast.Expression) bool {
 	if name == "" {
 		return false
 	}
-	if v, ok := r.locals[name]; ok {
-		return v.failed || r.env[name].diagnosed
+	if _, ok := r.locals[name]; ok {
+		return r.failedName(name)
 	}
-	if v, ok := r.env[name]; ok {
-		return v.diagnosed
+	if _, ok := r.env[name]; ok {
+		return r.failedName(name)
 	}
 	if deferred != nil {
 		*deferred = append(*deferred, e)

@@ -666,8 +666,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			}
 			// Resolve scalar and array children together. An array-only probe
 			// can return a constructor's type without its checked call edge.
-			if child, nested := expr.(*ast.FunctionCall); nested && child != nil && site.templates != nil {
-				linked, ok := p.nestedCallArgument(scope, child, true)
+			if nestedBodyCall(expr) && site.templates != nil {
+				linked, ok := p.nestedCallArgument(scope, expr, true)
 				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.typedReceiver(scope, linked.Type)) {
 					return CallArgument{}, false
 				}
@@ -997,21 +997,70 @@ func walkParsedCallExpression(expr ast.Expression, visit func(parsedCallSite)) {
 	bodyReads{}.walk(expr, visit, nil)
 }
 
+// Reads and constant folding can discover failures in different passes.
+// Order only the diagnostics produced within this expression.
+func (p *IndexedProgram) orderOperandDiagnostics(start int) {
+	slices.SortStableFunc(p.Diagnostics[start:], func(a, b Diagnostic) int { return cmp.Compare(a.Origin.Primary.Start, b.Origin.Primary.Start) })
+}
+
 // Walk in postorder. Visit every operand even when a sibling failed, but
 // never try to lower a consumer with invalid inputs.
 func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferred *[]ast.Expression) bool {
 	if expr == nil {
 		return false
 	}
+	invalid := false
 	if r.regionOK != nil && !r.regionOperand(expr) {
 		*r.regionOK = false
-		return true
+		// Unsupported lowering is not a failed operand. Let the ordinary
+		// call collector check lexical heads, selectors and curry boundaries
+		// in the disposable probe. Only a failed dependency blocks the call.
+		switch n := expr.(type) {
+		case *ast.Identifier, *ast.FunctionIdentifier:
+			// A local can hide a module name even when it has no value.
+			r.failedName(parsedBareName(expr))
+			return true
+		case *ast.FunctionCall:
+			if n == nil || n.Arguments == nil {
+				return true
+			}
+			// Binding expressions use the ordinary operator diagnostics.
+			// Other unsupported regions retain their existing fallback.
+			head, _ := n.Function.(*ast.FunctionIdentifier)
+			invalid = r.bindingRHS == nil && head != nil && head.Source == nil
+		case *ast.TypeConstructorCall:
+			if n == nil {
+				return true
+			}
+		default:
+			invalid = true
+		}
 	}
-	invalid := false
 	operand := r
 	operand.consumed = true
 	child := func(e ast.Expression) {
 		if operand.walk(e, visit, deferred) {
+			invalid = true
+		}
+	}
+	independent := func(e ast.Expression) {
+		// These children (tuple members, indexes, comparisons) were not
+		// traversed by the ordinary root operator rewrite.
+		if r.regionOK == nil {
+			child(e)
+			return
+		}
+		e = (runtimeOperators{r.p, r.fn, r.env}).expression(e)
+		start := len(r.p.Diagnostics)
+		member := operand
+		member.independentOperand = true
+		if member.walk(e, visit, deferred) {
+			invalid = true
+		}
+		if r.p.diagnoseFold(e, r.env) {
+			// Merge a delayed fold only within its arithmetic operand. Never
+			// reorder an enclosing tuple across a blocked call's selector.
+			r.p.orderOperandDiagnostics(start)
 			invalid = true
 		}
 	}
@@ -1046,17 +1095,20 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			if !r.complete {
 				visitArgumentExpressions(a, func(e ast.Expression) { r.p.diagnoseFold(e, r.env) })
 			}
-			// Deferred names can precede the operand that blocked the call.
-			slices.SortStableFunc(r.p.Diagnostics[start:], func(a, b Diagnostic) int { return cmp.Compare(a.Origin.Primary.Start, b.Origin.Primary.Start) })
+			// A recovery-only operator has no deferred names. Keep its
+			// children's traversal order, as in the original arithmetic AST.
+			if !operator || !r.independentOperand {
+				r.p.orderOperandDiagnostics(start)
+			}
 		}
 	}
 	switch node := expr.(type) {
 	case *ast.FunctionCall:
 		if name := parsedBareName(node.Function); name != "" {
-			invalid = r.locals[name].failed || r.env[name].diagnosed
+			invalid = r.failedName(name) || invalid
 		} else if receiver, _ := callResultHead(node); receiver != nil {
 			child(receiver)
-		} else if q, _, ok := parsedCallExpressionHead(node.Function); ok && q != "" && (r.locals[q].failed || r.env[q].diagnosed) {
+		} else if q, _, ok := parsedCallExpressionHead(node.Function); ok && q != "" && r.failedName(q) {
 			invalid = true
 		} else {
 			walkParsedCallExpression(node.Function, visit)
@@ -1076,7 +1128,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		// Lexical facts belong to the expression being visited, regardless
 		// of the outer operation or whether it can execute.
 		site := parsedCallSite{expr: node, bracketOverload: bracketed}
-		if node.FunctionBlock == nil {
+		if node.FunctionBlock == nil || r.regionOK != nil {
 			site.templates = r.env
 		}
 		return r.call(site, visit)
@@ -1093,20 +1145,37 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		// Never publish arm calls as eager operands. A failed condition still
 		// leaves both arms available for independent diagnostics.
 		if test := choiceCondition(node); r.complete && test != nil && node.HasElse && len(node.Blocks) == 2 {
-			return r.checkChoice(node, test)
+			return r.checkChoice(node, test) || invalid
+		}
+		if r.regionOK != nil {
+			for _, condition := range node.Conditions {
+				if e, ok := condition.(ast.Expression); ok {
+					independent(e)
+				}
+			}
+			for _, block := range node.Blocks {
+				if block != nil && block.Body != nil {
+					r.checkArm(block.Body)
+				}
+			}
 		}
 	case *ast.IndexedAccess:
-		child(node.Object)
-		child(node.Index)
+		independent(node.Object)
+		independent(node.Index)
 	case *ast.MemberAccess:
 		if object, ok := node.Object.(ast.Expression); ok {
-			child(object)
+			independent(object)
 		}
 	case *ast.TupleLiteral:
 		for _, member := range node.Members {
 			if member != nil && member.Value != nil {
-				child(member.Value)
+				independent(member.Value)
 			}
+		}
+	case *ast.RelationalComparison:
+		if r.regionOK != nil {
+			independent(node.Left)
+			independent(node.Right)
 		}
 	case *ast.AddSubExpression:
 		child(node.Left)

@@ -2,6 +2,7 @@ package ir
 
 import (
 	"fmt"
+	"maps"
 	"slices"
 	"strings"
 
@@ -10,11 +11,11 @@ import (
 
 // CheckedLoop starts with Initial, tests before each step and yields the
 // zero-based Result slot on a false test. All step operands see the old state.
-// One-based parameter uses in Condition and Step follow the function formals
-// with the carried slots, then preceding body locals (step only).
-// Initial can only see the original formals.
+// One-based slots: formals, prefix bindings, carried state, then step locals.
+// Initial sees only formals and the prefix. Shadowing never renumbers slots.
 type CheckedLoop struct {
 	Origin    Span
+	Prefix    []CheckedLoopLocal
 	Initial   []CheckedRegion
 	Condition CheckedRegion
 	Truth     TruthPlan
@@ -41,10 +42,8 @@ func (p IndexedProgram) LoopBody(id FunctionID, integer TypeID) (*CheckedLoop, b
 	out := *fn.loop
 	out.names = slices.Clone(out.names)
 	out.Condition = out.Condition.clone()
-	out.Locals = slices.Clone(out.Locals)
-	for i := range out.Locals {
-		out.Locals[i].Value = out.Locals[i].Value.clone()
-	}
+	out.Prefix = cloneLoopLocals(out.Prefix)
+	out.Locals = cloneLoopLocals(out.Locals)
 	out.Initial = slices.Clone(out.Initial)
 	out.Step = slices.Clone(out.Step)
 	for i := range out.Initial {
@@ -52,6 +51,14 @@ func (p IndexedProgram) LoopBody(id FunctionID, integer TypeID) (*CheckedLoop, b
 		out.Step[i] = out.Step[i].clone()
 	}
 	return &out, true
+}
+
+func cloneLoopLocals(locals []CheckedLoopLocal) []CheckedLoopLocal {
+	out := slices.Clone(locals)
+	for i := range out {
+		out[i].Value = out[i].Value.clone()
+	}
+	return out
 }
 
 // Extend only the region's view, never the callable signature. Initializers
@@ -105,14 +112,35 @@ func (p IndexedProgram) validLoopBody(fn Function) bool {
 			return false
 		}
 	}
-	prev := l.Origin.Start
+	owner := fn.Origin.Primary
+	prev := owner.Start
 	ordered := func(f Function, r CheckedRegion) bool {
-		if r.Switch != nil || !l.Origin.contains(r.Origin) || r.Origin.Start <= prev || !p.validRegion(f, scope, r) {
+		if r.Switch != nil || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validRegion(f, scope, r) {
 			return false
 		}
 		prev = r.Origin.End
 		return true
 	}
+	bindings := func(frame *Function, locals []CheckedLoopLocal) bool {
+		base := len(frame.Parameters)
+		for _, local := range locals {
+			d := local.Definition
+			if !owner.contains(d) || d.Start <= prev || d.End <= d.Start || d.End-d.Start != uint32(len(local.Name)) {
+				return false
+			}
+			prev = d.End
+			// A bare literal or folded template is not a fixed Int binding.
+			if local.Value.constructor.Valid() || !ordered(*frame, local.Value) || !bindLoopName(frame, base, local.Name) {
+				return false
+			}
+		}
+		return true
+	}
+	fn.Parameters = slices.Clone(fn.Parameters)
+	if !bindings(&fn, l.Prefix) || prev >= l.Origin.Start {
+		return false
+	}
+	owner, prev = l.Origin, l.Origin.Start
 	for _, r := range l.Initial {
 		if !ordered(fn, r) {
 			return false
@@ -132,18 +160,8 @@ func (p IndexedProgram) validLoopBody(fn Function) bool {
 	if !ok || truth != l.Truth {
 		return false
 	}
-	base := len(frame.Parameters)
-	for _, local := range l.Locals {
-		d := local.Definition
-		if !l.Origin.contains(d) || d.Start <= prev || d.End <= d.Start || d.End-d.Start != uint32(len(local.Name)) {
-			return false
-		}
-		prev = d.End
-		// An immutable literal or folded constant is a reusable template,
-		// not a fixed Int. Do not force it through a result constructor.
-		if local.Value.constructor.Valid() || !ordered(frame, local.Value) || !bindLoopName(&frame, base, local.Name) {
-			return false
-		}
+	if !bindings(&frame, l.Locals) {
+		return false
 	}
 	for _, r := range l.Step {
 		if !ordered(frame, r) {
@@ -160,14 +178,13 @@ func loopExpression(decl *ast.FunctionDeclaration) (*ast.ForExpression, *ast.Ord
 		return nil, nil
 	}
 	block := decl.Body.Body
-	if len(block.Statements) == 0 {
-		n, _ := block.Expression.(*ast.ForExpression)
+	if n, ok := block.Expression.(*ast.ForExpression); ok {
 		return n, nil
 	}
-	if len(block.Statements) != 1 {
+	if len(block.Statements) == 0 {
 		return nil, nil
 	}
-	bind, ok := block.Statements[0].(*ast.Assignment)
+	bind, ok := block.Statements[len(block.Statements)-1].(*ast.Assignment)
 	if !ok || bind == nil || bind.Mut {
 		return nil, nil
 	}
@@ -246,13 +263,67 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 	}
 	before := len(p.Diagnostics)
 	trial := p.guardProbe()
+	block := body.declaration.Body.Body
+	prefix := block.Statements
+	if projection != nil {
+		prefix = prefix[:len(prefix)-1]
+	}
+	var tail, resolution, terminalResolution []Diagnostic
+	reject := func() bool {
+		p.Diagnostics = append(trial.Diagnostics, tail...)
+		p.Diagnostics = append(p.Diagnostics, resolution...)
+		p.Diagnostics = append(p.Diagnostics, terminalResolution...)
+		return len(prefix) != 0 || len(p.Diagnostics) != before
+	}
 	shapeError := func(at ast.Node) bool {
 		origin := parsedFunctionOriginNode(at, p.SourceFiles)
 		if !origin.Valid() || origin.Primary.Start >= origin.Primary.End {
 			origin = Origin{Primary: l.Origin}
 		}
-		p.Diagnostics = append(trial.Diagnostics, parsedCallDiagnostic(origin, "BODY_LOOP_SHAPE", "loop bindings, initializer, step and projection must agree in shape"))
-		return true
+		trial.Diagnostics = append(trial.Diagnostics, parsedCallDiagnostic(origin, "BODY_LOOP_SHAPE", "loop bindings, initializer, step and projection must agree in shape"))
+		return reject()
+	}
+	outer := fn
+	outer.Parameters = slices.Clone(fn.Parameters)
+	trial.ensureStorageConstructor(integer)
+	reads := bodyReads{p: &trial, fn: &outer, scope: l.scope, env: templateEnvironment{}, operands: operandResults{}, complete: true, moduleNames: body.moduleNames, resolution: &resolution}
+	declared := localBindings{}
+	l.Prefix, ok = reads.loopBindings(prefix, before, declared)
+
+	// Check an unsupported terminal expression in the outer frame, before
+	// carried names and step locals enter scope. Only its diagnostics survive,
+	// and they follow those of the loop in source order.
+	if projection != nil {
+		l.Result = loopProjection(fn, projection, block.Expression)
+		bind := block.Statements[len(prefix)].(*ast.Assignment)
+		terminal := reads
+		terminal.env = maps.Clone(reads.env)
+		// Assignment permission comes from the preceding declaration, not
+		// from whether the final expression selects a single result slot.
+		for _, id := range projection.Identifiers {
+			if id == nil || id.Name == "_" {
+				continue
+			}
+			old, seen := declared[id.Name]
+			if seen {
+				ok = false
+				if !canReassign(old.mutable, bind) {
+					at := parsedFunctionOriginNode(id, p.SourceFiles)
+					tail = append(tail, parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", "duplicate local binding "+id.Name))
+					continue
+				}
+			}
+			declared[id.Name] = localBinding{}
+			terminal.env[id.Name] = localTemplate{owner: fn.ID}
+		}
+		if l.Result < 0 || len(projection.Identifiers) < 2 {
+			probe := trial.guardProbe()
+			terminal.p, terminal.operands = &probe, operandResults{}
+			terminal.resolution = &terminalResolution
+			terminal.loopBindingRegion(block.Expression)
+			tail = append(tail, probe.Diagnostics[len(trial.Diagnostics):]...)
+			ok = false
+		}
 	}
 	if len(initial) != len(lhs.Identifiers) {
 		return shapeError(lhs)
@@ -262,75 +333,36 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 	}
 	if projection == nil {
 		if len(initial) != 1 {
-			return false
+			return reject()
 		}
 	} else {
 		// One binding may hold an entire tuple. Only compare arities
 		// when both sides explicitly destructure the carried value.
 		if len(projection.Identifiers) < 2 || len(initial) < 2 {
-			return false
-		}
-		if len(projection.Identifiers) != len(initial) {
+			ok = false
+		} else if len(projection.Identifiers) != len(initial) {
 			return shapeError(projection)
 		}
-		l.Result = loopProjection(fn, projection, body.declaration.Body.Body.Expression)
-		if l.Result < 0 {
-			return false
-		}
 	}
-	frame, ok := l.frame(fn)
+	// Eligibility controls publication, not diagnostic traversal. Keep
+	// checking independent operands in the same disposable lexical frame.
+	executable := ok
+
+	frame, ok := l.frame(outer)
 	if !ok {
-		return false
+		return reject()
 	}
-	trial.ensureStorageConstructor(integer)
-	reads := bodyReads{p: &trial, fn: &fn, scope: l.scope, env: templateEnvironment{}, operands: operandResults{}, complete: true, moduleNames: body.moduleNames}
 	l.Initial, ok = reads.loopRegions(initial, 0)
-	if !ok {
-		return false
-	}
+	executable = executable && ok
 	reads.fn = &frame
-	for _, name := range l.names {
-		reads.env[name] = localTemplate{owner: fn.ID, computed: integer}
+	for i, name := range l.names {
+		reads.env[name] = localTemplate{owner: fn.ID, computed: integer, diagnosed: i >= len(l.Initial) || len(l.Initial[i].Operations) == 0}
 	}
 	l.Condition, l.Truth, ok = reads.loopCondition(h.Condition)
-	// A rejected condition doesn't prevent checking independent step operands.
-	if !ok && len(trial.Diagnostics) == before {
-		return false
-	}
-	base := len(frame.Parameters)
-	// Only declarations in this block govern writes. The header and
-	// formals remain readable until shadowed by a successful initializer.
-	declared := localBindings{}
-	for _, stmt := range n.Block.Statements {
-		write := declared.planWrite(stmt, Function{})
-		if !write.allowed() {
-			// Check operands without imposing a result shape or replacing
-			// the original binding, even for a comparison.
-			reads.loopRegions([]ast.Expression{write.bind.Right}, 0)
-			trial.reportRejectedWrite(write)
-			continue
-		}
-		id, rhs := immutableBinding(stmt)
-		if id == nil || nilBodyNode(rhs) {
-			return false
-		}
-		if _, nested := rhs.(*ast.SwitchExpression); nested {
-			return false
-		}
-		// A template need not fit Int until a use requires it.
-		if _, folded := trial.foldInteger(rhs, reads.env); folded || signedInteger(rhs) {
-			return false
-		}
-		value, supported := reads.region(rhs)
-		// A use of a diagnosed value can fail without another diagnostic.
-		// Mask the name and continue checking siblings in the doomed probe.
-		if (!supported && len(trial.Diagnostics) == before) || !bindLoopName(&frame, base, id.Name) {
-			return false
-		}
-		declared[id.Name] = localBinding{}
-		reads.env[id.Name] = localTemplate{owner: fn.ID, computed: integer, diagnosed: !supported || len(value.Operations) == 0}
-		l.Locals = append(l.Locals, CheckedLoopLocal{Name: id.Name, Definition: parsedFunctionOriginNode(id, p.SourceFiles).Primary, Value: value})
-	}
+	executable = executable && ok
+	l.Locals, ok = reads.loopBindings(n.Block.Statements, before, localBindings{})
+	executable = executable && ok
+
 	if t, isTuple := step.(*ast.TupleLiteral); isTuple && t != nil && !t.Labeled && (len(initial) == 1 || len(t.Members) != len(initial)) {
 		// Check the children before rejecting their parent. There is no
 		// matching set of slots against which to check member types.
@@ -352,20 +384,155 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 			return shapeError(step)
 		}
 	}
-	if len(trial.Diagnostics) != before {
-		p.Diagnostics = trial.Diagnostics
-		return true
-	}
-	if !ok {
-		return false
+	if !executable || !ok || len(trial.Diagnostics) != before || len(resolution) != 0 {
+		return reject()
 	}
 	fn.loop = l
 	if !trial.validLoopBody(fn) {
-		return false
+		return reject()
 	}
 	trial.Functions[body.index] = fn
 	p.publishProbe(trial)
 	return true
+}
+
+// Keep the source assignment paired with its lowered RHS. A rejected
+// write still checks that RHS, but cannot change the preceding binding.
+type bindingProbe struct {
+	write    localWrite
+	result   TypeID
+	reported bool
+}
+
+func (r bodyReads) checkLoopWrite(write localWrite) (CheckedRegion, bool, bool, TypeID) {
+	rhs := write.bind.Right
+	if _, comparison := rhs.(*ast.RelationalComparison); comparison {
+		rhs = (runtimeOperators{r.p, r.fn, r.env}).initializer(write.bind)
+	}
+	r.binding = &bindingProbe{write: write, result: r.env[parsedBareName(rhs)].computed}
+	value, supported, failed := r.loopBindingRegion(rhs)
+
+	if !write.allowed() && !r.binding.reported {
+		r.p.reportRejectedWrite(write)
+	}
+	return value, supported, failed, r.binding.result
+}
+
+// All loop bindings, including denied writes, check the same operand forms.
+// Keep constructor recognition local to the root of this one RHS.
+func (r bodyReads) loopBindingRegion(rhs ast.Expression) (value CheckedRegion, supported, failed bool) {
+	start := len(r.p.Diagnostics)
+	deferred := len(*r.resolution)
+	r.failedRead = &failed
+	r.bindingRHS = rhs
+	values, ok := r.loopRegions([]ast.Expression{rhs}, 0)
+	if ok {
+		value = values[0]
+	}
+	return value, ok, failed || len(r.p.Diagnostics) != start || len(*r.resolution) != deferred
+}
+
+// Probe all tuple members before installing any names. A bad member does
+// not poison a sibling whose position is known independently.
+func (r bodyReads) loopBreakout(bind *ast.Assignment, write localWrite, declared localBindings) bool {
+	lhs, _ := bind.Left.(*ast.OrdinalAssignmentLHS)
+	tuple, _ := bind.Right.(*ast.TupleLiteral)
+	var failed []bool
+	if lhs != nil && lhs.RestOperator == nil && tuple != nil && !tuple.Labeled && len(lhs.Identifiers) == len(tuple.Members) {
+		failed = make([]bool, len(tuple.Members))
+		for i, member := range tuple.Members {
+			if member != nil {
+				_, _, failed[i] = r.loopBindingRegion(member.Value)
+			}
+		}
+	} else {
+		_, _, bad := r.loopBindingRegion(bind.Right)
+		if lhs != nil && bad {
+			for range lhs.Identifiers {
+				failed = append(failed, true)
+			}
+		}
+	}
+	if slices.Contains(failed, true) {
+		// No templates can be installed. Do not fold the same members
+		// again or overwrite a previous binding with a failed write.
+		for i, id := range lhs.Identifiers {
+			if id == nil || id.Name == "_" {
+				continue
+			}
+			if _, seen := declared[id.Name]; !seen {
+				r.env[id.Name] = localTemplate{owner: r.fn.ID, diagnosed: failed[i]}
+				declared[id.Name] = localBinding{mutable: bind.Mut}
+			}
+		}
+		return true
+	}
+	declared.maskBreakout(bind)
+	return r.env.after(r.p, bind, *r.fn, write) != nil
+}
+
+// Extend only the private region frame. Each RHS sees the preceding bindings.
+func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared localBindings) ([]CheckedLoopLocal, bool) {
+	var locals []CheckedLoopLocal
+
+	base := len(r.fn.Parameters)
+	complete := true
+	for _, stmt := range stmts {
+		write := declared.planWrite(stmt, Function{})
+		if !write.allowed() {
+			r.checkLoopWrite(write)
+			continue
+		}
+		if write.name == "" {
+			complete = false
+			switch node := stmt.(type) {
+			case *ast.Assignment:
+				if !r.loopBreakout(node, write, declared) {
+					return locals, false
+				}
+			case ast.Expression:
+				r.loopBindingRegion(node)
+			}
+			continue
+		}
+		rhs := write.bind.Right
+
+		_, nested := rhs.(*ast.SwitchExpression)
+		// Keep checking later bindings against the original frame even when
+		// an unsupported local prevents execution. A template need not fit Int.
+		_, folded := r.p.foldInteger(write.bind.Right, r.env)
+		var value CheckedRegion
+		var supported, failed bool
+		var result TypeID
+		literal := folded || signedInteger(rhs)
+		if !literal {
+			value, supported, failed, result = r.checkLoopWrite(write)
+		}
+		declared[write.name] = localBinding{mutable: write.bind.Mut || write.old.mutable}
+		if failed {
+			if !write.seen {
+				r.env[write.name] = localTemplate{owner: r.fn.ID, diagnosed: true}
+			}
+			complete = complete && len(r.p.Diagnostics) > before
+			continue
+		}
+		id, _ := immutableBinding(stmt)
+		if id == nil || write.seen || nested || literal {
+			complete = false
+			r.env = r.env.after(r.p, stmt, *r.fn, write)
+			continue
+		}
+		// A resolved result can inform later diagnostics without becoming
+		// an executable Int slot. Preserve that fact through local aliases.
+		if !supported || !bindLoopName(r.fn, base, id.Name) {
+			complete = false
+			r.env[id.Name] = localTemplate{owner: r.fn.ID, computed: result}
+			continue
+		}
+		r.env[id.Name] = localTemplate{owner: r.fn.ID, computed: r.fn.Result}
+		locals = append(locals, CheckedLoopLocal{Name: id.Name, Definition: parsedFunctionOriginNode(id, r.p.SourceFiles).Primary, Value: value})
+	}
+	return locals, complete
 }
 
 func (r bodyReads) loopCondition(expr ast.Expression) (CheckedRegion, TruthPlan, bool) {
@@ -455,6 +622,9 @@ func (l *CheckedLoop) dump(out *strings.Builder) {
 	region := func(role string, r CheckedRegion) {
 		fmt.Fprintf(out, "    %s at=%v constructor=%d\n", role, r.Origin, r.constructor)
 		dumpBodyOperations(out, r.Operations)
+	}
+	for _, local := range l.Prefix {
+		region(fmt.Sprintf("prefix %s definition=%v", local.Name, local.Definition), local.Value)
 	}
 	for _, r := range l.Initial {
 		region("initial", r)

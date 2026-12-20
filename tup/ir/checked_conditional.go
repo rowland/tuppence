@@ -226,8 +226,12 @@ func (r bodyReads) checkArm(block *ast.BlockBody) bool {
 	parent := r.p
 	trial := parent.guardProbe()
 	r.p = &trial
-	r.env = maps.Clone(r.env)
-	r.locals = maps.Clone(r.locals)
+	// Region frames may have only parameters. Each arm still needs writable
+	// private maps for its first declaration, even with no inherited locals.
+	env, locals := templateEnvironment{}, localBindings{}
+	maps.Copy(env, r.env)
+	maps.Copy(locals, r.locals)
+	r.env, r.locals = env, locals
 	before := len(parent.Diagnostics)
 	defer func() {
 		parent.Diagnostics = append(parent.Diagnostics, trial.Diagnostics[before:]...)

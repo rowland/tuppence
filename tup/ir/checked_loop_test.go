@@ -150,6 +150,257 @@ func TestCheckedLoopLocalDeniedWrites(t *testing.T) {
 	}
 }
 
+func TestCheckedLoopPrefixEvidence(t *testing.T) {
+	src := loopTypes + `down = fn(x: Int) Int {
+ x = x - 1
+ k = x.sub(1)
+ z = Int(0)
+ for k = k.sub(1); k > z {
+  z = k - z
+  z - 1
+ }
+}`
+	p := buildParsedSignatureTestProgram(t, src)
+	fn, _ := functionByName(p, "down")
+	l, ok := p.LoopBody(fn.ID, fn.Result)
+	if !ok || !p.Valid() || len(l.Prefix) != 3 || len(fn.Parameters) != 1 || fn.Parameters[0].Name != "x" || !strings.Contains(p.Dump(), "prefix z definition=") {
+		t.Fatal(l)
+	}
+	for i, region := range []CheckedRegion{l.Prefix[0].Value, l.Prefix[1].Value, l.Initial[0], l.Condition, l.Locals[0].Value, l.Step[0]} {
+		want := [][]int{{1}, {2}, {3}, {5, 4}, {5, 4}, {6}}[i]
+		for j, slot := range want {
+			if region.Operations[0].Uses[j].Parameter != slot {
+				t.Fatal(i, region)
+			}
+		}
+	}
+	l.Prefix[0].Name = "bad"
+	l.Prefix[1].Value.Operations[0].Uses[0].Parameter = 0
+	l.Prefix[2].Value.Operations[0].Plan.Arguments[0].Source.IntegerLiteral.Text = "99"
+	if !p.Valid() {
+		t.Fatal("aliased prefix")
+	}
+	for name, corrupt := range map[string]func(*CheckedLoop){
+		"file":   func(l *CheckedLoop) { l.Prefix[0].Definition.File++ },
+		"order":  func(l *CheckedLoop) { l.Prefix[0].Definition = l.Prefix[1].Definition },
+		"self":   func(l *CheckedLoop) { l.Prefix[0].Value.Operations[0].Uses[0].Parameter = 2 },
+		"hidden": func(l *CheckedLoop) { l.Prefix[1].Value.Operations[0].Uses[0].Parameter = 1 },
+		"header": func(l *CheckedLoop) { l.Initial[0].Operations[0].Uses[0].Parameter = 5 },
+		"plan":   func(l *CheckedLoop) { l.Prefix[2].Value.Operations[0].Plan.Function = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			saved, _ := p.LoopBody(fn.ID, fn.Result)
+			corrupt(fn.loop)
+			if _, ok := p.LoopBody(fn.ID, fn.Result); ok || p.Valid() {
+				t.Fatal("accepted corrupt prefix")
+			}
+			*fn.loop = *saved
+		})
+	}
+}
+
+func TestCheckedLoopPrefixRollback(t *testing.T) {
+	for _, tc := range []struct{ body, want string }{
+		{"z = Int(0)\n for n = x; n { n - 1 }", ""},
+		{"z = Int(0)\n a = 1\n for n = x; n > z { n - a }", ""},
+		{"z = Int(0)\n a = gt?(x, z)\n for n = x; n > z { n - 1 }", ""},
+		{"z = Int(0)\n for n = x; n > later { later = n - z\n later - 1 }", "BODY_UNDEFINED_IDENTIFIER"},
+		{"z = Int(0)\n for n = x; n > z { a = mut n - 1\n a }", ""},
+		{"z = Int(0)\n z, _ = for n, k = (x, z); n > z { (n - 1,k) }\n z", "BODY_DUPLICATE_BINDING"},
+		{"z = Int(0)\n bad = Int(missing)\n for n = bad; n > z { n - other }", "BODY_UNDEFINED_IDENTIFIER,BODY_UNDEFINED_IDENTIFIER"},
+		{"z = Int(0)\n for n = x; n > z { missing - n }", "BODY_UNDEFINED_IDENTIFIER"},
+		{"z = Int(0)\n z = x - 1\n for n = x; n > z { n - 1 }", "BODY_DUPLICATE_BINDING"},
+		{"z = Int(0)\n for n = x; n > z { a = 1\n n - a }", ""},
+		{"z = Int(0)\n for n = x; n > z { (n, n) }", "BODY_LOOP_SHAPE"},
+	} {
+		p, r := buildSelectiveFunctions(t, "lib", "", loopTypes+"down = fn(x: Int) Int { "+tc.body+" }")
+		fn, _ := functionByName(p, "down")
+		var codes []string
+		for _, d := range r.Diagnostics {
+			codes = append(codes, string(d.Code))
+		}
+		if !p.Valid() || fn.loop != nil || len(p.Calls) != 0 || strings.Join(codes, ",") != tc.want {
+			t.Errorf("%s: calls=%d %v", tc.body, len(p.Calls), r.Formatted)
+		}
+		for _, f := range p.Functions {
+			if f.Storage.Valid() {
+				t.Errorf("%s: leaked constructor", tc.body)
+			}
+		}
+	}
+}
+
+func TestCheckedLoopPrefixErrors(t *testing.T) {
+	for _, tc := range []struct{ prefix, want string }{
+		{"good = x - 1\n bad = n - 1\n dep = bad - 1", "n"},
+		{"good = x - 1\n bad = missing - 1\n dep = bad - 1", "missing"},
+	} {
+		src := strings.Replace(loopDown, "for n = x; n > 0 { n - 1 }", tc.prefix+"\n for n = dep; n > bad { n - other }", 1)
+		p, r := buildSelectiveFunctions(t, "lib", "", src)
+		fn, _ := functionByName(p, "down")
+		if !p.Valid() || fn.loop != nil || len(p.Calls) != 0 || len(r.Diagnostics) != 2 {
+			t.Fatalf("calls=%d errors=%v", len(p.Calls), r.Formatted)
+		}
+		for i, name := range []string{tc.want, "other"} {
+			if r.Diagnostics[i].Code != "BODY_UNDEFINED_IDENTIFIER" || !strings.HasSuffix(r.Formatted[i], "identifier "+name) {
+				t.Fatal(r.Formatted)
+			}
+		}
+		for _, f := range p.Functions {
+			if f.Storage.Valid() {
+				t.Fatal("leaked constructor")
+			}
+		}
+	}
+}
+
+func TestCheckedLoopPrefixRecovery(t *testing.T) {
+	const valid = `for n = x; n > z { n - 1 }`
+	const mismatch = `for n,k = (x,z,x); n > z { (n - 1,k) }`
+	const projected = "total, _ = for n,k = (x,z); n > z { (n - 1,k) }\n "
+	const denied = "z = for n = x; n > 0 { n - 1 }\n "
+	for _, tc := range []struct{ prefix, loop, want string }{
+		{"", denied + "x", "BODY_DUPLICATE_BINDING"},
+		{"", denied + "missing", "BODY_DUPLICATE_BINDING;BODY_UNDEFINED_IDENTIFIER"},
+		{"", denied + "1 / 0", "BODY_DUPLICATE_BINDING;INTEGER_DIVISION_BY_ZERO"},
+		{"", denied + "sub[Missing](x,z)", "BODY_DUPLICATE_BINDING;TYPE_NOT_FOUND"},
+		{"", denied + "sub[Missing](Int(1),x)", "BODY_DUPLICATE_BINDING;TYPE_NOT_FOUND"},
+		{"", denied + "sub[Bool](x,Int(1))", "BODY_DUPLICATE_BINDING;OVERLOAD_CALL_UNRESOLVED"},
+		{"a = sub[Missing](Int(1),x)", valid, "TYPE_NOT_FOUND"},
+		{"a = sub[Missing](x,Int(1))", valid, "TYPE_NOT_FOUND"},
+		{"a = sub[Bool](Int(1),x)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = sub[Bool](x,Int(1))", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = sub(Int(1),x)", valid, ""},
+		{"a = sub(x,Int(1))", valid, ""},
+		{"a = x - Int(1)", valid, ""},
+		{"a = Int(1) - x", valid, ""},
+		{"a = x > z\n c = a - Int(1)", valid, "BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n c = a > z", valid, "BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n c = sub[Missing](a,Int(1))", valid, "TYPE_NOT_FOUND"},
+		{"a = x > z\n c = sub[Bool](Int(1),a)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = gt?(x,z)\n c = sub[Missing](a,Int(1))", valid, "TYPE_NOT_FOUND"},
+		{"a = x > z\n b = a\n c = sub[Bool](Int(1),b)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = x > z\n c = sub(a,other)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = x > z", valid, ""},
+		{"a = x > 9223372036854775808", valid, "BODY_INTEGER_RANGE"},
+		{"a = 9223372036854775808 > x", valid, "BODY_INTEGER_RANGE"},
+		{"big = 9223372036854775808\n a = x > big", valid, "BODY_INTEGER_RANGE"},
+		{"a = x > z\n a = a > z", valid, "BODY_DUPLICATE_BINDING;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n a = a - z", valid, "BODY_DUPLICATE_BINDING;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n b = a > z\n c = sub[Missing](b,x)", valid, "TYPE_NOT_FOUND;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n b = a > z\n c = sub[Missing](x,b)", valid, "TYPE_NOT_FOUND;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n b = a > z\n c = sub[Missing](x,x)", valid, "TYPE_NOT_FOUND;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n a = a - z\n b = other", valid, "BODY_DUPLICATE_BINDING;BODY_UNDEFINED_IDENTIFIER;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n a = a - z\n a = a > z", valid, "BODY_DUPLICATE_BINDING;BODY_DUPLICATE_BINDING;BODY_CALL_UNRESOLVED;BODY_CALL_UNRESOLVED"},
+		{"a = x > z\n a = x > 9223372036854775808", valid, "BODY_INTEGER_RANGE;BODY_DUPLICATE_BINDING"},
+		{"a = x > z\n a = missing > z", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_DUPLICATE_BINDING"},
+		{"", "z, _ = for n,k = (x,z); n > z { (n - 1,k) }\n sub[Missing](x,z)", "BODY_DUPLICATE_BINDING;TYPE_NOT_FOUND"},
+		{"a = mut x", "a = for n = x; n > 0 { n - 1 }\n x", ""},
+		{"a = 1", "a = for n = x; n > 0 { n - 1 }\n x", "BODY_DUPLICATE_BINDING"},
+		{"", "z = for n = absent; n > 0 { n - 1 }\n missing", "BODY_UNDEFINED_IDENTIFIER;BODY_DUPLICATE_BINDING;BODY_UNDEFINED_IDENTIFIER"},
+		{"", projected + "missing", "BODY_UNDEFINED_IDENTIFIER"},
+		{"", projected + "sub[Missing](x,z)", "TYPE_NOT_FOUND"},
+		{"", projected + "1 / 0", "INTEGER_DIVISION_BY_ZERO"},
+		{"", projected + "total - other", "BODY_UNDEFINED_IDENTIFIER"},
+		{"", projected + "(total,n,k)", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"", projected + "sub(x,z)", ""},
+		{"", "total, _ = for n,k = (initbad,z); n > z { (n - stepbad,k) }\n total - other", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"", "total = for n = x; n > z { n - 1 }\n total - other", "BODY_UNDEFINED_IDENTIFIER"},
+		{"", "total = for n = initbad; n > testbad { n - stepbad }\n total - other", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = missing - 1", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (sub[Missing](x,z),x)", valid, "TYPE_NOT_FOUND"},
+		{"a = (sub[Missing](x,z),other)", valid, "TYPE_NOT_FOUND;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (sub[Bool](x,z),x)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (sub[Bool](x,z),other)", valid, "BODY_UNDEFINED_IDENTIFIER;OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (other,sub[Bool](x,z))", valid, "BODY_UNDEFINED_IDENTIFIER;OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (sub[Int](x,z),x)", valid, ""},
+		{"a = (sub[Bool](x,*),x)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (sub[Bool](x,*),other)", valid, "BODY_UNDEFINED_IDENTIFIER;OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (sub[Missing](x,*),other)", valid, "TYPE_NOT_FOUND;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (sub[Int](x,*),x)", valid, ""},
+		{"sub = x - 1\n a = (sub[Bool](x,z),x)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = (x,z)\n a = (sub[Bool](x,*),other)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub = gt?(x,z)\n a = sub(x,z)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = x > z\n a = sub[Missing](x,z)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = sub[Int](x,*)\n a = sub(x,z)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = if x { x } else { z }\n a = sub(x,z)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = missing\n a = (sub(x,z),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"bad = missing\n sub = bad - 1\n a = (sub(x,z),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"bad = missing\n sub = (x,z)\n a = sub(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER;PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = x - 1\n a = x - z", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = x - 1\n x - z", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = x - 1\n a = (x - z,other)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub = x - 1\n a = (x - z,x)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = mut missing\n b = sub\n a = b(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"sub = missing\n b = sub\n a = (b(x,z),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub,c = (missing,x)\n b = sub\n a = b(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"sub,b = (missing,x)", `for n = initbad; n > testbad { n - stepbad }`, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (x,z)", `for n = initbad; n > testbad { n - stepbad }`, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub = mut missing\n a = sub(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"bad = missing\n sub = mut bad\n a = (sub(x,z),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub,b = (missing,x)\n a = sub(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"bad = missing\n b,sub = (x,bad)\n a = (other,sub(x,z))", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub,b = (x,missing)\n a = sub(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER;PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub,b = (x,1 / 0)\n a = sub(x,z)", valid, "INTEGER_DIVISION_BY_ZERO;PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub,b = (1 / 0,x)\n a = sub(x,z)", valid, "INTEGER_DIVISION_BY_ZERO"},
+		{"sub = mut x\n sub = missing\n a = sub(x,z)", valid, "BODY_UNDEFINED_IDENTIFIER;PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = x - 1\n a = gt?(x - z,z)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED"},
+		{"sub = x - 1\n a = (sub[Missing](x,z),other)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED;BODY_UNDEFINED_IDENTIFIER"},
+		{"sub = x - 1\n a = (sub(x,z),other)", valid, "PARSED_CALL_LOCAL_UNSUPPORTED;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (Int[Bool](x),x)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (Int[Missing](x),other)", valid, "TYPE_NOT_FOUND;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (sub[Bool](x,z) { it },x)", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = (sub[Missing](x,z) { it },other)", valid, "TYPE_NOT_FOUND;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = if x > z { sub[Bool](x,z) } else { z }", valid, "OVERLOAD_CALL_UNRESOLVED"},
+		{"a = if x > z { sub[Missing](x,z) } else { other }", valid, "TYPE_NOT_FOUND;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = if missing { x } else { other }", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n b = if x { 1 / 0 } else { x }", valid, "INTEGER_DIVISION_BY_ZERO"},
+		{"a = if missing { left } else { right }", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = if x { y = sub(x,z)\n y } else { y }", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = (if missing { x } else { other },1 / 0)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;INTEGER_DIVISION_BY_ZERO"},
+		{"a = 1\n bad = missing > x", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = (missing,other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a0 = 1\n a,b = (sub(missing,x),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a0 = 1\n a,b = (Int(missing),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a0 = 1\n b = x(missing)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a0 = 1\n b = (x(missing),other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a0 = 1\n b = (1 / 0 + missing, other)", valid, "INTEGER_DIVISION_BY_ZERO;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a0 = 1\n a,b = (x(1 / 0 + missing),other)", valid, "INTEGER_DIVISION_BY_ZERO;BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = (x[1 / 0],other)", valid, "INTEGER_DIVISION_BY_ZERO;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = Int(missing) > x", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = (Int(missing), (other, 1 / 0))", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;INTEGER_DIVISION_BY_ZERO"},
+		{"a = 1\n bad = sub(Int(missing), other)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = (missing > x, Int(other))", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"a = mut x\n bad = x > sub(missing,x)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = x - 1\n a = Int(missing)", valid, "BODY_UNDEFINED_IDENTIFIER;BODY_DUPLICATE_BINDING"},
+		{"a = mut Int(missing)", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n bad = missing > x", mismatch, "BODY_UNDEFINED_IDENTIFIER;BODY_LOOP_SHAPE"},
+		{"a, b = (1,2)\n bad = missing - 1", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"sub(x,z)\n bad = missing - 1", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 0\n bad = 1 / a", valid, "INTEGER_DIVISION_BY_ZERO"},
+		{"a = mut x\n bad = missing - 1", valid, "BODY_UNDEFINED_IDENTIFIER"},
+		{"a = 1\n z = x - 1", valid, "BODY_DUPLICATE_BINDING"},
+		{"bad = missing - 1", mismatch, "BODY_UNDEFINED_IDENTIFIER;BODY_LOOP_SHAPE"},
+		{"a = 1\n bad = missing - 1", mismatch, "BODY_UNDEFINED_IDENTIFIER;BODY_LOOP_SHAPE"},
+	} {
+		src := loopTypes + "\ndown = fn(x: Int) Int {\n z = x - 1\n " + tc.prefix + "\n " + tc.loop + "\n}"
+		p, r := buildSelectiveFunctions(t, "lib", "", src)
+		f, ok := functionByName(p, "down")
+		var codes []string
+		for _, d := range r.Diagnostics {
+			codes = append(codes, d.Code)
+		}
+		if !ok || !p.Valid() || f.loop != nil || len(p.Calls) != 0 || strings.Join(codes, ";") != tc.want {
+			t.Errorf("%s: want %s, got %v, calls=%d", src, tc.want, r.Formatted, len(p.Calls))
+		}
+		for _, fn := range p.Functions {
+			if fn.Storage.Valid() {
+				t.Error("leaked constructor")
+			}
+		}
+	}
+}
+
 func TestCheckedLoopLocalErrors(t *testing.T) {
 	src := strings.Replace(loopRotate, "n > 0 { (b, a, n - 1) }", `later > 0 {
   z = absent - 1

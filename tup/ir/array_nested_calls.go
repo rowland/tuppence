@@ -24,7 +24,7 @@ func (p IndexedProgram) nestedCallArgument(scope ScopeID, node ast.Expression, s
 		// selected return type instead of rechecking shorthand arguments.
 		if !ok && !child.Curry && child.Name == "new" && child.Qualifier != "" {
 			if ids := p.FindCallCandidates(child); len(ids) == 1 {
-				if fn, found := p.Functions.Find(ids[0]); found && !fn.Generic && fn.Result.Valid() {
+				if fn, found := p.findFunction(ids[0]); found && !fn.Generic && fn.Result.Valid() {
 					return CallArgument{Type: fn.Result}, true
 				}
 			}
@@ -61,7 +61,7 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 	if candidates.OverloadAmbiguity != nil || len(candidates.Functions) != 1 {
 		return 0, 0
 	}
-	fn, ok := p.Functions.Find(candidates.Functions[0])
+	fn, ok := p.findFunction(candidates.Functions[0])
 	if ok && fn.ResultPending {
 		return 0, fn.ID
 	}

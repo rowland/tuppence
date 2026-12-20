@@ -738,16 +738,22 @@ func (p IndexedProgram) Valid() bool {
 	// Region parameters are not callable parameters. Only admit these
 	// receivers on their owning operations; validLoopBody checks the exact
 	// slot against the visible frame at each use, including shadowing.
-	stepCalls := make(map[ExprID]FunctionID)
+	loopCalls := make(map[ExprID]FunctionID)
 	for i := range p.Functions {
 		fn := &p.Functions[i]
 		if l := fn.loop; l != nil {
 			index := func(region CheckedRegion) {
 				for _, op := range region.Operations {
 					if op.Call.Valid() {
-						stepCalls[op.Call] = fn.ID
+						loopCalls[op.Call] = fn.ID
 					}
 				}
+			}
+			for _, local := range l.Prefix {
+				index(local.Value)
+			}
+			for _, r := range l.Initial {
+				index(r)
 			}
 			for _, local := range l.Locals {
 				index(local.Value)
@@ -777,7 +783,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if call.Receiver != "" {
 				id, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver)
-				if stepCalls[call.ID] == fn.ID {
+				if loopCalls[call.ID] == fn.ID {
 					id, ok = fn.Result, true
 				}
 				if !ok || fn.Generic || id != call.Arguments[0].Type || !p.typedReceiver(scope, id) {

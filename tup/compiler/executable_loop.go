@@ -32,6 +32,20 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 		}
 		return args, nil
 	}
+	// Prefix values dominate the loop; step locals are recomputed on each visit.
+	bindings := func(locals []ir.CheckedLoopLocal) error {
+		for _, local := range locals {
+			id, err := l.region(b, &blocks, local.Value)
+			if err != nil {
+				return err
+			}
+			b.formals = append(b.formals, ir.SSAValue{ID: id, Type: b.integer, Origin: local.Definition})
+		}
+		return nil
+	}
+	if err := bindings(loop.Prefix); err != nil {
+		return err
+	}
 	initial, err := state(loop.Initial)
 	if err != nil {
 		return err
@@ -52,12 +66,8 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 	exit := &b.Branch.False
 	b.advance(&blocks, at)
 	headerFormals := b.formals
-	for _, local := range loop.Locals {
-		id, err := l.region(b, &blocks, local.Value)
-		if err != nil {
-			return err
-		}
-		b.formals = append(b.formals, ir.SSAValue{ID: id, Type: b.integer, Origin: local.Definition})
+	if err := bindings(loop.Locals); err != nil {
+		return err
 	}
 	next, err := state(loop.Step)
 	b.formals = headerFormals

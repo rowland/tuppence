@@ -93,6 +93,18 @@ func nilBodyNode(node ast.Node) bool {
 	return node == nil || v.Kind() == reflect.Pointer && v.IsNil()
 }
 
+// Both spellings of a constructor need a producer edge, just like an
+// ordinary nested call. A result type alone cannot schedule the operand.
+func nestedBodyCall(e ast.Expression) bool {
+	switch n := e.(type) {
+	case *ast.FunctionCall:
+		return n != nil
+	case *ast.TypeConstructorCall:
+		return n != nil
+	}
+	return false
+}
+
 func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool, env templateEnvironment) {
 	b.observeExpression(p, fn, node, id, terminal, env, nil)
 }
@@ -191,12 +203,12 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 			if computed, ok := operands[e]; ok {
 				b.Operations = append(b.Operations, computed)
 				use.Definition = len(b.Operations)
-			} else if child, nested := e.(*ast.FunctionCall); nested {
-				arg, ok := p.nestedCallArgument(b.Scope, child, true)
+			} else if nestedBodyCall(e) {
+				arg, ok := p.nestedCallArgument(b.Scope, e, true)
 				if !ok || !arg.FromCall.Valid() || !p.checkedScalar(arg.Type) {
 					return CallArgument{}, false
 				}
-				b.observeExpression(p, fn, child, arg.FromCall, false, env, operands)
+				b.observeExpression(p, fn, e, arg.FromCall, false, env, operands)
 				if b.Unsupported.Valid() {
 					return CallArgument{}, false
 				}

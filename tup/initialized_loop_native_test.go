@@ -2,6 +2,28 @@ package main
 
 import "testing"
 
+func TestInitializedLoopPrefixNative(t *testing.T) {
+	checkEmbedded(t, `digits = fn(x: Int, base: Int) Int {
+ zero = Int(0)
+ _, total = for n, acc = (x, 0); n != zero { (n / base, acc + 1) }
+ total
+}
+count = fn(x: Int, y: Int) Int {
+ start = x + y
+ one = Int(1)
+ total, _ = for acc, start = (y, start); start > y {
+  one = one + y
+  (acc + one, start - 1)
+ }
+ total
+}
+main = fx() {
+ debug(digits(-123,10))
+ debug(digits(0,10))
+ debug(count(3,2))
+}`, "3\n0\n11\n")
+}
+
 func TestInitializedLoopStepLocalsNative(t *testing.T) {
 	checkEmbedded(t, `sum_down = fn(x: Int) Int {
  total, _ = for acc, remaining = (0, x); remaining > 0 {

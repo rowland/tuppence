@@ -79,7 +79,8 @@ func TestBodyDriverUnsupported(t *testing.T) {
 		{"first", `debug("stop")
 debug(2)
 debug(3)`, "2:1"},
-		{"middle-nested", "debug(1)\ndebug(Int(2))\ndebug(3)", "3:1"},
+		{"middle", "debug(1)\ndebug(\"stop\")\ndebug(3)", "3:1"},
+		{"middle-nested", "debug(1)\ndebug(Nil())\ndebug(3)", "3:1"},
 		{"terminal", `debug(1)
 debug(2)
 debug("stop")`, "4:1"},
@@ -102,6 +103,8 @@ debug("stop")`, "4:1"},
 
 func TestBodyDriverSchedules(t *testing.T) {
 	for _, tc := range []struct{ name, body, want string }{
+		{"middle-nested", "debug(1)\ndebug(Int(2))\ndebug(3)", "1\n2\n3\n"},
+		{"middle-explicit", "debug(1)\ndebug(Int.new(2))\ndebug(3)", "1\n2\n3\n"},
 		{"prefix", "x = 42\ny = -17\ndebug(y)\ndebug(x)\ndebug(y)", "-17\n42\n-17\n"},
 		{"interleaved", "x = 42\ndebug(x)\ny = -17\ndebug(y)\ndebug(x)", "42\n-17\n42\n"},
 		{"call-first", "debug(9)\nx = 12\ndebug(x)\ndebug(x)", "9\n12\n12\n"},

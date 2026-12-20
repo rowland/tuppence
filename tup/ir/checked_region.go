@@ -48,6 +48,12 @@ func (r bodyReads) collectResult(expr ast.Expression, observed ast.Node, direct 
 // block arguments need bindings these regions do not provide.
 func (r bodyReads) regionOperand(expr ast.Expression) bool {
 	switch n := expr.(type) {
+	case *ast.TypeConstructorCall:
+		if n == nil || expr != r.bindingRHS {
+			return false
+		}
+		head, args, ok := r.p.concreteCallHead(r.scope, n)
+		return ok && args != nil && !args.PartialApplication && r.p.callConstructorType(head) == r.fn.Result
 	case *ast.IntegerLiteral, *ast.AddSubExpression, *ast.MulDivExpression, *ast.UnaryExpression:
 		return true
 	case *ast.Identifier, *ast.FunctionIdentifier:
@@ -61,7 +67,8 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 		if _, receiver := r.p.receiverType(r.scope, r.fn.ID, r.fn, qualifier); child != nil || receiver {
 			return n.FunctionBlock == nil && n.Arguments != nil && !n.Arguments.PartialApplication
 		}
-		if !ok || r.prefix.shadowsHead(*r.fn, 0, qualifier, name) || n.FunctionBlock != nil || n.Arguments == nil || n.Arguments.PartialApplication {
+		_, local := r.env[name]
+		if !ok || qualifier == "" && local || r.prefix.shadowsHead(*r.fn, 0, qualifier, name) || n.FunctionBlock != nil || n.Arguments == nil || n.Arguments.PartialApplication {
 			return false
 		}
 		if qualifier == "" && name == "sizeof" && r.p.builtinVisible(*r.fn, r.scope, name) {
@@ -99,6 +106,16 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		r.computed = make(map[ExprID]bool)
 	}
 	first, before := len(p.Calls), len(p.Diagnostics)
+	var root ExprID
+	binding := r.binding
+	if expr != r.bindingRHS {
+		binding = nil
+	}
+	// With a function-wide resolution phase the operand walk already
+	// establishes diagnostic order, including nested blocked selectors.
+	if r.complete && r.resolution == nil {
+		defer p.orderOperandDiagnostics(before)
+	}
 	_, invalid := r.collectResult(expr, expr, false, func(site parsedCallSite) {
 		if call, ok := site.expr.(*ast.FunctionCall); ok {
 			if op, ok := r.layoutQuery(call); ok {
@@ -108,19 +125,48 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		}
 		site.operands = r.operands
 		site.frame = &fn
+		if binding != nil && site.expr == expr {
+			_, original := immutableBinding(binding.write.bind)
+			site.comparison, _ = original.(*ast.RelationalComparison)
+		}
 		start := len(p.Calls)
 		p.recordParsedCallSiteExpression(r.scope, site, fn.Origin, fn.ID, fn.Generic)
 		// All recorded integer operands here are known, even a plain
 		// parameter. Block consumers of failed calls during the walk.
 		if r.complete && len(p.Calls) > start {
 			r.computed[p.Calls[start].ID] = true
+			if site.result && expr == r.bindingRHS && len(p.Calls) == start+1 {
+				root = p.Calls[start].ID
+			}
 		}
 	})
-	if !supported {
-		return region, false
-	}
 	if r.complete {
+		// As in ordinary bodies, immediate operand errors precede a denied
+		// write, while deferred call-resolution errors follow it.
+		if binding != nil && !binding.write.allowed() {
+			p.reportRejectedWrite(binding.write)
+			binding.reported = true
+		}
+		immediate := len(p.Diagnostics)
 		selectedCalls := p.diagnoseCallSuffix(fn, first, r.computed)
+		if r.resolution != nil && len(p.Diagnostics) > immediate {
+			*r.resolution = append(*r.resolution, p.Diagnostics[immediate:]...)
+			p.Diagnostics = p.Diagnostics[:immediate]
+			return region, false
+		}
+		if binding != nil && root.Valid() && len(p.Diagnostics) == before {
+			selected := selectedCalls[root]
+			if !selected.Call.Curry {
+				if target, known := p.checkedTarget(selected); known {
+					binding.result = target.Result
+				}
+			}
+		}
+		// Only a complete walk sets regionOK. Resolve independent children
+		// before rejecting the probe, which publishes only diagnostics.
+		if !supported {
+			return region, false
+		}
 		if mismatch != nil && len(p.Diagnostics) == before && b.Result > 0 {
 			if target, known := p.checkedTarget(selectedCalls[b.Operations[b.Result-1].Call]); known && target.Result.Valid() {
 				if d := mismatch(target.Result); d != nil {
@@ -150,6 +196,9 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 			}
 		}
 		// Merge read, fold and call errors in child-first source order.
+		if r.resolution != nil {
+			return region, true
+		}
 		slices.SortStableFunc(ds, func(a, b Diagnostic) int {
 			return cmp.Compare(a.Origin.Primary.End, b.Origin.Primary.End)
 		})
