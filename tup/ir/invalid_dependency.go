@@ -5,7 +5,8 @@ import "github.com/rowland/tuppence/tup/ast"
 // A failed read depends on an already diagnosed expression. An opaque local
 // or an incomplete lexical path is not evidence of an undefined name.
 type bodyReads struct {
-	integerBinder string // private Int specialization of a loop binding
+	comparisons   loopComparisons // prior concrete prefix slots only
+	integerBinder string          // private Int specialization of a loop binding
 
 	bindingRHS  ast.Expression // explicit construction at the root of a fixed region binding
 	prefix      *CheckedBody

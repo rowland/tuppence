@@ -9,8 +9,25 @@ import (
 // CheckedChoice consumes an earlier comparison definition. Neither arm is
 // evaluated as an unconditional operation of the surrounding expression.
 type CheckedChoice struct {
+	producer    ExprID // exact comparison call across region boundaries
 	Truth       TruthPlan
 	True, False BodyOperation
+}
+
+// A region starts its own definition space. Only previously checked prefix
+// comparisons can supply a condition through the enclosing frame.
+type loopComparisons map[int]BodyOperation
+
+func (slots loopComparisons) comparison(fn Function, b *CheckedBody, before int, u BodyUse) (BodyOperation, bool) {
+	if slots == nil {
+		if u.Parameter != 0 || u.Definition <= 0 || u.Definition > before {
+			return BodyOperation{}, false
+		}
+		def := b.Operations[u.Definition-1]
+		return def, def.Name == u.Name
+	}
+	def, ok := slots[u.Parameter]
+	return def, ok && u.Definition == 0 && u.Parameter > 0 && namedParameterIndex(fn.Parameters, u.Name)+1 == u.Parameter && fn.Parameters[u.Parameter-1].Type == def.Result
 }
 
 func choiceCondition(n *ast.IfExpression) ast.Expression {
@@ -33,13 +50,16 @@ func (r bodyReads) checkChoice(n *ast.IfExpression, expr ast.Expression) bool {
 	invalid := r.invalid(expr, nil)
 	c := CheckedConditional{Scope: r.scope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
 	var use BodyUse
+	var producer ExprID
 	var ready bool
 	if b != nil && !b.Unsupported.Valid() {
 		c.Prefix = b.Operations
 		use, _ = b.reference(fn, parsedCallArgumentValueName(expr), parsedFunctionOriginNode(expr, p.SourceFiles).Primary)
 		c.Condition.Origin = use.Origin
-		if use.Definition != 0 {
-			def := b.Operations[use.Definition-1]
+		if def, found := r.comparisons.comparison(fn, b, len(b.Operations), use); found {
+			if r.comparisons != nil {
+				producer = def.Call
+			}
 			c.Truth, ready = p.comparisonTruth(b.Scope, def, b)
 			if !ready && !invalid && p.unsupportedChoiceLiteral(def) {
 				invalid = true
@@ -85,7 +105,7 @@ func (r bodyReads) checkChoice(n *ast.IfExpression, expr ast.Expression) bool {
 	}
 	r.operands[n] = BodyOperation{
 		Origin: c.Origin, Result: integer, Effect: EffectPure, Uses: []BodyUse{use},
-		Choice: &CheckedChoice{Truth: c.Truth, True: c.True, False: c.False},
+		Choice: &CheckedChoice{producer: producer, Truth: c.Truth, True: c.True, False: c.False},
 	}
 	return false
 }
@@ -116,26 +136,26 @@ func (p *IndexedProgram) unsupportedChoiceLiteral(def BodyOperation) bool {
 	return false
 }
 
-func (p IndexedProgram) validChoice(fn Function, b *CheckedBody, i int) bool {
+func (p IndexedProgram) validChoice(fn Function, b *CheckedBody, i int, slots loopComparisons) bool {
 	op := b.Operations[i]
 	if op.Call != 0 || op.Integer != nil || op.Name != "" || op.Effect != EffectPure || len(op.Uses) != 1 ||
 		!reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) || i+1 == b.Result && (fn.ResultPending || fn.Result != op.Result) {
 		return false
 	}
 	u := op.Uses[0]
-	if u.Name == "" || u.Parameter != 0 || u.Definition <= 0 || u.Definition > i ||
+	def, found := slots.comparison(fn, b, i, u)
+	if !found || u.Name == "" || slots != nil && op.Choice.producer != def.Call || slots == nil && op.Choice.producer != 0 ||
 		!op.Origin.contains(u.Origin) || uint64(op.Origin.Start)+3 > uint64(u.Origin.Start) ||
 		u.Origin.End <= u.Origin.Start || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) {
 		return false
 	}
-	def := b.Operations[u.Definition-1]
 	integer, ok := p.ResolveTypeName(b.Scope, "Int")
 	c := CheckedConditional{
 		Scope: b.Scope, Prefix: b.Operations[:i], Origin: op.Origin,
 		Condition: BodyOperation{Origin: u.Origin}, True: op.Choice.True, False: op.Choice.False,
 	}
 	truth, valid := p.comparisonTruth(b.Scope, def, b)
-	if !ok || integer != op.Result || !p.checkedScalar(integer) || def.Name != u.Name || !valid || truth != op.Choice.Truth {
+	if !ok || integer != op.Result || !p.checkedScalar(integer) || !valid || truth != op.Choice.Truth {
 		return false
 	}
 	fn.Result, fn.ResultPending = integer, false

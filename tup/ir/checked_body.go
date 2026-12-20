@@ -667,6 +667,9 @@ func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	}
 	if c := op.Choice; c != nil {
 		u := op.Uses[0]
+		if u.Parameter != 0 {
+			fmt.Fprintf(out, " parameter=%d producer=%d", u.Parameter, c.producer)
+		}
 		fmt.Fprintf(out, " choice=%q@%v definition=%d truth=%d predicate=%d result=%d effect=%d\n", u.Name, u.Origin, u.Definition, c.Truth.Mode, c.Truth.Predicate, op.Result, op.Effect)
 		out.WriteString("      true")
 		dumpBodyOperation(out, c.True)

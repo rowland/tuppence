@@ -1,0 +1,29 @@
+convert = fn(x: Int, base: Int) String {
+    zero = Int(0)
+    digits = "0123456789ABCDEF"
+    neg = x < zero
+    max_chars = max_digits(x, base) + if neg { 1 } else { 0 }
+    reversed, _, count = for acc, n, size = (array(Byte, max_chars), x, 0); n != zero {
+        digit = n.mod(base).abs().int()
+        b = digits[digit] || { return "invalid digit access" }
+        (acc << b, n / base, size + 1)
+    }
+    source = String(reversed)
+    ordered, _ = for out, remaining = (array(Byte, max_chars), count); remaining > 0 {
+        i = remaining - 1
+        next = source[i] || { return "invalid digit access" }
+        (out << next, i)
+    }
+    String(ordered)
+}
+read = fn(text: String, i: Int) Int {
+    b = text[i] || { return -1 }
+    int(b)
+}
+main = fx() _ {
+    debug(read(convert(Int(-123), 10), 0))
+    debug(read(convert(Int(-123), 10), 1))
+    debug(read(convert(Int(-123), 10), 2))
+    debug(read(convert(Int(-123), 10), 3))
+    debug(read(convert(123, 10), 2))
+}

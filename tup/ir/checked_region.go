@@ -51,6 +51,8 @@ func (r bodyReads) collectResult(expr ast.Expression, observed ast.Node, direct 
 // block arguments need bindings these regions do not provide.
 func (r bodyReads) regionOperand(expr ast.Expression) bool {
 	switch n := expr.(type) {
+	case *ast.IfExpression:
+		return r.comparisons != nil && choiceCondition(n) != nil && n.HasElse && len(n.Blocks) == 2
 	case *ast.TypeConstructorCall:
 		if n == nil || expr != r.bindingRHS {
 			return false
@@ -63,7 +65,13 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 		return !r.fn.Generic && r.p.checkedString(r.scope, r.fn.Result)
 	case *ast.Identifier, *ast.FunctionIdentifier:
 		name := parsedBareName(expr)
-		return name != "it" && (r.moduleNames[name] == 0 || namedParameterIndex(r.fn.Parameters, name) >= 0)
+		slot := namedParameterIndex(r.fn.Parameters, name) + 1
+		// A bare comparison alias retains the producer's Bool for diagnostics;
+		// it is not an Int result and cannot introduce a new comparison slot.
+		if _, saved := r.comparisons[slot]; saved && expr == r.bindingRHS {
+			return false
+		}
+		return name != "it" && (r.moduleNames[name] == 0 || slot > 0)
 	case *ast.FunctionCall:
 		qualifier, name, ok := parsedCallExpressionHead(n.Function)
 		// A lexical blocker matters only after home lookup, once argument
@@ -183,6 +191,12 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 				}
 			}
 		}
+		if binding != nil && r.comparisons != nil && root.Valid() {
+			if cmp, ok := binding.write.bind.Right.(*ast.RelationalComparison); ok && len(b.Operations) == 1 && b.Operations[0].Call == root {
+				b.Operations[0].recordComparison(cmp)
+				fn.Result = binding.result // validated by comparisonTruth before binding
+			}
+		}
 		for _, selected := range selectedCalls {
 			target, ok := p.checkedTarget(selected)
 			if !ok || target.Result != fn.Result {
@@ -295,12 +309,16 @@ func (p IndexedProgram) validSizeof(fn Function, scope ScopeID, op BodyOperation
 }
 
 func (p IndexedProgram) validRegion(fn Function, scope ScopeID, r CheckedRegion) bool {
+	return p.validRegionWithComparisons(fn, scope, r, nil)
+}
+
+func (p IndexedProgram) validRegionWithComparisons(fn Function, scope ScopeID, r CheckedRegion, slots loopComparisons) bool {
 	b := CheckedBody{Owner: fn.ID, Scope: scope, Operations: r.Operations, Result: len(r.Operations)}
-	if b.Result == 0 || b.Operations[b.Result-1].Origin != r.Origin || !p.validOperationSequence(fn, &b, r.Origin, 0, true) {
+	if b.Result == 0 || b.Operations[b.Result-1].Origin != r.Origin || !p.validOperationSequence(fn, &b, r.Origin, 0, true, slots) {
 		return false
 	}
 	for _, op := range b.Operations {
-		if op.Name != "" || op.Choice != nil || op.Effect != EffectPure || op.Result != fn.Result {
+		if op.Name != "" || op.Effect != EffectPure || op.Result != fn.Result {
 			return false
 		}
 		if op.Call.Valid() {
@@ -322,6 +340,17 @@ func (r CheckedRegion) clone() CheckedRegion {
 	for i := range r.Operations {
 		op := &r.Operations[i]
 		op.Uses = slices.Clone(op.Uses)
+		if op.Choice != nil {
+			c := *op.Choice
+			for _, arm := range []*BodyOperation{&c.True, &c.False} {
+				arm.Uses = slices.Clone(arm.Uses)
+				if arm.Integer != nil {
+					a := arm.Integer.cloneBodySource()
+					arm.Integer = &a
+				}
+			}
+			op.Choice = &c
+		}
 		if op.Reserve != nil {
 			a := *op.Reserve
 			op.Reserve = &a

@@ -55,12 +55,19 @@ type CheckedLoopGuard struct {
 
 func (l *CheckedLoop) parameterReads() []BodyUse {
 	var reads []BodyUse
+	record := func(op BodyOperation) {
+		for _, u := range op.Uses {
+			if u.Parameter != 0 {
+				reads = append(reads, u)
+			}
+		}
+	}
 	collect := func(r CheckedRegion) {
 		for _, op := range r.Operations {
-			for _, u := range op.Uses {
-				if u.Parameter != 0 {
-					reads = append(reads, u)
-				}
+			record(op)
+			if c := op.Choice; c != nil {
+				record(c.True)
+				record(c.False)
 			}
 		}
 	}
@@ -302,9 +309,10 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		sourceSlot = x.parameters[0]
 		collection = formals[sourceSlot-1].Type
 	}
+	var comparisons loopComparisons
 	step := false
 	ordered := func(f Function, r CheckedRegion) bool {
-		if r.Switch != nil || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validRegion(f, scope, r) {
+		if r.Switch != nil || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validRegionWithComparisons(f, scope, r, comparisons) {
 			return false
 		}
 		// validRegion checked the receiver use and validBodyReference matched
@@ -415,6 +423,17 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 					payloadSlot, payload = len(frame.Parameters)+1, typ
 				}
 				prev = r.Origin.End
+			} else if comparisons != nil && len(r.Operations) == 1 && op.Result != integer {
+				saved := *frame
+				saved.Result = op.Result
+				if !ordered(saved, r) {
+					return false
+				}
+				if _, ok := p.comparisonTruth(scope, op, nil); !ok {
+					return false
+				}
+				typ = op.Result
+				comparisons[len(frame.Parameters)+1] = op
 			} else if !ordered(*frame, r) {
 				return false
 			}
@@ -425,9 +444,27 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		return true
 	}
 	fn.Parameters = slices.Clone(fn.Parameters)
+	if !fn.Generic {
+		comparisons = loopComparisons{}
+	}
 	if !bindings(&fn, l.Prefix, true) || guard != len(l.Guards) || prev >= l.Origin.Start {
 		return false
 	}
+	// A saved comparison is executable here only as a choice producer.
+	// Keep all slots visible until every repeated use has been validated.
+	if len(comparisons) > 0 {
+		for _, local := range l.Prefix {
+			for _, op := range local.Value.Operations {
+				if op.Choice != nil {
+					delete(comparisons, op.Uses[0].Parameter)
+				}
+			}
+		}
+		if len(comparisons) != 0 {
+			return false
+		}
+	}
+	comparisons = nil
 	*outer = fn
 	owner, prev = l.Origin, l.Origin.Start
 	for i, r := range l.Initial {
@@ -1085,6 +1122,9 @@ func (r bodyReads) loopDeclarationType(rhs ast.Expression, result TypeID, folded
 // Extend only the private region frame. Each RHS sees the preceding bindings.
 func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared localBindings, stage *CheckedLoop, prefix, allowIndex bool) ([]CheckedLoopLocal, bool) {
 	var locals []CheckedLoopLocal
+	if prefix && r.integerBinder == "" && !r.fn.Generic {
+		r.comparisons = loopComparisons{}
+	}
 
 	base := len(r.fn.Parameters)
 	complete := true
@@ -1191,6 +1231,14 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			r.env = r.env.after(r.p, stmt, *r.fn, write)
 			continue
 		}
+		_, comparison := rhs.(*ast.RelationalComparison)
+		if supported && comparison && r.comparisons != nil {
+			supported = len(value.Operations) == 1
+			if supported {
+				typ = value.Operations[0].Result
+				_, supported = r.p.comparisonTruth(r.scope, value.Operations[0], nil)
+			}
+		}
 		// A resolved result can inform later diagnostics without becoming
 		// an executable Int slot. Preserve that fact through local aliases.
 		if !supported || !bindLoopName(r.fn, base, id.Name, typ) {
@@ -1204,6 +1252,9 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			continue
 		}
 		r.env[id.Name] = localTemplate{owner: r.fn.ID, computed: typ}
+		if comparison && r.comparisons != nil {
+			r.comparisons[len(r.fn.Parameters)] = value.Operations[0]
+		}
 		text, site := op.loopLiteral()
 		locals = append(locals, CheckedLoopLocal{Name: id.Name, Definition: parsedFunctionOriginNode(id, r.p.SourceFiles).Primary, Value: value, literal: text, literalSite: site})
 	}

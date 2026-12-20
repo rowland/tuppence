@@ -111,10 +111,10 @@ func (p IndexedProgram) validBodyOperations(fn Function, b *CheckedBody, owner S
 // A checked prefix contributes visible definitions, not nested argument
 // roots or source spans inside the following comparison or return.
 func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span, start int) bool {
-	return p.validOperationSequence(fn, b, owner, start, false)
+	return p.validOperationSequence(fn, b, owner, start, false, nil)
 }
 
-func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owner Span, start int, region bool) bool {
+func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owner Span, start int, region bool, slots loopComparisons) bool {
 	// Postorder leaves each nested argument's subtree on top of the
 	// stack. Consume those roots right-to-left before checking siblings.
 	var roots []int
@@ -168,7 +168,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 			continue
 		}
 		if op.Choice != nil {
-			if !p.validChoice(fn, b, i) {
+			if region && slots == nil || !p.validChoice(fn, b, i, slots) {
 				return false
 			}
 			continue
