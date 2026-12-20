@@ -36,6 +36,7 @@ const (
 	SSAAppendByte   // ByteArray, U8 -> new ByteArray; the input remains valid.
 	SSAPackBytes    // ByteArray -> immutable Bytes snapshot, independent of later growth.
 	SSAConcatBytes  // Bytes, Bytes -> immutable Bytes in operand order.
+	SSAPrependByte  // ByteArray, U8 -> new ByteArray with the byte first; input remains valid.
 )
 
 // These are unchecked storage operations, not source-level function names.
@@ -323,9 +324,9 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 				return fmt.Errorf("instruction %d: invalid byte array reserve", i)
 			}
 			result = p.ByteArray
-		case SSAAppendByte:
+		case SSAAppendByte, SSAPrependByte:
 			if p.ByteArray == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 2 || seen[op.Args[0]] != p.ByteArray || seen[op.Args[1]] != p.U8 {
-				return fmt.Errorf("instruction %d: invalid byte array append", i)
+				return fmt.Errorf("instruction %d: invalid byte array insertion", i)
 			}
 			result = p.ByteArray
 		case SSAPackBytes:

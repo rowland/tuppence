@@ -34,6 +34,48 @@ func packLoopExample() ir.SSAProgram {
 	return p
 }
 
+func TestSSAPrependByte(t *testing.T) {
+	p := packLoopExample()
+	f := &p.Functions[1]
+	f.Blocks[2].Instructions[1].Op = ir.SSAPrependByte
+	// Read all three views after both operations. Try prepend both before
+	// and after append extends the original backing buffer.
+	exit := &f.Blocks[3]
+	exit.Instructions[1].Op = ir.SSAPrependByte
+	at := exit.Origin
+	add := func(op ir.SSAOpcode, id ir.SSAValueID, args ...ir.SSAValueID) {
+		exit.Instructions = append(exit.Instructions, ir.SSAInstruction{Op: op, Args: args, Result: ir.SSAValue{ID: id, Type: p.Bytes, Origin: at}, Origin: at})
+	}
+	add(ir.SSAPackBytes, 23, 17)
+	add(ir.SSAPackBytes, 24, 18)
+	add(ir.SSAPackBytes, 25, 19)
+	add(ir.SSAConcatBytes, 26, 23, 24)
+	add(ir.SSAConcatBytes, 27, 26, 25)
+	exit.Return.Value = 27
+	const harness = `
+    const uint8_t data[] = "A\0BC";
+    tu_bytes input = {.data=data, .len=sizeof data-1}, out = {0};
+    const uint8_t want[] = "CB\0ACB\0A!\0CB\0A";
+    for (int cap=0; cap<=8; ++cap) {
+        attempts = fail_at = 0;
+        assert(tu_fn_2(cap,'!',input,0,&out) == TU_OK);
+        assert(out.len == sizeof want-1 && !memcmp(out.data,want,out.len));
+        tu_drop_string(out);
+        assert(!live);
+        int total = attempts;
+        for (fail_at=1; fail_at<=total; ++fail_at) {
+            attempts = 0;
+            out = (tu_bytes){0};
+            assert(tu_fn_2(cap,'!',input,0,&out) == TU_ERROR && !out.owner && !live);
+        }
+    }
+`
+	runPackC(t, p, harness)
+	ops := exit.Instructions
+	ops[0], ops[1] = ops[1], ops[0]
+	runPackC(t, p, harness)
+}
+
 func TestSSAPackEdges(t *testing.T) {
 	p := packLoopExample()
 	at := p.Functions[0].Origin

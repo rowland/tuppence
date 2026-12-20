@@ -67,14 +67,15 @@ static tu_status tu_reserve_bytes(int64_t n, tu_byte_array *out) {
 }
 `
 
-const appendByteRuntime = `static tu_status tu_append_byte(tu_byte_array a, uint8_t value, tu_byte_array *out) {
+const insertByteRuntime = `static tu_status tu_insert_byte(tu_byte_array a, uint8_t value, _Bool front, tu_byte_array *out) {
     if (a.len == SIZE_MAX || a.len >= INT64_MAX) return TU_ERROR;
     tu_byte_buffer *b = a.buf;
-    if (a.len < b->used) {
-        // This byte already belongs to a longer view. Fork just the prefix.
+    size_t index = front ? 0 : a.len;
+    if (index < b->used) {
+        // Never overwrite a visible byte. Fork directly into the final position.
         tu_byte_array copy = {0};
         if (tu_reserve_bytes((int64_t)(a.len + 1), &copy) != TU_OK) return TU_ERROR;
-        if (a.len) memcpy(copy.buf->data, b->data, a.len);
+        if (a.len) memcpy(copy.buf->data + front, b->data, a.len);
         b = copy.buf;
         a.buf = b;
     } else {
@@ -89,8 +90,8 @@ const appendByteRuntime = `static tu_status tu_append_byte(tu_byte_array a, uint
         }
         a = tu_share_bytes(a);
     }
-    b->data[a.len++] = value;
-    b->used = a.len;
+    b->data[index] = value;
+    b->used = ++a.len;
     tu_take_bytes(out, a);
     return TU_OK;
 }

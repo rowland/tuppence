@@ -1,6 +1,9 @@
 package ir
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func localArrayProgram() SSAProgram {
 	at := Span{File: 1, End: 10}
@@ -16,8 +19,12 @@ func localArrayProgram() SSAProgram {
 	return p
 }
 func TestSSAArrayLocal(t *testing.T) {
-	if err := VerifySSA(localArrayProgram()); err != nil {
-		t.Fatal(err)
+	p := localArrayProgram()
+	for _, op := range []SSAOpcode{SSAAppendByte, SSAPrependByte} {
+		p.Functions[1].Blocks[0].Instructions[1].Op = op
+		if err := VerifySSA(p); err != nil {
+			t.Fatal(op, err)
+		}
 	}
 }
 
@@ -88,6 +95,12 @@ func TestSSAArrayInvalid(t *testing.T) {
 			}
 			if VerifySSA(p) == nil {
 				t.Fatal("accepted invalid byte array SSA")
+			}
+			if strings.HasPrefix(name, "append ") {
+				a.Op = SSAPrependByte
+				if VerifySSA(p) == nil {
+					t.Fatal("accepted invalid byte array SSA with prepend")
+				}
 			}
 		})
 	}

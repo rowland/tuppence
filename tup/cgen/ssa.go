@@ -110,11 +110,19 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				}
 				var callee string
 				switch op.Op {
-				case ir.SSAReserveBytes, ir.SSAAppendByte:
+				case ir.SSAReserveBytes:
+					callee = symbols[op.Op]
+				case ir.SSAAppendByte, ir.SSAPrependByte:
 					if symbols[op.Op] == "" {
-						helpers.WriteString(appendByteRuntime)
-						symbols[op.Op] = "tu_append_byte"
+						helpers.WriteString(insertByteRuntime)
+						symbols[ir.SSAAppendByte] = "tu_insert_byte"
+						symbols[ir.SSAPrependByte] = "tu_insert_byte"
 					}
+					front := "0"
+					if op.Op == ir.SSAPrependByte {
+						front = "1"
+					}
+					args = append(args, front)
 					callee = symbols[op.Op]
 				case ir.SSAPackBytes:
 					if symbols[op.Op] == "" {
