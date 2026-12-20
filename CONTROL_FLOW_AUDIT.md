@@ -55,6 +55,18 @@ This subset does not execute mutable or untyped step locals, explicit transfers
 or mixed array/integer state. In particular the two
 loops in `format_int` remain checked library code, not a native formatter.
 
+### A fallible byte read with an early return
+
+`tup/compiler/testdata/prolog/indexproof.tup` binds an immutable string,
+then checks `b = digits[i] || { return -1 }` before `int(b)`. For this
+concrete helper the native program prints `65` at index 10 and `-1` at
+index 16. A successful zero byte is not a failed read. The signed index
+must be in range before the load, and the byte is available only on the
+success edge. The selected index and conversion providers must prove the
+underlying index and widening operations; a matching signature alone is
+insufficient. This does not lower arbitrary fallback blocks, computed
+strings, or byte-array updates.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values

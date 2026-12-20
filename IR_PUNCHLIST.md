@@ -639,6 +639,13 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Execute `n.mod(base).abs().int()` for `Int` and sum the extracted
       digits in an initialized loop (`TestChainedCarriedReceiver`). This
       proves the arithmetic, not generic formatting or string indexing.
+- [x] Execute a literal string indexed by an `Int` parameter, returning a
+      signed integer literal on failure and widening the byte on success
+      (`TestStringIndexFallbackNative`, `TestStringIndexByteOffsetsNative`).
+- [ ] Carry the successful byte into a loop step and append it to a byte
+      array. Test failure before appending and preserve simultaneous updates.
+- [ ] Read the accumulated bytes in reverse order and build the final string.
+      Exercise the public `string` overload through the real `format_int`.
 - [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a
       literal for a fixed `Int` formal (`TestGenericCountLiteralBase`,
       `TestGenericLoopLiteralBase`). A literal in the binder slot still
