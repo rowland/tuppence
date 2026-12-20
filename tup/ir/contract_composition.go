@@ -70,6 +70,13 @@ func contractNames(decls []*ast.TypeDeclaration) map[string]bool {
 	return names
 }
 
+// ModuleContractNames identifies compile-time declarations, including aliases
+// and composed contracts, in a checked module. They need no runtime initializer.
+func ModuleContractNames(module *ast.Module) map[string]bool {
+	decls, _ := moduleTypeDeclarations(module)
+	return contractNames(decls)
+}
+
 func contractBinder(d *ast.TypeDeclaration) string {
 	params := d.LHS.TypeParameters
 	if params != nil && len(params.Parameters) == 1 && params.Parameters[0] != nil && params.Parameters[0].Identifier != nil {

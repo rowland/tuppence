@@ -1,8 +1,6 @@
 package compiler
 
 import (
-	"slices"
-
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
 )
@@ -52,6 +50,13 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 			return b.constant(arg.Source, op.Origin)
 		}
 	}
+	if target.Generic {
+		var ok bool
+		target, ok = l.p.IntegerCallee(op, b.integer)
+		if !ok {
+			return fail("expected a checked Int specialization")
+		}
+	}
 	if !target.Generic && !b.integerParameters(target) {
 		return fail("expected integer parameters without defaults")
 	}
@@ -95,14 +100,6 @@ func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function,
 		return fail("expected a checked integer helper")
 	}
 	if sw, ok := l.p.SwitchBody(target.ID, b.integer); ok {
-		if target.Generic {
-			// Only the checked Int substitution is executable. Leave the
-			// declaration and its parameter slice unchanged.
-			target.Parameters = slices.Clone(target.Parameters)
-			for i := range target.Parameters {
-				target.Parameters[i].Type = b.integer
-			}
-		}
 		return l.switchFunction(target, node, sw)
 	}
 	if target.Generic {

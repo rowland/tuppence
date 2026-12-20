@@ -69,8 +69,10 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 		return 0, 0
 	}
 	if fn.Generic {
-		if scalar && p.checkedIntegerSwitchCall(fn, candidates) {
-			return fn.Result, 0
+		if scalar {
+			if concrete, ok := p.checkedIntegerCall(fn, candidates); ok {
+				return concrete.Result, 0
+			}
 		}
 		result, found := p.genericArrayResult(child, fn, candidates)
 		if !found {

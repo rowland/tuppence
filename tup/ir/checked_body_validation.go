@@ -6,6 +6,13 @@ import "reflect"
 // original bytes are not available here; those belong to the source boundary.
 func (p IndexedProgram) validCheckedBody(fn Function) bool {
 	b := fn.StraightLine
+	if fn.Generic {
+		var ok bool
+		fn, ok = p.integerConstruction(fn, nil)
+		if !ok {
+			return false
+		}
+	}
 	if !p.validCheckedBodyStructure(fn, b) {
 		return false
 	}

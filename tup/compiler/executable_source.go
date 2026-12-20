@@ -58,6 +58,7 @@ func executableSourceMatches(p ir.IndexedProgram, g *Graph) bool {
 }
 
 func (l *executableLowerer) coversPrimary(module *ast.Module) bool {
+	contracts := ir.ModuleContractNames(module)
 	for _, item := range module.TopLevelItems {
 		if bind, ok := item.(*ast.Assignment); ok && !bind.Mut {
 			if _, ok := bind.Right.(*ast.ImportExpression); ok {
@@ -70,6 +71,9 @@ func (l *executableLowerer) coversPrimary(module *ast.Module) bool {
 			alias = &exp.Type
 		}
 		if alias != nil {
+			if alias.LHS != nil && alias.LHS.Name != nil && contracts[alias.LHS.Name.Name] {
+				continue
+			}
 			if _, ok := alias.RHS.(*ast.TypeReference); ok {
 				continue
 			}

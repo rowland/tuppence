@@ -55,6 +55,12 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 	if !ok {
 		return false
 	}
+	if binder := site.integerBinder; binder != "" && !site.bracketOverload {
+		n, function := site.expr.(*ast.FunctionCall)
+		if _, shadow := site.locals[binder]; !shadow && function && parsedConstructorBinder(n.Function) == binder {
+			call.Qualifier, call.Name, call.Shorthand = "Int", "new", call.Qualifier == ""
+		}
+	}
 	target, ok := p.constructorTarget(call)
 	if !ok {
 		return false

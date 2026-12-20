@@ -237,28 +237,39 @@ func (p IndexedProgram) checkedTarget(r CallCandidateResult) (Function, bool) {
 		return Function{}, false
 	}
 	f, ok := p.findFunction(r.Functions[0])
-	return f, ok && !f.ResultPending && (p.straightLineSignature(f) || p.checkedIntegerSwitchCall(f, r))
+	if !ok || f.ResultPending {
+		return Function{}, false
+	}
+	if !f.Generic {
+		return f, p.straightLineSignature(f)
+	}
+	return p.checkedIntegerCall(f, r)
 }
 
-// Only specialize a selected, fully bound switch. Keep the declaration ID
-// and written argument order for ordinary call planning and revalidation.
-func (p IndexedProgram) checkedIntegerSwitchCall(f Function, r CallCandidateResult) bool {
+// Execution still uses the declaration ID as the callee key. Only one
+// substitution, the definition's lexical I64-backed Int, may use that key.
+func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (Function, bool) {
 	if !f.Generic || r.Call.Curry || len(r.GenericBindings) != 1 || len(r.Call.Arguments) != len(f.Parameters) {
-		return false
+		return Function{}, false
 	}
 	bound := r.GenericBindings[0]
-	if bound.Candidate != f.ID || bound.Deferred || len(bound.TypeArguments) != 1 || bound.TypeArguments[0] != f.Result || !p.checkedScalar(f.Result) {
-		return false
+	if bound.Candidate != f.ID || bound.Deferred || len(bound.TypeArguments) != 1 {
+		return Function{}, false
 	}
+	integer := bound.TypeArguments[0]
 	for _, arg := range r.Call.Arguments {
-		if arg.Type != f.Result {
-			return false
+		if arg.Type != integer {
+			return Function{}, false
 		}
 	}
-	// Validate the selected signature, not a recursive expansion of callees.
-	// The snapshot validates each body at its owner; SwitchBody rechecks it
-	// before exposing a detached tree.
-	return f.selection != nil && p.switchSignature(f)
+	if f.selection != nil {
+		return f, integer == f.Result && p.switchSignature(f)
+	}
+	if len(r.OperationEvidence) != len(f.Requirements) {
+		return Function{}, false
+	}
+	concrete, ok := p.integerConstruction(f, r.OperationEvidence)
+	return concrete, ok && concrete.Result == integer
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {

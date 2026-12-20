@@ -16,6 +16,7 @@ type parsedCallBody struct {
 	index                int
 	declScope, callScope ScopeID
 	declaration          *ast.FunctionDeclaration
+	integerBinder        string // private Int specialization only
 }
 
 // Retain the exact owner's call range even when no executable body was
@@ -82,7 +83,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			}
 		}
 		definitions[p.Functions[index].ID] = decl.Body.Body
-		bodies = append(bodies, parsedCallBody{moduleNames, definitions, index, scope, inner, decl})
+		bodies = append(bodies, parsedCallBody{moduleNames, definitions, index, scope, inner, decl, ""})
 		for _, stmt := range decl.Body.Body.Statements {
 			if local, ok := stmt.(*ast.FunctionDeclaration); ok {
 				collect(inner, local)
@@ -120,9 +121,13 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			if p.Functions[body.index].Generic != generic {
 				continue
 			}
+			first := len(p.Calls)
 			expr, _, _ := statementFreeBodyExpression(body.declaration)
 			sw, ok := expr.(*ast.SwitchExpression)
 			if !ok {
+				if generic && p.checkIntegerConstruction(body) {
+					pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+				}
 				continue
 			}
 			fn := p.Functions[body.index]
@@ -130,7 +135,6 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			if !scope.Initial || fn.Generic && len(fn.Requirements) == 0 {
 				continue
 			}
-			first := len(p.Calls)
 			if root := p.checkSwitchBody(fn, body.callScope, sw, &body); root != nil {
 				p.Functions[body.index].selection = root
 				pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
@@ -138,7 +142,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 	}
 	for _, body := range bodies {
-		if p.Functions[body.index].selection != nil {
+		if p.Functions[body.index].selection != nil || p.Functions[body.index].StraightLine != nil {
 			continue
 		}
 		first := len(p.Calls)
@@ -229,6 +233,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	visit := func(site parsedCallSite) {
 		site.prefix = prefix
 		site.shadows = outer.bindings
+		site.integerBinder = body.integerBinder
 		if site.expr == current && site.recorded == nil {
 			site.recorded = &recorded
 		}
@@ -460,6 +465,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	integerBinder   string
 	comparison      *ast.RelationalComparison // original saved comparison, before operator lowering
 	operands        operandResults            // checked operands of synthetic operators
 	computedReads   map[ExprID]bool           // transient provenance for overload diagnostics
@@ -642,16 +648,12 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				}
 				expr = local.Initializer
 			}
-			// Reuse a recorded scalar child: re-lowering its arguments here
-			// would lose lexical locals. Keep array provenance on its own path.
+			// Resolve scalar and array children together. An array-only probe
+			// can return a constructor's type without its checked call edge.
 			if child, nested := expr.(*ast.FunctionCall); nested && child != nil && site.templates != nil {
-				if linked, ok := p.nestedArrayArgument(scope, child); ok {
+				if linked, ok := p.nestedCallArgument(scope, child, true); ok {
 					readsComputed = readsComputed || site.computedReads[linked.FromCall]
 					return linked, true
-				}
-				if a, ok := p.nestedCallArgument(scope, child, true); ok && a.FromCall.Valid() && p.checkedScalar(a.Type) {
-					readsComputed = readsComputed || site.computedReads[a.FromCall]
-					return a, true
 				}
 			}
 			if arg, ok := p.foldInteger(expr, site.templates); ok {
