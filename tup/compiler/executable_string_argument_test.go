@@ -103,8 +103,7 @@ func TestStringIndexCallEvidence(t *testing.T) {
 	}
 }
 
-func TestStringLoopRejectProviders(t *testing.T) {
-	const body = `build = fn(n: Int) String {
+const updateLoopSource = `build = fn(n: Int) String {
     text = "AB"
     _, result = for j, out = (0, array(Byte, 1)); j < n {
         pos = j + 0
@@ -114,6 +113,42 @@ func TestStringLoopRejectProviders(t *testing.T) {
     String(result)
 }
 main = fx() _ { debug(probe(build(2), 0)) }`
+
+func TestByteUpdateRejectStaleProvider(t *testing.T) {
+	for _, op := range []string{"append", "prepend"} {
+		t.Run(op, func(t *testing.T) {
+			src := `insert[a] = fn(xs: []a, x: a) []a { internal.` + op + `(xs, x) }
+` + byteArgumentReader + strings.Replace(updateLoopSource, "out << b", "insert(out, b)", 1)
+			p, g := executableFixture(t, map[string]string{"app.tup": src})
+			if _, err := LowerExecutable(p, g); err != nil {
+				t.Fatal(err)
+			}
+			for i, body := range p.Intrinsics {
+				fn, _ := p.Functions.Find(body.Owner)
+				decl, _ := p.Declarations.Find(fn.Declaration)
+				if decl.Name != "insert" || body.Signature.Name != op {
+					continue
+				}
+				replacement := "append"
+				if op == replacement {
+					replacement = "prepend"
+				}
+				p.Intrinsics[i].Signature.Name = replacement
+				if !p.Valid() {
+					t.Fatal("expected internally valid substitution")
+				}
+				if program, err := LowerExecutable(p, g); err == nil || len(program.Functions) != 0 {
+					t.Fatalf("accepted stale %s: %v", op, err)
+				}
+				return
+			}
+			t.Fatal("missing insert implementation")
+		})
+	}
+}
+
+func TestStringLoopRejectProviders(t *testing.T) {
+	const body = updateLoopSource
 	for stub, want := range map[string]string{
 		`shl = fn(xs: []Byte, b: Byte) []Byte { xs }`:      "expected a byte array update provider",
 		`index = fn(xs: String, i: Int) !Byte { Byte(0) }`: "expected a byte indexing intrinsic provider",

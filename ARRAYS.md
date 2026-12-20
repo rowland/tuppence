@@ -41,7 +41,7 @@ complete operator support. `a` is the element type. See SPECIFICATION.md
 | `array(a, n)` | Reserve capacity, initially empty without a generator | The formatter uses `SSAReserveBytes`; capacity is not length. Construction is distinct from an ordinary call on an existing array. |
 | `len(xs)`, `cap(xs)` | Initialized length and capacity | Specified as built-ins. Public capacity policy remains open. Do not infer generic array coverage from String wrappers. |
 | `xs << item` / `shl(xs, item)` | `([]a, a) → []a`, append one element | `lib/core-array.tup` declares generic `shl[a]` and concrete `shl[[]Byte]` overloads. `tup/ir/array_shift.go` retains an implicit operator fallback for dynamic arrays without an applicable declaration. Written calls require a declaration. |
-| `xs >> item` / `shr(xs, item)` | Same shape, prepend one element | Checked in array shift paths; the byte append instruction does not implement prepend. |
+| `xs >> item` / `shr(xs, item)` | Same shape, prepend one element | `lib/core-array.tup` declares `shr[a]` using `internal.prepend`. Checked byte loops lower it to `SSAPrependByte`. |
 | `xs[i]`, `with`, slicing, concatenation, reverse | Array access, update and composition | See D. A working String operation does not establish an operation on arbitrary `[]a`. |
 
 `format_int` in `lib/core-numeric.tup` appends bytes in two loops, constructs
@@ -57,7 +57,7 @@ expression alone with `shl(out, b)` gives `PARSED_CALL_ARGS_UNSUPPORTED`;
 `shl` that returns its input makes the operator type-check but fail with
 `CGEN_UNSUPPORTED`. Never silently append in place of that selected body.
 
-### Checked byte append
+### Checked byte append and prepend
 
 For a byte obtained by guarded indexing in an initialized loop, `out << b`,
 `shl(out, b)` and `out.shl(b)` can now select the same core declaration.
@@ -69,6 +69,18 @@ array ID after checking shape and element identity. The compiler emits
 checks that an unrelated body is not replaced with an append. No general
 array calling convention is implied. This loop path records two positional
 operands, not omitted defaults, rest packs or conversions.
+
+`TestArrayPrependNative` checks `>>`, direct `shr`, UFCS and a differently
+named provider. A local `shl` implemented by `internal.prepend` inserts at
+the front even when invoked with `<<`. Both directions use the same C
+helper. A write that would replace a visible byte copies the live prefix
+into a fresh buffer. This preserves aliases but makes repeated prepends
+quadratic in bytes copied. Do not replace `format_int`'s two linear passes
+with repeated prepends under this storage strategy.
+
+- [ ] Evaluate front slack or a reversed builder before optimizing repeated
+  prepends. Measure allocations and bytes moved, including live old views,
+  empty input, reserved capacity and growth. Keep observable array order.
 
 ### Migration checks (no new syntax)
 
