@@ -59,6 +59,8 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 		return ok && args != nil && !args.PartialApplication && r.p.callConstructorType(head) == r.fn.Result
 	case *ast.IntegerLiteral, *ast.AddSubExpression, *ast.MulDivExpression, *ast.UnaryExpression:
 		return true
+	case *ast.StringLiteral:
+		return !r.fn.Generic && r.p.checkedString(r.scope, r.fn.Result)
 	case *ast.Identifier, *ast.FunctionIdentifier:
 		name := parsedBareName(expr)
 		return name != "it" && (r.moduleNames[name] == 0 || namedParameterIndex(r.fn.Parameters, name) >= 0)
@@ -252,10 +254,23 @@ func (p IndexedProgram) builtinVisible(fn Function, scope ScopeID, name string) 
 	return false
 }
 
+// Checked sizeof produces lexical Int and currently measures only I64
+// operands. A generic switch's single binder specializes to that same Int.
+func (p IndexedProgram) sizeofEligible(fn Function, scope ScopeID, slot int) bool {
+	if slot < 1 || slot > len(fn.Parameters) || !p.builtinVisible(fn, scope, "sizeof") {
+		return false
+	}
+	integer, ok := p.ResolveTypeName(scope, "Int")
+	if !ok || fn.Result != integer || !p.checkedScalar(integer) {
+		return false
+	}
+	return fn.Parameters[slot-1].Type == integer || fn.Generic && p.switchSignature(fn)
+}
+
 // sizeof is an unevaluated formal, not a call with a generic argument.
 func (r bodyReads) layoutQuery(call *ast.FunctionCall) (BodyOperation, bool) {
 	args := call.Arguments
-	if parsedBareName(call.Function) != "sizeof" || call.ParameterTypes != nil || call.FunctionBlock != nil || args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 1 || !r.p.builtinVisible(*r.fn, r.scope, "sizeof") {
+	if parsedBareName(call.Function) != "sizeof" || call.ParameterTypes != nil || call.FunctionBlock != nil || args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 1 {
 		return BodyOperation{}, false
 	}
 	arg := args.Args.Args[0]
@@ -264,7 +279,7 @@ func (r bodyReads) layoutQuery(call *ast.FunctionCall) (BodyOperation, bool) {
 	}
 	name := parsedBareName(arg.Expr)
 	slot := namedParameterIndex(r.fn.Parameters, name) + 1
-	if name == "" || slot == 0 {
+	if name == "" || !r.p.sizeofEligible(*r.fn, r.scope, slot) {
 		return BodyOperation{}, false
 	}
 	use := BodyUse{Name: name, Parameter: slot, Origin: parsedFunctionOriginNode(arg.Expr, r.p.SourceFiles).Primary}
@@ -272,7 +287,7 @@ func (r bodyReads) layoutQuery(call *ast.FunctionCall) (BodyOperation, bool) {
 }
 
 func (p IndexedProgram) validSizeof(fn Function, scope ScopeID, op BodyOperation) bool {
-	if op.Sizeof < 1 || op.Sizeof > len(fn.Parameters) || op.Name != "" || op.Integer != nil || op.Call != 0 || op.Choice != nil || !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) || len(op.Uses) != 1 || op.Result != fn.Result || op.Effect != EffectPure || !p.builtinVisible(fn, scope, "sizeof") {
+	if !p.sizeofEligible(fn, scope, op.Sizeof) || op.Name != "" || op.Integer != nil || op.Call != 0 || op.Choice != nil || !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) || len(op.Uses) != 1 || op.Result != fn.Result || op.Effect != EffectPure {
 		return false
 	}
 	u := op.Uses[0]

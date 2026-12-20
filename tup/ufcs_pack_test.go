@@ -30,6 +30,15 @@ func TestDependentLoopUFCSNative(t *testing.T) {
 }`
 	const want = "49\n50\n51\n-1\n"
 	checkEmbedded(t, src, want)
+	for _, tc := range []struct{ expr, want string }{
+		{"magnitude", want},
+		{`"-" + magnitude`, "45\n49\n50\n51\n"},
+		{`add("-", magnitude)`, "45\n49\n50\n51\n"},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			checkEmbedded(t, strings.Replace(src, "String(ordered)", "magnitude = String(ordered)\n    "+tc.expr, 1), tc.want)
+		})
+	}
 	for _, rhs := range []string{"Int(0)", "Int.new(0)", "base - base"} {
 		t.Run(rhs, func(t *testing.T) {
 			program := strings.NewReplacer("digits =", "zero = "+rhs+"\n    digits =", "n != 0", "n != zero").Replace(src)

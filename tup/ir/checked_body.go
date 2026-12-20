@@ -156,7 +156,7 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 	} else if _, written := node.(*ast.FunctionCall); !written && !call {
 		// Inferred reads acquire their type after producer plans are selected.
 		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry() ||
-			!fn.ResultPending && len(b.Operations) == 0 && p.truthIdentity(fn, parsedCallArgumentValueName(expr)))
+			!fn.ResultPending && len(b.Operations) == 0 && p.checkedIdentity(fn, b.Scope, parsedCallArgumentValueName(expr)))
 		if scalar {
 			op.Result, op.Effect = fn.Result, EffectPure
 		}
@@ -253,6 +253,15 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 	if terminal {
 		b.Result = len(b.Operations)
 	}
+}
+
+// A loop exit frame exposes its constructed value as a typed parameter.
+func (p IndexedProgram) checkedIdentity(fn Function, scope ScopeID, name string) bool {
+	if fn.loop == nil || fn.Generic {
+		return p.truthIdentity(fn, name)
+	}
+	i := namedParameterIndex(fn.Parameters, name)
+	return name != "" && i >= 0 && fn.Parameters[i].Type == fn.Result && p.checkedString(scope, fn.Result)
 }
 
 // A nested call can supply a string without extending integer expressions

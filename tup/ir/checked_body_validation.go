@@ -189,7 +189,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 			if i+1 != b.Result || fn.ResultPending && !b.isEntry() || !fn.ResultPending && fn.Result != op.Result || op.Effect != EffectPure {
 				return false
 			}
-			if !p.checkedScalar(op.Result) && !(i == 0 && op.Integer == nil && len(op.Uses) == 1 && p.truthIdentity(fn, op.Uses[0].Name)) {
+			if !p.checkedScalar(op.Result) && !(i == 0 && op.Integer == nil && len(op.Uses) == 1 && p.checkedIdentity(fn, b.Scope, op.Uses[0].Name)) {
 
 				return false
 			}

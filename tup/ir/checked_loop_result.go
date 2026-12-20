@@ -50,7 +50,7 @@ func (p IndexedProgram) loopInteger(fn Function, scope ScopeID) (integer TypeID,
 }
 
 func (p IndexedProgram) checkLoopProjection(fn Function, l *CheckedLoop, lhs *ast.OrdinalAssignmentLHS, expr ast.Expression) {
-	l.Result = loopProjection(fn, lhs, expr, l.Next != nil)
+	l.Result = loopProjection(fn, lhs, expr, l.continues())
 	if l.Result < 0 {
 		return
 	}
@@ -108,7 +108,7 @@ func (l *CheckedLoop) validOutputs(fn Function) bool {
 			return false
 		}
 		prev = d.End
-		if i != l.Result && l.Next != nil && o.Name != "_" {
+		if i != l.Result && l.continues() && o.Name != "_" {
 			continue
 		}
 		if i != l.Result {
@@ -146,12 +146,12 @@ func (p IndexedProgram) validLoopExit(fn Function, l *CheckedLoop) bool {
 	input := l.slotType(l.Result, 0)
 	c := l.Construction
 	if c == nil {
-		return l.Next == nil && fn.Result == l.Integer && input == fn.Result
+		return !l.continues() && fn.Result == l.Integer && input == fn.Result
 	}
-	if c.Binding != c.binding || l.Next == nil && c.Binding != (LoopOutput{}) {
+	if c.Binding != c.binding || !l.continues() && c.Binding != (LoopOutput{}) {
 		return false
 	}
-	if l.Next != nil {
+	if l.continues() {
 		d := c.Binding.Definition
 		if !fn.Origin.Primary.contains(d) || d.Start <= l.Origin.End || d.End <= d.Start || d.End >= c.Origin.Start || d.End-d.Start != uint32(len(c.Binding.Name)) {
 			return false
@@ -194,6 +194,21 @@ func (l *CheckedLoop) extendOuter(fn *Function) bool {
 	return l.slotType(l.Result, 0).Valid() && bindLoopName(fn, 0, l.Construction.Binding.Name, l.ReturnType)
 }
 
+func (l *CheckedLoop) continues() bool {
+	return l != nil && (l.Next != nil || l.Terminal != nil)
+}
+
+func (l *CheckedLoop) continuationReads() []BodyUse {
+	if l.Next != nil {
+		return l.Next.parameters
+	}
+	var reads []BodyUse
+	for _, op := range l.Terminal.Operations {
+		reads = append(reads, op.Uses...)
+	}
+	return reads
+}
+
 // Each named projection has exactly one consumer: the construction or
 // a read in the following stage. Prefix slots remain freely reusable.
 func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
@@ -203,7 +218,7 @@ func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 	// already in scope at the reading stage.
 	uses := map[int]BodyUse{}
 	outer := base
-	for s := l; s.Next != nil; s = s.Next {
+	for s := l; s.continues(); s = s.Next {
 		if s.Construction == nil {
 			return false
 		}
@@ -213,7 +228,7 @@ func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 			}
 		}
 		outer++ // construction binding
-		for _, u := range s.Next.parameters {
+		for _, u := range s.continuationReads() {
 			if u.Parameter <= base || u.Parameter > outer {
 				continue
 			}
@@ -225,14 +240,14 @@ func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 		}
 	}
 	ok := true
-	for ; l.Next != nil; l = l.Next {
+	for ; l.continues(); l = l.Next {
 		c := l.Construction
 		link := func(o *LoopOutput) bool {
 			u, found := uses[base]
 			if !found && record {
 				*diagnostics = append(*diagnostics, parsedCallDiagnostic(Origin{Primary: o.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", o.Name)))
 			}
-			if u.Parameter != base || u.Name != o.Name || !l.Next.Origin.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(o.Name)) {
+			if u.Parameter != base || u.Name != o.Name || !l.nextOrigin.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(o.Name)) {
 				return false
 			}
 			if record {

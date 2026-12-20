@@ -25,23 +25,35 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 				return err
 			}
 		}
-		if loop.Next == nil {
-			b.Return = ir.SSAReturn{Value: result.ID, Origin: b.Origin}
-			l.finish(fn, node, append(blocks, b.SSABlock))
-			return nil
+		if loop.Next != nil || loop.Terminal != nil {
+			if loop.Construction == nil || len(loop.Outputs) != len(values) {
+				return unsupportedAt(node, loop.Origin, "incomplete loop exit bindings")
+			}
+
+			// The next stage sees named projections, not the carried or step-local frame.
+			for i, output := range loop.Outputs {
+				if output.Name != "_" {
+					b.formals = append(b.formals, values[i])
+				}
+			}
+			b.formals = append(b.formals, result)
 		}
-		if loop.Construction == nil || len(loop.Outputs) != len(values) {
-			return unsupportedAt(node, loop.Origin, "incomplete loop exit bindings")
+		if loop.Next != nil {
+			b.Origin.End = loop.Next.Origin.End
+			continue
 		}
-		// This exit also serves as the next preheader, including its initializers.
-		b.Origin.End = loop.Next.Origin.End
-		// The next stage sees named projections, not the carried or step-local frame.
-		for i, output := range loop.Outputs {
-			if output.Name != "_" {
-				b.formals = append(b.formals, values[i])
+		at := b.Origin
+		if r := loop.Terminal; r != nil {
+			at = r.Origin
+			b.Origin.End = at.End
+			result.ID, err = l.region(b, &blocks, *r)
+			if err != nil {
+				return err
 			}
 		}
-		b.formals = append(b.formals, result)
+		b.Return = ir.SSAReturn{Value: result.ID, Origin: at}
+		l.finish(fn, node, append(blocks, b.SSABlock))
+		return nil
 	}
 	return unsupportedAt(node, fn.Origin.Primary, "missing terminal loop")
 }

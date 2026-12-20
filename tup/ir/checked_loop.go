@@ -18,6 +18,7 @@ type CheckedLoop struct {
 	// Next continues in the outer frame, extended by non-discard Outputs
 	// in logical order, then Construction.Binding. Inner slots expire.
 	Next                *CheckedLoop
+	Terminal            *CheckedRegion // ordinary result after a named construction, instead of Next
 	nextOrigin          Span
 	Origin              Span
 	Prefix              []CheckedLoopLocal
@@ -124,6 +125,10 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	}
 	out := *l
 	out.Next = l.Next.cloneStages()
+	if l.Terminal != nil {
+		r := l.Terminal.clone()
+		out.Terminal = &r
+	}
 	if out.Construction != nil {
 		c := *out.Construction
 		out.Construction = &c
@@ -243,13 +248,21 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	}
 	prev := fn.Origin.Primary.Start
 	for ; l != nil; l = l.Next {
-		if l.Next == nil && l.nextOrigin != (Span{}) || l.Next != nil && (l.nextOrigin != l.Next.Origin || l.Construction == nil) {
+		if l.Next != nil && (l.Terminal != nil || l.nextOrigin != l.Next.Origin || l.Construction == nil) {
 			return false
 		}
 		if !p.validLoopStage(&fn, l, scope, prev, hasText, allowIndex, pendingReceivers) {
 			return false
 		}
 		if l.Next == nil {
+			if r := l.Terminal; r != nil {
+				fn.Result = result
+				if fn.Generic || !l.extendOuter(&fn) || r.Origin != l.nextOrigin || !fn.Origin.Primary.contains(r.Origin) || r.Origin.Start <= l.Construction.Origin.End || r.Switch != nil || !p.validRegion(fn, scope, *r) {
+					return false
+				}
+			} else if l.nextOrigin != (Span{}) {
+				return false
+			}
 			return fn.loop.stageUses(len(fn.loop.Prefix)+formalCount, nil)
 		}
 		if !l.extendOuter(&fn) {
@@ -579,8 +592,22 @@ func (s *loopSyntax) initialized() bool {
 
 func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bool {
 	n, projection := loopExpression(body.declaration)
-	if n == nil {
+	if body.declaration == nil || body.declaration.Body == nil || body.declaration.Body.Body == nil {
 		return false
+	}
+	block := body.declaration.Body.Body
+	prefix := block.Statements
+	terminal := n == nil
+	if terminal {
+		// A named final construction has the same pair of statements as
+		// an intermediate stage. Let the shared scan below consume it.
+		if len(prefix) < 2 || nilBodyNode(block.Expression) {
+			return false
+		}
+		_, rhs := immutableBinding(prefix[len(prefix)-1])
+		if _, ctor := rhs.(*ast.TypeConstructorCall); !ctor {
+			return false
+		}
 	}
 	fn := p.Functions[body.index]
 	parent, _ := p.findScope(body.declScope)
@@ -588,14 +615,15 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	if !parent.Initial || !visible || fn.Generic || fn.Cast || fn.Any || fn.Effect != EffectPure {
 		return false
 	}
-	block := body.declaration.Body.Body
-	prefix := block.Statements
-	last := loopSyntax{n: n, projection: projection, exit: block.Expression}
-	if projection != nil {
-		last.bind = prefix[len(prefix)-1].(*ast.Assignment)
-		prefix = prefix[:len(prefix)-1]
+	var stages []loopSyntax
+	if !terminal {
+		last := loopSyntax{n: n, projection: projection, exit: block.Expression}
+		if projection != nil {
+			last.bind = prefix[len(prefix)-1].(*ast.Assignment)
+			prefix = prefix[:len(prefix)-1]
+		}
+		stages = append(stages, last)
 	}
-	stages := []loopSyntax{last}
 	for integer != fn.Result && len(prefix) >= 2 {
 		i := len(prefix) - 2
 		loop, lhs := loopAssignment(prefix[i])
@@ -610,6 +638,10 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 		})
 		prefix = prefix[:i]
 	}
+	if len(stages) == 0 {
+		return false
+	}
+	n = stages[0].n
 	var root *CheckedLoop
 	for i := range stages {
 		s := &stages[i]
@@ -621,6 +653,9 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 		l := &CheckedLoop{owner: fn.ID, scope: body.callScope, Integer: integer, ReturnType: fn.Result, Origin: parsedFunctionOriginNode(s.n, p.SourceFiles).Primary, Next: root}
 		if root != nil {
 			l.nextOrigin = root.Origin
+		} else if terminal {
+			l.nextOrigin = parsedFunctionOriginNode(block.Expression, p.SourceFiles).Primary
+			l.Terminal = &CheckedRegion{Origin: l.nextOrigin}
 		}
 		root = l
 	}
@@ -731,7 +766,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 			replay.checkedExit[n] = projected[l.Construction.Name] == l.Result+1 &&
 				(len(stages) > 1 || l.indexRead() != nil) && trial.validLoopExit(fn, l)
 		}
-		if l.Next == nil {
+		if s.exitBind == nil {
 			break
 		}
 		trial.Diagnostics = append(trial.Diagnostics, tail...)
@@ -771,6 +806,13 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 				reads.env[write.name] = localTemplate{owner: fn.ID, diagnosed: true}
 				complete = false
 			}
+		}
+		if l.Terminal != nil {
+			outer.Result = fn.Result
+			outer.loop = root
+			r, supported := reads.region(block.Expression)
+			l.Terminal = &r
+			complete = complete && supported && r.Switch == nil
 		}
 		l = l.Next
 	}
@@ -1361,11 +1403,15 @@ func (l *CheckedLoop) dump(out *strings.Builder) {
 		}
 		seen[l] = true
 		l.dumpStage(out)
-		if l.Next != nil {
+		if l.continues() {
 			if l.Construction == nil {
 				out.WriteString("  bind construction <missing>\n")
 			} else {
 				fmt.Fprintf(out, "  bind construction %+v\n", l.Construction.Binding)
+			}
+			if r := l.Terminal; r != nil {
+				fmt.Fprintf(out, "  terminal at=%v\n", r.Origin)
+				dumpBodyOperations(out, r.Operations)
 			}
 		}
 	}

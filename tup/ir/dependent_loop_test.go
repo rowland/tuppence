@@ -236,6 +236,106 @@ func TestDependentLoopProjectionReplay(t *testing.T) {
 	}
 }
 
+func TestDependentLoopTerminal(t *testing.T) {
+	types := strings.Replace(loopIndexTypes, "add =", "add[Int] =", 1) + "add[String] = fn(a: String, b: String) String { b }\n"
+	for _, expr := range []string{"packed", `"!" + packed`, `add("!", packed)`} {
+		src := types + strings.Replace(dependentLoop, "String(ordered)", "packed = String(ordered)\n    "+expr, 1)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+		f, _ := functionByName(p, "flip")
+		integer := f.Parameters[0].Type
+		l, ok := p.LoopBody(f.ID, integer)
+		if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Next == nil || l.Next.Terminal == nil || len(l.Next.Terminal.Operations) != 1 {
+			t.Fatal(expr, d.Formatted, ok)
+		}
+		op := l.Next.Terminal.Operations[0]
+		u := &op.Uses[len(op.Uses)-1]
+		if u.Parameter != 8 || u.Name != "packed" || u.Origin != l.Next.Construction.Binding.Use || src[op.Origin.Start:op.Origin.End] != expr || op.Result != f.Result {
+			t.Fatal(op)
+		}
+		if expr != "packed" {
+			c, found := p.findCall(op.Call)
+			target, _ := p.findFunction(op.Plan.Function)
+			if !found || c.Name != "add" || target.Result != f.Result || c.Arguments[0].StringLiteral.Value != "!" {
+				t.Fatal(c)
+			}
+		}
+		u.Name, u.Parameter = "source", 6
+		if !p.Valid() {
+			t.Fatal("aliased terminal")
+		}
+		for _, corrupt := range []func(*CheckedLoop){
+			func(s *CheckedLoop) { s.Terminal = nil },
+			func(s *CheckedLoop) { s.Construction.Binding.Use.Start++ },
+			func(s *CheckedLoop) { s.Terminal.Origin.End++ },
+			func(s *CheckedLoop) { uses := s.Terminal.Operations[0].Uses; uses[len(uses)-1] = *u },
+		} {
+			saved := f.loop.Next
+			f.loop.Next = saved.cloneStages()
+			corrupt(f.loop.Next)
+			if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+				t.Fatal("accepted forged terminal", expr)
+			}
+			f.loop.Next = saved
+		}
+	}
+}
+
+func TestDependentLoopSizeof(t *testing.T) {
+	terminal := strings.Replace(dependentLoop, "String(ordered)", "packed = String(ordered)\n    sizeof(packed)", 1)
+	for _, src := range []string{
+		terminal,
+		"join = fn(a: String, b: String) String { b }\n" + strings.Replace(terminal, "sizeof(packed)", "join(sizeof(n), packed)", 1),
+		strings.Replace(dependentLoop, "out << next, i", "out << next, i + sizeof(source)", 1),
+		strings.Replace(dependentLoop, "size + 1", "sizeof(digits)", 1),
+		strings.Replace(dependentLoop, "size + 1", "sizeof(b)", 1),
+		strings.Replace(dependentLoop, "size + 1", "sizeof(acc)", 1),
+	} {
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+		f, ok := functionByName(p, "flip")
+		if !ok || !p.Valid() || f.loop != nil || len(p.Calls) != 0 {
+			line, _, _ := strings.Cut(src[strings.Index(src, "sizeof"):], "\n")
+			t.Errorf("%s: loop=%v calls=%d diagnostics=%v", line, f.loop != nil, len(p.Calls), d.Formatted)
+		}
+	}
+
+	src := loopIndexTypes + strings.Replace(dependentLoop, "size + 1", "sizeof(cap)", 1)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+	f, _ := functionByName(p, "flip")
+	integer := f.Parameters[0].Type
+	l, ok := p.LoopBody(f.ID, integer)
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Step[1].Operations[0].Sizeof != 3 {
+		t.Fatal("integer step", d.Formatted, ok)
+	}
+	op := &f.loop.Step[1].Operations[0]
+	op.Sizeof, op.Uses[0].Parameter, op.Uses[0].Name = 4, 4, "acc"
+	// Keep read provenance consistent so only operand eligibility can reject it.
+	f.loop.parameters = f.loop.parameterReads()
+	if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+		t.Errorf("accepted sizeof(array) (query=%v valid=%v)", ok, p.Valid())
+	}
+
+	for _, name := range []string{"sizeof", "mirror"} {
+		src := loopIndexTypes + name + " = fn(s: String) String { s }\n" + strings.Replace(terminal, "sizeof", name, 1)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+		f, _ := functionByName(p, "flip")
+		integer := f.Parameters[0].Type
+		l, ok := p.LoopBody(f.ID, integer)
+		if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Next == nil || l.Next.Terminal == nil || len(l.Next.Terminal.Operations) != 1 {
+			t.Fatal(name, d.Formatted, ok)
+		}
+		op := l.Next.Terminal.Operations[0]
+		target, _ := functionByName(p, name)
+		if op.Sizeof != 0 || !op.Call.Valid() || op.Plan.Function != target.ID {
+			t.Fatal(name, op)
+		}
+		// Preserve the argument, span and result of the same-width ordinary call.
+		f.loop.Next.Terminal.Operations[0] = BodyOperation{Origin: op.Origin, Uses: op.Uses, Result: op.Result, Sizeof: op.Uses[0].Parameter, Effect: EffectPure}
+		if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+			t.Errorf("%s: accepted forged String sizeof (query=%v valid=%v)", name, ok, p.Valid())
+		}
+	}
+}
+
 func TestDependentLoopRollback(t *testing.T) {
 	middle := `    again, length = for acc, size = (array(Byte, cap), 0); size < n {
         digit = size + 0
@@ -248,6 +348,8 @@ func TestDependentLoopRollback(t *testing.T) {
 		replace []string
 		want    string
 	}{
+		{[]string{"String(ordered)", "packed = String(ordered)\n    late(packed)"}, "BODY_CALL_UNRESOLVED:late(packed)"},
+		{[]string{"String(ordered)", "packed = String(ordered)\n    next"}, "BODY_UNDEFINED_IDENTIFIER:next"},
 		{[]string{"size + 1", "missing(size)", "out << next", "out << n, absent"}, "ARRAY_SHIFT_MISMATCH:out << n;BODY_UNDEFINED_IDENTIFIER:absent;BODY_LOOP_SHAPE:(out << n, absent, i);BODY_CALL_UNRESOLVED:missing(size)"},
 		{[]string{"size + 1", "missing(size)", "out << next, i", "out << n, absent"}, "ARRAY_SHIFT_MISMATCH:out << n;BODY_UNDEFINED_IDENTIFIER:absent;BODY_CALL_UNRESOLVED:missing(size)"},
 		{[]string{"acc << b", "acc << n", "out << next", "out << missing"}, "ARRAY_SHIFT_MISMATCH:acc << n;BODY_UNDEFINED_IDENTIFIER:missing"},
