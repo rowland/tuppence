@@ -214,6 +214,36 @@ func (edge OpenCall) matchesOperation(op OperationRequirement) bool {
 	return op.Name == edge.Name && slices.Equal(op.Parameters, edge.Arguments)
 }
 
+// Resolve lexical index(collection, key) for a fallback expression. The caller
+// checks body-local shadowing of index before looking up declarations.
+func (p IndexedProgram) resolveConcreteFallibleIndex(scope ScopeID, collection, key TypeID, origin Origin) (FunctionID, TypeID) {
+	if !p.concreteProjectionType(collection, make(map[TypeID]bool)) || !p.concreteProjectionType(key, make(map[TypeID]bool)) {
+		return 0, 0
+	}
+	call := CallExpr{Name: "index", Scope: scope, Origin: origin, Arguments: []CallArgument{{Type: collection}, {Type: key}}}
+	ids := p.FindCallCandidates(call)
+	if len(ids) != 1 {
+		return 0, 0
+	}
+	fn, ok := p.findFunction(ids[0])
+	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending {
+		return 0, 0
+	}
+	union, ok := p.findType(fn.Result)
+	if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
+		return 0, 0
+	}
+	return p.truthyIndexPayload(fn.ID, union.Elements[0])
+}
+
+// Errors are false. Require a guaranteed truthy success payload.
+func (p IndexedProgram) truthyIndexPayload(callee FunctionID, result TypeID) (FunctionID, TypeID) {
+	if plan, ok := p.PlanTruthTest(result); ok && plan.Mode == TruthTrue {
+		return callee, result
+	}
+	return 0, 0
+}
+
 func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID) {
 	if edge.Qualifier != "" && (edge.Name != "new" || edge.UFCS || edge.IndexFallback || len(edge.Arguments) != 1) {
 		return 0, 0
@@ -222,47 +252,21 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 		if edge.UFCS || edge.Name != "index" || len(edge.Arguments) != 2 {
 			return 0, 0
 		}
-		var callee FunctionID
+		// A converted key is not an operation required of the binder.
+		if edge.Arguments[1] != g.term {
+			return g.p.resolveConcreteFallibleIndex(g.scope, edge.Arguments[0], edge.Arguments[1], edge.Origin)
+		}
 		var result TypeID
-		if edge.Arguments[1] == g.term {
-			for _, op := range g.fn.Requirements {
-				if !edge.matchesOperation(op) {
-					continue
-				}
-				if result.Valid() || op.Effect != EffectPure || !op.Fallible {
-					return 0, 0
-				}
-				result = op.Result
+		for _, op := range g.fn.Requirements {
+			if !edge.matchesOperation(op) {
+				continue
 			}
-		} else {
-			// A concrete key (e.g. the result of int()) makes this an ordinary
-			// lexical call, not an operation required of the enclosing binder.
-			call := CallExpr{Name: edge.Name, Scope: g.scope, Origin: edge.Origin}
-			for _, id := range edge.Arguments {
-				if !g.p.concreteProjectionType(id, make(map[TypeID]bool)) {
-					return 0, 0
-				}
-				call.Arguments = append(call.Arguments, CallArgument{Type: id})
-			}
-			ids := g.p.FindCallCandidates(call)
-			if len(ids) != 1 {
+			if result.Valid() || op.Effect != EffectPure || !op.Fallible {
 				return 0, 0
 			}
-			fn, ok := g.p.findFunction(ids[0])
-			if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending {
-				return 0, 0
-			}
-			union, ok := g.p.findType(fn.Result)
-			if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
-				return 0, 0
-			}
-			callee, result = fn.ID, union.Elements[0]
+			result = op.Result
 		}
-		// Errors are false. Require a guaranteed truthy success payload.
-		if plan, ok := g.p.PlanTruthTest(result); ok && plan.Mode == TruthTrue {
-			return callee, result
-		}
-		return 0, 0
+		return g.p.truthyIndexPayload(0, result)
 	}
 	if edge.UFCS {
 		if len(edge.Arguments) == 0 || edge.Arguments[0] != g.term {
