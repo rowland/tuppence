@@ -8,6 +8,7 @@ import (
 // for_block = "{" { statement } [ expression ] "}" .
 
 func (ctx *parserContext) ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Token, error) {
+	first := ctx.peek(ctx.skipComments(tokens))
 	remainder, found := OpenBrace(tokens)
 	if !found {
 		return nil, tokens, ErrNoMatch
@@ -26,11 +27,14 @@ func (ctx *parserContext) ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Tok
 		}
 	}
 
+	last := ctx.peek(ctx.skipComments(remainder))
 	if remainder, found = CloseBrace(remainder); !found {
 		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBrace, remainder)
 	}
 
-	return ast.NewForBlock(statements, expression), remainder, nil
+	block := ast.NewForBlock(statements, expression)
+	block.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return block, remainder, nil
 }
 
 // initializer = assignment .
@@ -159,7 +163,8 @@ func (ctx *parserContext) ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []t
 // for_expression = "for" [ for_header | for_in_header ] for_block .
 func (ctx *parserContext) ForExpression(tokens []tok.Token) (*ast.ForExpression, []tok.Token, error) {
 	remainder := ctx.skipTrivia(tokens)
-	if ctx.peek(remainder).Type != tok.TokKwFor {
+	first := ctx.peek(remainder)
+	if first.Type != tok.TokKwFor {
 		return nil, tokens, ErrNoMatch
 	}
 	remainder = remainder[1:]
@@ -190,7 +195,9 @@ func (ctx *parserContext) ForExpression(tokens []tok.Token) (*ast.ForExpression,
 		return nil, remainder, err
 	}
 
-	return ast.NewForExpression(header, forBlock), remainder, nil
+	expr := ast.NewForExpression(header, forBlock)
+	expr.SetPos(first.File, first.Offset, forBlock.StartOffset+forBlock.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 // inline_for_expression = "inline" "for" for_in_header for_block .
