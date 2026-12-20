@@ -88,8 +88,16 @@ func (r runtimeOperators) initializer(bind *ast.Assignment) ast.Expression {
 	return operatorCall(name, cmp.Left, cmp.Right, ast.BaseNode{Source: id.Source, StartOffset: int32(start.Offset), Length: int32(end.Offset - start.Offset)})
 }
 
+// Preserve the distinction erased by lexical lookup for both saved and
+// directly tested comparisons. Do not mark the declaration or the call table.
+func (op *BodyOperation) recordComparison(cmp *ast.RelationalComparison) {
+	if cmp != nil && cmp.Operator == ast.OpNeq {
+		op.inverted = op.Call
+	}
+}
+
 func comparisonName(op ast.RelOp) string {
-	return map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpEq: "eq?"}[op]
+	return map[ast.RelOp]string{ast.OpLt: "lt?", ast.OpGt: "gt?", ast.OpEq: "eq?", ast.OpNeq: "eq?"}[op]
 }
 
 // Diagnose a saved comparison only when the real literal has no applicable

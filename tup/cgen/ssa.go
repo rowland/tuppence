@@ -72,6 +72,9 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				case ir.SSAConstI64:
 					values[op.Result.ID] = cInteger(op.Integer)
 					continue
+				case ir.SSANotBool:
+					values[op.Result.ID] = "!(" + args[0] + ")"
+					continue
 				case ir.SSAPrintI64Line:
 					prints = true
 					callee = "tu_print_i64_line"

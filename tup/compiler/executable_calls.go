@@ -84,6 +84,13 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		ins.Result = b.value(target.Result, op.Origin)
 	}
 	b.Instructions = append(b.Instructions, ins)
+	if op.InvertsEquality() {
+		// ensureTruth accepts only the Bool identity. Invert once at the
+		// producer so every use of a saved comparison sees the same value.
+		result := b.value(l.program.Bool, op.Origin)
+		b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSANotBool, Args: []ir.SSAValueID{ins.Result.ID}, Result: result, Origin: op.Origin})
+		return result.ID, nil
+	}
 	return ins.Result.ID, nil
 }
 

@@ -633,6 +633,9 @@ language decision; resolve it explicitly before relying on it for lowering.
       I64 `sizeof`, nested integer switches, and fallback cases. See
       `TestMaxDigitsSSA`, `TestMaxDigitsNative`, `TestCheckedIntegerSwitchCall`.
       This computes capacity, not a formatted string.
+- [x] Count iterations of repeated `Int` division with `n != 0` and a
+      projected counter (`TestIntInequalityDigits`). Zero takes no iterations;
+      `format_int` handles zero before its loop. No bytes are produced here.
 - [ ] Extend switch specialization beyond exact `Int` arguments. Test explicit
       literal adaptation and omitted defaults separately from other layouts.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.

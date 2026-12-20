@@ -28,6 +28,7 @@ const (
 	SSALtI64
 	SSAGtI64
 	SSAEqI64
+	SSANotBool
 )
 
 // These are unchecked storage operations, not source-level function names.
@@ -309,6 +310,11 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 				}
 				result = p.Bool
 			}
+		case SSANotBool:
+			if p.Bool == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 1 || seen[op.Args[0]] != p.Bool {
+				return fmt.Errorf("instruction %d: invalid Bool negation", i)
+			}
+			result = p.Bool
 		case SSACall:
 			target, ok := funcs[op.Callee]
 			if !ok || op.Callee == p.Entry || op.Integer != 0 || !ssaArgsMatch(seen, op.Args, target.Blocks[0].Parameters) || (f.Effect == EffectPure && target.Effect == Effectful) {

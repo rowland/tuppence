@@ -444,7 +444,9 @@ func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast
 		return nil
 	}
 	p.prepareCallLiterals(call)
-	return &BodyOperation{Origin: at, Call: call.ID, Uses: uses}
+	op := &BodyOperation{Origin: at, Call: call.ID, Uses: uses}
+	op.recordComparison(cmp)
+	return op
 }
 
 // A comparison or result sees only the prefix, never its sibling. Clip
@@ -603,8 +605,11 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 		return false
 	}
 	// The comparison is not the function result. Each arm independently is.
+	if !p.resolveBodyCall(operation) {
+		return false
+	}
 	b := c.path(*operation)
-	if !p.validBodySuffix(fn, &b, c.Origin, len(c.Prefix)) || !p.resolveBodyCall(operation) {
+	if !p.validBodySuffix(fn, &b, c.Origin, len(c.Prefix)) {
 		return false
 	}
 	c.Truth, ok = p.comparisonTruth(scope, *operation, nil)
@@ -615,7 +620,7 @@ func (p IndexedProgram) resolveCondition(fn Function, c *CheckedConditional, ope
 // The body validator independently rechecks that plan against lexical lookup.
 func (p IndexedProgram) comparisonTruth(scope ScopeID, op BodyOperation, body *CheckedBody) (TruthPlan, bool) {
 	call, ok := p.findCall(op.Call)
-	if !ok || len(op.Uses) != 2 || len(call.Arguments) != 2 || len(op.Plan.Arguments) != 2 ||
+	if !ok || op.InvertsEquality() && call.Name != "eq?" || len(op.Uses) != 2 || len(call.Arguments) != 2 || len(op.Plan.Arguments) != 2 ||
 		op.Uses[0].Name == "" && (op.Name == "" || op.Uses[1].Name == "") || op.Origin.Start != op.Uses[0].Origin.Start || op.Origin.End != op.Uses[1].Origin.End ||
 		op.Uses[0].Origin.End >= op.Uses[1].Origin.Start || call.Callee != 0 ||
 		(call.Name != "lt?" && call.Name != "gt?" && call.Name != "eq?") || call.Qualifier != "" || len(call.SelectorTypes) != 0 ||

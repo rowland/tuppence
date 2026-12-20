@@ -12,6 +12,34 @@ true? = fn(b: Bool) Bool { b }
 lt? = fn(a: Int, b: Int) Bool { internal.lt?(a.0, b.0) }
 `
 
+func TestInequalityEvidence(t *testing.T) {
+	const src = conditionalTypes + `eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+choose = fn(n: Int) Int { if n != 0 || n < 1 { 1 } else { 2 } }
+saved = fn(n: Int) Int { different = n != 0; if different {1} else {2} }`
+	p := buildParsedSignatureTestProgram(t, src)
+	if !p.Valid() || len(p.Diagnostics) != 0 || strings.Count(p.Dump(), " invert=true") != 2 {
+		t.Fatal(p.Dump())
+	}
+	c := p.Functions[3].Conditional
+	b := p.Functions[4].StraightLine
+	if c == nil || c.Right == nil || b == nil || len(b.Operations) != 2 || b.Operations[1].Choice == nil ||
+		!c.Condition.InvertsEquality() || !b.Operations[0].InvertsEquality() || c.Right.InvertsEquality() ||
+		c.Condition.Plan.Function != p.Functions[2].ID || b.Operations[0].Plan.Function != p.Functions[2].ID {
+		t.Fatal(p.Dump())
+	}
+	for name, op := range map[string]*BodyOperation{
+		"wrong call": &c.Condition, "ordering": c.Right, "literal": &c.True,
+		"choice": &b.Operations[1], "arm": &b.Operations[1].Choice.False,
+	} {
+		before := op.inverted
+		op.inverted = c.Right.Call
+		if p.Valid() {
+			t.Errorf("accepted invalid inversion on %s", name)
+		}
+		op.inverted = before
+	}
+}
+
 func TestCheckedConditional(t *testing.T) {
 	const src = conditionalTypes + `choose = fn(n: Int) Int { if n < 0 { 1 } else { 2 } }`
 	p := buildParsedSignatureTestProgram(t, src)

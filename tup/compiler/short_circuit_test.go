@@ -7,6 +7,45 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
+func TestInequalitySSA(t *testing.T) {
+	t.Parallel()
+	fixture := func(op string) (ir.IndexedProgram, *Graph) {
+		return executableFixture(t, map[string]string{"app.tup": `choose = fn(a: Int, b: Int) Int {if a ` + op + ` b {1}else{0}}
+main = fx() {debug(choose(1,2))}`})
+	}
+	p, g := fixture("!=")
+	prog, err := LowerExecutable(p, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range prog.Functions {
+		fn, _ := p.Functions.Find(f.ID)
+		c := fn.Conditional
+		if c == nil {
+			continue
+		}
+		b := f.Blocks[0]
+		ops := b.Instructions
+		if len(ops) != 3 || ops[0].Callee != c.Condition.Plan.Function || ops[1].Op != ir.SSANotBool ||
+			!slices.Equal(ops[1].Args, []ir.SSAValueID{ops[0].Result.ID}) || ops[2].Callee != c.Truth.Predicate ||
+			!slices.Equal(ops[2].Args, []ir.SSAValueID{ops[1].Result.ID}) || b.Branch.Condition != ops[2].Result.ID {
+			t.Fatal(ops)
+		}
+		// Same lexical call, span and plan, but different source polarity.
+		other, _ := fixture("==")
+		ordinary, _ := other.Functions.Find(f.ID)
+		c.Condition = ordinary.Conditional.Condition
+		if !p.Valid() {
+			t.Fatal("expected structurally valid equality")
+		}
+		if got, err := LowerExecutable(p, g); err == nil || len(got.Functions) != 0 {
+			t.Fatal("accepted stale equality")
+		}
+		return
+	}
+	t.Fatal("missing conditional")
+}
+
 func TestParameterComparisonSSA(t *testing.T) {
 	t.Parallel()
 	const src = `choose = fn(a: Int, b: Int) Int {if b<a||a==a{return a};b}

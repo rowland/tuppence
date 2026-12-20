@@ -87,6 +87,32 @@ func predicateSSA() SSAProgram {
 	return SSAProgram{Entry: 7, I64: 42, Bool: 43, Functions: []SSAFunction{{7, Effectful, 0, []SSABlock{b}, at}, {8, EffectPure, 43, []SSABlock{helper}, at}}}
 }
 
+func TestSSANotBool(t *testing.T) {
+	p := predicateSSA()
+	b := &p.Functions[0].Blocks[0]
+	op := &b.Instructions[2]
+	op.Op, op.Callee = SSANotBool, 0
+	if err := VerifySSA(p); err != nil {
+		t.Fatal(err)
+	}
+	good := *op
+	for _, edit := range []func(*SSAInstruction){
+		func(i *SSAInstruction) { i.Integer = 1 },
+		func(i *SSAInstruction) { i.Callee = 8 },
+		func(i *SSAInstruction) { i.Args = nil },
+		func(i *SSAInstruction) { i.Args = []SSAValueID{2, 2} },
+		func(i *SSAInstruction) { i.Args = []SSAValueID{1} },
+		func(i *SSAInstruction) { i.Args = []SSAValueID{3} },
+		func(i *SSAInstruction) { i.Result.Type = p.I64 },
+	} {
+		*op = good
+		edit(op)
+		if VerifySSA(p) == nil {
+			t.Fatalf("accepted invalid inversion: %+v", op)
+		}
+	}
+}
+
 func TestSSALtI64Signature(t *testing.T) {
 	want := IntrinsicSignature{Name: "lt?", Inputs: [3]StorageKind{StorageI64, StorageI64}, Result: StorageBOOL}
 	if got := LtI64Signature(); got != want || got.ArithmeticOpcode() != 0 {

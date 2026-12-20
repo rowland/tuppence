@@ -102,6 +102,9 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 	var roots []int
 	for i := start; i < len(b.Operations); i++ {
 		op := b.Operations[i]
+		if op.InvertsEquality() && op.inverted != op.Call {
+			return false
+		}
 		for j := len(op.Uses) - 1; j >= 0; j-- {
 			u := op.Uses[j]
 			if u.Name == "" && u.Definition != 0 {
@@ -198,6 +201,13 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 					return false
 				}
 			} else if use.Name != "" || !validBodyInteger(arg, use.Origin) || !b.validFoldReads(arg, i) {
+				return false
+			}
+		}
+		// An inversion is evidence about an infix equality, never a general
+		// call modifier. Check even definitions with no choice consumer.
+		if op.InvertsEquality() {
+			if _, valid := p.comparisonTruth(b.Scope, op, b); !valid {
 				return false
 			}
 		}

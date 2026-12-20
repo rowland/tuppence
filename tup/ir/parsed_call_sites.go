@@ -364,8 +364,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				op := &pending.Operations[len(pending.Operations)-1]
 				op.Result = computed[write.name].computed
 				_, rhs := immutableBinding(block.Statements[index])
-				if _, comparison := rhs.(*ast.RelationalComparison); comparison && p.resolveBodyCall(op) {
-					computed[write.name] = localTemplate{owner: irFn.ID, computed: op.Result}
+				if cmp, comparison := rhs.(*ast.RelationalComparison); comparison {
+					op.recordComparison(cmp)
+					if p.resolveBodyCall(op) {
+						computed[write.name] = localTemplate{owner: irFn.ID, computed: op.Result}
+					}
 				}
 			}
 		} else {

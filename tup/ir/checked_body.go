@@ -36,11 +36,15 @@ type BodyOperation struct {
 	Integer    *CallArgument
 	Choice     *CheckedChoice
 	Call       ExprID
+	inverted   ExprID // != only: the lexical equality call whose Bool result is inverted
 	Uses       []BodyUse
 	Plan       ResolvedCallPlan
 	Result     TypeID
 	Effect     EffectKind
 }
+
+// InvertsEquality belongs to the written comparison, not its selected function.
+func (op BodyOperation) InvertsEquality() bool { return op.inverted != 0 }
 
 // Neither link is set for an inline integer.
 type BodyUse struct {
@@ -512,6 +516,9 @@ func dumpBodyOperations(out *strings.Builder, ops []BodyOperation) {
 
 func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	fmt.Fprintf(out, " at=%v", op.Origin)
+	if op.InvertsEquality() {
+		out.WriteString(" invert=true")
+	}
 	if op.Sizeof != 0 {
 		fmt.Fprintf(out, " sizeof=%d use=%q@%v result=%d effect=%d\n", op.Sizeof, op.Uses[0].Name, op.Uses[0].Origin, op.Result, op.Effect)
 		return

@@ -27,6 +27,14 @@ can read preceding immutable computed `Int` bindings; shadowing does not
 change the header. The body cannot replace an immutable local. See
 `TestCheckedLoopLocalDeniedWrites` for rejected updates and RHS diagnostics.
 
+For `n != 0`, the checker selects the lexical `eq?` and marks the result
+for negation. The executable subset requires an identity truth predicate
+for `Bool`. `TestIntInequalityProvider` changes the local equality function
+to distinguish this from a built-in integer comparison. `TestIntInequalityDigits`
+counts division steps, including for the minimum signed integer, without
+negating the input. The same comparison works in guards, choices and saved
+bindings (`TestIntInequality`).
+
 This subset does not execute mutable or untyped step locals, explicit transfers,
 generic loop helpers or mixed array/integer state. In particular the two
 loops in `format_int` remain checked library code, not a native formatter.
