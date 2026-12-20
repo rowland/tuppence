@@ -178,9 +178,8 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	if expr, _, ok := statementFreeBodyExpression(declaration); ok {
 		if call, ok := expr.(*ast.FunctionCall); ok {
 			qualifier, name, recognized := parsedCallExpressionHead(call.Function)
-			owner, _ := p.findScope(declScope)
-			bindings, _, _ := p.lexicalNameBindings(owner, "internal")
-			if recognized && qualifier == "internal" && bindings == 0 && namedParameterIndex(irFn.Parameters, "internal") < 0 {
+			_, captured := prefixes[declaration].bindings["internal"]
+			if recognized && qualifier == "internal" && !captured && p.intrinsicNamespaceVisible(declScope, irFn.ID) {
 				origin := parsedFunctionOriginNode(call, p.SourceFiles)
 				if !origin.Valid() {
 					origin = ownerOrigin
@@ -561,6 +560,24 @@ func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite,
 		return CallArgument{}, true
 	})
 	return shadow
+}
+
+// The compiler namespace is available only after lexical lookup is exhausted.
+func (p IndexedProgram) intrinsicNamespaceVisible(scope ScopeID, fn FunctionID) bool {
+	if p.parameterShadowsHead(scope, fn, "internal") {
+		return false
+	}
+	current, ok := p.findScope(scope)
+	for steps := 0; ok && steps < len(p.Scopes); steps++ {
+		if count, _, _ := p.lexicalNameBindings(current, "internal"); count != 0 {
+			return false
+		}
+		if current.Initial {
+			return true
+		}
+		current, ok = p.findScope(current.Parent)
+	}
+	return false
 }
 
 func (p IndexedProgram) parameterShadowsHead(scope ScopeID, enclosing FunctionID, name string) bool {

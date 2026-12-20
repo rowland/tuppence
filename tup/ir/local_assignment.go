@@ -37,6 +37,16 @@ func (l localBindings) maskBreakout(stmt ast.Statement) {
 	if bind == nil {
 		return
 	}
+	// Named breakouts are opaque values, but their destination names still
+	// shadow outer bindings when an incomplete prefix is passed to a child.
+	if named, ok := bind.Left.(*ast.LabeledAssignmentLHS); ok && named != nil {
+		for _, field := range named.Renames {
+			if r, ok := field.(*ast.RenameIdentifier); ok && r != nil && r.Identifier != nil && r.Identifier.Name != "_" {
+				l[r.Identifier.Name] = localBinding{}
+			}
+		}
+		return
+	}
 	lhs, _ := bind.Left.(*ast.OrdinalAssignmentLHS)
 	if lhs != nil && (len(lhs.Identifiers) != 1 || lhs.RestOperator != nil) {
 		for _, id := range lhs.Identifiers {

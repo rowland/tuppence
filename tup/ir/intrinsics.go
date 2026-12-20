@@ -17,8 +17,7 @@ type IntrinsicSignature struct {
 }
 
 // IntrinsicCall is a direct function body. Operands are zero-based formal
-// indices; each projects ordinal field zero. The owner's result supplies the
-// nominal wrapper (or fallible wrapper) for the storage result.
+// indices. Append takes whole parameters; storage operations project .0.
 type IntrinsicCall struct {
 	Owner     FunctionID
 	Signature IntrinsicSignature
@@ -30,13 +29,19 @@ var signatures = coreIntrinsics()
 
 const printI64LineName = "print_i64_line"
 
+// IsAppend identifies the whole-value operation. The owner supplies the
+// concrete array and element types, not scalar storage descriptors.
+func (s IntrinsicSignature) IsAppend() bool {
+	return s == (IntrinsicSignature{Name: "append"})
+}
+
 // IsPrintI64Line identifies the effect-only signature. Unlike scalar
 // operations it has no storage result or output pointer.
 func (s IntrinsicSignature) IsPrintI64Line() bool {
 	return s == (IntrinsicSignature{Name: printI64LineName, Inputs: [3]StorageKind{StorageI64}})
 }
 
-// IntrinsicSignatures returns the value-producing inventory in stable order.
+// IntrinsicSignatures returns the value-producing storage inventory in stable order.
 func IntrinsicSignatures() []IntrinsicSignature { return slices.Clone(signatures) }
 
 func coreIntrinsics() []IntrinsicSignature {
@@ -189,6 +194,21 @@ func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 	if !ok || fn.BodyCall.Valid() || fn.BodyReference.Valid() || fn.BodyTuple != nil || !call.Origin.Valid() || !fn.Origin.Primary.contains(call.Origin.Primary) {
 		return false
 	}
+	if call.Signature.IsAppend() {
+		if fn.Effect != EffectPure || fn.Generic || fn.ResultPending || len(fn.Parameters) != 2 || call.Operands != [3]int{0, 1} {
+			return false
+		}
+		for _, param := range fn.Parameters {
+			if param.Rest || param.Default != 0 || param.Name == "" {
+				return false
+			}
+		}
+		// Signature arrays may have different IDs even for identical []T.
+		xs, ok := p.Types.Find(fn.Parameters[0].Type)
+		result, found := p.Types.Find(fn.Result)
+		return ok && found && xs.Kind == TypeArray && !xs.FixedLength && result.Kind == TypeArray && !result.FixedLength &&
+			xs.Element == fn.Parameters[1].Type && result.Element == xs.Element && p.concreteProjectionType(xs.Element, make(map[TypeID]bool))
+	}
 	if call.Signature.IsPrintI64Line() {
 		result, found := p.Types.Find(fn.Result)
 		return found && result.Kind == TypeTuple && len(result.Elements) == 0 && !result.IsError && result.DefaultConstructor.Valid() &&
@@ -231,6 +251,26 @@ func (p *IndexedProgram) lowerIntrinsic(fn Function, node *ast.FunctionCall, nam
 	}
 	call := IntrinsicCall{Owner: fn.ID, Origin: origin}
 	sig := IntrinsicSignature{Name: name}
+	if sig.IsAppend() {
+		if node.ParameterTypes != nil || len(args.Args.Args) != 2 {
+			fail("expected two whole parameters and no selectors")
+			return
+		}
+		for i, arg := range args.Args.Args {
+			if arg == nil || arg.Spread || namedParameterIndex(fn.Parameters, parsedBareName(arg.Expr)) != i {
+				fail("expected whole parameters in declaration order")
+				return
+			}
+			call.Operands[i] = i
+		}
+		call.Signature = sig
+		if !p.validIntrinsic(call) {
+			fail("expected fn([]T, T) []T")
+			return
+		}
+		p.Intrinsics = append(p.Intrinsics, call)
+		return
+	}
 	sig.Result, sig.Checked = p.intrinsicResult(fn)
 	for i, arg := range args.Args.Args {
 		if arg == nil || arg.Spread {
