@@ -148,7 +148,8 @@ type shiftSyntax struct {
 func loopArraySyntax(expr ast.Expression) (shiftSyntax, bool) {
 	switch n := expr.(type) {
 	case *ast.MulDivExpression:
-		return shiftSyntax{name: shiftName(n.Operator), left: n.Left, right: n.Right}, n.Operator == ast.OpShiftLeft
+		name := shiftName(n.Operator)
+		return shiftSyntax{name: name, left: n.Left, right: n.Right}, name != ""
 	case *ast.FunctionCall:
 		q, name, ok := parsedCallExpressionHead(n.Function)
 		if !ok || n.ParameterTypes != nil || n.FunctionBlock != nil || n.Arguments == nil {
@@ -237,7 +238,7 @@ func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedR
 	}
 	a, ok := p.findType(typ)
 	if !ok || a.Element != payload || s.Input != typ || !p.sameArrayShape(s.Result, typ) || s.Element != payload || s.Source != (ArrayOperand{}) ||
-		s.Owner != frame.ID || s.Scope != scope || !s.written && s.Operator != "shl" || !s.validSpans(r.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 {
+		s.Owner != frame.ID || s.Scope != scope || !s.validSpans(r.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 {
 		return false
 	}
 	left, right := op.Uses[0], op.Uses[1]
