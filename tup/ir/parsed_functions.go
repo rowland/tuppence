@@ -912,7 +912,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		// Existing members can acquire selectors even if a later check rejects the batch.
 		staged.Functions = slices.Clone(staged.Functions)
 	}
-	diagnostics = append(diagnostics, validateAndAssignPendingOverloadSelectors(staged.Functions[:existing], signatureReader, pending, files)...)
+	diagnostics = append(diagnostics, validateAndAssignPendingOverloadSelectors(staged.Functions[:existing], signatureReader, pending, files, stagedTypes)...)
 	if len(diagnostics) != 0 {
 		return false, diagnostics
 	}

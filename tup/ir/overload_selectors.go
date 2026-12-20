@@ -52,14 +52,15 @@ func userWrittenOverloadSelectorCount(lhs *ast.FunctionDeclarationLHS) int {
 	return len(concreteOverloadSelectorAST(lhs))
 }
 
-func firstSelectorIndexDifference(left, right overloadFamilyMember) int {
+func firstSelectorIndexDifference(left, right overloadFamilyMember, arrays map[TypeID]TypeID) int {
 	a, b := left.canonical, right.canonical
 	limit := len(a)
 	if len(b) < limit {
 		limit = len(b)
 	}
 	for i := 0; i < limit; i++ {
-		if a[i] != b[i] || (left.rest == i+1) != (right.rest == i+1) {
+		same := a[i] == b[i] || (arrays[a[i]].Valid() && arrays[a[i]] == arrays[b[i]])
+		if !same || (left.rest == i+1) != (right.rest == i+1) {
 			return i
 		}
 	}
@@ -69,14 +70,14 @@ func firstSelectorIndexDifference(left, right overloadFamilyMember) int {
 	return limit
 }
 
-func requiredOverloadSelectorPrefix(group []overloadFamilyMember, index int) int {
+func requiredOverloadSelectorPrefix(group []overloadFamilyMember, index int, arrays map[TypeID]TypeID) int {
 	canonical := group[index].canonical
 	required := 0
 	for j, other := range group {
 		if j == index {
 			continue
 		}
-		diff := firstSelectorIndexDifference(group[index], other)
+		diff := firstSelectorIndexDifference(group[index], other, arrays)
 		if diff < 0 {
 			return len(canonical) + 1
 		}
@@ -133,7 +134,7 @@ type selectorPrefix struct {
 	scopes map[ScopeID]bool
 }
 
-func validateAndAssignPendingOverloadSelectors(existing FunctionTable, reader IndexedProgram, pending []pendingFunction, files SourceFileTable) []Diagnostic {
+func validateAndAssignPendingOverloadSelectors(existing FunctionTable, reader IndexedProgram, pending []pendingFunction, files SourceFileTable, staged TypeTable) []Diagnostic {
 	var diagnostics []Diagnostic
 	pendingDecls := make(map[DeclID]bool, len(pending))
 	for i := range pending {
@@ -199,14 +200,27 @@ func validateAndAssignPendingOverloadSelectors(existing FunctionTable, reader In
 			existing[member.functionIdx].OverloadSelectors = selectors
 		}
 	}
+	// Separate signature occurrences of []T can carry different IDs. Compare
+	// their element identities for prefix uniqueness, not for publication.
+	var arrays map[TypeID]TypeID
 	for _, group := range groups {
+		if len(group) > 1 && arrays == nil {
+			arrays = make(map[TypeID]TypeID)
+			for _, table := range []TypeTable{reader.Types, staged} {
+				for _, t := range table {
+					if t.Kind == TypeArray && !t.FixedLength && !t.Declaration.Valid() {
+						arrays[t.ID] = t.Element
+					}
+				}
+			}
+		}
 		for i := range group {
 			item := &group[i]
 			if len(group) == 1 {
 				assignSelectors(item, slices.Clone(item.canonical))
 				continue
 			}
-			required := requiredOverloadSelectorPrefix(group, i)
+			required := requiredOverloadSelectorPrefix(group, i, arrays)
 			if required > len(item.canonical) {
 				diagnostics = append(diagnostics, Diagnostic{
 					Severity: SeverityError, Code: "DUPLICATE_OVERLOAD_SELECTORS",

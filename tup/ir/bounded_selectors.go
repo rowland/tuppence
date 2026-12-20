@@ -32,7 +32,22 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 		if isRest != (i > 0 && f.Parameters[i-1].Rest) {
 			return diagnose("BOUNDED_SELECTOR_MISMATCH", "overload selector does not match "+slot+" (fixed versus rest)")
 		}
-		if fallible, ok := selector.(*ast.FallibleType); ok && !f.Generic {
+		// Compare concrete array selectors against the signature's existing
+		// shape. Resolve only the element name; never allocate a selector type.
+		if array, ok := selector.(*ast.DynamicArrayType); ok && array != nil && !f.Generic {
+			term, found := pending.Find(expected)
+			if !found {
+				term, found = program.findType(expected)
+			}
+			inner, named := array.ElementType.(*ast.TypeReference)
+			if !named || inner == nil {
+				return diagnose("BOUNDED_SELECTOR_UNSUPPORTED", "expected a named array element selector")
+			}
+			if !found || term.Kind != TypeArray || term.FixedLength {
+				return diagnose("BOUNDED_SELECTOR_MISMATCH", "expected a dynamic array for "+slot)
+			}
+			selector, expected = inner, term.Element
+		} else if fallible, ok := selector.(*ast.FallibleType); ok && !f.Generic {
 			term, found := pending.Find(expected)
 			if !found {
 				term, found = program.findType(expected)
