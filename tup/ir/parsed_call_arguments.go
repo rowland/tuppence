@@ -254,7 +254,9 @@ func (p IndexedProgram) parsedCallArgumentFromFunctionCall(scope ScopeID, origin
 	}
 	if len(result.Functions) == 1 {
 		fn, found := p.findFunction(result.Functions[0])
-		if !found {
+		// Checked nested results were handled above. This fallback has no
+		// substitution: never export a callee's binder into its caller.
+		if !found || fn.Generic && !p.validTypeForGenericOwner(fn.Result, 0, make(map[TypeID]bool), false) {
 			return CallArgument{}, false
 		}
 		return CallArgument{Type: fn.Result}, true
