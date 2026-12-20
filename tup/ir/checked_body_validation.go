@@ -1,6 +1,9 @@
 package ir
 
-import "reflect"
+import (
+	"reflect"
+	"slices"
+)
 
 // StringForward reports whether an ordinary concrete body returns a call
 // producing its lexical String. The callee's own body is checked separately
@@ -47,7 +50,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 			return false
 		}
 	}
-	return b.effectError(fn.Effect) == nil && b.unusedError() == nil
+	return slices.Equal(b.stringOperands, p.stringOperands(b)) && b.effectError(fn.Effect) == nil && b.unusedError() == nil
 }
 
 func (p IndexedProgram) validBodyCall(op BodyOperation) bool {

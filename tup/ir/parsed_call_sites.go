@@ -705,7 +705,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			// can return a constructor's type without its checked call edge.
 			if nestedBodyCall(expr) && site.templates != nil {
 				linked, ok := p.nestedCallArgument(scope, expr, true)
-				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.nestedReceiver(scope, linked.Type)) {
+				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.typedReceiver(scope, linked.Type)) {
 					return CallArgument{}, false
 				}
 				if ok {

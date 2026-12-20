@@ -2,6 +2,22 @@ package main
 
 import "testing"
 
+func TestConcatBytesTypedReceiver(t *testing.T) {
+	checkEmbedded(t, flipSource+stringLoopReader+`join = fn(a: String, b: String) String { a.add(b) }
+main = fx() _ {
+ a = flip(2)
+ b = flip(4)
+ c = a.add(b)
+ debug(read(add(a,b), 0))
+ debug((a+b).read(1))
+ debug(a.add(b).read(2))
+ debug(c.read(3))
+ debug(join(a,b).read(4))
+ debug(a.add(a).read(3))
+ debug(c.read(6))
+}`, "0\n65\n169\n195\n0\n65\n-1\n")
+}
+
 func TestConcatBytesOperatorNative(t *testing.T) {
 	checkEmbedded(t, stringLoopReader+`main = fx() _ {
     debug(read("-" + "123", 0))

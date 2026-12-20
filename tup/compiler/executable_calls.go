@@ -120,6 +120,9 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	}
 	if !target.Generic && !b.integerParameters(target) {
 		bytes := l.indexedParameterType(target)
+		if !bytes.Valid() && l.p.StringForward(target.ID) {
+			bytes = target.Result
+		}
 		if l.p.IntrinsicStorage(bytes) != ir.StorageBytes || !b.fixedParameters(target, bytes) {
 			return fail("expected fixed integer or indexed byte string parameters")
 		}

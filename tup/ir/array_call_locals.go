@@ -75,7 +75,7 @@ func (p *IndexedProgram) installLocal(w localWrite, body *ast.BlockBody, index i
 	// Share the initializer probe with scalar discovery. A known scalar
 	// result remains useful for diagnostics even in an incomplete body.
 	result, ok := p.nestedCallArgument(scope, node, computed != nil)
-	if computed != nil && ok && result.FromCall.Valid() && p.checkedScalar(result.Type) {
+	if computed != nil && ok && result.FromCall.Valid() && p.checkedNestedResult(scope, result.Type) {
 		computed[name] = localTemplate{owner: fn.ID, computed: result.Type, producer: result.FromCall, producerSpan: at.Primary}
 	}
 	typ, found := p.Types.Find(result.Type)

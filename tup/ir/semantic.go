@@ -744,7 +744,7 @@ func (p IndexedProgram) Valid() bool {
 			if fn.loop != nil && (call.Receiver != "" || fn.Generic && call.CallReceiver) {
 				pendingReceivers[call.ID] = fn.ID
 			}
-			if call.CallReceiver && !p.nestedReceiver(scope, call.Arguments[0].Type) {
+			if call.CallReceiver && !p.typedReceiver(scope, call.Arguments[0].Type) {
 				return false
 			}
 			if call.Receiver != "" {

@@ -415,18 +415,10 @@ func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
 	return types[0]
 }
 
-// Nested scalar results still need the narrower Int receiver identity.
-// Only call-result receivers also admit the lexical String type.
-func (p IndexedProgram) nestedReceiver(scope ScopeID, id TypeID) bool {
-	if p.checkedScalar(id) {
-		return p.typedReceiver(scope, id)
-	}
-	return p.checkedNestedResult(scope, id)
-}
-
+// Named and nested receivers require the same lexical type identity.
 func (p IndexedProgram) typedReceiver(scope ScopeID, id TypeID) bool {
 	if !p.checkedScalar(id) {
-		return false
+		return p.checkedString(scope, id)
 	}
 	if integer, ok := p.ResolveTypeName(scope, "Int"); ok && id == integer {
 		return true

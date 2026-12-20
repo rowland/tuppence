@@ -22,6 +22,15 @@ type CheckedBody struct {
 	Operations        []BodyOperation
 	Result            int
 	BareReturn        bool // terminal entry return without a result operation
+	stringOperands    []stringOperand
+}
+
+// Typed call arguments retain a type, not which binding supplied it.
+// Keep the original straight-line reads independent of executable Uses.
+type stringOperand struct {
+	call ExprID
+	slot int // source order, before formal argument mapping
+	use  BodyUse
 }
 
 func (b *CheckedBody) allowsBareReturn(fn Function) bool {
@@ -484,8 +493,28 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 			p.Diagnostics = append(p.Diagnostics, *d)
 			continue
 		}
+		b.stringOperands = p.stringOperands(b)
 		fn.StraightLine = b
 	}
+}
+
+// Only published straight-line bodies have stable slots; loop regions
+// resolve their parameters against a changing frame.
+func (p IndexedProgram) stringOperands(b *CheckedBody) []stringOperand {
+	var reads []stringOperand
+	for i := range b.Operations {
+		op := &b.Operations[i]
+		for j := range op.Plan.Arguments {
+			if j >= len(op.Uses) || op.Uses[j].Name == "" {
+				continue
+			}
+			id := op.Plan.Arguments[j].Source.Type
+			if id.Valid() && p.IntrinsicStorage(id) == StorageBytes && p.checkedString(b.Scope, id) {
+				reads = append(reads, stringOperand{op.Call, j, op.Uses[j]})
+			}
+		}
+	}
+	return reads
 }
 
 // Keep plan evidence independent of mutable CallTable payloads.
