@@ -6,6 +6,37 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
+func TestArrayShiftPastInapplicableFunction(t *testing.T) {
+	const body = `take = fn(xs: []Byte) Int { 1 }
+get = fn(b: Byte) Int {
+ shl = fn(x: Byte) Byte { x }
+ take(array(Byte, 1) << b)
+}`
+	for _, decl := range []string{"", "shl = 1\n", "shl = import(\"other\")\n"} {
+		t.Run(decl, func(t *testing.T) {
+			target := fixture(t, map[string]string{"app.tup": decl + body, "other.tup": "thing: 1"})
+			target.PrologPaths = []string{DefaultProlog}
+			target.PrologExclusions = target.PrologPaths
+			g, err := Load(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := g.Check()
+			if err != nil || !p.Valid() {
+				t.Fatal(err, d.Formatted)
+			}
+			calls := primaryCalls(p)
+			if decl == "" {
+				if len(d.Diagnostics) != 0 || len(calls) != 1 || !calls[0].Arguments[0].Array.Init.Shift.Callee.Valid() {
+					t.Fatal("expected core shift", d.Formatted)
+				}
+			} else if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_SHIFT_MISMATCH" || len(calls) != 0 {
+				t.Fatalf("expected blocked shift, got %v and %d calls", d.Formatted, len(calls))
+			}
+		})
+	}
+}
+
 func TestArrayShiftOverload(t *testing.T) {
 	const pre = `Byte = type(internal.U8)
 Other = type(internal.U8)

@@ -161,9 +161,22 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 	candidates := p.FindCallCandidatesWithResolution(call)
 	ids := candidates.Functions
 	if len(ids) == 0 {
-		// Built-in shifts grow dynamic arrays by one exact element.
+		// An inapplicable inner overload can precede a nonfunction that
+		// hides the prolog. Empty candidates alone don't permit fallback.
 		if (call.Name == "shl" || call.Name == "shr") && !array.FixedLength && array.Element == call.Arguments[1].Type {
-			return 0, array.ID, false
+			scope, ok := p.findScope(call.Scope)
+			for steps := 0; ok && steps < len(p.Scopes); steps++ {
+				if p.nonCallableShadow(scope, call.Name) {
+					return 0, 0, true
+				}
+				if fn, found := p.bodyScopeFunction(scope); found && namedParameterIndex(fn.Parameters, call.Name) >= 0 {
+					return 0, 0, true
+				}
+				if !scope.Parent.Valid() {
+					return 0, array.ID, false
+				}
+				scope, ok = p.findScope(scope.Parent)
+			}
 		}
 		return 0, 0, true
 	}

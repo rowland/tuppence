@@ -322,6 +322,9 @@ func (p IndexedProgram) aliasRoutes(routes []functionRoute, s Scope, name string
 func (p IndexedProgram) nonCallableShadow(s Scope, name string) bool {
 	count, _, alias := p.lexicalNameBindings(s, name)
 	for _, entry := range p.namedEntries(s, name) {
+		if entry.Name != name { // Unindexed snapshots return all scope entries.
+			continue
+		}
 		if d, ok := p.findDeclaration(entry.Declaration); ok && d.Kind == DeclFunction {
 			count--
 		}
