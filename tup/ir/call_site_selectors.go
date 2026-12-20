@@ -125,6 +125,16 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 			return false
 		}
 	}
+	// Only a deferred selector can carry its owner's open terms. Preserve
+	// the resolution diagnostic that would otherwise require a stored row.
+	if !call.DeferredOwner.Valid() && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+		failures, _ := p.unresolvedCallDiagnostics(call, CallCandidateResult{}, false)
+		if len(failures) == 0 {
+			failures = append(failures, unsupportedCallArguments(call.Origin, callLabel(call), len(call.SelectorTypes) != 0))
+		}
+		p.Diagnostics = append(p.Diagnostics, failures...)
+		return false
+	}
 	p.appendCall(call)
 	return true
 }
@@ -245,6 +255,12 @@ func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads m
 		// Revisit brackets in a generic body only when a unique caller has
 		// supplied concrete bindings. Never rewrite the shared body.
 		if len(result.Functions) == 1 && len(result.GenericBindings) == 1 && !result.GenericBindings[0].Deferred {
+			if fn, ok := p.findFunction(result.Functions[0]); ok && fn.arrayRelay != nil {
+				if input, known := p.genericArrayResult(call, fn, result); known && p.relayMismatch(fn.ID, input) {
+					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the array argument in the specialized body"))
+					delete(selected, call.ID)
+				}
+			}
 			for _, site := range deferred[result.Functions[0]] {
 				if _, diag := p.ResolveBracketCall(site, result.GenericBindings[0].GenericCallBindings); diag != nil {
 					p.Diagnostics = append(p.Diagnostics, *diag)

@@ -216,7 +216,7 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	}
 	var mismatch bool
 	s.Callee, s.Result, mismatch = r.p.shiftResult(*r.fn, s, at)
-	if mismatch {
+	if mismatch || r.p.relayMismatch(s.Callee, s.Input) {
 		replay.shiftMismatch[expr] = true
 		return CheckedRegion{}, false
 	}

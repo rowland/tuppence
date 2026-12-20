@@ -306,6 +306,10 @@ func (p IndexedProgram) Dump() string {
 			}
 		}
 		out.WriteByte('\n')
+		if r := function.arrayRelay; r != nil && r.shift != nil {
+			s := r.shift
+			fmt.Fprintf(&out, "    array_relay name=%s scope=%d site=%v written=%t receiver=%t left=%s@%v right=%s@%v binder=%d\n", s.Operator, s.Scope, r.site, s.written, s.receiver, s.leftName, s.Left, s.Parameter, s.Right, s.Element)
+		}
 		for _, edge := range function.OpenCalls {
 			if edge.Qualifier != "" {
 				fmt.Fprintf(&out, "    constructor_owner=%s\n", edge.Qualifier)

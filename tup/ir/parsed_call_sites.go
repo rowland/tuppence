@@ -17,7 +17,8 @@ type parsedCallBody struct {
 	index                int
 	declScope, callScope ScopeID
 	declaration          *ast.FunctionDeclaration
-	integerBinder        string // private Int specialization only
+	integerBinder        string                 // private Int specialization only
+	top                  moduleTopLevelFunction // zero for nested declarations
 }
 
 // Retain the exact owner's call range even when no executable body was
@@ -54,8 +55,8 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 	}
 	definitions := make(map[FunctionID]*ast.BlockBody)
-	var collect func(ScopeID, *ast.FunctionDeclaration)
-	collect = func(scope ScopeID, decl *ast.FunctionDeclaration) {
+	var collect func(ScopeID, *ast.FunctionDeclaration, moduleTopLevelFunction)
+	collect = func(scope ScopeID, decl *ast.FunctionDeclaration, top moduleTopLevelFunction) {
 		if decl == nil || decl.Body == nil || decl.Body.Body == nil {
 			return
 		}
@@ -84,10 +85,10 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			}
 		}
 		definitions[p.Functions[index].ID] = decl.Body.Body
-		bodies = append(bodies, parsedCallBody{moduleNames, definitions, index, scope, inner, decl, ""})
+		bodies = append(bodies, parsedCallBody{moduleNames, definitions, index, scope, inner, decl, "", top})
 		for _, stmt := range decl.Body.Body.Statements {
 			if local, ok := stmt.(*ast.FunctionDeclaration); ok {
-				collect(inner, local)
+				collect(inner, local, moduleTopLevelFunction{})
 			}
 		}
 	}
@@ -99,7 +100,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 		for _, item := range syntax.TopLevelItems {
 			if top, ok := parseModuleTopLevelFunction(item); ok {
-				collect(ScopeID(module.ID), top.declaration)
+				collect(ScopeID(module.ID), top.declaration, top)
 			}
 		}
 	}
@@ -114,6 +115,12 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 	// rather than replaying assignments (and their diagnostics) for each child.
 	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
 	computedReads := make(map[ExprID]bool)
+	// Record all open edges before checking a concrete use in any body.
+	for _, body := range bodies {
+		if p.Functions[body.index].Generic {
+			p.captureArrayRelay(body)
+		}
+	}
 	// Ordinary calls can use a signature alone; a specialized call also
 	// needs the checked generic body. Install bounded providers before any
 	// ordinary consumers, including calls inside other selections.
@@ -156,6 +163,9 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			continue
 		}
 		first := len(p.Calls)
+		if p.Functions[body.index].arrayRelay != nil {
+			continue
+		}
 		if p.checkLoopBody(body) {
 			pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
 			continue
@@ -782,8 +792,14 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			// Lowering stops at the first unsupported operand. Check every
 			// argument for independent fold errors before reporting the parent.
 			before := len(p.Diagnostics)
+			openArgument := false
 			visitArgumentExpressions(node.Arguments, func(e ast.Expression) {
 				p.diagnoseFold(e, site.templates)
+				if genericBody && !openArgument {
+					if typ, ok := p.parameterTypeOfEnclosingFunction(enclosing, parsedCallArgumentValueName(e)); ok {
+						openArgument = !p.validTypeForGenericOwner(typ, 0, make(map[TypeID]bool), true)
+					}
+				}
 			})
 			if len(p.Diagnostics) > before {
 				return
@@ -809,7 +825,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			if p.diagnosedChild(origin) {
 				return
 			}
-			if !site.bracketOverload && genericBody {
+			// Projected contract operations are checked on the generic owner.
+			if !site.bracketOverload && genericBody && !openArgument {
 				return
 			}
 			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, parsedCallLabel(qualifier, name), site.bracketOverload))

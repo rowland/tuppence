@@ -122,6 +122,8 @@ func (r FieldProjectionRequirement) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
+	arrayRelay           *genericArrayRelay
+	relaySource          *arrayRelaySource
 	loop                 *CheckedLoop
 	selection            *CheckedSwitch
 	Conditional          *CheckedConditional
@@ -183,6 +185,9 @@ type TupleBody struct {
 
 // Valid reports whether the function and its requirements are locally valid.
 func (f Function) Valid() bool {
+	if (f.arrayRelay == nil) != (f.relaySource == nil) {
+		return false
+	}
 	if b := f.selection; b != nil && (b.owner != f.ID || f.Effect != EffectPure || f.Result != b.Result ||
 		f.Generic && (len(f.GenericParameters) != 1 || len(f.Requirements) == 0) || len(f.FieldRequirements)+len(f.OpenCalls) != 0 || f.Cast || f.Conditional != nil) {
 		return false
@@ -196,7 +201,10 @@ func (f Function) Valid() bool {
 		b.Result < 0 || b.Result >= len(b.Initial)) {
 		return false
 	}
-	if (f.Conditional != nil || f.selection != nil || f.loop != nil) && (!f.Result.Valid() || f.Any ||
+	if f.arrayRelay != nil && (!f.Generic || f.Effect != EffectPure || f.Cast || f.loop != nil || f.selection != nil || f.Conditional != nil || len(f.Requirements)+len(f.FieldRequirements)+len(f.OpenCalls) != 0) {
+		return false
+	}
+	if (f.Conditional != nil || f.selection != nil || f.loop != nil || f.arrayRelay != nil) && (!f.Result.Valid() || f.Any ||
 		f.GeneratedConstructor || f.Storage != 0 || f.StraightLine != nil || f.BodyReference != 0 ||
 		f.BodyCall != 0 || f.BodyConstructor != 0 || f.BodyTuple != nil || f.BodyArray != nil ||
 		f.ArrayReturn != nil || f.ArrayTail != 0 || f.ArrayTailParameter != "" || f.ReturnedArray != 0 ||

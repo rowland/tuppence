@@ -565,6 +565,9 @@ func (p IndexedProgram) Valid() bool {
 		if function.BodyArray != nil && !p.validArrayReturn(function, declaration.Scope) {
 			return false
 		}
+		if function.arrayRelay != nil && !p.validArrayRelay(function, declaration) {
+			return false
+		}
 		if len(function.openSyntax) != len(function.OpenCalls) {
 			return false
 		}

@@ -76,14 +76,21 @@ func (p IndexedProgram) arrayForwardSource(fn Function, top moduleTopLevelFuncti
 // forwarder. It does not follow chains or infer the provider's implementation.
 func (p IndexedProgram) ArrayForward(id FunctionID) (FunctionID, bool) {
 	fn, ok := p.findFunction(id)
-	if !ok || fn.ArrayReturn == nil || !fn.Valid() || fn.Generic || fn.Any || fn.Cast || fn.GeneratedConstructor ||
+	if !ok {
+		return 0, false
+	}
+	return p.concreteArrayForward(fn, fn.Result)
+}
+
+func (p IndexedProgram) concreteArrayForward(fn Function, input TypeID) (FunctionID, bool) {
+	if fn.ArrayReturn == nil || !fn.Valid() || fn.Generic || fn.Any || fn.Cast || fn.GeneratedConstructor ||
 		!p.arrayInsertionSignature(fn) || fn.StraightLine != nil || fn.DeclaredArrayUnion || fn.ArrayTail != 0 ||
 		fn.ArrayTailParameter != "" || len(fn.ArrayLocals)+len(fn.ArrayGuards)+len(fn.ArrayTransfers) != 0 {
 		return 0, false
 	}
 	ret := fn.ArrayReturn
 	src := ret.forward
-	if src == nil || src.owner != id || src.definition != fn.Origin.Primary || src.call != ret.Call || src.site != ret.Site ||
+	if src == nil || src.owner != fn.ID || src.definition != fn.Origin.Primary || src.call != ret.Call || src.site != ret.Site ||
 		src.operands != [2]string{fn.Parameters[0].Name, fn.Parameters[1].Name} {
 		return 0, false
 	}
@@ -99,29 +106,61 @@ func (p IndexedProgram) ArrayForward(id FunctionID) (FunctionID, bool) {
 	if s.leftName != src.operands[0] || s.Slot != 1 || s.Parameter != src.operands[1] || s.Callee != src.provider {
 		return 0, false
 	}
-	seen := false
-	for _, other := range p.Calls {
-		if other.ID == call.ID && !seen {
-			seen = true
-			continue
-		}
-		if other.ID == call.ID || src.definition.contains(other.Origin.Primary) {
-			return 0, false
-		}
+	if !p.onlyForwardCall(fn, call.ID) {
+		return 0, false
 	}
-	for _, intrinsic := range p.Intrinsics {
-		if intrinsic.Owner == id {
-			return 0, false
-		}
-	}
-	provider, ok := p.findFunction(s.Callee)
-	if !seen || !ok || !p.arrayInsertionSignature(provider) {
+	return p.forwardProvider(fn, input, fn.Parameters[1].Type, s.Callee)
+}
+
+func (p IndexedProgram) forwardProvider(fn Function, input, element TypeID, callee FunctionID) (FunctionID, bool) {
+	provider, ok := p.findFunction(callee)
+	if !ok || !provider.Valid() || !p.arrayInsertionSignature(provider) {
 		return 0, false
 	}
 	if _, ok := p.forwardDeclaration(provider); !ok {
 		return 0, false
 	}
-	return s.Callee, true
+	// First-match lookups cannot prove uniqueness on an unvalidated snapshot.
+	// Check just this specialization and both signatures in one table pass.
+	seen := map[TypeID]bool{input: false, element: false}
+	for _, f := range []*Function{&fn, &provider} {
+		seen[f.Parameters[0].Type], seen[f.Parameters[1].Type], seen[f.Result] = false, false, false
+	}
+	remaining := len(seen)
+	for i := range p.Types {
+		typ := &p.Types[i]
+		if found, needed := seen[typ.ID]; needed {
+			if found || !typ.Valid() {
+				return 0, false
+			}
+			seen[typ.ID] = true
+			remaining--
+		}
+	}
+	if remaining != 0 {
+		return 0, false
+	}
+	return callee, true
+}
+
+// A concrete forward has exactly one recorded call; an open relay has none.
+func (p IndexedProgram) onlyForwardCall(fn Function, call ExprID) bool {
+	seen := call == 0
+	for _, other := range p.Calls {
+		if other.ID == call && !seen {
+			seen = true
+			continue
+		}
+		if other.ID == call || fn.Origin.Primary.contains(other.Origin.Primary) {
+			return false
+		}
+	}
+	for _, intrinsic := range p.Intrinsics {
+		if intrinsic.Owner == fn.ID || fn.Origin.Primary.contains(intrinsic.Origin.Primary) {
+			return false
+		}
+	}
+	return seen
 }
 
 // A lowering query may be run separately from snapshot validation. Require

@@ -1,0 +1,165 @@
+package ir
+
+import "github.com/rowland/tuppence/tup/ast"
+
+// An open frame read has no concrete call, result or selected provider yet.
+// Keep the source signature identities even when two []a terms look alike.
+type genericArrayRelay struct {
+	shift            *ArrayShift
+	declaration      DeclID
+	scope            ScopeID
+	definition, site Span
+	name, binder     string
+	result           TypeID
+}
+
+// Keep the parsed call on its owner, independently of the replaceable edge.
+// Equal-width declarations can have identical IDs and outer spans.
+type arrayRelaySource struct {
+	site, left, right    Span
+	head, array, element string
+	written, receiver    bool
+}
+
+func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
+	fn := p.Functions[body.index]
+	if body.top.declaration == nil || body.top.ownerType != "" || !fn.Generic || !p.arrayInsertionSignature(fn) {
+		return false
+	}
+	node, _, _ := statementFreeBodyExpression(body.declaration)
+	expr, ok := node.(ast.Expression)
+	if !ok || nilBodyNode(expr) {
+		return false
+	}
+	n, ok := loopArraySyntax(expr)
+	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
+		return false
+	}
+	frame := CheckedBody{}
+	left, _ := frame.reference(fn, parsedBareName(n.left), parsedFunctionOriginNode(n.left, p.SourceFiles).Primary)
+	right, _ := frame.reference(fn, parsedBareName(n.right), parsedFunctionOriginNode(n.right, p.SourceFiles).Primary)
+	b := arrayBuilder{p: p, owner: fn, scope: body.callScope}
+	if left.Parameter != 1 || right.Parameter != 2 || b.shiftHeadBlocked(n.name, arrayNames{module: body.moduleNames}) || !functionDeclarationMatches(body.top) {
+		return false
+	}
+	site := parsedFunctionOriginNode(expr, p.SourceFiles).Primary
+	shift := b.frameShift(expr, n, site, left, right)
+	if shift == nil {
+		return false
+	}
+	decl, ok := p.findDeclaration(fn.Declaration)
+	_, written := expr.(*ast.FunctionCall)
+	fn.relaySource = &arrayRelaySource{
+		site: site, left: left.Origin, right: right.Origin,
+		head: n.name, array: left.Name, element: right.Name,
+		written: written, receiver: n.receiver,
+	}
+	fn.arrayRelay = &genericArrayRelay{
+		shift: shift, declaration: fn.Declaration, scope: body.declScope,
+		definition: parsedFunctionOriginNode(body.declaration, p.SourceFiles).Primary, site: site,
+		name: body.declaration.LHS.Name.Name, binder: fn.GenericParameters[0], result: fn.Result,
+	}
+	if !ok || !p.validArrayRelay(fn, decl) {
+		return false
+	}
+	// Leave unsupported heads to ordinary checking. Do not rank the visible
+	// overloads or publish a candidate until the element is concrete.
+	for pos := range p.visibleFunctions(CallExpr{Scope: body.callScope, Name: n.name}) {
+		if p.arrayInsertionSignature(p.functionAt(pos)) {
+			p.Functions[body.index] = fn
+			return true
+		}
+	}
+	return false
+}
+
+func (p IndexedProgram) validArrayRelay(fn Function, decl Declaration) bool {
+	r := fn.arrayRelay
+	if r == nil || r.shift == nil || !fn.Valid() || !p.arrayInsertionSignature(fn) || decl.OwnerType != 0 ||
+		decl.Origin.Primary != r.definition || decl.Kind != DeclFunction || fn.Declaration != r.declaration ||
+		decl.ID != r.declaration || decl.Name != r.name || decl.Scope != r.scope || fn.Origin.Primary != r.definition ||
+		!r.definition.contains(r.site) || fn.GenericParameters[0] != r.binder || fn.Result != r.result {
+		return false
+	}
+	s := r.shift
+	scope, ok := p.findScope(r.scope)
+	if !ok || !scope.Initial || scope.Kind != ScopeModule {
+		return false
+	}
+	if id, found := p.functionBodyScope(fn.ID); found {
+		inner, ok := p.findScope(id)
+		if !ok || s.Scope != id || inner.Parent != r.scope || inner.Module != scope.Module {
+			return false
+		}
+	} else if s.Scope != r.scope {
+		return false
+	}
+	src := fn.relaySource
+	return src.site == r.site && src.left == s.Left && src.right == s.Right &&
+		src.head == s.Operator && src.array == s.leftName && src.element == s.Parameter &&
+		s.Owner == fn.ID && s.validSpans(r.site) && s.written == src.written && s.receiver == src.receiver &&
+		s.Callee == 0 && s.Result == 0 && s.Source == (ArrayOperand{}) && s.Slot == 1 &&
+		fn.Parameters[0] == (FunctionParameter{Name: s.leftName, Type: s.Input}) && fn.Parameters[1] == (FunctionParameter{Name: s.Parameter, Type: s.Element}) &&
+		p.onlyForwardCall(fn, 0)
+}
+
+// ArrayForwardAt resolves one checked relay for a concrete array. Ordinary
+// calls retain their recorded selection; open calls bind at the definition.
+func (p IndexedProgram) ArrayForwardAt(id FunctionID, input TypeID) (FunctionID, bool) {
+	fn, ok := p.findFunction(id)
+	if !ok {
+		return 0, false
+	}
+	if !fn.Generic {
+		if fn.ArrayReturn == nil || !p.sameArrayShape(input, fn.Result) {
+			return 0, false
+		}
+		return p.concreteArrayForward(fn, input)
+	}
+	if fn.arrayRelay == nil {
+		return 0, false
+	}
+	decl, ok := p.forwardDeclaration(fn)
+	array, found := p.findType(input)
+	if !ok || !found || !array.Valid() || array.Kind != TypeArray || array.FixedLength || !p.validArrayRelay(fn, decl) {
+		return 0, false
+	}
+	callee, found := p.resolveRelayEdge(fn.arrayRelay, array)
+	if !found {
+		return 0, false
+	}
+	return p.forwardProvider(fn, input, array.Element, callee)
+}
+
+func (p IndexedProgram) resolveRelayEdge(r *genericArrayRelay, array Type) (FunctionID, bool) {
+	call := r.shift.frameCall(Origin{Primary: r.site}, array.ID, array.Element)
+	callee, result, _ := p.resolveArrayShift(call, array)
+	return callee, callee.Valid() && p.sameArrayShape(array.ID, result)
+}
+
+// A signature alone cannot prove that an open body accepts this element.
+// Follow only generic edges: concrete bodies are checked independently.
+// Revisiting the same specialization is legal recursion, not an inlining proof.
+func (p IndexedProgram) relayMismatch(id FunctionID, input TypeID) bool {
+	fn, ok := p.findFunction(id)
+	if !ok || fn.arrayRelay == nil {
+		return false
+	}
+	array, ok := p.findType(input)
+	if !ok || array.Kind != TypeArray || !p.concreteProjectionType(input, make(map[TypeID]bool)) {
+		return false
+	}
+	seen := make(map[FunctionID]bool)
+	for fn.arrayRelay != nil && !seen[fn.ID] {
+		seen[fn.ID] = true
+		next, applicable := p.resolveRelayEdge(fn.arrayRelay, array)
+		if !applicable {
+			return true
+		}
+		fn, ok = p.findFunction(next)
+		if !ok {
+			return true
+		}
+	}
+	return false
+}

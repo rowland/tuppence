@@ -413,7 +413,7 @@ func (b arrayBuilder) buildShift(n *ast.MulDivExpression, locals localBindings, 
 		return fail()
 	}
 	s.Callee, s.Result, _ = p.shiftResult(b.owner, s, at)
-	if t, ok := p.findType(s.Result); !ok || t.Kind != TypeArray {
+	if t, ok := p.findType(s.Result); !ok || t.Kind != TypeArray || p.relayMismatch(s.Callee, s.Input) {
 		return fail()
 	}
 	return s.Result, &ArrayInit{Origin: at, Shift: s}, nil
@@ -431,11 +431,15 @@ func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (call
 	if !ok {
 		return 0, 0, false
 	}
-	call := CallExpr{Name: s.Operator, Scope: s.Scope, Origin: at, Arguments: []CallArgument{{Type: s.Input}, {Type: s.Element}}}
+	return p.resolveArrayShift(s.frameCall(at, s.Input, s.Element), input)
+}
+
+func (s *ArrayShift) frameCall(at Origin, input, element TypeID) CallExpr {
+	call := CallExpr{Name: s.Operator, Scope: s.Scope, Origin: at, Arguments: []CallArgument{{Type: input}, {Type: element}}}
 	if s.receiver {
 		call.Receiver = s.leftName
 	}
-	return p.resolveArrayShift(call, input)
+	return call
 }
 
 func (p IndexedProgram) validArrayShift(fn Function, a *ArrayInit, t Type, scope ScopeID) bool {
