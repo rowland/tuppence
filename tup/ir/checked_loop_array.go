@@ -136,16 +136,58 @@ func validArrayCarry(frame Function, r CheckedRegion, typ TypeID) bool {
 		b.validBodyReference(frame, 0, u, CallArgument{Type: typ})
 }
 
+// The reservation path replays the enclosing block before checking its
+// updates. Normalize only positional binary calls on named frame slots;
+// unsupported forms stay with ordinary diagnostic traversal.
+type shiftSyntax struct {
+	name        string
+	left, right ast.Expression
+	receiver    bool
+}
+
+func loopArraySyntax(expr ast.Expression) (shiftSyntax, bool) {
+	switch n := expr.(type) {
+	case *ast.MulDivExpression:
+		return shiftSyntax{name: shiftName(n.Operator), left: n.Left, right: n.Right}, n.Operator == ast.OpShiftLeft
+	case *ast.FunctionCall:
+		q, name, ok := parsedCallExpressionHead(n.Function)
+		if !ok || n.ParameterTypes != nil || n.FunctionBlock != nil || n.Arguments == nil {
+			return shiftSyntax{}, false
+		}
+		args := n.Arguments
+		if q != "" {
+			member, ok := n.Function.(*ast.MemberAccess)
+			if !ok {
+				return shiftSyntax{}, false
+			}
+			if _, ok := member.Object.(ast.Expression); !ok || parsedBareName(member.Object) != q {
+				return shiftSyntax{}, false
+			}
+			args = receiverArguments(n)
+		}
+		if args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 2 {
+			return shiftSyntax{}, false
+		}
+		for _, a := range args.Args.Args {
+			if a == nil || a.Spread || parsedBareName(a.Expr) == "" {
+				return shiftSyntax{}, false
+			}
+		}
+		return shiftSyntax{name, args.Args.Args[0].Expr, args.Args.Args[1].Expr, q != ""}, true
+	}
+	return shiftSyntax{}, false
+}
+
 // Use the same lexical selection and token provenance as ordinary array
 // shifts. Both inputs are old frame slots, never array-local evaluations.
-func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID, replay *loopReplay) (CheckedRegion, bool) {
-	if nilBodyNode(n.Left) || nilBodyNode(n.Right) {
+func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want TypeID, replay *loopReplay) (CheckedRegion, bool) {
+	if nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return CheckedRegion{}, false
 	}
 	b := CheckedBody{}
-	left, lok := b.reference(*r.fn, parsedBareName(n.Left), parsedFunctionOriginNode(n.Left, r.p.SourceFiles).Primary)
-	right, rok := b.reference(*r.fn, parsedBareName(n.Right), parsedFunctionOriginNode(n.Right, r.p.SourceFiles).Primary)
-	op := shiftName(n.Operator)
+	left, lok := b.reference(*r.fn, parsedBareName(n.left), parsedFunctionOriginNode(n.left, r.p.SourceFiles).Primary)
+	right, rok := b.reference(*r.fn, parsedBareName(n.right), parsedFunctionOriginNode(n.right, r.p.SourceFiles).Primary)
+	op := n.name
 	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
 	if !lok || !rok || left.Name == "" || right.Name == "" || builder.blockedOperator(op, arrayNames{outer: r.env, module: r.moduleNames}) {
 		return CheckedRegion{}, false
@@ -153,8 +195,16 @@ func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID, re
 	s := &ArrayShift{Owner: r.fn.ID, Scope: r.scope, Operator: op, Left: left.Origin, Right: right.Origin,
 		Input: r.fn.Parameters[left.Parameter-1].Type, Element: r.fn.Parameters[right.Parameter-1].Type,
 		Slot: right.Parameter - 1, Parameter: right.Name}
-	if !s.captureGrouping(n, at.Primary) {
-		return CheckedRegion{}, false
+	if binary, ok := expr.(*ast.MulDivExpression); ok {
+		if !s.captureGrouping(binary, at.Primary) {
+			return CheckedRegion{}, false
+		}
+	} else {
+		s.written, s.receiver = true, n.receiver
+		s.operator, s.leftName, s.parameter = op, left.Name, right.Name
+		if !s.pinOperands(at.Primary) {
+			return CheckedRegion{}, false
+		}
 	}
 	var mismatch bool
 	s.Callee, s.Result, mismatch = r.p.shiftResult(*r.fn, s, at)
@@ -166,7 +216,7 @@ func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID, re
 			return !bound || !local.diagnosed && local.computed == typ
 		}
 		if _, shadow := r.env[op]; !shadow && current(left, s.Input) && current(right, s.Element) {
-			replay.badShifts[n] = true
+			replay.badShifts[expr] = true
 		}
 	}
 	// The reservation and the selected signature can own distinct array
@@ -187,7 +237,7 @@ func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedR
 	}
 	a, ok := p.findType(typ)
 	if !ok || a.Element != payload || s.Input != typ || !p.sameArrayShape(s.Result, typ) || s.Element != payload || s.Source != (ArrayOperand{}) ||
-		s.Owner != frame.ID || s.Scope != scope || s.Operator != "shl" || !s.validSpans(r.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 {
+		s.Owner != frame.ID || s.Scope != scope || !s.written && s.Operator != "shl" || !s.validSpans(r.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 {
 		return false
 	}
 	left, right := op.Uses[0], op.Uses[1]

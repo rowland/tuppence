@@ -7,8 +7,9 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-// ArrayShift is a new evaluation. The left operand is either an inline
-// generator or an earlier owner-local computation, never the result itself.
+// ArrayShift records a binary array update, including a selected direct
+// or receiver call in a loop. Only an operator can use the implicit fallback.
+// A selected declaration does not by itself establish append semantics.
 type ArrayShift struct {
 	Owner                  FunctionID
 	Scope                  ScopeID
@@ -24,6 +25,7 @@ type ArrayShift struct {
 	prefix, middle, suffix Span
 	producer               uint32
 	operator, parameter    string
+	written, receiver      bool   // explicit call requires a selected declaration
 	leftName               string // A loop frame read has no ArrayLocal producer key.
 }
 
@@ -121,6 +123,10 @@ func (s *ArrayShift) captureGrouping(n *ast.MulDivExpression, at Span) bool {
 		return false
 	}
 	s.parameter = right.Value()
+	return s.pinOperands(at)
+}
+
+func (s *ArrayShift) pinOperands(at Span) bool {
 	s.producer = s.Source.Local
 	if at.Start != s.Left.Start {
 		s.prefix = Span{at.File, at.Start, s.Left.Start}
@@ -155,7 +161,7 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 	ids := p.FindCallCandidatesWithResolution(call).Functions
 	if len(ids) == 0 {
 		// Built-in shifts grow dynamic arrays by one exact element.
-		if !array.FixedLength && array.Element == call.Arguments[1].Type {
+		if (call.Name == "shl" || call.Name == "shr") && !array.FixedLength && array.Element == call.Arguments[1].Type {
 			return 0, array.ID, false
 		}
 		return 0, 0, true
@@ -166,6 +172,17 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 	fn, ok := p.findFunction(ids[0])
 	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
 		return 0, 0, false
+	}
+	// The binary update record carries no defaults, packs or conversions.
+	// Do not reinterpret an unsupported selected declaration as a built-in.
+	plan, ok := p.ResolveCallPlan(call, fn.ID)
+	if !ok || len(fn.Parameters) != 2 || len(plan.Arguments) != 2 || plan.Rest != nil || len(plan.Defaults) != 0 {
+		return 0, 0, true
+	}
+	for i, arg := range plan.Arguments {
+		if fn.Parameters[i].Rest || arg.Parameter != i || arg.Adaptation != AdaptExact || arg.Cast.Valid() {
+			return 0, 0, true
+		}
 	}
 	return fn.ID, fn.Result, false
 }
@@ -278,7 +295,8 @@ func (b arrayBuilder) buildShift(n *ast.MulDivExpression, locals localBindings, 
 }
 
 func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (callee FunctionID, result TypeID, mismatch bool) {
-	if s.Operator != "shl" && s.Operator != "shr" || p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) || s.Slot < 0 || namedParameterIndex(fn.Parameters, s.Parameter) != s.Slot {
+	if !s.written && (s.receiver || s.Operator != "shl" && s.Operator != "shr") ||
+		p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) || s.Slot < 0 || namedParameterIndex(fn.Parameters, s.Parameter) != s.Slot {
 		return 0, 0, false
 	}
 	if param := fn.Parameters[s.Slot]; param.Rest || param.Type != s.Element {
@@ -288,7 +306,15 @@ func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (call
 	if !ok || input.Kind != TypeArray {
 		return 0, 0, false
 	}
-	return p.resolveArrayShift(CallExpr{Name: s.Operator, Scope: s.Scope, Origin: at, Arguments: []CallArgument{{Type: s.Input}, {Type: s.Element}}}, input)
+	call := CallExpr{Name: s.Operator, Scope: s.Scope, Origin: at, Arguments: []CallArgument{{Type: s.Input}, {Type: s.Element}}}
+	if s.receiver {
+		call.Receiver = s.leftName
+	}
+	callee, result, mismatch = p.resolveArrayShift(call, input)
+	if s.written && !callee.Valid() {
+		return 0, 0, mismatch
+	}
+	return callee, result, mismatch
 }
 
 func (p IndexedProgram) validArrayShift(fn Function, a *ArrayInit, t Type, scope ScopeID) bool {
