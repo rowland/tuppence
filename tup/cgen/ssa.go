@@ -15,10 +15,8 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	var code strings.Builder
 	var helpers strings.Builder
 	symbols := make(map[ir.SSAOpcode]string)
-	packed := usesPack(p)
+	packed := usesOwnedBytes(p)
 	if packed {
-		helpers.WriteString(byteArrayRuntime)
-		symbols[ir.SSAReserveBytes] = "tu_reserve_bytes"
 		helpers.WriteString(packedBytesRuntime)
 	} else if p.Bytes != 0 {
 		helpers.WriteString(bytesType)
@@ -36,13 +34,13 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 		slots := ownerSlots(p, f, packed)
 		status, failure, success := "tu_status status", "return status", "return TU_OK"
 		if len(slots) != 0 {
-			if symbols[ir.SSAReserveBytes] == "" {
-				helpers.WriteString(byteArrayRuntime)
-				symbols[ir.SSAReserveBytes] = "tu_reserve_bytes"
-			}
 			code.WriteString("    tu_status status = TU_OK;\n")
 			status, failure, success = "status", "goto cleanup", "goto cleanup"
 			for _, slot := range slots {
+				if slot.Type == p.ByteArray && symbols[ir.SSAReserveBytes] == "" {
+					helpers.WriteString(byteArrayRuntime)
+					symbols[ir.SSAReserveBytes] = "tu_reserve_bytes"
+				}
 				fmt.Fprintf(&code, "    %s v%d = {0};\n", ssaType(p, slot.Type), slot.ID)
 			}
 		}
@@ -119,7 +117,17 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 					}
 					callee = symbols[op.Op]
 				case ir.SSAPackBytes:
-					callee = "tu_pack_bytes"
+					if symbols[op.Op] == "" {
+						helpers.WriteString(packBytesRuntime)
+						symbols[op.Op] = "tu_pack_bytes"
+					}
+					callee = symbols[op.Op]
+				case ir.SSAConcatBytes:
+					if symbols[op.Op] == "" {
+						helpers.WriteString(concatBytesRuntime)
+						symbols[op.Op] = "tu_concat_bytes"
+					}
+					callee = symbols[op.Op]
 				case ir.SSAConstBytes:
 					id := op.Result.ID
 					// Static backing survives returns. Empty spans need no array.
@@ -179,7 +187,7 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 					name := fmt.Sprintf("v%d", id)
 					values[id] = name
 					if packed && op.Result.Type == p.Bytes {
-						// A pack or call cannot read its own result slot. Clear the
+						// No instruction can read its own result slot. Clear the
 						// previous iteration's owner even if this operation fails.
 						fmt.Fprintf(&code, "    tu_take_string(&%s, (tu_bytes){0});\n", name)
 					} else if op.Result.Type != p.ByteArray {

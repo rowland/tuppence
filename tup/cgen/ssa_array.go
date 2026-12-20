@@ -7,7 +7,7 @@ import "github.com/rowland/tuppence/tup/ir"
 // including those reachable only on one branch. Loop storage is bounded by
 // the static slots, not the number of iterations.
 func ownerSlots(p ir.SSAProgram, f ir.SSAFunction, packed bool) []ir.SSAValue {
-	if p.ByteArray == 0 {
+	if p.ByteArray == 0 && !packed {
 		return nil
 	}
 	var slots []ir.SSAValue
@@ -20,7 +20,7 @@ func ownerSlots(p ir.SSAProgram, f ir.SSAFunction, packed bool) []ir.SSAValue {
 			}
 		}
 		for _, op := range b.Instructions {
-			if op.Result.Type == p.ByteArray || packed && op.Result.Type == p.Bytes && op.Op != ir.SSAConstBytes {
+			if p.ByteArray != 0 && op.Result.Type == p.ByteArray || packed && op.Result.Type == p.Bytes && op.Op != ir.SSAConstBytes {
 				slots = append(slots, op.Result)
 			}
 		}
