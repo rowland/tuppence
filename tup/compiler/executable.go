@@ -205,21 +205,20 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 			b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstBytes, Bytes: []byte(op.StringLiteral.Value), Result: literal, Origin: op.Origin})
 			value = literal.ID
 		case op.Index != nil:
-			if blocks == nil || i+1 >= len(ops) || len(op.Uses) != 2 || op.Uses[0].Definition <= 0 || op.Uses[0].Definition > i {
-				return unsupportedAt(b.source, op.Origin, "expected a checked byte index and consumer")
+			if blocks == nil || len(op.Uses) != 2 {
+				return unsupportedAt(b.source, op.Origin, "expected a checked byte index")
 			}
-			collection := ops[op.Uses[0].Definition-1].Result
-			if !l.indexProviders(op.Index.Function, ops[i+1].Plan.Function, collection, b.integer, op.Result) {
-				return unsupportedAt(b.source, op.Origin, "expected byte indexing and widening intrinsic providers")
+			var collection ir.TypeID
+			u := op.Uses[0]
+			if u.Parameter > 0 && u.Parameter <= len(b.formals) {
+				collection = b.formals[u.Parameter-1].Type
+			} else if u.Definition > 0 && u.Definition <= i {
+				collection = ops[u.Definition-1].Result
+			}
+			if !l.indexProvider(op.Index.Function, collection, b.integer, op.Result) {
+				return unsupportedAt(b.source, op.Origin, "expected a byte indexing intrinsic provider")
 			}
 			value, err = l.indexValue(b, blocks, op, collection)
-		case i > 0 && ops[i-1].Index != nil:
-			if len(op.Uses) != 1 || op.Uses[0].Definition != i || op.Result != b.integer {
-				return unsupportedAt(b.source, op.Origin, "expected conversion of the successful byte")
-			}
-			wide := b.value(op.Result, op.Origin)
-			b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAWidenU8I64, Args: []ir.SSAValueID{b.reference(op.Uses[0])}, Result: wide, Origin: op.Origin})
-			value = wide.ID
 		case op.Sizeof != 0:
 			if op.Sizeof < 1 || op.Sizeof > len(b.formals) || b.formals[op.Sizeof-1].Type != b.integer || l.p.IntrinsicStorage(b.integer) != ir.StorageI64 {
 				return unsupportedAt(b.source, op.Origin, "expected sizeof an I64 formal")

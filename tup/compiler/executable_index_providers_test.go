@@ -51,6 +51,10 @@ func indexProviderFixture(t *testing.T, source string) (*executableLowerer, ir.F
 	return &executableLowerer{p: p, graph: g}, ix, cv
 }
 
+func (l *executableLowerer) indexProviders(index, conversion ir.FunctionID, collection, integer, payload ir.TypeID) bool {
+	return l.indexProvider(index, collection, integer, payload) && l.wideningProvider(conversion, integer, payload)
+}
+
 func TestIndexProviders(t *testing.T) {
 	for _, tc := range []struct {
 		name, source string

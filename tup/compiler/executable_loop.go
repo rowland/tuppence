@@ -39,7 +39,9 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 			if err != nil {
 				return err
 			}
-			b.formals = append(b.formals, ir.SSAValue{ID: id, Type: b.integer, Origin: local.Definition})
+			ops := local.Value.Operations
+			typ := ops[len(ops)-1].Result
+			b.formals = append(b.formals, ir.SSAValue{ID: id, Type: typ, Origin: local.Definition})
 		}
 		return nil
 	}

@@ -647,6 +647,9 @@ language decision; resolve it explicitly before relying on it for lowering.
       `TestArrayShiftOverload`). These are distinct checked producers, not storage plans.
 - [ ] Lower and execute the checked shift before constructing a string from
       its result. Test `String(array(Byte, 1) << b)` and the bound equivalent.
+- [x] Index a literal string from an initialized `Int` loop using a computed
+      step-local key. Widen the byte in the step or return from the helper on
+      failure (`TestLoopIndexEarlyReturnNative`, `TestLoopIndexLateFailureNative`).
 - [ ] Carry the successful byte into a loop step and append it to a byte
       array. Test failure before appending and preserve simultaneous updates.
 - [ ] Read the accumulated bytes in reverse order and build the final string.

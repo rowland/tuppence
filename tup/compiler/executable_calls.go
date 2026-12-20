@@ -42,6 +42,14 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	if len(op.Plan.Defaults) != 0 || op.Plan.Rest != nil || len(op.Plan.Arguments) != len(target.Parameters) {
 		return fail("expected a complete fixed-arity call")
 	}
+	if payload := l.program.U8; payload.Valid() && len(op.Plan.Arguments) == 1 && op.Plan.Arguments[0].Source.Type == payload {
+		if len(op.Uses) != 1 || op.Result != b.integer || op.Plan.Arguments[0].Adaptation != ir.AdaptExact || !l.wideningProvider(target.ID, b.integer, payload) {
+			return fail("expected a byte widening intrinsic provider")
+		}
+		wide := b.value(op.Result, op.Origin)
+		b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAWidenU8I64, Args: []ir.SSAValueID{b.reference(op.Uses[0])}, Result: wide, Origin: op.Origin})
+		return wide.ID, nil
+	}
 	// A representation constructor packages its raw operand without a call.
 	// Never replace an ordinary user-defined conversion with its argument.
 	if target.Storage == ir.StorageI64 && target.Result == b.integer && len(op.Plan.Arguments) == 1 {

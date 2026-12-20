@@ -5,10 +5,8 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
-// indexProviders proves that replacing the two selected calls preserves their
-// behavior. Equal storage alone doesn't establish the nominal payload or the
-// meaning of either provider.
-func (l *executableLowerer) indexProviders(index, conversion ir.FunctionID, collection, integer, payload ir.TypeID) bool {
+// Prove the read separately from its consumer: they may be in different regions.
+func (l *executableLowerer) indexProvider(index ir.FunctionID, collection, integer, payload ir.TypeID) bool {
 	p := l.p
 	wrapper, ok := p.Types.Find(collection)
 	if !ok || l.graph == nil || p.IntrinsicStorage(collection) != ir.StorageBytes || len(wrapper.Elements) != 1 ||
@@ -22,10 +20,11 @@ func (l *executableLowerer) indexProviders(index, conversion ir.FunctionID, coll
 		return false
 	}
 	read := ir.IntrinsicSignature{Name: "index", Inputs: [3]ir.StorageKind{ir.StorageBytes, ir.StorageI64}, Result: ir.StorageU8, Checked: true}
-	if !l.indexIntrinsic(ix, read, [3]int{0, 1}, collection, integer) {
-		return false
-	}
+	return l.indexIntrinsic(ix, read, [3]int{0, 1}, collection, integer)
+}
 
+func (l *executableLowerer) wideningProvider(conversion ir.FunctionID, integer, payload ir.TypeID) bool {
+	p := l.p
 	cv, _ := p.Functions.Find(conversion)
 	if !indexSignature(cv, payload) || cv.Result != integer {
 		return false

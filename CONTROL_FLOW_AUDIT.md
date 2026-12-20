@@ -67,6 +67,13 @@ underlying index and widening operations; a matching signature alone is
 insufficient. This does not lower arbitrary fallback blocks, computed
 strings, or byte-array updates.
 
+Inside an initialized integer loop, the literal can also be bound before
+the loop and indexed using the immediately preceding computed step local.
+The success edge supplies a byte to a unary conversion in the step tuple.
+Failure exits the helper, not just the loop. `TestLoopIndexLateFailureNative`
+checks the distinction after four successful reads, including a zero byte:
+four iterations return the sum `429`, but a fifth read returns `-7`.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values
