@@ -125,7 +125,26 @@ main = fx() _ { debug(probe(build(2), 0)) }`
 	}
 }
 
-func TestStringIndexUnsupportedArguments(t *testing.T) {
+func TestStringSignatureOtherWrapper(t *testing.T) {
+	// The caller has already emitted Other as its lexical String. It is
+	// still not String in the imported helper's declaration scope.
+	const lib = `Other: type([]Byte)
+skip: fn(text: Other) Int { 3 }`
+	const src = `lib = import("lib")
+(String: Other) = import("lib")
+prime = fn(text: String) Int { 1 }
+main = fx() _ {
+    debug(prime("x"))
+    debug(lib.skip("y"))
+}`
+	p, g := executableFixture(t, map[string]string{"app.tup": src, "lib.tup": lib})
+	prog, err := LowerExecutable(p, g)
+	if err == nil || !strings.Contains(err.Error(), "unsupported helper signature") || len(prog.Functions) != 0 || prog.Bytes.Valid() {
+		t.Fatalf("%v: %s", err, prog.Dump())
+	}
+}
+
+func TestStringIndexForwardArguments(t *testing.T) {
 	for _, src := range []string{
 		byteArgumentReader + `skip = fn(text: String) Int { 3 }
 main = fx() _ {
@@ -136,8 +155,8 @@ main = fx() _ {
 main = fx() _ { debug(relay("Z")) }`,
 	} {
 		p, g := executableFixture(t, map[string]string{"app.tup": src})
-		if _, err := LowerExecutable(p, g); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
-			t.Errorf("%s: %v", src, err)
+		if prog, err := LowerExecutable(p, g); err != nil || !prog.Bytes.Valid() || len(prog.Functions) != 3 {
+			t.Errorf("%s: %v\n%s", src, err, prog.Dump())
 		}
 	}
 }

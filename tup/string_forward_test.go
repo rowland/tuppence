@@ -30,3 +30,36 @@ func TestStringForwardNative(t *testing.T) {
     debug(wrap(base: 16, x: 255).read(0))
 }`, "49\n50\n51\n-1\n70\n")
 }
+
+func TestStringSignatureNative(t *testing.T) {
+	t.Run("no-reader", func(t *testing.T) {
+		checkEmbedded(t, `Text = String
+skip = fn(text: Text, n: Int) Int { n }
+identity = fn(text: String) String { text }
+tag = fx(text: String) String {
+ debug(3)
+ text
+}
+mark = fx(n: Int) Int {
+ debug(n)
+ n
+}
+main = fx() _ {
+ debug(skip("first", 0))
+ debug(skip(n: mark(1), text: tag("unused")))
+ debug(identity("also unused").skip(2))
+}`, "0\n1\n3\n1\n2\n")
+	})
+	t.Run("borrowed", func(t *testing.T) {
+		checkEmbedded(t, stringLoopReader+`first = fn(s: String, n: Int) Int { second(s, n) }
+second = fn(s: String, n: Int) Int { read(s, n) }
+identity = fn(text: String) String { text }
+main = fx() _ {
+ a = "A" + "B"
+ b = identity(a)
+ debug(first(n: 1, s: b))
+ debug(a.first(0))
+ debug(identity("C" + "D").first(1))
+}`, "66\n65\n68\n")
+	})
+}

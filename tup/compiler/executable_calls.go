@@ -41,28 +41,25 @@ func (b *executableBlock) fixedParameters(fn ir.Function, bytes ir.TypeID) bool 
 	return true
 }
 
-// Use only this callee's checked collection operand, never a representation
-// established while emitting an unrelated function.
-func (l *executableLowerer) indexedParameterType(fn ir.Function) ir.TypeID {
-	collection := func(ops []ir.BodyOperation) ir.TypeID {
-		for _, op := range ops {
-			if op.Index != nil && len(op.Uses) == 2 && op.Uses[0].Parameter > 0 && op.Uses[0].Parameter <= len(fn.Parameters) {
-				return fn.Parameters[op.Uses[0].Parameter-1].Type
-			}
-		}
-		return 0
+// Establish the ABI from the selected signature before lowering any body.
+// A previous callee may constrain the String identity, never establish that
+// another wrapper with the same representation is eligible.
+func (l *executableLowerer) signature(b *executableBlock, fn ir.Function) bool {
+	scalar := fn.Result == b.integer || statusOnly(fn) || fn.Result.Valid() && fn.Result == l.program.Bool
+	if scalar && b.integerParameters(fn) {
+		return true
 	}
-	if body := fn.StraightLine; body != nil {
-		return collection(body.Operations)
+	decl, ok := l.p.Declarations.Find(fn.Declaration)
+	if !ok {
+		return false
 	}
-	if loop, ok := l.p.LoopBody(fn.ID, l.program.I64); ok {
-		for _, local := range loop.Locals {
-			if typ := collection(local.Value.Operations); typ.Valid() {
-				return typ
-			}
-		}
+	text, ok := l.p.ResolveTypeName(decl.Scope, "String")
+	if !ok || l.p.IntrinsicStorage(text) != ir.StorageBytes || l.program.Bytes.Valid() && l.program.Bytes != text ||
+		!b.fixedParameters(fn, text) || !scalar && fn.Result != text {
+		return false
 	}
-	return 0
+	l.program.Bytes = text
+	return true
 }
 
 func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
@@ -118,15 +115,6 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 			return result.ID, nil
 		}
 	}
-	if !target.Generic && !b.integerParameters(target) {
-		bytes := l.indexedParameterType(target)
-		if !bytes.Valid() && l.p.StringForward(target.ID) {
-			bytes = target.Result
-		}
-		if l.p.IntrinsicStorage(bytes) != ir.StorageBytes || !b.fixedParameters(target, bytes) {
-			return fail("expected fixed integer or indexed byte string parameters")
-		}
-	}
 	ins := ir.SSAInstruction{Origin: op.Origin}
 	if _, ok := outputFunction(l.p, op); ok {
 		if op.Name != "" {
@@ -166,12 +154,15 @@ func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function,
 	if target.ID == l.program.Entry || l.active[target.ID] {
 		return fail("recursive calls are not supported")
 	}
+	if !l.signature(b, target) {
+		return fail("unsupported helper signature")
+	}
 	if l.done[target.ID] {
 		return nil
 	}
 	node := l.declaration(target)
 	if node == nil || node.Type == nil || node.Type.InferredReturn || target.Cast || target.GeneratedConstructor {
-		return fail("expected a checked integer helper")
+		return fail("expected a checked helper")
 	}
 	if loop, ok := l.p.LoopBody(target.ID, b.integer); ok {
 		return l.loopFunction(target, node, loop)
@@ -188,17 +179,14 @@ func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function,
 		}
 		return nil
 	}
-	if target.Result != b.integer && !statusOnly(target) && !l.p.StringForward(target.ID) {
-		return fail("expected a checked integer helper")
-	}
 	if target.StraightLine == nil && target.Conditional == nil {
 		if !l.binaryIntrinsic(target, node) {
-			return fail("expected a checked integer helper")
+			return fail("expected a checked helper")
 		}
 		return nil
 	}
 	if body := target.StraightLine; body != nil && body.Unsupported.Valid() {
-		return unsupportedAt(node, body.Unsupported, "unsupported integer helper body")
+		return unsupportedAt(node, body.Unsupported, "unsupported helper body")
 	}
 	return l.function(target, node)
 }

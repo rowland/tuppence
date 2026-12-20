@@ -2,6 +2,30 @@ package ir
 
 import "testing"
 
+func TestStringParameterResultIdentity(t *testing.T) {
+	const src = loopIndexTypes + `Text = String
+Other = type([]Byte)
+choose = fn(a: Text, b: String) Text { b }
+wrong = fn(a: Other) Other { a }
+`
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+	fn, _ := functionByName(p, "choose")
+	other, _ := functionByName(p, "wrong")
+	b := fn.StraightLine
+	if !p.Valid() || len(d.Diagnostics) != 0 || b == nil || b.Result != 1 || len(b.Operations[0].Uses) != 1 || other.StraightLine != nil {
+		t.Fatalf("%v choose=%+v wrong=%+v", d.Formatted, b, other.StraightLine)
+	}
+	op := b.Operations[0]
+	use := &op.Uses[0]
+	if op.Result != fn.Result || use.Parameter != 2 || use.Name != "b" || use.Definition != 0 {
+		t.Fatal(op)
+	}
+	use.Name, use.Parameter = "a", 1
+	if p.Valid() || p.validCheckedBody(fn) {
+		t.Fatal("accepted retargeted String result")
+	}
+}
+
 func TestStringForwardOperandIdentity(t *testing.T) {
 	const lib = `Byte: type(internal.U8)
 String: type([]Byte)
