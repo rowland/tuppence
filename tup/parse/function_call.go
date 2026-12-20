@@ -5,6 +5,13 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
+func (ctx *parserContext) optionalFunctionBlock(tokens []tok.Token) (*ast.FunctionBlock, []tok.Token, error) {
+	if ctx.switches != nil {
+		ctx.switchBrace(tokens)
+	}
+	return ctx.FunctionBlock(tokens)
+}
+
 // function_call = callable_expression function_call_tail { function_call_tail } .
 
 func (ctx *parserContext) FunctionCall(tokens []tok.Token) (expr *ast.FunctionCall, remainder []tok.Token, err error) {
@@ -59,7 +66,7 @@ func (ctx *parserContext) functionCallTail(function ast.Expression, tokens []tok
 	}
 
 	var functionBlock *ast.FunctionBlock
-	if functionBlock, remainder, err = ctx.FunctionBlock(remainder); err != nil && err != ErrNoMatch {
+	if functionBlock, remainder, err = ctx.optionalFunctionBlock(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 

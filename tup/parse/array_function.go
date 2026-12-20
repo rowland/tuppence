@@ -37,7 +37,7 @@ func (ctx *parserContext) ArrayFunctionCall(tokens []tok.Token) (expr *ast.Array
 	}
 
 	expr = ast.NewArrayFunctionCall(typeArg, sizeArg)
-	if block, rest, blockErr := ctx.FunctionBlock(remainder); blockErr == nil {
+	if block, rest, blockErr := ctx.optionalFunctionBlock(remainder); blockErr == nil {
 		expr.Initializer = block
 		remainder = rest
 	} else if blockErr != ErrNoMatch {

@@ -39,7 +39,7 @@ func (ctx *parserContext) TypeConstructorCall(tokens []tok.Token) (expr *ast.Typ
 	}
 
 	var functionBlock *ast.FunctionBlock
-	if functionBlock, remainder, err = ctx.FunctionBlock(remainder); err != nil && err != ErrNoMatch {
+	if functionBlock, remainder, err = ctx.optionalFunctionBlock(remainder); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 

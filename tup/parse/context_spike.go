@@ -19,4 +19,5 @@ type parserContext struct {
 	// Keys and remainders retain token backing arrays only until this parse returns.
 	// Parser inputs and initialized parser globals are immutable during a parse.
 	expressions map[rangeKey]expressionResult
+	switches    *switchParse
 }
