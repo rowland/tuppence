@@ -910,6 +910,9 @@ func (p IndexedProgram) Valid() bool {
 		if fn.StraightLine != nil && !p.validCheckedBody(fn) {
 			return false
 		}
+		if fn.loop != nil && !p.validLoopBody(fn) {
+			return false
+		}
 		if fn.selection != nil && !p.validSwitchBody(fn) {
 			return false
 		}

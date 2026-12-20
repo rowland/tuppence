@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+gt? = fn(x: Int, y: Int) Bool { internal.gt?(x.0, y.0) }
+sub = fn(x: Int, y: Int) Int { internal.sub(x.0, y.0) }
+bad = fn(x: Int) Int {
+    first, _ = for a, n = (x, 2); n > 0 { (a, gt?(n, 0)) }
+    # => main.tup:8:47: error[BODY_LOOP_SHAPE]: loop step must match the initializer type
+    first
+}

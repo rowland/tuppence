@@ -458,6 +458,9 @@ func (r reviewFile) annotate() {
 		if at.File != r.file || fn.Storage.Valid() || fn.GeneratedConstructor {
 			continue
 		}
+		if l := fn.loop; l != nil {
+			r.note(l.Condition.Origin, fmt.Sprintf("checked loop: %d carried, result slot %d", len(l.Initial), l.Result))
+		}
 		if fn.selection != nil {
 			r.reviewSwitch(fn.selection)
 		}

@@ -17,6 +17,9 @@ points to the divisor expression. [Positional bindings](snapshot/success/integer
 fold each initializer before binding; [both errors](output/error/integer_fold_breakout.txt)
 use the original environment, including the earlier `z`.
 
+[Initialized loops](output/success/checked_loop.txt) show the carried slots and
+zero-based projection. A [step mismatch](output/error/checked_loop.txt) publishes no loop or calls.
+
 [Terminal conditional](output/success/checked_conditional.txt): the
 [snapshot](snapshot/success/checked_conditional.txt) lists the comparison,
 true arm and false arm in that order, not as three eager operations. Compare

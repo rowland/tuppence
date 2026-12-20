@@ -1,0 +1,11 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+gt? = fn(x: Int, y: Int) Bool { internal.gt?(x.0, y.0) }
+sub = fn(x: Int, y: Int) Int { internal.sub(x.0, y.0) }
+down = fn(x: Int) Int { for n = x; n > 0 { n - 1 } }
+rotate = fn(x: Int, y: Int, k: Int) Int {
+    first, _, _ = for a, b, n = (x, y, k); n > 0 { (b, a, n - 1) }
+    first
+}

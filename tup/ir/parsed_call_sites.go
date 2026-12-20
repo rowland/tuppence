@@ -146,6 +146,10 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			continue
 		}
 		first := len(p.Calls)
+		if p.checkLoopBody(body) {
+			pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+			continue
+		}
 		checked := p.collectBodyCalls(body, &returns, prefixes, computedReads)
 		pending[body.index] = pendingCallBody{checked, first, len(p.Calls)}
 	}
@@ -909,7 +913,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 	if expr == nil {
 		return false
 	}
-	if r.regionOK != nil && !r.switchOperand(expr) {
+	if r.regionOK != nil && !r.regionOperand(expr) {
 		*r.regionOK = false
 		return true
 	}

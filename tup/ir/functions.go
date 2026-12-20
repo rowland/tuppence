@@ -122,6 +122,7 @@ func (r FieldProjectionRequirement) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
+	loop                 *CheckedLoop
 	selection            *CheckedSwitch
 	Conditional          *CheckedConditional
 	StraightLine         *CheckedBody // nil outside the checked straight-line subset
@@ -187,7 +188,12 @@ func (f Function) Valid() bool {
 	if f.Conditional != nil && (f.Conditional.Owner != f.ID || f.Generic) {
 		return false
 	}
-	if (f.Conditional != nil || f.selection != nil) && (!f.Result.Valid() || f.Any ||
+	if b := f.loop; b != nil && (b.owner != f.ID || f.Effect != EffectPure || f.Generic || f.Cast || f.Conditional != nil || f.selection != nil ||
+		len(b.Initial) == 0 || len(b.Initial) != len(b.Step) || len(b.names) != len(b.Initial) ||
+		b.Result < 0 || b.Result >= len(b.Initial)) {
+		return false
+	}
+	if (f.Conditional != nil || f.selection != nil || f.loop != nil) && (!f.Result.Valid() || f.Any ||
 		f.GeneratedConstructor || f.Storage != 0 || f.StraightLine != nil || f.BodyReference != 0 ||
 		f.BodyCall != 0 || f.BodyConstructor != 0 || f.BodyTuple != nil || f.BodyArray != nil ||
 		f.ArrayReturn != nil || f.ArrayTail != 0 || f.ArrayTailParameter != "" || f.ReturnedArray != 0 ||

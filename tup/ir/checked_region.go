@@ -45,8 +45,8 @@ func (r bodyReads) collectResult(expr ast.Expression, observed ast.Node, direct 
 }
 
 // Gate diagnostics during the ordinary operand walk. In particular, it and
-// block arguments need bindings this switch subset does not provide.
-func (r bodyReads) switchOperand(expr ast.Expression) bool {
+// block arguments need bindings these regions do not provide.
+func (r bodyReads) regionOperand(expr ast.Expression) bool {
 	switch n := expr.(type) {
 	case *ast.IntegerLiteral, *ast.AddSubExpression, *ast.MulDivExpression, *ast.UnaryExpression:
 		return true
@@ -70,6 +70,12 @@ func (r bodyReads) switchOperand(expr ast.Expression) bool {
 // Each region has a fresh definition space; no arm's results are visible in
 // a sibling. Resolve calls now so the entire tree can succeed or fail together.
 func (r bodyReads) region(expr ast.Expression) (CheckedRegion, bool) {
+	return r.checkRegion(expr, nil)
+}
+
+// A consumer with a fixed shape can diagnose a known result mismatch.
+// Unsupported intermediate operations are not evidence of a mismatched result.
+func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagnostic) (CheckedRegion, bool) {
 	if nilBodyNode(expr) {
 		return CheckedRegion{}, false
 	}
@@ -107,7 +113,16 @@ func (r bodyReads) region(expr ast.Expression) (CheckedRegion, bool) {
 		return region, false
 	}
 	if r.complete {
-		for _, selected := range p.diagnoseCallSuffix(fn, first, r.computed) {
+		selectedCalls := p.diagnoseCallSuffix(fn, first, r.computed)
+		if mismatch != nil && len(p.Diagnostics) == before && b.Result > 0 {
+			if target, known := p.checkedTarget(selectedCalls[b.Operations[b.Result-1].Call]); known && target.Result.Valid() {
+				if d := mismatch(target.Result); d != nil {
+					p.Diagnostics = append(p.Diagnostics, *d)
+					return region, true
+				}
+			}
+		}
+		for _, selected := range selectedCalls {
 			target, ok := p.checkedTarget(selected)
 			if !ok || target.Result != fn.Result {
 				return region, false

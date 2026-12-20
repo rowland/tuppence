@@ -175,6 +175,9 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
+		if function.loop != nil {
+			function.loop.dump(&out)
+		}
 		if sw := function.selection; sw != nil {
 			sw.dump(&out)
 		}
