@@ -13,6 +13,7 @@ func TestCheckedIndexSourceAgreement(t *testing.T) {
 	for _, fixture := range []struct{ name, src, consumer, changed string }{
 		{"total", loopIndexTypes + loopIndexSrc, "int(b)", "int(n)"},
 		{"read", indexProvider + indexReader, "widen(value)", "widen(other)"},
+		{"read", strings.Replace(indexProvider, "widen", "int", 1) + strings.NewReplacer("i: Int", "pos: Int", "[i]", "[pos]").Replace(parameterReader), "int(b)", "int(n)"},
 	} {
 		for _, tc := range []struct{ name, from, to string }{
 			{"operator", "||", "&&"},
@@ -40,7 +41,7 @@ func TestCheckedIndexSourceAgreement(t *testing.T) {
 					if loop, _ := loopExpression(decl); loop != nil {
 						stmts = loop.Block.Statements
 					}
-					_, rhs := immutableBinding(stmts[1])
+					_, rhs := immutableBinding(stmts[len(stmts)-1])
 					rhs.(*ast.LogicalOrExpression).Operands[0].(*ast.IndexedAccess).Length++
 				} else if !valid {
 					at := strings.LastIndex(src, tc.from)

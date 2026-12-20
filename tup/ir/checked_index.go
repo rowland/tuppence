@@ -15,10 +15,17 @@ type CheckedIndex struct {
 	Function FunctionID
 	Access   Span
 	Fallback BodyOperation
+	// Keep the source-selected slots independent of mutable Uses. A
+	// same-typed sibling can otherwise replace both the name and slot.
+	parameters [2]int
 }
 
 func (p IndexedProgram) indexBodySignature(fn Function) bool {
-	return fn.Effect == EffectPure && !fn.ResultPending && p.checkedScalar(fn.Result) && len(fn.Parameters) == 1 && fn.Parameters[0].Type == fn.Result
+	return p.indexResult(fn) && len(fn.Parameters) == 1 && fn.Parameters[0].Type == fn.Result
+}
+
+func (p IndexedProgram) indexResult(fn Function) bool {
+	return fn.Effect == EffectPure && !fn.ResultPending && p.checkedScalar(fn.Result)
 }
 
 // The guard has no parser span, and the consumer can be nested in a loop
@@ -55,17 +62,18 @@ func loopIndexSourceMatches(decl *ast.FunctionDeclaration) bool {
 	return !literal || indexBlockMatches(decl)
 }
 
-// Limit the new path to an immutable literal and guarded read feeding one
-// ordinary unary call. Leave all other prefixes on their existing path.
+// The guarded read may follow an immutable literal binding.
 func indexConsumer(block *ast.BlockBody) bool {
-	if len(block.Statements) != 2 {
+	stmts := block.Statements
+	if len(stmts) == 2 {
+		_, literal := immutableBinding(stmts[0])
+		if _, ok := literal.(*ast.StringLiteral); !ok {
+			return false
+		}
+	} else if len(stmts) != 1 {
 		return false
 	}
-	_, literal := immutableBinding(block.Statements[0])
-	if _, ok := literal.(*ast.StringLiteral); !ok {
-		return false
-	}
-	name, rhs := immutableBinding(block.Statements[1])
+	name, rhs := immutableBinding(stmts[len(stmts)-1])
 	if _, ok := rhs.(*ast.LogicalOrExpression); !ok || name == nil {
 		return false
 	}
@@ -80,15 +88,17 @@ func indexConsumer(block *ast.BlockBody) bool {
 
 func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 	b, p, fn := r.prefix, r.p, *r.fn
-	if b.Unsupported.Valid() || !r.complete || !p.indexBodySignature(fn) {
+	if b.Unsupported.Valid() || !r.complete || !p.indexResult(fn) {
 		return false
 	}
-
-	return r.appendIndexBinding(stmt, 0, 1)
+	if len(fn.Parameters) > 1 {
+		return r.appendIndexBinding(stmt, 0, 0)
+	}
+	return p.indexBodySignature(fn) && r.appendIndexBinding(stmt, 0, 1)
 }
 
-// A straight-line read uses the first definition and the formal. Loop
-// bindings instead refer to slots in the preceding lexical frame.
+// A zero key slot resolves both operands from the written parameter names.
+// Literal and loop reads have prescribed slots in the preceding frame.
 func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot int) bool {
 	b, p, fn := r.prefix, r.p, *r.fn
 	name, rhs := immutableBinding(stmt)
@@ -106,7 +116,7 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 	}
 	switch expr := rhs.(type) {
 	case *ast.StringLiteral:
-		if len(b.Operations) != 0 || expr.Source == nil || !fn.Origin.Primary.contains(op.Origin) ||
+		if keySlot == 0 || len(b.Operations) != 0 || expr.Source == nil || !fn.Origin.Primary.contains(op.Origin) ||
 			op.Origin.Start >= op.Origin.End || int(op.Origin.End) > len(expr.Source.Contents) ||
 			string(expr.Source.Contents[op.Origin.Start:op.Origin.End]) != expr.Value {
 			return false
@@ -121,7 +131,7 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 		}
 		op.StringLiteral = &StringLiteralTemplate{Text: text, Value: expr.StringValue, Origin: Origin{Primary: op.Origin}}
 	case *ast.LogicalOrExpression:
-		if sourceSlot == 0 && (len(b.Operations) != 1 || b.Operations[0].StringLiteral == nil) || len(expr.Operands) != 2 {
+		if len(expr.Operands) != 2 {
 			return false
 		}
 		access, _ := expr.Operands[0].(*ast.IndexedAccess)
@@ -134,13 +144,20 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 			return false
 		}
 		object, ok := b.reference(fn, parsedCallArgumentValueName(access.Object), at(access.Object))
+		key, found := b.reference(fn, parsedCallArgumentValueName(access.Index), at(access.Index))
+		if keySlot == 0 {
+			if len(b.Operations) != 0 || object.Parameter == 0 {
+				return false
+			}
+			sourceSlot, keySlot = object.Parameter, key.Parameter
+		}
 		if !ok || object.Parameter != sourceSlot || keySlot < 1 || keySlot > len(fn.Parameters) || fn.Parameters[keySlot-1].Type != fn.Result {
 			return false
 		}
 		var collection TypeID
 		if sourceSlot == 0 {
 			local := r.env[object.Name]
-			if object.Definition != 1 || local.owner != fn.ID || local.Name == nil ||
+			if len(b.Operations) != 1 || b.Operations[0].StringLiteral == nil || object.Definition != 1 || local.owner != fn.ID || local.Name == nil ||
 				at(local.Name) != b.Operations[0].Definition || nilBodyNode(local.Initializer) || at(local.Initializer) != b.Operations[0].Origin {
 				return false
 			}
@@ -148,8 +165,7 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 		} else {
 			collection = fn.Parameters[sourceSlot-1].Type
 		}
-		key, ok := b.reference(fn, parsedCallArgumentValueName(access.Index), at(access.Index))
-		if _, hidden := r.env["index"]; hidden || !ok || key.Parameter != keySlot ||
+		if _, hidden := r.env["index"]; hidden || !found || key.Parameter != keySlot ||
 			!spelled(object.Origin, object.Name) || !spelled(key.Origin, key.Name) {
 			return false
 		}
@@ -169,12 +185,12 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 			return false
 		}
 		op.Uses = []BodyUse{object, key}
-		callee, payload := p.indexTarget(fn, b, collection, at(access))
+		callee, payload := p.indexTarget(fn, b, len(b.Operations), collection, at(access))
 		if !callee.Valid() {
 			return false
 		}
 		op.Result = payload
-		op.Index = &CheckedIndex{Function: callee, Access: at(access), Fallback: fallback}
+		op.Index = &CheckedIndex{Function: callee, Access: at(access), Fallback: fallback, parameters: [2]int{sourceSlot, keySlot}}
 		// LogicalOrExpression itself has no parser span.
 		op.Origin = at(access)
 		op.Origin.End = at(block).End
@@ -185,8 +201,9 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 	return true
 }
 
-func (p IndexedProgram) indexTarget(fn Function, b *CheckedBody, collection TypeID, access Span) (FunctionID, TypeID) {
-	if b.shadowsHead(fn, 1, "", "index") {
+func (p IndexedProgram) indexTarget(fn Function, b *CheckedBody, before int, collection TypeID, access Span) (FunctionID, TypeID) {
+	text, ok := p.defaultLiteralType(b.Scope, CallArgument{Literal: LiteralString})
+	if !ok || collection != text || b.shadowsHead(fn, before, "", "index") || p.IntrinsicStorage(collection) != StorageBytes {
 		return 0, 0
 	}
 	key := fn.Result
@@ -225,24 +242,43 @@ func (p IndexedProgram) validIndexFallback(scope ScopeID, fn Function, op BodyOp
 }
 
 func (p IndexedProgram) validIndexBinding(fn Function, b *CheckedBody, i int) bool {
-	if len(b.Operations) != 3 || b.Result != 3 || !p.indexBodySignature(fn) {
+	if b.Result != len(b.Operations) || !p.indexResult(fn) {
 		return false
 	}
 	op := b.Operations[i]
 	if op.Name == "" || op.Effect != EffectPure || op.Integer != nil || op.Call != 0 || op.Choice != nil || op.Sizeof != 0 || !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) {
 		return false
 	}
-	source, index, consumer := b.Operations[0], b.Operations[1], b.Operations[2]
-	if i == 0 {
-		return index.Index != nil && p.validIndexSource(b.Scope, source)
-	}
-	if i != 1 || source.StringLiteral == nil || !p.validIndexRead(fn, b, i, index, source.Result) || index.Uses[0].Definition != 1 || index.Uses[1].Parameter != 1 {
+	var collection TypeID
+	switch b.Result {
+	case 3:
+		if !p.indexBodySignature(fn) {
+			return false
+		}
+		source := b.Operations[0]
+		if i == 0 {
+			return b.Operations[1].Index != nil && p.validIndexSource(b.Scope, source)
+		}
+		if i != 1 || source.StringLiteral == nil || len(op.Uses) != 2 || op.Uses[0].Definition != 1 || op.Uses[1].Parameter != 1 {
+			return false
+		}
+		collection = source.Result
+	case 2:
+		if i != 0 || len(op.Uses) != 2 || op.Uses[0].Parameter < 1 || op.Uses[0].Parameter > len(fn.Parameters) {
+			return false
+		}
+		collection = fn.Parameters[op.Uses[0].Parameter-1].Type
+	default:
 		return false
 	}
+	if !p.validIndexRead(fn, b, i, op, collection) {
+		return false
+	}
+	consumer := b.Operations[i+1]
 	plan := consumer.Plan
 	f, ok := p.findFunction(plan.Function)
-	return ok && indexConsumerPlan(f, plan, index.Result) && f.Effect == EffectPure && f.Result == fn.Result &&
-		consumer.Call.Valid() && consumer.Effect == EffectPure && len(consumer.Uses) == 1 && consumer.Uses[0].Definition == 2
+	return ok && indexConsumerPlan(f, plan, op.Result) && f.Effect == EffectPure && f.Result == fn.Result &&
+		consumer.Call.Valid() && consumer.Effect == EffectPure && len(consumer.Uses) == 1 && consumer.Uses[0].Definition == i+1
 }
 
 func (op BodyOperation) indexValueOnly() bool {
@@ -268,14 +304,14 @@ func (p IndexedProgram) validIndexRead(fn Function, b *CheckedBody, i int, index
 	}
 	for j, typ := range []TypeID{collection, fn.Result} {
 		u := index.Uses[j]
-		if u.Name == "" || !x.Access.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !b.validBodyReference(fn, i, u, CallArgument{Type: typ}) {
+		if u.Parameter != x.parameters[j] || u.Name == "" || !x.Access.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !b.validBodyReference(fn, i, u, CallArgument{Type: typ}) {
 			return false
 		}
 	}
 	if index.Uses[0].Origin.Start != x.Access.Start || index.Uses[0].Origin.End >= index.Uses[1].Origin.Start || index.Uses[1].Origin.End >= x.Access.End {
 		return false
 	}
-	callee, payload := p.indexTarget(fn, b, collection, x.Access)
+	callee, payload := p.indexTarget(fn, b, i, collection, x.Access)
 	return callee.Valid() && callee == x.Function && payload == index.Result
 }
 
