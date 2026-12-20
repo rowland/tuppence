@@ -44,6 +44,14 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	if len(op.Plan.Defaults) != 0 || op.Plan.Rest != nil || len(op.Plan.Arguments) != len(target.Parameters) {
 		return fail("expected a complete fixed-arity call")
 	}
+	// A representation constructor packages its raw operand without a call.
+	// Never replace an ordinary user-defined conversion with its argument.
+	if target.Storage == ir.StorageI64 && target.Result == b.integer && len(op.Plan.Arguments) == 1 {
+		arg := op.Plan.Arguments[0]
+		if target.Parameters[0].Storage == target.Storage && arg.Adaptation == ir.AdaptLiteral && arg.Storage == target.Storage && arg.Source.IntegerLiteral != nil {
+			return b.constant(arg.Source, op.Origin)
+		}
+	}
 	if !target.Generic && !b.integerParameters(target) {
 		return fail("expected integer parameters without defaults")
 	}

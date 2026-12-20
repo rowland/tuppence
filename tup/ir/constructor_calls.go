@@ -55,7 +55,8 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 	if !ok {
 		return false
 	}
-	if _, ok := p.constructorTarget(call); !ok {
+	target, ok := p.constructorTarget(call)
+	if !ok {
 		return false
 	}
 	if !genericBody && p.recordArrayCall(call, site, enclosing) {
@@ -73,7 +74,11 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "expected complete constructor arguments"))
 		return true
 	}
-	return p.recordConstructorCall(call, enclosing, site.direct || site.result)
+	handled := p.recordConstructorCall(call, enclosing, site.direct || site.result)
+	if site.recorded != nil && p.checkedScalar(target.ID) && len(p.Calls) > 0 && p.Calls[len(p.Calls)-1].ID == call.ID {
+		*site.recorded = call.ID
+	}
+	return handled
 }
 
 func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing FunctionID, direct bool) bool {

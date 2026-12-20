@@ -13,7 +13,9 @@ func (p *IndexedProgram) installLocal(w localWrite, body *ast.BlockBody, index i
 		return
 	}
 	rhs := locals[parsedBareName(bind.Right)]
-	node, isCall := bind.Right.(*ast.FunctionCall)
+	node := bind.Right
+	_, isCall := node.(*ast.FunctionCall)
+	_, construction := node.(*ast.TypeConstructorCall)
 	at := parsedFunctionOriginNode(bind.Right, p.SourceFiles)
 	deferred := w.deferred(rhs)
 	// A failed first definition still shadows outer names. A failed update
@@ -31,7 +33,7 @@ func (p *IndexedProgram) installLocal(w localWrite, body *ast.BlockBody, index i
 			}
 		}
 	}
-	if !isCall {
+	if !isCall && !construction {
 		next, code := locals.transition(w, rhs)
 		if code != "" {
 			if deferred {

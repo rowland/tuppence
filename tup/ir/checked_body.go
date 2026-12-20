@@ -123,10 +123,11 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 		return
 	}
 	op.Origin = span
+	expr, _ := node.(ast.Expression)
+	head, args, call := p.concreteCallHead(b.Scope, expr)
 	if computed, ok := operands[node]; ok && terminal {
 		op = computed
-	} else if n, call := node.(*ast.FunctionCall); !call {
-		expr, _ := node.(ast.Expression)
+	} else if _, written := node.(*ast.FunctionCall); !written && !call {
 		// Inferred reads acquire their type after producer plans are selected.
 		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry() ||
 			!fn.ResultPending && len(b.Operations) == 0 && p.truthIdentity(fn, parsedCallArgumentValueName(expr)))
@@ -156,15 +157,15 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 			op.Integer = &arg
 		}
 	} else {
-		qualifier, head, valid := parsedCallExpressionHead(n.Function)
+		n, _ := node.(*ast.FunctionCall)
 		op.Call = id
-		if !valid || n.FunctionBlock != nil || b.shadowsHead(fn, len(b.Operations), qualifier, head) {
+		if !call || n != nil && n.FunctionBlock != nil || b.shadowsHead(fn, len(b.Operations), head.Qualifier, head.Name) {
 			b.Unsupported = span
 			b.Operations = append(b.Operations, op)
 			return
 		}
 		start := len(b.Operations)
-		_, curry, ok := lowerArguments(n.Arguments, func(e ast.Expression) (CallArgument, bool) {
+		_, curry, ok := lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
 			if nilBodyNode(e) {
 				return CallArgument{}, false
 			}
