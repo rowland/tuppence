@@ -214,27 +214,31 @@ func (l localBindings) visitArguments(args *ast.FunctionArguments, visit func(st
 func (p IndexedProgram) arrayProbe() IndexedProgram { return p.constructorProbe() }
 
 // Keep contextual sources aligned with prior arguments already captured.
-func (p IndexedProgram) arrayOperands(call CallExpr, owner FunctionID, arguments *ast.FunctionArguments, locals localBindings, source func(ast.Expression) ast.Expression, offset int) ([]CallArgument, bool, []ast.Expression, []bool, bool) {
+func (p IndexedProgram) arrayOperands(call CallExpr, owner FunctionID, arguments *ast.FunctionArguments, site parsedCallSite, source func(ast.Expression) ast.Expression, offset int) ([]CallArgument, bool, []ast.Expression, []bool, bool) {
 	literals := make([]ast.Expression, offset)
 	computed := make([]bool, offset)
 	args, curry, ok := lowerArguments(arguments, func(e ast.Expression) (CallArgument, bool) {
 		lit := source(e)
 		literals = append(literals, lit)
-		computed = append(computed, lit != nil && parsedBareName(e) != "" && (locals[parsedBareName(e)].root != nil || !templateArray(lit)))
+		computed = append(computed, lit != nil && parsedBareName(e) != "" && (site.locals[parsedBareName(e)].root != nil || !templateArray(lit)))
 		if lit != nil {
 			return CallArgument{}, true
 		}
-		return p.parsedCallArgumentFromExpression(call.Scope, call.Origin, e, owner)
+		return p.scalarCallOperand(call.Scope, call.Origin, e, owner, site.templates)
 	})
 	return args, curry, literals, computed, ok
+}
+
+func (p IndexedProgram) arrayFormal(owner FunctionID, name string) bool {
+	id, ok := p.parameterTypeOfEnclosingFunction(owner, name)
+	typ, found := p.findType(id)
+	return ok && found && typ.Kind == TypeArray
 }
 
 func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, args *ast.FunctionArguments) bool {
 	if call.hasReceiver() {
 		// Only an array formal supplies a typed receiver without local or producer evidence.
-		id, _ := p.parameterTypeOfEnclosingFunction(owner, call.Receiver)
-		typ, _ := p.findType(id)
-		if typ.Kind != TypeArray || site.frame != nil || call.receiverToken == nil || call.receiverToken.producer.Valid() {
+		if !p.arrayFormal(owner, call.Receiver) || site.frame != nil || call.receiverToken == nil || call.receiverToken.producer.Valid() {
 			return false
 		}
 	}
@@ -280,7 +284,8 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	if call.Qualifier == "" && p.rejectShadowedReceiver(call, site, owner) {
 		return true, false
 	}
-	args, curry, literals, computed, ok := p.arrayOperands(call, owner, arguments, locals, argumentSource, 0)
+	site.locals = locals
+	args, curry, literals, computed, ok := p.arrayOperands(call, owner, arguments, site, argumentSource, 0)
 	if !ok {
 		return false, false
 	}

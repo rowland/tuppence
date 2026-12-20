@@ -126,7 +126,10 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		if !ok || args == nil {
 			return
 		}
-		if node, written := site.expr.(*ast.FunctionCall); written && call.Qualifier != "" && !site.bracketOverload && node.FunctionBlock == nil && !args.PartialApplication {
+		if node, written := site.expr.(*ast.FunctionCall); written && site.namedReceiverSite(node, call.Qualifier) {
+			if _, hidden := locals[call.Qualifier]; hidden {
+				return
+			}
 			if i := namedParameterIndex(fn.Parameters, call.Qualifier); i >= 0 {
 				typ, _ := p.findType(fn.Parameters[i].bindingType())
 				if typ.Kind != TypeArray {
@@ -156,6 +159,11 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 	for _, stmt := range body.Statements {
 		walkParsedCallSites(stmt, collect)
 		locals.observe(stmt, fn)
+		// planWrite excludes parameter overlaps from array value tracking.
+		// The name still masks the original receiver after its RHS.
+		if _, name := singleAssignment(stmt); name != "" && namedParameterIndex(fn.Parameters, name) >= 0 {
+			locals[name] = localBinding{}
+		}
 	}
 	walkParsedCallExpression(body.Expression, collect)
 	// Context inference publishes winners only into its private trial.

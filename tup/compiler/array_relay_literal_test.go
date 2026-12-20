@@ -7,7 +7,7 @@ import (
 func TestArrayRelayLiteralSelection(t *testing.T) {
 	for _, provider := range []string{"Int", "String"} {
 		src := "put = fn(xs: []" + provider + ", x: " + provider + ") []" + provider + " { xs }\nf[a] = fn(xs: []a, x: a) []a { put(xs,x) }\n"
-		exprs := []string{"f([1],1)", "f([1],Int(1))", "f([1],x)", "f(xs,1)", "f[Int](xs,1)", "f(x: 1, xs: xs)", "f(xs,x,*)()", "f(x: x,xs: xs,*)()", "f(xs,*)(x)", "f(xs,*)(1)"}
+		exprs := []string{"f([1],1)", "f([1],Int(1))", "f([1],x)", "f(xs,1)", "f[Int](xs,1)", "f(x: 1, xs: xs)", "f(xs,x,*)()", "f(x: x,xs: xs,*)()", "f(xs,*)(x)", "f(xs,*)(1)", "f([1],1+2)", "f(*)([1],1+2)", "f([1],1+2,*)()"}
 		for i, expr := range exprs {
 			src += "use" + string(rune('a'+i)) + " = fn(xs: []Int, x: Int) []Int { " + expr + " }\n"
 		}

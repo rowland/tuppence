@@ -166,6 +166,7 @@ type CallExpr struct {
 // rejected body drops its operations. Keep the parsed identifier and, for
 // a computed local, the initializer's source independently of its call ID.
 type receiverToken struct {
+	curry        bool
 	producer     ExprID // named local initializer, not an inline FromCall operand
 	producerSpan Span
 	literal      *LocalTemplateUse // survives rejection of the enclosing body
@@ -201,7 +202,7 @@ func (c CallExpr) hasReceiver() bool { return c.Receiver != "" || c.CallReceiver
 func (c CallExpr) validReceiverSource() bool {
 	s := c.receiverSpan
 	if c.Receiver != "" {
-		if c.receiverToken == nil || c.receiverToken.name != c.Receiver || c.receiverToken.span != s {
+		if c.receiverToken == nil || c.receiverToken.name != c.Receiver || c.receiverToken.span != s || c.receiverToken.curry != c.Curry {
 			return false
 		}
 		if c.receiverToken.literal != nil && !c.stringReceiver() {
@@ -232,7 +233,7 @@ func (c CallExpr) Valid() bool {
 		return false
 	}
 	if c.hasReceiver() && (strings.TrimSpace(c.Receiver) != c.Receiver || c.Qualifier != "" || c.Callee.Valid() ||
-		c.Indirect != nil || c.Indexed != nil || c.Constructed.Valid() || c.DeferredOwner.Valid() || c.Curry || len(c.SelectorTypes) != 0 ||
+		c.Indirect != nil || c.Indexed != nil || c.Constructed.Valid() || c.DeferredOwner.Valid() || c.Curry && c.CallReceiver || len(c.SelectorTypes) != 0 ||
 		len(c.Arguments) == 0 || !c.stringReceiver() && (!c.Arguments[0].Type.Valid() || c.CallReceiver && c.Receiver != "" ||
 		c.CallReceiver != c.Arguments[0].FromCall.Valid() || c.Arguments[0] != (CallArgument{Type: c.Arguments[0].Type, FromCall: c.Arguments[0].FromCall}))) {
 		return false

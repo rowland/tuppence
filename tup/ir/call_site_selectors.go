@@ -335,7 +335,7 @@ func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall
 		var computed []bool
 		if !operands.ok {
 			operands.uses = nil
-			operands.arguments, _, sources, computed, operands.ok = p.arrayOperands(captured, owner, node.Arguments, site.locals, site.locals.source, len(captured.Arguments))
+			operands.arguments, _, sources, computed, operands.ok = p.arrayOperands(captured, owner, node.Arguments, site, site.locals.source, len(captured.Arguments))
 		}
 		if !operands.ok || !mapRemainingArguments(captured, fn.Parameters, operands.arguments) {
 			return
@@ -343,6 +343,12 @@ func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall
 		captured.Arguments = slices.Concat(captured.Arguments, operands.arguments)
 		captured.LocalTemplates = slices.Concat(captured.LocalTemplates, operands.uses)
 		captured.Curry = false
+		// Complete only the temporary view, not the recorded capture.
+		if captured.receiverToken != nil {
+			token := *captured.receiverToken
+			token.curry = false
+			captured.receiverToken = &token
+		}
 		view := p
 		if len(sources) > 0 {
 			trial := p.arrayProbe()

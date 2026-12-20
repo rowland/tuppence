@@ -37,6 +37,9 @@ f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
 	const shadow = "PARSED_CALL_LOCAL_UNSUPPORTED"
 	for _, tc := range []struct{ body, want string }{
 		{"f(xs,*)(x)", mismatch},
+		{"xs.f(*)(x)", mismatch},
+		{"xs.f(*)(1+2)", mismatch},
+		{"xs.f(*)", ""},
 		{"f(xs,*)(1)", mismatch},
 		{"f(xs,*)(1+2)", mismatch},
 		{"y = 1\n f(xs,*)(y)", mismatch},
@@ -66,6 +69,16 @@ f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
 			seen := false
 			for _, c := range p.Calls {
 				if c.Name == "f" {
+					if strings.HasPrefix(tc.body, "xs.") {
+						if c.Receiver != "xs" || c.Qualifier != "" {
+							t.Fatal("lost curried receiver")
+						}
+						changed := c
+						changed.Curry = false
+						if changed.Valid() {
+							t.Fatal("accepted erased curry boundary")
+						}
+					}
 					if seen || !c.Curry || len(c.Arguments) != 1 || tc.want == shadow {
 						t.Fatalf("unexpected published call: %+v", c)
 					}
@@ -77,7 +90,7 @@ f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
 			}
 			if tc.want == mismatch {
 				span := d.Diagnostics[0].Origin.Primary
-				if got := text[span.Start:span.End]; got != tc.body[strings.LastIndex(tc.body, "f("):] {
+				if got := text[span.Start:span.End]; got != strings.TrimSpace(tc.body[strings.LastIndex(tc.body, "\n")+1:]) {
 					t.Errorf("mismatch at %q, want whole application", got)
 				}
 				valid := strings.ReplaceAll(text, "[]String, x: String) []String", "[]Int, x: Int) []Int")

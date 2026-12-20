@@ -637,6 +637,14 @@ type ordinaryOperands struct {
 	diagnosedLocal, readsComputed, nestedResult bool
 }
 
+// Contextual array arguments do not change how scalar siblings are folded.
+func (p IndexedProgram) scalarCallOperand(scope ScopeID, origin Origin, expr ast.Expression, enclosing FunctionID, env templateEnvironment) (CallArgument, bool) {
+	if arg, ok := p.foldInteger(expr, env); ok {
+		return arg, true
+	}
+	return p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
+}
+
 // offset keeps template links in source order across application stages.
 func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclosing FunctionID, site parsedCallSite, args *ast.FunctionArguments, chained bool, offset int) ordinaryOperands {
 	var out ordinaryOperands
@@ -676,10 +684,7 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 				return linked, true
 			}
 		}
-		if arg, ok := p.foldInteger(expr, site.templates); ok {
-			return arg, true
-		}
-		arg, ok := p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
+		arg, ok := p.scalarCallOperand(scope, origin, expr, enclosing, site.templates)
 		if !ok && site.moduleValues {
 			// Only ordinary same-module values, never a synthetic local use.
 			name := parsedCallArgumentValueName(expr)
@@ -754,7 +759,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			receiver = s.leftName
 		}
 		var producer ExprID
-		if qualifier != "" && !genericBody && !site.bracketOverload && node.FunctionBlock == nil && args != nil && !args.PartialApplication {
+		if !genericBody && site.namedReceiverSite(node, qualifier) && (!args.PartialApplication || p.arrayFormal(enclosing, qualifier) && site.frame == nil) {
 			if id, found := p.receiverSource(scope, enclosing, site.frame, site.templates, qualifier); found {
 				producer = id
 				receiver = qualifier
@@ -1001,12 +1006,17 @@ func (p IndexedProgram) receiverSource(scope ScopeID, owner FunctionID, frame *F
 	return 0, typ.Valid() && p.namedReceiverType(scope, typ, frame == nil)
 }
 
+// A curry boundary does not remove the receiver from the captured arguments.
+func (site parsedCallSite) namedReceiverSite(node *ast.FunctionCall, qualifier string) bool {
+	return qualifier != "" && !site.bracketOverload && node.FunctionBlock == nil && node.Arguments != nil
+}
+
 func (p IndexedProgram) normalizeReceiver(head *CallExpr, node *ast.FunctionCall, receiver string, producer ExprID, env templateEnvironment) *ast.FunctionArguments {
 	head.Qualifier, head.Receiver, head.CallReceiver = "", receiver, receiver == ""
 	object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)
 	head.receiverSpan = parsedFunctionOriginNode(object, p.SourceFiles).Primary
 	if receiver != "" {
-		head.receiverToken = &receiverToken{name: parsedBareName(object), span: head.receiverSpan, producer: producer}
+		head.receiverToken = &receiverToken{name: parsedBareName(object), span: head.receiverSpan, producer: producer, curry: node.Arguments.PartialApplication}
 		if producer.Valid() {
 			head.receiverToken.producerSpan = env[receiver].producerSpan
 		}

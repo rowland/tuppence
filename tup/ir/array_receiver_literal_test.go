@@ -1,6 +1,9 @@
 package ir
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestParsedCallArrayReceiverContext(t *testing.T) {
 	const pre = `Int = type(internal.I64)
@@ -11,9 +14,20 @@ cat = fn(a: []Int, b: []Int) []Int { a }
 use = fn(xs: []Int, x: Int) []Int {
  ys = [x]
 `
-	for _, expr := range []string{"cat(xs,ys)", "xs.cat(ys)"} {
+	for _, rhs := range []string{"x", "[1]"} {
+		p, d := buildSelectiveFunctions(t, "lib", "", pre+" pick(ys)\n xs = "+rhs+"\n xs.cat(b: ys)\n}\n")
+		fn, _ := functionByName(p, "use")
+		if !p.Valid() || len(d.Diagnostics) != 2 || d.Diagnostics[0].Code != "OVERLOAD_CALL_AMBIGUOUS" || d.Diagnostics[1].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(p.Calls) != 0 || len(fn.ArrayLocals) != 0 {
+			t.Errorf("shadow %s: calls=%d locals=%d %v", rhs, len(p.Calls), len(fn.ArrayLocals), d.Formatted)
+		}
+	}
+	for _, expr := range []string{"cat(xs,ys)", "xs.cat(ys)", "cat(xs,ys,*)(x)", "xs.cat(ys,*)(x)", "cat(xs,ys,*)", "xs.cat(ys,*)"} {
+		prefix := pre
+		if strings.Contains(expr, "*") {
+			prefix = strings.Replace(pre, "b: []Int)", "b: []Int, n: Int)", 1)
+		}
 		for _, body := range []string{" pick(ys)\n " + expr, " " + expr + "\n pick(ys)\n xs"} {
-			p, d := buildSelectiveFunctions(t, "lib", "", pre+body+"\n}\n")
+			p, d := buildSelectiveFunctions(t, "lib", "", prefix+body+"\n}\n")
 			if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 2 {
 				t.Errorf("%s: calls=%d %v", body, len(p.Calls), d.Formatted)
 			}
