@@ -82,6 +82,25 @@ with repeated prepends under this storage strategy.
   prepends. Measure allocations and bytes moved, including live old views,
   empty input, reserved capacity and growth. Keep observable array order.
 
+### Delegating byte updates
+
+In a checked byte-array loop, a selected concrete module function can delegate
+through other functions without introducing an array calling convention:
+
+```
+push = fn(xs: []Byte, item: Byte) []Byte { shl(xs, item) }
+relay = fn(xs: []Byte, item: Byte) []Byte { xs.push(item) }
+```
+
+Each hop must be a pure, statement-free call forwarding both parameters in
+order. An explicit return or a terminal operator such as `xs << item` is
+also supported. Resolve each call in its own lexical environment. Only the
+final checked intrinsic determines insertion direction; a generic intrinsic
+wrapper can terminate the chain. Reject cycles and unsupported bodies before
+emission. Generalize this proof to ordinary array arguments and results once
+their lifetime and calling conventions are defined; do not erase intermediate
+computations merely because a function ends with a recognizable call.
+
 ### Migration checks (no new syntax)
 
 - [x] Classify supported `Int` and `String` parameter and result types from the resolved signature,

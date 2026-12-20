@@ -1,6 +1,9 @@
 package compiler
 
-import "github.com/rowland/tuppence/tup/ir"
+import (
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/ir"
+)
 
 // A reservation owns an empty dynamic array. Only the selected integer
 // representation constructor permits emitting the capacity as a constant.
@@ -50,23 +53,51 @@ func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation)
 	if s == nil || !s.Callee.Valid() || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || s.Input != l.program.ByteArray || s.Element != l.program.U8 {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
-	fn, found := l.p.Functions.Find(s.Callee)
-	if !found || !fn.Valid() || fn.Any || fn.Cast || fn.GeneratedConstructor || fn.Storage != 0 {
+	opcode, ok := l.byteUpdateProvider(s.Callee)
+	if !ok {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
-	provider := l.providerDeclaration(fn)
-	body, ok := l.checkedIntrinsic(fn, provider)
-	var opcode ir.SSAOpcode
-	switch {
-	case ok && body.Signature.IsAppend():
-		opcode = ir.SSAAppendByte
-	case ok && body.Signature.IsPrepend():
-		opcode = ir.SSAPrependByte
-	default:
-		return 0, unsupportedAt(b.source, op.Origin, missing)
-	}
-	l.emitted[provider] = true
 	v := b.value(s.Input, op.Origin)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: opcode, Args: []ir.SSAValueID{b.reference(op.Uses[0]), b.reference(op.Uses[1])}, Result: v, Origin: op.Origin})
 	return v.ID, nil
+}
+
+// Inline only an unbroken chain of argument-preserving calls. Do not mark
+// any declaration covered until the selected implementation is proven.
+func (l *executableLowerer) byteUpdateProvider(id ir.FunctionID) (ir.SSAOpcode, bool) {
+	chain := make(map[*ast.FunctionDeclaration]bool)
+	for id.Valid() {
+		fn, found := l.p.Functions.Find(id)
+		if !found || !fn.Valid() || fn.Any || fn.Cast || fn.GeneratedConstructor || fn.Storage != 0 {
+			break
+		}
+		node := l.providerDeclaration(fn)
+		if node == nil || chain[node] || node.Body == nil || node.Body.Body == nil || len(node.Body.Body.Statements) != 0 {
+			break
+		}
+		chain[node] = true
+		if fn.ArrayReturn != nil {
+			next, ok := l.p.ArrayForward(id)
+			if !ok {
+				break
+			}
+			id = next
+			continue
+		}
+		body, ok := l.checkedIntrinsic(fn, node)
+		var opcode ir.SSAOpcode
+		switch {
+		case ok && body.Signature.IsAppend():
+			opcode = ir.SSAAppendByte
+		case ok && body.Signature.IsPrepend():
+			opcode = ir.SSAPrependByte
+		default:
+			return 0, false
+		}
+		for provider := range chain {
+			l.emitted[provider] = true
+		}
+		return opcode, true
+	}
+	return 0, false
 }
