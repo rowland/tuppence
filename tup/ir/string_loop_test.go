@@ -106,6 +106,9 @@ func TestStringLoop(t *testing.T) {
 			t.Fatal("result used as integer")
 		}
 		c := l.Construction
+		if len(l.Outputs) != len(l.Initial) || l.Outputs[i] != c.LoopOutput {
+			t.Fatal(l.Outputs, c)
+		}
 		ctor, _ := p.findFunction(c.Function)
 		literal := l.Locals[1].Value.Operations[0].Index.Fallback.StringLiteral
 		if !ctor.GeneratedConstructor || ctor.Parameters[0].Type != l.slotType(i, 0) || ctor.Result != l.ReturnType || f.Result != l.ReturnType || l.Integer != f.Parameters[0].Type || l.Initial[i].Operations[0].Reserve.Capacity.Type != l.Integer || literal.Value != "!" || l.Step[i].Operations[0].Shift == nil {

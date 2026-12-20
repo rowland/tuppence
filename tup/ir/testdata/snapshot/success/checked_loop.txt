@@ -56,6 +56,9 @@ functions:
   end loop
   4 declaration=7 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
   loop owner=5 scope=1 at={1 315 363} names=[a b n] result=0 truth=3 predicate=1
+    output slot=0 name=first definition={1 301 306} use={1 368 373}
+    output slot=1 name=_ definition={1 308 309} use={0 0 0}
+    output slot=2 name=_ definition={1 311 312} use={0 0 0}
     initial at={1 330 331} constructor=0
     1 at={1 330 331} return="x" definition=0 parameter=1 result=2 effect=1
     initial at={1 333 334} constructor=0

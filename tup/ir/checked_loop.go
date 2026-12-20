@@ -21,13 +21,15 @@ type CheckedLoop struct {
 	Truth               TruthPlan
 	Locals              []CheckedLoopLocal
 	Step                []CheckedRegion
+	Outputs             []LoopOutput // logical slot order; nil for a terminal loop
 	Result              int
 	Integer, ReturnType TypeID
 	Construction        *LoopConstruction
 	owner               FunctionID
 	scope               ScopeID
 	names               []string
-	parameters          []BodyUse // source-selected reads, independent of mutable operations
+	outputs             []LoopOutput // independent source evidence
+	parameters          []BodyUse    // source-selected reads, independent of mutable operations
 }
 
 func (l *CheckedLoop) parameterReads() []BodyUse {
@@ -88,6 +90,8 @@ func (p IndexedProgram) LoopBody(id FunctionID, integer TypeID) (*CheckedLoop, b
 		out.Construction = &c
 	}
 	out.names = slices.Clone(out.names)
+	out.Outputs = slices.Clone(out.Outputs)
+	out.outputs = slices.Clone(out.outputs)
 	out.parameters = slices.Clone(out.parameters)
 	out.Condition = out.Condition.clone()
 	out.Prefix = cloneLoopLocals(out.Prefix)
@@ -487,9 +491,10 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	// carried names and step locals enter scope. Only its diagnostics survive,
 	// and they follow those of the loop in source order.
 	if projection != nil {
-		l.Result = loopProjection(fn, projection, block.Expression)
 		if integer != fn.Result && indexCandidate {
-			l.Construction, l.Result = trial.loopConstruction(fn, l.scope, projection, block.Expression)
+			trial.loopConstruction(fn, l, projection, block.Expression)
+		} else {
+			trial.checkLoopProjection(fn, l, projection, block.Expression)
 		}
 		bind := block.Statements[len(prefix)].(*ast.Assignment)
 		terminal := reads
@@ -931,6 +936,9 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 
 func (l *CheckedLoop) dump(out *strings.Builder) {
 	fmt.Fprintf(out, "  loop owner=%d scope=%d at=%v names=%v result=%d truth=%d predicate=%d\n", l.owner, l.scope, l.Origin, l.names, l.Result, l.Truth.Mode, l.Truth.Predicate)
+	for i, o := range l.Outputs {
+		fmt.Fprintf(out, "    output slot=%d name=%s definition=%v use=%v\n", i, o.Name, o.Definition, o.Use)
+	}
 	if c := l.Construction; c != nil {
 		fmt.Fprintf(out, "    construct integer=%d return=%d constructor=%d type=%s at=%v projection=%s definition=%v use=%v\n", l.Integer, l.ReturnType, c.Function, c.TypeName, c.Origin, c.Name, c.Definition, c.Use)
 	}

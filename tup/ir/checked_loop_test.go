@@ -34,13 +34,61 @@ const loopRotate = loopTypes + `rotate = fn(x: Int, y: Int, k: Int) Int {
  first
 }`
 
+func TestCheckedLoopOutputSlot(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, loopRotate)
+	fn, _ := functionByName(p, "rotate")
+	if fn.loop == nil || !p.Valid() {
+		t.Fatal("missing valid projection")
+	}
+	for name, change := range map[string]func(*CheckedLoop){
+		"discarded result": func(l *CheckedLoop) { l.Result = 1 },
+		"swapped outputs":  func(l *CheckedLoop) { l.Outputs[0], l.Outputs[1] = l.Outputs[1], l.Outputs[0]; l.Result = 1 },
+		"missing":          func(l *CheckedLoop) { l.Outputs = nil },
+		"extra binding":    func(l *CheckedLoop) { l.Outputs[2].Name = "x" },
+		"renamed":          func(l *CheckedLoop) { l.Outputs[0].Name = "other" },
+		"discard site":     func(l *CheckedLoop) { l.Outputs[1].Definition.Start++; l.Outputs[1].Definition.End++ },
+		"use":              func(l *CheckedLoop) { l.Outputs[0].Use.Start++; l.Outputs[0].Use.End++ },
+		"evidence":         func(l *CheckedLoop) { l.outputs[0].Name = "other" },
+	} {
+		t.Run(name, func(t *testing.T) {
+			bad, ok := p.LoopBody(fn.ID, fn.Result)
+			if !ok {
+				t.Fatal("missing original loop")
+			}
+			change(bad)
+			if !p.Valid() {
+				t.Fatal("query aliases stored evidence")
+			}
+			original := *fn.loop
+			defer func() { *fn.loop = original }()
+			*fn.loop = *bad
+			if _, ok := p.LoopBody(fn.ID, fn.Result); ok {
+				t.Error("query accepted corrupted output")
+			}
+			if p.Valid() {
+				t.Error("snapshot accepted corrupted output")
+			}
+		})
+	}
+}
+
 func TestCheckedLoopTuple(t *testing.T) {
 	for i, names := range []string{"first, _, _", "_, first, _", "_, _, first"} {
-		p := buildParsedSignatureTestProgram(t, strings.Replace(loopRotate, "first, _, _", names, 1))
+		src := strings.Replace(loopRotate, "first, _, _", names, 1)
+		p := buildParsedSignatureTestProgram(t, src)
 		fn, _ := functionByName(p, "rotate")
 		l, ok := p.LoopBody(fn.ID, fn.Result)
 		if !ok || !p.Valid() || l.Result != i || len(l.Initial) != 3 || l.Condition.Operations[0].Uses[0].Parameter != 6 {
 			t.Fatalf("missing or wrong projected loop: %+v", l)
+		}
+		if len(l.Outputs) != 3 {
+			t.Fatal(l.Outputs)
+		}
+		for j, name := range strings.Split(names, ", ") {
+			o := l.Outputs[j]
+			if o.Name != name || src[o.Definition.Start:o.Definition.End] != name || (j != i && o.Use != (Span{})) || (j == i && src[o.Use.Start:o.Use.End] != name) {
+				t.Fatal(o)
+			}
 		}
 		for j, want := range []int{5, 4, 6} {
 			if l.Initial[j].Operations[0].Uses[0].Parameter != j+1 || l.Step[j].Operations[0].Uses[0].Parameter != want {
