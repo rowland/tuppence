@@ -14,6 +14,14 @@ func (p IndexedProgram) IntegerCallee(op BodyOperation, integer TypeID) (Functio
 	if !ok || !found || call.Origin.Primary != op.Origin || !f.Generic || op.Result != integer || !p.validBodyCall(op) {
 		return Function{}, false
 	}
+	if f.loop != nil {
+		if integer != f.Result || !p.validLoopBody(f) {
+			return Function{}, false
+		}
+		f = loopFrame(f)
+		f.loop = nil // LoopBody supplies a detached plan by declaration ID.
+		return f, true
+	}
 	if f.selection != nil {
 		f.Parameters = slices.Clone(f.Parameters)
 		for i := range f.Parameters {

@@ -107,6 +107,12 @@ func (p IndexedProgram) validLoopBody(fn Function) bool {
 	if !ok || integer != fn.Result || l.scope != scope {
 		return false
 	}
+	if fn.Generic {
+		if !p.validLoopTerms(fn, nil) {
+			return false
+		}
+		fn = loopFrame(fn)
+	}
 	for _, in := range p.Intrinsics {
 		if in.Owner == fn.ID {
 			return false
@@ -288,7 +294,9 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 	trial.ensureStorageConstructor(integer)
 	reads := bodyReads{p: &trial, fn: &outer, scope: l.scope, env: templateEnvironment{}, operands: operandResults{}, complete: true, moduleNames: body.moduleNames, resolution: &resolution}
 	declared := localBindings{}
+	reads.integerBinder = body.integerBinder
 	l.Prefix, ok = reads.loopBindings(prefix, before, declared)
+	reads.integerBinder = ""
 
 	// Check an unsupported terminal expression in the outer frame, before
 	// carried names and step locals enter scope. Only its diagnostics survive,

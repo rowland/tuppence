@@ -125,6 +125,9 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		}
 		site.operands = r.operands
 		site.frame = &fn
+		if site.expr == r.bindingRHS {
+			site.integerBinder = r.integerBinder
+		}
 		if binding != nil && site.expr == expr {
 			_, original := immutableBinding(binding.write.bind)
 			site.comparison, _ = original.(*ast.RelationalComparison)

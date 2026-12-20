@@ -126,7 +126,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			expr, _, _ := statementFreeBodyExpression(body.declaration)
 			sw, ok := expr.(*ast.SwitchExpression)
 			if !ok {
-				if generic && p.checkIntegerBody(body, expr) {
+				if generic && (p.checkIntegerLoop(body) || p.checkIntegerBody(body, expr)) {
 					pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
 				}
 				continue
@@ -143,7 +143,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 	}
 	for _, body := range bodies {
-		if p.Functions[body.index].selection != nil || p.Functions[body.index].StraightLine != nil || p.Functions[body.index].Conditional != nil {
+		if p.Functions[body.index].loop != nil || p.Functions[body.index].selection != nil || p.Functions[body.index].StraightLine != nil || p.Functions[body.index].Conditional != nil {
 			continue
 		}
 		first := len(p.Calls)
