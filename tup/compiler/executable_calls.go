@@ -28,12 +28,29 @@ func (l *executableLowerer) declaration(fn ir.Function) *ast.FunctionDeclaration
 }
 
 func (b *executableBlock) integerParameters(fn ir.Function) bool {
+	return b.fixedParameters(fn, 0)
+}
+
+func (b *executableBlock) fixedParameters(fn ir.Function, bytes ir.TypeID) bool {
 	for _, param := range fn.Parameters {
-		if param.Type != b.integer || param.Default != 0 || param.Rest {
+		if !param.Type.Valid() || param.Type != b.integer && param.Type != bytes || param.Default != 0 || param.Rest {
 			return false
 		}
 	}
 	return true
+}
+
+// Use only this callee's checked collection operand, never a representation
+// established while emitting an unrelated function.
+func indexedParameterType(fn ir.Function) ir.TypeID {
+	if body := fn.StraightLine; body != nil {
+		for _, op := range body.Operations {
+			if op.Index != nil && len(op.Uses) == 2 && op.Uses[0].Parameter > 0 && op.Uses[0].Parameter <= len(fn.Parameters) {
+				return fn.Parameters[op.Uses[0].Parameter-1].Type
+			}
+		}
+	}
+	return 0
 }
 
 func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
@@ -72,7 +89,10 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		}
 	}
 	if !target.Generic && !b.integerParameters(target) {
-		return fail("expected integer parameters without defaults")
+		bytes := indexedParameterType(target)
+		if l.p.IntrinsicStorage(bytes) != ir.StorageBytes || !b.fixedParameters(target, bytes) {
+			return fail("expected integer or indexed byte string parameters without defaults")
+		}
 	}
 	ins := ir.SSAInstruction{Origin: op.Origin}
 	if _, ok := outputFunction(l.p, op); ok {
@@ -89,7 +109,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		}
 		ins.Op, ins.Callee = ir.SSACall, target.ID
 	}
-	args, err := b.arguments(op)
+	args, err := l.arguments(b, target, op)
 	if err != nil {
 		return 0, err
 	}
@@ -160,11 +180,23 @@ func (b *executableBlock) reference(use ir.BodyUse) ir.SSAValueID {
 	return b.definitions[use.Definition]
 }
 
-func (b *executableBlock) arguments(op ir.BodyOperation) ([]ir.SSAValueID, error) {
+func (l *executableLowerer) arguments(b *executableBlock, target ir.Function, op ir.BodyOperation) ([]ir.SSAValueID, error) {
 	// Evaluate in source order, even when labels reverse the formal order.
 	args := make([]ir.SSAValueID, len(op.Uses))
 	for i, arg := range op.Plan.Arguments {
 		use := op.Uses[i]
+		if literal := arg.Source.StringLiteral; literal != nil {
+			// The checked callee's index provider establishes the one byte
+			// collection identity. Only its generated packaging is free.
+			typ := target.Parameters[arg.Parameter].Type
+			ctor, ok := l.p.Functions.Find(arg.Constructor)
+			if target.Generic || !typ.Valid() || typ != l.program.Bytes || !ok || !ctor.GeneratedConstructor || ctor.Result != typ ||
+				arg.Adaptation != ir.AdaptLiteral || arg.Cast != 0 || use.Definition != 0 || use.Parameter != 0 || literal.Origin.Primary != use.Origin {
+				return nil, unsupportedAt(b.source, use.Origin, "unsupported byte string adaptation")
+			}
+			args[arg.Parameter] = b.bytesConstant(typ, literal)
+			continue
+		}
 		if !arg.IntegerOperand(b.integer) {
 			return nil, unsupportedAt(b.source, use.Origin, "unsupported integer adaptation")
 		}

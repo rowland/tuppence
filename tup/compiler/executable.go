@@ -136,6 +136,13 @@ func (b *executableBlock) constant(arg ir.CallArgument, at ir.Span) (ir.SSAValue
 	return b.integerConstant(n, at), nil
 }
 
+func (b *executableBlock) bytesConstant(typ ir.TypeID, literal *ir.StringLiteralTemplate) ir.SSAValueID {
+	at := literal.Origin.Primary
+	v := b.value(typ, at)
+	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstBytes, Bytes: []byte(literal.Value), Result: v, Origin: at})
+	return v.ID
+}
+
 func (b *executableBlock) integerConstant(n int64, at ir.Span) ir.SSAValueID {
 	v := b.value(b.integer, at)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstI64, Result: v, Integer: n, Origin: at})
@@ -205,9 +212,7 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 		case op.Shift != nil:
 			value, err = l.appendByte(b, op)
 		case op.StringLiteral != nil:
-			literal := b.value(op.Result, op.Origin)
-			b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstBytes, Bytes: []byte(op.StringLiteral.Value), Result: literal, Origin: op.Origin})
-			value = literal.ID
+			value = b.bytesConstant(op.Result, op.StringLiteral)
 		case op.Index != nil:
 			if blocks == nil || len(op.Uses) != 2 {
 				return unsupportedAt(b.source, op.Origin, "expected a checked byte index")

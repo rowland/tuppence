@@ -1,0 +1,64 @@
+package compiler
+
+import (
+	"strings"
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+const byteArgumentReader = `probe = fn(data: String, n: Int) Int {
+    item = data[n] || { return -9 }
+    int(item)
+}
+`
+
+func TestStringIndexCallEvidence(t *testing.T) {
+	p, g := executableFixture(t, map[string]string{"app.tup": byteArgumentReader + `main = fx() _ { debug(probe(n: 1, data: "X\0")) }`})
+	program, err := LowerExecutable(p, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	main, _ := p.Functions.Find(program.Entry)
+	op := main.StraightLine.Operations[0]
+	for _, fn := range program.Functions {
+		if fn.ID == program.Entry {
+			ins := fn.Blocks[0].Instructions
+			if len(ins) != 4 || ins[0].Op != ir.SSAConstI64 || ins[1].Op != ir.SSAConstBytes ||
+				string(ins[1].Bytes) != "X\x00" || ins[1].Origin != op.Uses[1].Origin ||
+				ins[2].Op != ir.SSACall || ins[2].Callee != op.Plan.Function ||
+				ins[2].Args[0] != ins[1].Result.ID || ins[2].Args[1] != ins[0].Result.ID {
+				t.Fatal(program.Dump())
+			}
+		}
+	}
+	// A consistent same-length substitution in both tables still differs from the source.
+	call, _ := p.Calls.Find(op.Call)
+	for _, s := range []*ir.StringLiteralTemplate{call.Arguments[1].StringLiteral, op.Plan.Arguments[1].Source.StringLiteral} {
+		s.Text = `"Y\0"`
+		s.Value = "Y\x00"
+	}
+	if !p.Valid() {
+		t.Fatal("expected internally consistent evidence")
+	}
+	if _, err := LowerExecutable(p, g); err == nil || !strings.Contains(err.Error(), "source graph") {
+		t.Fatalf("stale argument: %v", err)
+	}
+}
+
+func TestStringIndexUnsupportedArguments(t *testing.T) {
+	for _, src := range []string{
+		byteArgumentReader + `skip = fn(text: String) Int { 3 }
+main = fx() _ {
+    debug(probe("x", 0))
+    debug(skip("y"))
+}`,
+		byteArgumentReader + `relay = fn(s: String) Int { probe(s, 0) }
+main = fx() _ { debug(relay("Z")) }`,
+	} {
+		p, g := executableFixture(t, map[string]string{"app.tup": src})
+		if _, err := LowerExecutable(p, g); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED") {
+			t.Errorf("%s: %v", src, err)
+		}
+	}
+}
