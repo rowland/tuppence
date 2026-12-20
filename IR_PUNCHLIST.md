@@ -657,8 +657,11 @@ language decision; resolve it explicitly before relying on it for lowering.
       Read it after the helper returns, including through a call receiver
       (`TestStringLoopForwardNative`, `TestStringLoopReverseNative`,
       `TestStringLoopReceiverNative`).
-- [ ] Allow computed reservation sizes. Verify readback after growth and
-      failure with a capacity computed before the loop.
+- [x] Allow a reservation size from an `Int` parameter or immutable prefix
+      local. Verify readback after growth and failure with a capacity computed
+      before the loop (`TestStringLoopComputedCapacityNative`).
+- [ ] Compute the capacity from `max_digits(x, base)` and a conditional
+      sign adjustment inside the generic formatter.
 - [ ] Read the accumulated bytes in reverse order and build the final string.
       Exercise the public `string` overload through the real `format_int`.
 - [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a

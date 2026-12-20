@@ -97,6 +97,11 @@ uses `collect(3).read(0)` to distinguish a successful zero byte from a
 failed read. These cases use literal capacities and one loop per producer;
 they do not yet exercise the two dependent loops in `format_int`.
 
+`TestStringLoopComputedCapacityNative` computes `cap = initial + 0`
+before the loop. The reservation uses that value once, before the first
+condition check. The caller reads back NUL and UTF-8 bytes after growth
+and the fallback byte after a late failure. The capacity is not a length.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values

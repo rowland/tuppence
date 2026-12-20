@@ -7,17 +7,34 @@ import "github.com/rowland/tuppence/tup/ir"
 func (l *executableLowerer) reserveBytes(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
 	a := op.Reserve
 	t, found := l.p.Types.Find(op.Result)
-	ctor, selected := l.p.Functions.Find(a.Capacity.Constructor)
-	arg, ok := a.Argument()
 	p := &l.program
-	if !found || t.Kind != ir.TypeArray || t.FixedLength || l.p.IntrinsicStorage(t.Element) != ir.StorageU8 ||
-		p.ByteArray.Valid() && p.ByteArray != op.Result || p.U8.Valid() && p.U8 != t.Element || !ok || arg.LiteralNegated ||
-		!selected || ctor.Storage != ir.StorageI64 || ctor.Result != b.integer || a.Capacity.Type != b.integer {
+	invalid := func() (ir.SSAValueID, error) {
 		return 0, unsupportedAt(b.source, op.Origin, "expected a dynamic byte array with an integer capacity")
 	}
-	size, err := b.constant(arg, a.Capacity.Origin.Primary)
-	if err != nil {
-		return 0, err
+	if !found || t.Kind != ir.TypeArray || t.FixedLength || l.p.IntrinsicStorage(t.Element) != ir.StorageU8 ||
+		p.ByteArray.Valid() && p.ByteArray != op.Result || p.U8.Valid() && p.U8 != t.Element || a.Capacity.Type != b.integer {
+		return invalid()
+	}
+	var size ir.SSAValueID
+	if len(op.Uses) == 0 {
+		ctor, selected := l.p.Functions.Find(a.Capacity.Constructor)
+		arg, ok := a.Argument()
+		if !ok || arg.LiteralNegated || !selected || ctor.Storage != ir.StorageI64 || ctor.Result != b.integer {
+			return invalid()
+		}
+		var err error
+		size, err = b.constant(arg, a.Capacity.Origin.Primary)
+		if err != nil {
+			return 0, err
+		}
+	} else {
+		// Prefix locals and parameters share the pre-header frame.
+		u := op.Uses[0]
+		if len(op.Uses) != 1 || u.Parameter <= 0 || u.Parameter > len(b.formals) || b.formals[u.Parameter-1].Type != b.integer ||
+			u.Definition != 0 || u.Origin != a.Capacity.Origin.Primary || a.Capacity.Constructor.Valid() || a.Capacity.Literal != 0 {
+			return invalid()
+		}
+		size = b.reference(u)
 	}
 	p.ByteArray, p.U8 = op.Result, t.Element
 	v := b.value(op.Result, op.Origin)
