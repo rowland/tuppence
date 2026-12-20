@@ -137,6 +137,27 @@ func (p IndexedProgram) resolveRelayEdge(r *genericArrayRelay, array Type) (Func
 	return callee, callee.Valid() && p.sameArrayShape(array.ID, result)
 }
 
+// A literal in the element slot can keep adaptation deferred even though
+// the array already supplies a concrete binding. Use the formal slot, not
+// written order, and leave partial applications to the completed call.
+func (p IndexedProgram) selectedRelayMismatch(call CallExpr, id FunctionID) bool {
+	if call.Curry || len(call.Arguments) != 2 {
+		return false
+	}
+	fn, ok := p.findFunction(id)
+	if !ok || fn.arrayRelay == nil {
+		return false
+	}
+	var input TypeID
+	mapped := mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, slot int) bool {
+		if slot == 0 {
+			input = arg.Type
+		}
+		return true
+	})
+	return mapped && p.relayMismatch(id, input)
+}
+
 // A signature alone cannot prove that an open body accepts this element.
 // Follow only generic edges: concrete bodies are checked independently.
 // Revisiting the same specialization is legal recursion, not an inlining proof.

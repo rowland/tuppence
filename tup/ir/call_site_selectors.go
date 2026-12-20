@@ -129,6 +129,9 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 	// the resolution diagnostic that would otherwise require a stored row.
 	if !call.DeferredOwner.Valid() && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
 		failures, _ := p.unresolvedCallDiagnostics(call, CallCandidateResult{}, false)
+		for i := range failures {
+			failures[i].resolutionSlot = len(p.Calls) + 1
+		}
 		if len(failures) == 0 {
 			failures = append(failures, unsupportedCallArguments(call.Origin, callLabel(call), len(call.SelectorTypes) != 0))
 		}
@@ -223,10 +226,24 @@ func (p *IndexedProgram) checkSelectedEffects(caller Function, calls []CallExpr,
 // Return unique selections with their contextualized argument facts so body
 // publication need not perform a second candidate search.
 func (p *IndexedProgram) appendRecordedCallOverloadDiagnostics(computedReads map[ExprID]bool) (map[ExprID]CallCandidateResult, []CallExpr) {
-	return p.appendCallDiagnostics(p.Calls, computedReads)
+	// Keep resolution errors in call collection order, including sites
+	// rejected before publication. Leave recording errors in their phase.
+	var rejected []Diagnostic
+	p.Diagnostics = slices.DeleteFunc(p.Diagnostics, func(d Diagnostic) bool {
+		if d.resolutionSlot == 0 {
+			return false
+		}
+		rejected = append(rejected, d)
+		return true
+	})
+	return p.resolveCallDiagnostics(p.Calls, computedReads, rejected)
 }
 
 func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads map[ExprID]bool) (map[ExprID]CallCandidateResult, []CallExpr) {
+	return p.resolveCallDiagnostics(calls, computedReads, nil)
+}
+
+func (p *IndexedProgram) resolveCallDiagnostics(calls []CallExpr, computedReads map[ExprID]bool, rejected []Diagnostic) (map[ExprID]CallCandidateResult, []CallExpr) {
 	var pendingRange []CallExpr
 	selected := make(map[ExprID]CallCandidateResult)
 	deferred := make(map[FunctionID][]CallExpr)
@@ -236,7 +253,12 @@ func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads m
 		}
 	}
 	seen := make(map[ExprID]struct{}, len(calls))
-	for _, call := range calls {
+	for i, call := range calls {
+		for len(rejected) > 0 && rejected[0].resolutionSlot <= i+1 {
+			rejected[0].resolutionSlot = 0
+			p.Diagnostics = append(p.Diagnostics, rejected[0])
+			rejected = rejected[1:]
+		}
 		if !call.Valid() || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() {
 			continue
 		}
@@ -250,17 +272,15 @@ func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads m
 			continue
 		}
 		if len(result.Functions) == 1 {
+			if p.selectedRelayMismatch(call, result.Functions[0]) {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the array argument in the specialized body"))
+				continue
+			}
 			selected[call.ID] = result
 		}
 		// Revisit brackets in a generic body only when a unique caller has
 		// supplied concrete bindings. Never rewrite the shared body.
 		if len(result.Functions) == 1 && len(result.GenericBindings) == 1 && !result.GenericBindings[0].Deferred {
-			if fn, ok := p.findFunction(result.Functions[0]); ok && fn.arrayRelay != nil {
-				if input, known := p.genericArrayResult(call, fn, result); known && p.relayMismatch(fn.ID, input) {
-					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the array argument in the specialized body"))
-					delete(selected, call.ID)
-				}
-			}
 			for _, site := range deferred[result.Functions[0]] {
 				if _, diag := p.ResolveBracketCall(site, result.GenericBindings[0].GenericCallBindings); diag != nil {
 					p.Diagnostics = append(p.Diagnostics, *diag)
@@ -274,6 +294,10 @@ func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads m
 				pendingRange = append(pendingRange, call)
 			}
 		}
+	}
+	for _, d := range rejected {
+		d.resolutionSlot = 0
+		p.Diagnostics = append(p.Diagnostics, d)
 	}
 	return selected, pendingRange
 }

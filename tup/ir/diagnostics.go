@@ -14,6 +14,9 @@ const (
 // Diagnostic is a source-backed compiler diagnostic. Code is intended to be
 // stable for tooling; Message is human-readable and may evolve.
 type Diagnostic struct {
+	// Temporary one-based insertion point for a rejected resolution site.
+	// Travels with speculative diagnostics so rollback drops both together.
+	resolutionSlot       int
 	Severity             DiagnosticSeverity
 	Code                 string
 	Message              string
