@@ -20,6 +20,83 @@ const guardedMixedLoop = `count = fn(n: Int) Int {
 }
 `
 
+func TestMixedLoopReservationBinding(t *testing.T) {
+	for result, body := range []string{guardedMixedLoop, forwardCopy} {
+		for _, tc := range []struct {
+			prefix, name string
+			slot, source int
+		}{
+			{`text = "AB"`, "n", 1, 2},
+			{"text = \"AB\"\n    cap = n + 0", "cap", 3, 2},
+			{"cap = n + 0\n    text = \"AB\"", "cap", 2, 3},
+			{"tmp = n + 0\n    text = \"AB\"\n    cap = tmp + 1", "cap", 4, 3},
+			{"text = \"AB\"\n    n = n + 0", "n", 3, 2},
+			{"text = \"AB\"\n    j = n + 0", "j", 3, 2},
+		} {
+			src := loopIndexTypes + strings.NewReplacer(`text = "AB"`, tc.prefix, "Byte, 1", "Byte, "+tc.name, "count =", "copy =").Replace(body)
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+			f, _ := functionByName(p, "copy")
+			l, ok := p.LoopBody(f.ID, f.Parameters[0].Type)
+			if !ok || !p.Valid() || len(d.Diagnostics) != 0 {
+				t.Errorf("%s: %v", src, d.Formatted)
+				continue
+			}
+			op := l.Initial[1].Operations[0]
+			if op.Reserve == nil || op.Reserve.Capacity.Type != l.Integer || len(op.Uses) != 1 ||
+				l.Locals[1].Value.Operations[0].Uses[0].Parameter != tc.source ||
+				(l.Construction != nil) != (body == forwardCopy) || l.Result != result {
+				t.Fatal(p.Dump())
+			}
+			u := op.Uses[0]
+			if u.Name != tc.name || u.Parameter != tc.slot || src[u.Origin.Start:u.Origin.End] != tc.name || u.Origin != op.Reserve.Capacity.Origin.Primary {
+				t.Fatal(tc, u)
+			}
+			op.Uses[0].Parameter = 0
+			if !p.Valid() {
+				t.Fatal("query aliases capacity")
+			}
+			if tc.name == "cap" {
+				ref := &f.loop.Initial[1].Operations[0].Uses[0]
+				ref.Name, ref.Parameter = "n", 1
+				if _, ok := p.LoopBody(f.ID, l.Integer); ok || p.Valid() {
+					t.Fatal("retargeted capacity")
+				}
+			}
+		}
+	}
+}
+
+func TestStringLoopReservationParameters(t *testing.T) {
+	src := strings.NewReplacer("n: Int", "n: Int, m: Int", "Byte, 2", "Byte, m").Replace(reverseCopy)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+	f, _ := functionByName(p, "copy")
+	l, ok := p.LoopBody(f.ID, f.Parameters[0].Type)
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Initial[0].Operations[0].Uses[0].Parameter != 2 {
+		t.Fatal(d.Formatted)
+	}
+	u := &f.loop.Initial[0].Operations[0].Uses[0]
+	u.Name, u.Parameter = "n", 1
+	if _, ok := p.LoopBody(f.ID, l.Integer); ok || p.Valid() {
+		t.Fatal("accepted same-length, same-type retarget")
+	}
+}
+
+func TestStringLoopReservationRollback(t *testing.T) {
+	base := strings.NewReplacer(`text = "AB"`, "text = \"AB\"\n    cap = n + 0", "Byte, 1", "Byte, cap").Replace(forwardCopy)
+	for _, tc := range [][2]string{
+		{"Byte, cap", "Byte, text"}, {"Byte, cap", "Byte, missing"}, {"Byte, cap", "Byte, j"},
+		{"cap = n + 0", "cap = 1"}, {"cap =", "cap = mut"}, {"cap = n", "cap = later"},
+		{"Byte, cap", "Twin, cap"}, {"j + 1", "j + absent"}, {"cap =", "result ="},
+	} {
+		src := loopIndexTypes + "Twin = type(internal.U8)\n" + strings.Replace(base, tc[0], tc[1], 1)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+		f, ok := functionByName(p, "copy")
+		if !ok || !p.Valid() || f.loop != nil || len(p.Calls) != 0 || len(d.Diagnostics) == 0 {
+			t.Errorf("%v loop=%v calls=%d %v", tc, f.loop != nil, len(p.Calls), d.Formatted)
+		}
+	}
+}
+
 func TestMixedLoopGuarded(t *testing.T) {
 	for _, src := range []string{guardedMixedLoop, "Octet = Byte\n" + strings.NewReplacer("Byte", "Octet", "out", "buf", "b = text", "item = text", "<< b", "<< item").Replace(guardedMixedLoop)} {
 		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)

@@ -622,6 +622,10 @@ func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 		fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
 	}
 	if a := op.Reserve; a != nil {
+		if len(op.Uses) != 0 {
+			fmt.Fprintf(out, " reserve=%s@%v capacity=%+v result=%d effect=%d\n", a.Element, a.Site, op.Uses, op.Result, op.Effect)
+			return
+		}
 		fmt.Fprintf(out, " reserve=%s@%v capacity=%q@%v constructor=%d result=%d effect=%d\n", a.Element, a.Site, a.Capacity.Text, a.Capacity.Origin.Primary, a.Capacity.Constructor, op.Result, op.Effect)
 		return
 	}

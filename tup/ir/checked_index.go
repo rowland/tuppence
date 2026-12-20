@@ -59,9 +59,13 @@ func loopIndexSourceMatches(decl *ast.FunctionDeclaration) bool {
 	if loop == nil || len(decl.Body.Body.Statements) == 0 {
 		return true
 	}
-	_, rhs := immutableBinding(decl.Body.Body.Statements[0])
-	_, literal := rhs.(*ast.StringLiteral)
-	return !literal || indexBlockMatches(decl)
+	for _, stmt := range decl.Body.Body.Statements {
+		_, rhs := immutableBinding(stmt)
+		if _, literal := rhs.(*ast.StringLiteral); literal {
+			return indexBlockMatches(decl)
+		}
+	}
+	return true
 }
 
 // The guarded read may follow an immutable literal binding.

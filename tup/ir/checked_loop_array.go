@@ -7,7 +7,8 @@ import (
 )
 
 // CheckedReservation retains the lexical element spelling and the selected
-// capacity constructor. It creates an empty array, not a repeated element.
+// literal constructor. A named capacity keeps its type and site here and
+// its binding in the operation's single use, evaluated in the outer frame.
 type CheckedReservation struct {
 	Element              string
 	Site                 Span
@@ -16,7 +17,7 @@ type CheckedReservation struct {
 	call, site, capacity Span
 }
 
-// Argument exposes the checked capacity through ordinary integer lowering.
+// Argument exposes only a literal capacity. Named inputs use BodyOperation.Uses.
 func (a CheckedReservation) Argument() (CallArgument, bool) {
 	e := a.Capacity
 	if e.Literal != LiteralInteger || e.Text != a.literal || e.Origin.Primary != a.capacity || len(e.Origin.DerivedFrom) != 0 {
@@ -39,9 +40,12 @@ func (b arrayBuilder) loopReservation(call *ast.ArrayFunctionCall) (CheckedRegio
 	if call == nil || call.Initializer != nil {
 		return CheckedRegion{}, false
 	}
-	size, _ := call.SizeArg.(*ast.IntegerLiteral)
+	size, _ := call.SizeArg.(ast.Expression)
 	name, _ := call.TypeArg.(*ast.TypeIdentifier)
-	if size == nil || name == nil {
+	if nilBodyNode(size) || name == nil {
+		return CheckedRegion{}, false
+	}
+	if _, literal := size.(*ast.IntegerLiteral); !literal && parsedBareName(size) == "" {
 		return CheckedRegion{}, false
 	}
 	id, init, d := b.generator(call, 0)
@@ -49,11 +53,27 @@ func (b arrayBuilder) loopReservation(call *ast.ArrayFunctionCall) (CheckedRegio
 		b.p.Diagnostics = append(b.p.Diagnostics, *d)
 		return CheckedRegion{}, false
 	}
-	capacity := *init.Generator.Capacity[0].Literal
+	if len(init.Generator.Capacity) != 1 {
+		return CheckedRegion{}, false
+	}
+	step := init.Generator.Capacity[0]
+	op := BodyOperation{Origin: init.Origin.Primary, Result: id, Effect: EffectPure}
+	var capacity ArrayElement
+	if step.Literal != nil {
+		capacity = *step.Literal
+	} else {
+		capacity = ArrayElement{Type: step.Type, Origin: parsedFunctionOriginNode(size, b.p.SourceFiles)}
+		body := CheckedBody{}
+		u, ok := body.reference(b.owner, step.Parameter, capacity.Origin.Primary)
+		if !ok {
+			return CheckedRegion{}, false
+		}
+		op.Uses = []BodyUse{u}
+	}
 	site := parsedFunctionOriginNode(name, b.p.SourceFiles).Primary
-	a := &CheckedReservation{Element: name.Name, Site: site, Capacity: capacity,
+	op.Reserve = &CheckedReservation{Element: name.Name, Site: site, Capacity: capacity,
 		element: name.Name, literal: capacity.Text, call: init.Origin.Primary, site: site, capacity: capacity.Origin.Primary}
-	op := BodyOperation{Origin: init.Origin.Primary, Result: id, Effect: EffectPure, Reserve: a}
+
 	return CheckedRegion{Origin: op.Origin, Operations: []BodyOperation{op}}, true
 }
 
@@ -63,7 +83,7 @@ func (p IndexedProgram) validReservation(fn Function, scope ScopeID, r CheckedRe
 	}
 	op := r.Operations[0]
 	a := op.Reserve
-	if a == nil || !reflect.DeepEqual(op, BodyOperation{Origin: r.Origin, Result: op.Result, Effect: EffectPure, Reserve: a}) {
+	if a == nil || !reflect.DeepEqual(op, BodyOperation{Origin: r.Origin, Result: op.Result, Effect: EffectPure, Reserve: a, Uses: op.Uses}) {
 		return false
 	}
 	t, ok := p.findType(op.Result)
@@ -73,11 +93,22 @@ func (p IndexedProgram) validReservation(fn Function, scope ScopeID, r CheckedRe
 	}
 	e := a.Capacity
 	c := e.Origin.Primary
-	return r.Origin == a.call && a.Element == a.element && a.Site == a.site && e.Text == a.literal && c == a.capacity &&
-		r.Origin.contains(a.Site) && r.Origin.contains(c) && r.Origin.Start < a.Site.Start &&
-		a.Site.End-a.Site.Start == uint32(len(a.Element)) && a.Site.End < c.Start &&
-		c.End-c.Start == uint32(len(e.Text)) && c.End < r.Origin.End && len(e.Origin.DerivedFrom) == 0 &&
-		e.Literal == LiteralInteger && e.Type == fn.Result && e.Fields == nil && e.Computation == nil &&
+	if r.Origin != a.call || a.Element != a.element || a.Site != a.site || e.Text != a.literal || c != a.capacity ||
+		!r.Origin.contains(a.Site) || !r.Origin.contains(c) || r.Origin.Start >= a.Site.Start ||
+		a.Site.End-a.Site.Start != uint32(len(a.Element)) || a.Site.End >= c.Start || c.End >= r.Origin.End || e.Type != fn.Result {
+		return false
+	}
+	if a.literal == "" {
+		if len(op.Uses) != 1 || !reflect.DeepEqual(e, ArrayElement{Type: fn.Result, Origin: Origin{Primary: c}}) {
+			return false
+		}
+		u := op.Uses[0]
+		body := CheckedBody{}
+		return u.Origin == c && u.Name != "" && c.End-c.Start == uint32(len(u.Name)) &&
+			body.validBodyReference(fn, 0, u, CallArgument{Type: fn.Result})
+	}
+	return op.Uses == nil && c.End-c.Start == uint32(len(e.Text)) && len(e.Origin.DerivedFrom) == 0 &&
+		e.Literal == LiteralInteger && e.Fields == nil && e.Computation == nil &&
 		e.Nested == nil && e.Label == "" && p.validArrayElement(fn, e, fn.Result, scope, arrayConstructors{})
 }
 

@@ -25,7 +25,7 @@ func (p IndexedProgram) loopInteger(fn Function, scope ScopeID) (TypeID, bool) {
 	}
 	if fn.Result != integer {
 		text, found := p.defaultLiteralType(scope, CallArgument{Literal: LiteralString})
-		if !found || text != fn.Result || fn.Generic || len(fn.Parameters) != 1 || p.IntrinsicStorage(text) != StorageBytes {
+		if !found || text != fn.Result || fn.Generic || len(fn.Parameters) == 0 || p.IntrinsicStorage(text) != StorageBytes {
 			return 0, false
 		}
 		fn.Result = integer
@@ -74,8 +74,13 @@ func (p IndexedProgram) validLoopProjection(fn Function, l *CheckedLoop) bool {
 	if fn.Result == l.Integer || !l.hasIndexSource() || len(l.Initial) < 2 || c.source != c.projection(l.Result) ||
 		!fn.Origin.Primary.contains(c.Definition) || !fn.Origin.Primary.contains(c.Origin) || !c.Origin.contains(c.Use) ||
 		c.Definition.End >= l.Origin.Start || l.Origin.End >= c.Origin.Start || c.Use.Start <= c.Origin.Start || c.Use.End >= c.Origin.End ||
-		c.Name == l.Prefix[0].Name || namedParameterIndex(fn.Parameters, c.Name) >= 0 {
+		namedParameterIndex(fn.Parameters, c.Name) >= 0 {
 		return false
+	}
+	for _, local := range l.Prefix {
+		if local.Name == c.Name {
+			return false
+		}
 	}
 	call := CallExpr{Scope: l.scope, Qualifier: c.TypeName, Name: "new", Shorthand: true, Origin: Origin{Primary: c.Origin}, Arguments: []CallArgument{{Type: input}}}
 	t, ok := p.constructorTarget(call)

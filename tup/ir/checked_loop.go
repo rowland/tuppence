@@ -168,7 +168,8 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		return false
 	}
 	fn.Result = integer // scalar regions, not the enclosing return
-	allowIndex := !fn.Generic && p.indexBodySignature(fn)
+	// loopInteger has already checked every formal against the lexical Int.
+	allowIndex := !fn.Generic && len(fn.Parameters) > 0 && p.indexResult(fn)
 	if fn.Generic {
 		if !p.validLoopTerms(fn, evidence) {
 			return false
@@ -239,10 +240,10 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 				}
 				typ = op.Result
 				if prefix {
-					if len(locals) != 1 || !p.validIndexSource(scope, op) {
+					if sourceSlot != 0 || !p.validIndexSource(scope, op) {
 						return false
 					}
-					sourceSlot, collection = base+1, typ
+					sourceSlot, collection = base+i+1, typ
 				} else {
 					b := CheckedBody{Owner: fn.ID, Scope: scope}
 					if sourceSlot == 0 || payloadSlot != 0 || i == 0 {
@@ -448,6 +449,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex, checkedExi
 	}
 	outer := fn
 	outer.Result = integer
+	allowIndex = allowIndex && len(fn.Parameters) > 0 && p.indexResult(outer)
 	outer.Parameters = slices.Clone(fn.Parameters)
 	trial.ensureStorageConstructor(integer)
 	reads := bodyReads{p: &trial, fn: &outer, scope: l.scope, env: templateEnvironment{}, operands: operandResults{}, complete: true, moduleNames: body.moduleNames, resolution: &resolution}
@@ -681,7 +683,7 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 		var op BodyOperation
 		var indexed bool
 		if allowIndex && !write.seen {
-			op, indexed = r.loopIndexValue(stmt, loop, len(stmts), base)
+			op, indexed = r.loopIndexValue(stmt, loop, base)
 		}
 		if indexed {
 			typ = op.Result
@@ -717,25 +719,32 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 	return locals, complete
 }
 
-func (l *CheckedLoop) hasIndexSource() bool {
-	return len(l.Prefix) == 1 && len(l.Prefix[0].Value.Operations) == 1 &&
-		l.Prefix[0].Value.Operations[0].StringLiteral != nil
+func (l *CheckedLoop) indexSource() int {
+	return slices.IndexFunc(l.Prefix, func(local CheckedLoopLocal) bool {
+		return len(local.Value.Operations) == 1 && local.Value.Operations[0].StringLiteral != nil
+	})
 }
 
-// A nil loop denotes the prefix. Within the loop the sole prefix slot
-// precedes the carried slots; the immediately preceding local supplies the key.
-func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, count, base int) (BodyOperation, bool) {
+func (l *CheckedLoop) hasIndexSource() bool { return l.indexSource() >= 0 }
+
+// A nil loop denotes the prefix. The source can occur anywhere in the
+// prefix; the immediately preceding loop local still supplies the key.
+func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base int) (BodyOperation, bool) {
 	_, rhs := immutableBinding(stmt)
 	var slot int
 	if loop == nil {
-		if _, ok := rhs.(*ast.StringLiteral); !ok || count != 1 || r.fn.Generic || !r.p.indexBodySignature(*r.fn) {
+		if _, ok := rhs.(*ast.StringLiteral); !ok || r.fn.Generic {
 			return BodyOperation{}, false
 		}
 	} else {
-		if _, ok := rhs.(*ast.LogicalOrExpression); !ok || len(r.fn.Parameters) <= base || !loop.hasIndexSource() {
+		if _, ok := rhs.(*ast.LogicalOrExpression); !ok || len(r.fn.Parameters) <= base {
 			return BodyOperation{}, false
 		}
-		slot = base - len(loop.names)
+		i := loop.indexSource()
+		if i < 0 {
+			return BodyOperation{}, false
+		}
+		slot = base - len(loop.names) - len(loop.Prefix) + i + 1
 	}
 	r.prefix = &CheckedBody{Owner: r.fn.ID, Scope: r.scope}
 	result := r.fn.Result
