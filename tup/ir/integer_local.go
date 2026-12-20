@@ -97,11 +97,15 @@ func (p IndexedProgram) validTemplateOwner(caller Function, u LocalTemplateUse) 
 }
 
 func templateValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS) ([]ast.Expression, bool) {
+	return ordinalValues(bind, lhs, false)
+}
+
+func ordinalValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS, allowDiscard bool) ([]ast.Expression, bool) {
 	if bind.Mut || lhs.RestOperator != nil {
 		return nil, false
 	}
 	for _, id := range lhs.Identifiers {
-		if id == nil || id.Name == "" || id.Name == "_" {
+		if id == nil || id.Name == "" || !allowDiscard && id.Name == "_" {
 			return nil, false
 		}
 	}

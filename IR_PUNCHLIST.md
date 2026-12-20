@@ -662,8 +662,14 @@ language decision; resolve it explicitly before relying on it for lowering.
       before the loop (`TestStringLoopComputedCapacityNative`).
 - [ ] Compute the capacity from `max_digits(x, base)` and a conditional
       sign adjustment inside the generic formatter.
-- [ ] Read the accumulated bytes in reverse order and build the final string.
-      Exercise the public `string` overload through the real `format_int`.
+- [x] Read a `String` parameter in a guarded loop, including a nested call
+      returning owned storage (`TestStringLoopParameterNative`).
+- [x] Reverse accumulated bytes in a second initialized loop in the same
+      concrete function. Verify projected count, shared capacity, independent
+      buffers and both fallbacks (`TestDependentStringLoopsSSA`,
+      `TestDependentStringLoopsNative`, `TestDependentStringLoopsSecondFailure`).
+- [ ] Build the signed result and exercise the public `string` overload
+      through the real generic `format_int`.
 - [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a
       literal for a fixed `Int` formal (`TestGenericCountLiteralBase`,
       `TestGenericLoopLiteralBase`). A literal in the binder slot still

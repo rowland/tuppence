@@ -539,7 +539,8 @@ func TestCheckedLoopReject(t *testing.T) {
 		{loopRotate, "n - 1", "missing - 1", "BODY_UNDEFINED_IDENTIFIER"},
 		{loopRotate, "n > 0", "missing > 0", "BODY_UNDEFINED_IDENTIFIER"},
 		{loopRotate, "x, y, k);", "x, a, k);", "BODY_UNDEFINED_IDENTIFIER"},
-		{loopRotate, "a, b, n =", "a, a, n =", ""},
+		{loopRotate, "a, b, n =", "a, a, n =", "BODY_UNDEFINED_IDENTIFIER"}, // b is still read in the step
+		{loopRotate, "a, b, n = (x, y, k); n > 0 { (b, a, n - 1) }", "a, a, n = (x, y, k); n > 0 { (a, a, n - 1) }", ""},
 		{loopRotate, "n > 0", "n", ""},
 		{loopRotate, "{ (b, a, n - 1) }", "{ z = mut n - 1\n (b, a, z) }", ""},
 		{loopDown, "{ n - 1 }", "; z { z = n - 1 }", ""},

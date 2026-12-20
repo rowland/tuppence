@@ -36,7 +36,7 @@ func (l *CheckedLoop) slotType(i int, fallback TypeID) TypeID {
 	return fallback
 }
 
-func (b arrayBuilder) loopReservation(call *ast.ArrayFunctionCall) (CheckedRegion, bool) {
+func (b arrayBuilder) loopReservation(call *ast.ArrayFunctionCall, env templateEnvironment) (CheckedRegion, bool) {
 	if call == nil || call.Initializer != nil {
 		return CheckedRegion{}, false
 	}
@@ -47,6 +47,13 @@ func (b arrayBuilder) loopReservation(call *ast.ArrayFunctionCall) (CheckedRegio
 	}
 	if _, literal := size.(*ast.IntegerLiteral); !literal && parsedBareName(size) == "" {
 		return CheckedRegion{}, false
+	}
+	// An unavailable projection cannot establish a capacity mismatch.
+	// Still check the element type independently in this private trial.
+	if env[parsedBareName(size)].diagnosed {
+		withoutSize := *call
+		withoutSize.SizeArg = nil
+		call = &withoutSize
 	}
 	id, init, d := b.generator(call, 0)
 	if d != nil {

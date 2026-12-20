@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"fmt"
 	"slices"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -16,6 +17,8 @@ type LoopOutput struct {
 // LoopConstruction consumes the projected slot on normal exit, including
 // zero iterations. A guarded return bypasses this operation entirely.
 type LoopConstruction struct {
+	Binding LoopOutput // named result for a following stage; zero on return
+	binding LoopOutput
 	LoopOutput
 	Function FunctionID
 	TypeName string
@@ -47,7 +50,7 @@ func (p IndexedProgram) loopInteger(fn Function, scope ScopeID) (integer TypeID,
 }
 
 func (p IndexedProgram) checkLoopProjection(fn Function, l *CheckedLoop, lhs *ast.OrdinalAssignmentLHS, expr ast.Expression) {
-	l.Result = loopProjection(fn, lhs, expr)
+	l.Result = loopProjection(fn, lhs, expr, l.Next != nil)
 	if l.Result < 0 {
 		return
 	}
@@ -91,7 +94,7 @@ func (l *CheckedLoop) validOutputs(fn Function) bool {
 	if len(l.Initial) == 1 {
 		return l.Result == 0 && l.Outputs == nil && l.outputs == nil && l.Construction == nil
 	}
-	if l.Result < 0 || l.Result >= len(l.Initial) || len(l.Outputs) != len(l.Initial) || !slices.Equal(l.Outputs, l.outputs) {
+	if l.Result < 0 || l.Result >= len(l.Initial) || l.Result >= len(l.Outputs) || !slices.Equal(l.Outputs, l.outputs) {
 		return false
 	}
 	owner := fn.Origin.Primary
@@ -105,6 +108,9 @@ func (l *CheckedLoop) validOutputs(fn Function) bool {
 			return false
 		}
 		prev = d.End
+		if i != l.Result && l.Next != nil && o.Name != "_" {
+			continue
+		}
 		if i != l.Result {
 			if o.Name != "_" || o.Use != (Span{}) {
 				return false
@@ -125,15 +131,33 @@ func (l *CheckedLoop) validOutputs(fn Function) bool {
 }
 
 func (p IndexedProgram) validLoopProjection(fn Function, l *CheckedLoop) bool {
+	// Publication requires a complete breakout. Diagnostic replay can
+	// prove the selected construction independently of sibling slots.
+	if len(l.Initial) != 1 && len(l.Outputs) != len(l.Initial) {
+		return false
+	}
+	return (l.Construction == nil || l.indexRead() != nil) && p.validLoopExit(fn, l)
+}
+
+func (p IndexedProgram) validLoopExit(fn Function, l *CheckedLoop) bool {
 	if !l.validOutputs(fn) {
 		return false
 	}
 	input := l.slotType(l.Result, 0)
 	c := l.Construction
 	if c == nil {
-		return fn.Result == l.Integer && input == fn.Result
+		return l.Next == nil && fn.Result == l.Integer && input == fn.Result
 	}
-	if fn.Result == l.Integer || l.indexRead() == nil || c.LoopOutput != l.Outputs[l.Result] || c.head != c.TypeName || c.call != c.Origin ||
+	if c.Binding != c.binding || l.Next == nil && c.Binding != (LoopOutput{}) {
+		return false
+	}
+	if l.Next != nil {
+		d := c.Binding.Definition
+		if !fn.Origin.Primary.contains(d) || d.Start <= l.Origin.End || d.End <= d.Start || d.End >= c.Origin.Start || d.End-d.Start != uint32(len(c.Binding.Name)) {
+			return false
+		}
+	}
+	if fn.Result == l.Integer || c.LoopOutput != l.Outputs[l.Result] || c.head != c.TypeName || c.call != c.Origin ||
 		!fn.Origin.Primary.contains(c.Origin) || !c.Origin.contains(c.Use) ||
 		l.Origin.End >= c.Origin.Start || c.Use.Start <= c.Origin.Start || c.Use.End >= c.Origin.End {
 		return false
@@ -153,4 +177,92 @@ func (p IndexedProgram) validLoopProjection(fn Function, l *CheckedLoop) bool {
 	}
 	plan, ok := p.ResolveCallPlan(call, c.Function)
 	return ok && plan.Rest == nil && len(plan.Arguments) == 1 && plan.Arguments[0].Adaptation == AdaptExact
+}
+
+// Only normal exits extend the outer frame. Neither carried names nor
+// step locals participate in this numbering.
+func (l *CheckedLoop) extendOuter(fn *Function) bool {
+	if l.Construction == nil {
+		return false
+	}
+	for i, o := range l.Outputs {
+		t := l.slotType(i, 0)
+		if o.Name != "_" && (!t.Valid() || !bindLoopName(fn, 0, o.Name, t)) {
+			return false
+		}
+	}
+	return l.slotType(l.Result, 0).Valid() && bindLoopName(fn, 0, l.Construction.Binding.Name, l.ReturnType)
+}
+
+// Each named projection has exactly one consumer: the construction or
+// a read in the following stage. Prefix slots remain freely reusable.
+func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
+	record := diagnostics != nil
+	// Count all later reads before diagnosing non-use. Inner slots expire
+	// and may be reused by a later projection, so only count outer slots
+	// already in scope at the reading stage.
+	uses := map[int]BodyUse{}
+	outer := base
+	for s := l; s.Next != nil; s = s.Next {
+		if s.Construction == nil {
+			return false
+		}
+		for _, o := range s.Outputs {
+			if o.Name != "_" {
+				outer++
+			}
+		}
+		outer++ // construction binding
+		for _, u := range s.Next.parameters {
+			if u.Parameter <= base || u.Parameter > outer {
+				continue
+			}
+			if _, seen := uses[u.Parameter]; seen {
+				uses[u.Parameter] = BodyUse{}
+			} else {
+				uses[u.Parameter] = u
+			}
+		}
+	}
+	ok := true
+	for ; l.Next != nil; l = l.Next {
+		c := l.Construction
+		link := func(o *LoopOutput) bool {
+			u, found := uses[base]
+			if !found && record {
+				*diagnostics = append(*diagnostics, parsedCallDiagnostic(Origin{Primary: o.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", o.Name)))
+			}
+			if u.Parameter != base || u.Name != o.Name || !l.Next.Origin.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(o.Name)) {
+				return false
+			}
+			if record {
+				o.Use = u.Origin
+			}
+			return o.Use == u.Origin
+		}
+		for i, o := range l.Outputs {
+			if o.Name == "_" {
+				continue
+			}
+			base++
+			if i == l.Result {
+				if _, read := uses[base]; read {
+					ok = false
+				}
+				continue
+			}
+			if !link(&l.Outputs[i]) || l.slotType(i, 0) != l.Integer {
+				ok = false
+			}
+		}
+		base++
+		if !link(&c.Binding) {
+			ok = false
+		}
+		if record {
+			l.outputs = slices.Clone(l.Outputs)
+			c.binding = c.Binding
+		}
+	}
+	return ok
 }

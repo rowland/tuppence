@@ -9,24 +9,41 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 	l.active[fn.ID] = true
 	b := l.block(fn, node)
 	var blocks []ir.SSABlock
-	values, err := l.loopStage(b, &blocks, loop)
-	if err != nil {
-		return err
-	}
-	if loop.Result < 0 || loop.Result >= len(values) {
-		return unsupportedAt(node, loop.Origin, "invalid loop result slot")
-	}
-	result := values[loop.Result]
-	if c := loop.Construction; c != nil {
-		b.Origin = c.Origin
-		result, err = l.packLoopBytes(b, c, result, fn.Result)
+	for ; loop != nil; loop = loop.Next {
+		values, err := l.loopStage(b, &blocks, loop)
 		if err != nil {
 			return err
 		}
+		if loop.Result < 0 || loop.Result >= len(values) {
+			return unsupportedAt(node, loop.Origin, "invalid loop result slot")
+		}
+		result := values[loop.Result]
+		if c := loop.Construction; c != nil {
+			b.Origin = c.Origin
+			result, err = l.packLoopBytes(b, c, result, fn.Result)
+			if err != nil {
+				return err
+			}
+		}
+		if loop.Next == nil {
+			b.Return = ir.SSAReturn{Value: result.ID, Origin: b.Origin}
+			l.finish(fn, node, append(blocks, b.SSABlock))
+			return nil
+		}
+		if loop.Construction == nil || len(loop.Outputs) != len(values) {
+			return unsupportedAt(node, loop.Origin, "incomplete loop exit bindings")
+		}
+		// This exit also serves as the next preheader, including its initializers.
+		b.Origin.End = loop.Next.Origin.End
+		// The next stage sees named projections, not the carried or step-local frame.
+		for i, output := range loop.Outputs {
+			if output.Name != "_" {
+				b.formals = append(b.formals, values[i])
+			}
+		}
+		b.formals = append(b.formals, result)
 	}
-	b.Return = ir.SSAReturn{Value: result.ID, Origin: b.Origin}
-	l.finish(fn, node, append(blocks, b.SSABlock))
-	return nil
+	return unsupportedAt(node, fn.Origin.Primary, "missing terminal loop")
 }
 
 // loopStage leaves b open on normal exit with only outer and prefix bindings.

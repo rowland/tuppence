@@ -102,6 +102,17 @@ before the loop. The reservation uses that value once, before the first
 condition check. The caller reads back NUL and UTF-8 bytes after growth
 and the fallback byte after a late failure. The capacity is not a length.
 
+`TestStringLoopParameterNative` reverses a supplied string, then feeds an
+owned result into another invocation. `TestDependentStringLoopsSSA` and
+`TestDependentStringLoopsNative` instead exercise two loops in **one**
+function. The first normal exit binds its array and count, packs the array,
+and passes that string and count into the second loop. Its reservation uses
+the same computed capacity but starts empty. For `"A\0é"`, native readback
+is `169, 195, 0, 65` (bytes, not characters). Empty input reads as `-1`;
+first- and second-loop failures yield `33` and `63` respectively. This
+concrete path does not establish generic digit extraction, conditional sign
+handling or execution of `format_int`.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values
