@@ -30,6 +30,70 @@ const reverseCopy = `copy = fn(n: Int) String {
 }
 `
 
+func TestStringLoopGuard(t *testing.T) {
+	const types = loopIndexTypes + `eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+`
+	src := strings.Replace(reverseCopy, "source =", `zero = Int(0)
+    if n == zero { return "0" }
+    source =`, 1)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", types+src)
+	f, _ := functionByName(p, "copy")
+	l, ok := p.LoopBody(f.ID, f.Parameters[0].Type)
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Guard == nil {
+		t.Fatal(d.Formatted, ok, p.Valid())
+	}
+	eq, _ := functionByName(p, "eq?")
+	op := l.Guard.Condition.Operations[0]
+	if l.Guard.After != 1 || op.Plan.Function != eq.ID || op.InvertsEquality() || op.Uses[0].Parameter != 1 || op.Uses[1].Parameter != 2 || l.Guard.True.StringLiteral.Value != "0" {
+		t.Fatal(l.Guard)
+	}
+	op.Uses[1].Parameter = 1
+	l.Guard.True.StringLiteral.Value = "X"
+	if !p.Valid() {
+		t.Fatal("aliased guard")
+	}
+	g := f.loop.Guard
+	for _, corrupt := range []func(){
+		func() { g.After++ },
+		func() { g.GuardReturn.End-- },
+		func() { g.True.StringLiteral.Text = `"X"`; g.True.StringLiteral.Value = "X" },
+		func() { f.loop.Guard = nil },
+	} {
+		saved, literal := *g, *g.True.StringLiteral
+		corrupt()
+		if _, ok := p.LoopBody(f.ID, f.Parameters[0].Type); ok || p.Valid() {
+			t.Fatal("accepted corrupt guard")
+		}
+		f.loop.Guard = g
+		*g = saved
+		*g.True.StringLiteral = literal
+	}
+	for _, tc := range []struct {
+		replace []string
+		want    string
+	}{
+		{[]string{"n == zero", "missing == zero", `return "0"`, `return absent`, "out << next", "out << n"}, "BODY_UNDEFINED_IDENTIFIER:missing;BODY_UNDEFINED_IDENTIFIER:absent;ARRAY_SHIFT_MISMATCH:out << n"},
+		{[]string{"out << next", "out << n"}, "ARRAY_SHIFT_MISMATCH:out << n"},
+		{[]string{`return "0"`, `return 0`}, ""},
+		{[]string{`n == zero { return "0" }`, `missing == zero { return "0" } else { zero }`}, "BODY_UNDEFINED_IDENTIFIER:missing"},
+		{[]string{`{ return "0" }`, `{ return absent } else { other }`}, "BODY_UNDEFINED_IDENTIFIER:absent;BODY_UNDEFINED_IDENTIFIER:other"},
+		{[]string{`n == zero { return "0" }`, `missing == zero { return absent } else { other }`, "out << next", "out << n"}, "BODY_UNDEFINED_IDENTIFIER:missing;BODY_UNDEFINED_IDENTIFIER:absent;BODY_UNDEFINED_IDENTIFIER:other;ARRAY_SHIFT_MISMATCH:out << n"},
+		{[]string{`n == zero { return "0" }`, `missing == zero { absent }`}, "BODY_UNDEFINED_IDENTIFIER:missing;BODY_UNDEFINED_IDENTIFIER:absent"},
+	} {
+		text := types + strings.NewReplacer(tc.replace...).Replace(src)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", text)
+		f, ok := functionByName(p, "copy")
+		var got []string
+		for _, diag := range d.Diagnostics {
+			at := diag.Origin.Primary
+			got = append(got, diag.Code+":"+text[at.Start:at.End])
+		}
+		if !ok || f.loop != nil || !p.Valid() || len(p.Calls) != 0 || strings.Join(got, ";") != tc.want {
+			t.Errorf("%v: %v calls=%d", tc.replace, got, len(p.Calls))
+		}
+	}
+}
+
 func TestStringLoopConstructorPrefix(t *testing.T) {
 	for _, rhs := range []string{"Int(0)", "Int.new(0)"} {
 		t.Run(rhs, func(t *testing.T) {

@@ -17,15 +17,20 @@ func (l *executableLowerer) indexValue(b *executableBlock, blocks *[]ir.SSABlock
 	flag, payload := b.value(boolean, x.Access), b.value(op.Result, x.Access)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAIndexBytesI64, Origin: x.Access,
 		Args: []ir.SSAValueID{b.reference(op.Uses[0]), b.reference(op.Uses[1])}, Result: flag, Payload: payload})
-	owner := b.Origin
 	b.Branch = &ir.SSABranch{Condition: flag.ID, Origin: op.Origin,
 		True: ir.SSAEdge{Target: b.ID + 2, Origin: x.Access}, False: ir.SSAEdge{Target: b.ID + 1, Origin: x.Fallback.Origin}}
-	b.advance(blocks, x.Fallback.Origin)
-	v, err := b.scalar(x.Fallback)
+	return payload.ID, b.earlyReturn(blocks, x.Fallback)
+}
+
+// The first successor returns; resume lowering in the second successor.
+func (b *executableBlock) earlyReturn(blocks *[]ir.SSABlock, op ir.BodyOperation) error {
+	owner := b.Origin
+	b.advance(blocks, op.Origin)
+	v, err := b.scalar(op)
 	if err != nil {
-		return 0, err
+		return err
 	}
-	b.Return = ir.SSAReturn{Value: v, Origin: x.Fallback.Origin}
+	b.Return = ir.SSAReturn{Value: v, Origin: op.Origin}
 	b.advance(blocks, owner)
-	return payload.ID, nil
+	return nil
 }

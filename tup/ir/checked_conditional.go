@@ -692,6 +692,15 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 	return p.validBranchResults(fn, c, false)
 }
 
+func validGuardReturn(guard, ret Span, end uint32, value BodyOperation) bool {
+	// A sign or opening quote can immediately follow the keyword.
+	minStart := uint64(ret.Start) + uint64(len("return "))
+	if a := value.Integer; value.StringLiteral != nil || a != nil && a.IntegerLiteral != nil && a.IntegerLiteral.Origin.Primary.Start > value.Origin.Start {
+		minStart--
+	}
+	return guard.contains(ret) && end < ret.Start && minStart <= uint64(value.Origin.Start) && ret.End == value.Origin.End && ret.End < guard.End
+}
+
 func (p IndexedProgram) validBranchResults(fn Function, c *CheckedConditional, specialized bool) bool {
 	end := c.Condition.Origin.End
 	if c.Right != nil {
@@ -705,14 +714,8 @@ func (p IndexedProgram) validBranchResults(fn Function, c *CheckedConditional, s
 	owners := [2]Span{c.Origin, c.Origin}
 	if ret := c.GuardReturn; ret != (Span{}) {
 		integer, ok := p.ResolveTypeName(c.Scope, "Int")
-		// Only a unary sign can immediately follow the keyword (return-1).
-		minStart := uint64(ret.Start) + uint64(len("return "))
-		if a := c.True.Integer; a != nil && a.IntegerLiteral != nil && a.IntegerLiteral.Origin.Primary.Start > c.True.Origin.Start {
-			minStart--
-		}
-		if !ok || integer != fn.Result || !c.Origin.contains(ret) || end >= ret.Start ||
-			minStart > uint64(c.True.Origin.Start) || ret.End != c.True.Origin.End ||
-			ret.End >= c.Origin.End || c.Next == nil && (c.Origin.End >= c.False.Origin.Start || c.False.Origin.End >= fn.Origin.Primary.End) {
+		if !ok || integer != fn.Result || !validGuardReturn(c.Origin, ret, end, c.True) ||
+			c.Next == nil && (c.Origin.End >= c.False.Origin.Start || c.False.Origin.End >= fn.Origin.Primary.End) {
 			return false
 		}
 		owners = [2]Span{ret, fn.Origin.Primary}

@@ -21,6 +21,8 @@ type CheckedLoop struct {
 	nextOrigin          Span
 	Origin              Span
 	Prefix              []CheckedLoopLocal
+	Guard               *CheckedLoopGuard
+	guardSite           Span
 	Initial             []CheckedRegion
 	Condition           CheckedRegion
 	Truth               TruthPlan
@@ -37,6 +39,16 @@ type CheckedLoop struct {
 	parameters          []BodyUse    // source-selected reads, independent of mutable operations
 }
 
+// A guard exits before the remaining prefix bindings and initializers.
+type CheckedLoopGuard struct {
+	After               int // number of prefix slots in scope
+	Origin, GuardReturn Span
+	Condition           CheckedRegion
+	Truth               TruthPlan
+	True                BodyOperation
+	literal             string
+}
+
 func (l *CheckedLoop) parameterReads() []BodyUse {
 	var reads []BodyUse
 	collect := func(r CheckedRegion) {
@@ -48,8 +60,11 @@ func (l *CheckedLoop) parameterReads() []BodyUse {
 			}
 		}
 	}
-	for _, v := range l.Prefix {
+	for i, v := range l.Prefix {
 		collect(v.Value)
+		if g := l.Guard; g != nil && g.After == i+1 {
+			collect(g.Condition)
+		}
 	}
 	for _, r := range l.Initial {
 		collect(r)
@@ -107,6 +122,13 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	out.outputs = slices.Clone(out.outputs)
 	out.parameters = slices.Clone(out.parameters)
 	out.Condition = out.Condition.clone()
+	if l.Guard != nil {
+		g := *l.Guard
+		g.Condition = g.Condition.clone()
+		literal := *g.True.StringLiteral
+		g.True.StringLiteral = &literal
+		out.Guard = &g
+	}
 	out.Prefix = cloneLoopLocals(out.Prefix)
 	out.Locals = cloneLoopLocals(out.Locals)
 	out.Initial = slices.Clone(out.Initial)
@@ -288,6 +310,22 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		}
 		return true
 	}
+	condition := func(frame Function, r CheckedRegion, plan TruthPlan) bool {
+		if len(r.Operations) != 1 {
+			return false
+		}
+		op := r.Operations[0]
+		frame.Result = op.Result
+		if !ordered(frame, r) {
+			return false
+		}
+		truth, ok := p.comparisonTruth(scope, op, nil)
+		return ok && truth == plan
+	}
+	g := l.Guard
+	if g == nil && l.guardSite != (Span{}) || g != nil && (!allowIndex || l != fn.loop || l.ReturnType == integer || g.After < 1 || g.After > len(l.Prefix) || g.Origin != l.guardSite) {
+		return false
+	}
 	bindings := func(frame *Function, locals []CheckedLoopLocal, prefix bool) bool {
 		base := len(frame.Parameters)
 		for i, local := range locals {
@@ -337,6 +375,15 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 			if !bindLoopName(frame, base, local.Name, typ) {
 				return false
 			}
+			if prefix && g != nil && g.After == i+1 {
+				ret := g.GuardReturn
+				if !owner.contains(g.Origin) || g.Origin.Start <= prev || g.Condition.Origin.Start <= g.Origin.Start || !condition(*frame, g.Condition, g.Truth) ||
+					!validGuardReturn(g.Origin, ret, prev, g.True) || !ret.contains(g.True.Origin) ||
+					g.True.StringLiteral == nil || g.True.StringLiteral.Text != g.literal || !p.validIndexFallback(scope, l.ReturnType, g.True) {
+					return false
+				}
+				prev = g.Origin.End
+			}
 		}
 		return true
 	}
@@ -357,17 +404,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		}
 	}
 	frame, ok := l.frame(fn)
-	if !ok || len(l.Condition.Operations) != 1 {
-		return false
-	}
-	op := l.Condition.Operations[0]
-	predicate := frame
-	predicate.Result = op.Result
-	if !ordered(predicate, l.Condition) {
-		return false
-	}
-	truth, ok := p.comparisonTruth(scope, op, nil)
-	if !ok || truth != l.Truth {
+	if !ok || !condition(frame, l.Condition, l.Truth) {
 		return false
 	}
 	if !bindings(&frame, l.Locals, false) {
@@ -596,7 +633,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	declared := localBindings{}
 	reads.integerBinder = body.integerBinder
 	var ok bool
-	l.Prefix, ok = reads.loopBindings(prefix, before, declared, nil, allowIndex)
+	l.Prefix, ok = reads.loopBindings(prefix, before, declared, l, true, allowIndex)
 	indexCandidate = allowIndex && (hasText || l.indexSource() >= 0)
 	if indexCandidate {
 		replay = &loopReplay{recording: true, badShifts: make(map[*ast.MulDivExpression]bool), checkedExit: make(map[*ast.ForExpression]bool)}
@@ -807,7 +844,7 @@ func (reads bodyReads) checkLoopStage(s loopSyntax, l *CheckedLoop, decl *ast.Fu
 			}
 		})
 	}
-	l.Locals, ok = reads.loopBindings(n.Block.Statements, before, localBindings{}, l, indexCandidate)
+	l.Locals, ok = reads.loopBindings(n.Block.Statements, before, localBindings{}, l, false, indexCandidate)
 	executable = executable && ok
 
 	step := n.Block.Expression
@@ -980,12 +1017,39 @@ func (r bodyReads) loopDeclarationType(rhs ast.Expression, result TypeID, folded
 }
 
 // Extend only the private region frame. Each RHS sees the preceding bindings.
-func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared localBindings, loop *CheckedLoop, allowIndex bool) ([]CheckedLoopLocal, bool) {
+func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared localBindings, stage *CheckedLoop, prefix, allowIndex bool) ([]CheckedLoopLocal, bool) {
 	var locals []CheckedLoopLocal
 
 	base := len(r.fn.Parameters)
 	complete := true
 	for _, stmt := range stmts {
+		// Leave if/else to loopBindingRegion: checkArms skips its condition.
+		if n, ok := stmt.(*ast.IfExpression); ok && prefix && stage.ReturnType != stage.Integer && scalarGuardSyntax(n) && !n.HasElse {
+			path, ret := arrayGuardReturn(n)
+			cmp, _ := n.Conditions[0].(*ast.RelationalComparison)
+			if cmp == nil || len(path) != 1 || ret == nil || len(n.Blocks[0].Body.Statements) != 0 {
+				r.checkArms(n, checkedPredicates{})
+				complete = false
+				continue
+			}
+			condition, truth, valid := r.loopCondition(cmp)
+			s, _ := ret.Expression.(*ast.StringLiteral)
+			if s == nil {
+				r.checkArm(n.Blocks[0].Body)
+				complete = false
+				continue
+			}
+			if !valid || !allowIndex || stage.Guard != nil || len(locals) == 0 {
+				complete = false
+				continue
+			}
+			stage.guardSite = parsedFunctionOriginNode(n, r.p.SourceFiles).Primary
+			stage.Guard = &CheckedLoopGuard{
+				After: len(locals), Origin: stage.guardSite, GuardReturn: parsedFunctionOriginNode(ret, r.p.SourceFiles).Primary,
+				Condition: condition, Truth: truth, True: r.p.stringReturn(s, stage.ReturnType), literal: s.Value,
+			}
+			continue
+		}
 		write := declared.planWrite(stmt, Function{})
 		if !write.allowed() {
 			r.checkLoopWrite(write)
@@ -1017,7 +1081,7 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 		var op BodyOperation
 		var indexed bool
 		if allowIndex && !write.seen {
-			op, indexed = r.loopIndexValue(stmt, loop, base)
+			op, indexed = r.loopIndexValue(stmt, stage, base, prefix)
 		}
 		if indexed {
 			typ = op.Result
@@ -1033,7 +1097,7 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			complete = complete && len(r.p.Diagnostics) > before
 			continue
 		}
-		if loop == nil && declared[write.name].mutable {
+		if prefix && declared[write.name].mutable {
 			complete = false
 			if !write.seen {
 				t := r.loopDeclarationType(rhs, result, argument)
@@ -1054,7 +1118,7 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			complete = false
 			// Ordinary replay lacks the indexed literal operation, but its
 			// checked default type is still available to mutable aliases.
-			if _, text := rhs.(*ast.StringLiteral); loop == nil && text {
+			if _, text := rhs.(*ast.StringLiteral); prefix && text {
 				result = r.loopDeclarationType(rhs, result, argument)
 			}
 			r.env[id.Name] = localTemplate{owner: r.fn.ID, computed: result}
@@ -1082,12 +1146,12 @@ func (l *CheckedLoop) indexRead() *CheckedIndex {
 	return nil
 }
 
-// A nil loop denotes the prefix. Without a literal prefix, resolve the
+// Without a literal prefix, resolve the
 // collection by name. The preceding loop local still supplies the key.
-func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base int) (BodyOperation, bool) {
+func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base int, prefix bool) (BodyOperation, bool) {
 	_, rhs := immutableBinding(stmt)
 	var slot int
-	if loop == nil {
+	if prefix {
 		if _, ok := rhs.(*ast.StringLiteral); !ok || r.fn.Generic {
 			return BodyOperation{}, false
 		}
@@ -1101,7 +1165,7 @@ func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base in
 	}
 	r.prefix = &CheckedBody{Owner: r.fn.ID, Scope: r.scope}
 	result := r.fn.Result
-	if loop != nil {
+	if !prefix {
 		result = loop.ReturnType
 	}
 	if !r.appendIndexBinding(stmt, slot, len(r.fn.Parameters), result) {
@@ -1282,8 +1346,12 @@ func (l *CheckedLoop) dumpStage(out *strings.Builder) {
 		fmt.Fprintf(out, "    %s at=%v constructor=%d\n", role, r.Origin, r.constructor)
 		dumpBodyOperations(out, r.Operations)
 	}
-	for _, local := range l.Prefix {
+	for i, local := range l.Prefix {
 		region(fmt.Sprintf("prefix %s definition=%v", local.Name, local.Definition), local.Value)
+		if g := l.Guard; g != nil && i+1 == g.After {
+			region(fmt.Sprintf("guard at=%v return=%v predicate=%d", g.Origin, g.GuardReturn, g.Truth.Predicate), g.Condition)
+			dumpBodyOperations(out, []BodyOperation{g.True})
+		}
 	}
 	for _, r := range l.Initial {
 		region("initial", r)

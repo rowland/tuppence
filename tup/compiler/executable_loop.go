@@ -83,7 +83,25 @@ func (l *executableLowerer) loopStage(b *executableBlock, blocks *[]ir.SSABlock,
 		}
 		return nil
 	}
-	if err := bindings(loop.Prefix); err != nil {
+	prefix := loop.Prefix
+	if g := loop.Guard; g != nil {
+		if err := bindings(prefix[:g.After]); err != nil {
+			return nil, err
+		}
+		prefix = prefix[g.After:]
+		if err := l.ensureTruth(b, g.Truth, g.Origin); err != nil {
+			return nil, err
+		}
+		test, err := l.region(b, blocks, g.Condition)
+		if err != nil {
+			return nil, err
+		}
+		b.branch(g.Truth, l.program.Bool, test, g.Condition.Origin, g.Origin, ir.SSAEdge{Target: b.ID + 1, Origin: g.GuardReturn}, ir.SSAEdge{Target: b.ID + 2, Origin: g.Origin})
+		if err := b.earlyReturn(blocks, g.True); err != nil {
+			return nil, err
+		}
+	}
+	if err := bindings(prefix); err != nil {
 		return nil, err
 	}
 	outer := b.formals

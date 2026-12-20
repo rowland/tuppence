@@ -6,6 +6,55 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
+func TestStringLoopGuardSSA(t *testing.T) {
+	const src = `convert = fn(x: Int, base: Int) String {
+    zero = Int(0)
+    if x == zero { return "0" }
+    digits = "0123456789ABCDEF"
+    max_chars = base + 0
+    reversed, _, count = for acc, n, size = (array(Byte, max_chars), x, 0); n != zero {
+        digit = n.mod(base).abs().int()
+        b = digits[digit] || { return "invalid digit access" }
+        (acc << b, n / base, size + 1)
+    }
+    source = String(reversed)
+    ordered, _ = for out, remaining = (array(Byte, max_chars), count); remaining > 0 {
+        i = remaining - 1
+        next = source[i] || { return "invalid digit access" }
+        (out << next, i)
+    }
+    String(ordered)
+}
+read = fn(text: String, i: Int) Int {
+    b = text[i] || { return -1 }
+    int(b)
+}
+main = fx() _ { debug(read(convert(Int(-123), 10), 0)) }`
+	p, g := executableFixture(t, map[string]string{"app.tup": src})
+	prog, err := LowerExecutable(p, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ir.VerifySSA(prog); err != nil {
+		t.Fatal(err)
+	}
+	for _, fn := range prog.Functions {
+		if len(fn.Blocks) < 3 {
+			continue
+		}
+		entry, yes, no := fn.Blocks[0], fn.Blocks[1], fn.Blocks[2]
+		if len(yes.Instructions) != 1 || string(yes.Instructions[0].Bytes) != "0" {
+			continue
+		}
+		if entry.Branch == nil || entry.Branch.True.Target != yes.ID || entry.Branch.False.Target != no.ID ||
+			yes.Return.Value != yes.Instructions[0].Result.ID || no.Jump == nil || len(no.Instructions) == 0 || string(no.Instructions[0].Bytes) != "0123456789ABCDEF" {
+			t.Fatal(fn.Blocks)
+		}
+		return
+	}
+	t.Fatal("missing early return")
+}
+
 func TestDependentStringLoopsSSA(t *testing.T) {
 	const src = `flip = fn(n: Int) String {
     digits = "AB"

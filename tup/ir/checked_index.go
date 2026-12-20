@@ -181,7 +181,7 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 		var text string
 		if s, literal := ret.Expression.(*ast.StringLiteral); literal {
 			text = s.Value
-			fallback.StringLiteral = &StringLiteralTemplate{Text: text, Value: s.StringValue, Origin: Origin{Primary: fallback.Origin}}
+			fallback = p.stringReturn(s, result)
 		} else {
 			if !signedInteger(ret.Expression) {
 				return false
@@ -221,6 +221,11 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 func (p IndexedProgram) StringOperand(call ExprID, id TypeID) bool {
 	c, ok := p.Calls.Find(call)
 	return ok && p.checkedString(c.Scope, id)
+}
+
+func (p IndexedProgram) stringReturn(s *ast.StringLiteral, result TypeID) BodyOperation {
+	at := parsedFunctionOriginNode(s, p.SourceFiles).Primary
+	return BodyOperation{Origin: at, Result: result, Effect: EffectPure, StringLiteral: &StringLiteralTemplate{Text: s.Value, Value: s.StringValue, Origin: Origin{Primary: at}}}
 }
 
 func (p IndexedProgram) checkedString(scope ScopeID, id TypeID) bool {
