@@ -1,11 +1,11 @@
 Int = type(internal.I64)
 Bool = type(internal.BOOL)
 Scale[a] = contract(
-    div[a] = fn(a, Int) a
-    checked_div[a] = fn(a, Int) !a
+    div = fn(a, Int) a
+    checked_div = fn(a, Int) !a
 )
 Extended[b] = Scale[b] | contract(
-    lt?[b] = fn(b, b) Bool
+    lt? = fn(b, b) Bool
 )
 size[t: Extended] = fn(x: t) Int {
     neg = x < x

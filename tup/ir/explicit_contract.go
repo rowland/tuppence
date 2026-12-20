@@ -524,19 +524,19 @@ func (p IndexedProgram) lowerExplicitOperations(scope ScopeID, bound *localContr
 			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a pure unary or binary operation", boundOrigin)
 		}
 		origin := parsedFunctionOriginNode(member.LHS.Name, files)
-		selector := parsedFunctionGenericParameters(member.LHS)
-		if name == "" || name == "_" || len(selector) != 1 || selector[0].Name != name || member.LHS.ParameterTypes == nil || len(member.LHS.ParameterTypes.Parameters) != 1 {
-			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder as operation selector", origin)
+		if name == "" || name == "_" {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a named contract binder", origin)
 		}
 		resolve := func(node ast.Node) (TypeID, bool) {
 			if parsedBareName(node) == name {
 				return term, true
 			}
 			ref, ok := node.(*ast.TypeReference)
-			if !ok || ref == nil || ref.TypeIdentifier == nil || len(ref.Identifiers) != 0 {
+			if !ok {
 				return 0, false
 			}
-			return p.ResolveTypeName(scope, ref.TypeIdentifier.Name)
+			id, diagnostic := p.resolveOverloadSelectorTypeReference(scope, ref, origin)
+			return id, diagnostic == nil
 		}
 		var resultNode ast.Node = member.Type.ReturnType.Type
 		union, fallible := resultNode.(*ast.UnionWithError)
@@ -550,7 +550,7 @@ func (p IndexedProgram) lowerExplicitOperations(scope ScopeID, bound *localContr
 		if !ok {
 			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the binder or a known result type", origin)
 		}
-		var params []TypeID
+		req := OperationRequirement{Name: member.LHS.Name.Name, Fallible: fallible, Result: result, Effect: EffectPure, Origin: origin}
 		for _, arg := range member.Type.Parameters {
 			switch arg.(type) {
 			case *ast.Parameter, *ast.LabeledParameter:
@@ -558,19 +558,23 @@ func (p IndexedProgram) lowerExplicitOperations(scope ScopeID, bound *localContr
 				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected a fixed parameter", origin)
 			}
 			_, node := parsedFunctionParameter(arg)
+			if literal, ok := p.operationInteger(scope, origin, node); ok {
+				req.appendArgument(literal)
+				continue
+			}
 			id, ok := resolve(node)
 			if !ok {
 				return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the binder or a known parameter type", origin)
 			}
-			params = append(params, id)
+			req.appendArgument(CallArgument{Type: id})
 		}
-		if !slices.Contains(params, term) {
-			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected an input of the contract binder type", origin)
+		if result != term && !slices.Contains(req.Parameters, term) {
+			return diagnose("GENERIC_CONTRACT_MEMBER_UNSUPPORTED", "expected the contract binder in the operation signature", origin)
 		}
 		if !slices.ContainsFunc(declared, func(op OperationRequirement) bool {
-			return op.Name == member.LHS.Name.Name && op.Fallible == fallible && op.Result == result && slices.Equal(op.Parameters, params)
+			return op.Name == member.LHS.Name.Name && op.Fallible == fallible && op.Result == result && sameOperationArguments(op, req)
 		}) {
-			declared = append(declared, OperationRequirement{Name: member.LHS.Name.Name, Parameters: params, Fallible: fallible, Result: result, Effect: EffectPure, Origin: origin})
+			declared = append(declared, req)
 		}
 	}
 	return declared, nil

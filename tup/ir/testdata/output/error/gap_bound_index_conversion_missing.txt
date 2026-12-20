@@ -3,7 +3,7 @@ Word = type(value: Int)
 Byte = type(internal.U8)
 String = type([]Byte)
 Convertible[a] = contract(
-    int[a] = fn(a) Int
+    int = fn(a) Int
 )
 read[t: Convertible] = fn(s: String, i: t, fallback: Byte) Byte {
     key = i.int()

@@ -25,9 +25,9 @@ scopes:
 declarations:
   2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=52 declaration_origin_derived_from=[]
-  4 scope=1 kind=2 name=smaller owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=105 declaration_origin_end=199 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=lt? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=200 declaration_origin_end=258 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=use owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=259 declaration_origin_end=308 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=smaller owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=102 declaration_origin_end=196 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=lt? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=197 declaration_origin_end=255 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=use owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=256 declaration_origin_end=305 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=4 parameters=[{"x" 1929379840 storage=0 default=0} {"y" 1929379840 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
@@ -37,7 +37,7 @@ functions:
 aliases:
 expressions:
 defaults:
-intrinsic owner=2 internal.lt? inputs=I64,I64, operands=[0 1 0] result=BOOL checked=false file=1 start=234
+intrinsic owner=2 internal.lt? inputs=I64,I64, operands=[0 1 0] result=BOOL checked=false file=1 start=231
 calls:
   1 scope=1 callee=0 qualifier= name=smaller curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:2:literal=0:template=false]
 import_aliases:

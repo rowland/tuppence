@@ -111,6 +111,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 			return err
 		}
 	}
+	program.prepareRequirementConstructors()
 	program.lowerParsedValueBodyReferences(bodies)
 	program.lowerParsedPositionalTupleBodies(tupleBodies)
 	program.reconcileParsedPositionalTupleBodies(parsed)
@@ -160,6 +161,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 		return nil, batches, nil
 	}
 	installed := make(map[ModuleID]bool)
+	var recoverBounds []func()
 	visiting := make(map[ModuleID]bool)
 	var install func(ModuleID) bool
 	install = func(module ModuleID) bool {
@@ -171,6 +173,30 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 		dependencyErrors := make(map[TypeReferenceID]Diagnostic)
 		visiting[module] = true
 		if len(batch.Diagnostics) == 0 {
+			// Tuple bounds resolve signatures during type installation, before
+			// the normal import-alias pass. Their contract members are not
+			// ordinary type RHS references. Stage their providers too.
+			if names := tupleBoundImportNames(batch, program.SourceFiles); len(names) != 0 {
+				stage := func(id ModuleID) {
+					if _, present := batches[id]; present && !visiting[id] {
+						install(id)
+					}
+				}
+				owner, _ := program.Modules.Find(module)
+				for _, binding := range owner.Imports {
+					if names[binding.LocalName] {
+						stage(binding.Target)
+					}
+				}
+				lists, _ := collectSelectiveImports(batch.syntax, ScopeID(module), program.SourceFiles)
+				for _, list := range lists {
+					if !list.identifiers && slices.ContainsFunc(list.members, func(m ImportAlias) bool { return names[m.LocalName] }) {
+						if id, ok := program.Modules.ResolveImport(module, list.path, program.ModuleResolution); ok {
+							stage(id)
+						}
+					}
+				}
+			}
 			for _, ref := range batch.References {
 				imported, ok := batch.importRHS[ref.ID]
 				if !ok {
@@ -192,7 +218,25 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			}
 		}
 		delete(visiting, module)
+		start := len(program.Diagnostics)
+		if len(batch.templates) != 0 {
+			batch.boundRejected = new(bool)
+		}
 		installed[module] = program.installParsedModuleTypes(module, batch, dependencyErrors)
+		if batch.boundRejected != nil && *batch.boundRejected {
+			// Replay only failed bounds in a private transaction. This restores
+			// same-batch local types without making unrelated contract imports
+			// installation dependencies or publishing any rejected declarations.
+			end := len(program.Diagnostics)
+			batch.boundRejected = nil
+			recoverBounds = append(recoverBounds, func() {
+				trial := *program
+				trial.Diagnostics = nil
+				if !trial.installParsedModuleTypes(module, batch, dependencyErrors) && len(trial.Diagnostics) != 0 {
+					program.Diagnostics = slices.Replace(program.Diagnostics, start, end, trial.Diagnostics...)
+				}
+			})
+		}
 		return installed[module]
 	}
 	// Declaration IDs are already reserved in inventory order. Install the
@@ -212,6 +256,10 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			install(module.ID)
 		}
 	}
+	// Replace from the end so earlier diagnostic offsets remain stable.
+	for i := len(recoverBounds) - 1; i >= 0; i-- {
+		recoverBounds[i]()
+	}
 	blockedFunctions := make(map[ModuleID]bool)
 	for module, batch := range batches {
 		if batch.importRHS != nil && !installed[module] {
@@ -219,6 +267,65 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 		}
 	}
 	return blockedFunctions, batches, nil
+}
+
+// A qualified slot uses its module binding; a bare type may use a selective
+// alias. Walk expanded members only for contracts actually bound by tuples.
+func tupleBoundImportNames(batch CollectedTypeDeclarations, files SourceFileTable) map[string]bool {
+	if len(batch.templates) == 0 || batch.syntax == nil {
+		return nil
+	}
+	contracts, _, diagnostics := resolveModuleContracts(batch.syntax, files)
+	if len(diagnostics) != 0 {
+		return nil // installTupleTemplates reports these before checking members.
+	}
+	names := make(map[string]bool)
+	add := func(node ast.Node) {
+		switch t := node.(type) {
+		case *ast.FallibleType:
+			node = t.InnerType
+		case *ast.UnionWithError:
+			if len(t.Members) == 1 {
+				node = t.Members[0]
+			}
+		}
+		ref, ok := node.(*ast.TypeReference)
+		if !ok || ref == nil || ref.TypeIdentifier == nil {
+			return
+		}
+		if len(ref.Identifiers) == 0 {
+			names[ref.TypeIdentifier.Name] = true
+		} else if len(ref.Identifiers) == 1 && ref.Identifiers[0] != nil {
+			names[ref.Identifiers[0].Name] = true
+		}
+	}
+	seen := make(map[*ast.ContractFunction]bool)
+	for _, pending := range batch.templates {
+		for _, param := range pending.declaration.LHS.TypeParameters.Parameters {
+			if param == nil || param.Contract == nil || len(contracts[param.Contract.Name]) != 1 {
+				continue
+			}
+			for _, entry := range contracts[param.Contract.Name][0].members {
+				m, _ := entry.node.(*ast.ContractFunction)
+				if m == nil || seen[m] || m.Type == nil || m.Type.ReturnType == nil || m.LHS == nil {
+					continue
+				}
+				seen[m] = true
+				add(m.Type.ReturnType.Type)
+				for _, arg := range m.Type.Parameters {
+					_, node := parsedFunctionParameter(arg)
+					add(node)
+				}
+				if selectors := m.LHS.ParameterTypes; selectors != nil {
+					for _, selector := range selectors.Parameters {
+						node, _, _ := overloadSelectorElement(selector, files)
+						add(node)
+					}
+				}
+			}
+		}
+	}
+	return names
 }
 
 func (program *IndexedProgram) collectParsedImports(parsed map[ModuleID]*ast.Module) {

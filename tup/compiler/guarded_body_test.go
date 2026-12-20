@@ -50,9 +50,9 @@ gt? = fn(x: Int, y: Int) Bool { internal.gt?(x.0,y.0) }`
 		{"base > 16", "unknown > 16"}, {"base > 16", "base"},
 		{"x - x", "x - base"}, {"x == zero", "x == digits"},
 		{"neg = x < zero", "zero = x < zero"}, {"neg = x < zero", "neg = missing(x)"},
-		{"    digits\n}", "    neg\n}"}, {"gt? = fn", "other = fn"},
-		{"sub[a] = fn(a, a) a", "other[a] = fn(a, a) a"},
-		{"eq?[a] = fn(a, a) Bool", "other?[a] = fn(a, a) Bool"},
+		{"    digits\n}", "    neg\n}"}, {"gt? = fn(x: Int", "other = fn(x: Int"},
+		{"sub = fn(a, a) a", "other = fn(a, a) a"},
+		{"eq? = fn(a, a) Bool", "other? = fn(a, a) Bool"},
 	} {
 		t.Run(tc.new, func(t *testing.T) {
 			changed := strings.Replace(src, tc.old, tc.new, 1)
@@ -74,7 +74,7 @@ gt? = fn(x: Int, y: Int) Bool { internal.gt?(x.0,y.0) }`
 func TestGuardedGenericCall(t *testing.T) {
 	const src = `Bool = Flag
  Ordered[t] = contract(
- lt?[t] = fn(t,t) Bool
+ lt? = fn(t,t) Bool
  )
  smaller[t: Ordered] = fn(x: t,y: t) t {
     before = x < y

@@ -29,7 +29,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=GENERIC_CONTRACT_BODY_UNSUPPORTED message=cannot type-check initializer of "result" origin_file=1 origin_path=main.tup origin_start=269 origin_end=275 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=GENERIC_CONTRACT_BODY_UNSUPPORTED message=cannot type-check initializer of "result" origin_file=1 origin_path=main.tup origin_start=260 origin_end=266 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 
 formatted_diagnostics:
 main.tup:13:5: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: cannot type-check initializer of "result"

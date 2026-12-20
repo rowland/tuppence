@@ -23,12 +23,12 @@ declarations:
   2 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=46 declaration_origin_derived_from=[]
   4 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=38 declaration_origin_end=46 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=read owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=106 declaration_origin_end=210 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=read owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=103 declaration_origin_end=207 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=4 parameters=[{"" 1610613505 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 1610613505] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[{"s" 3 storage=0 default=0} {"i" 1929379840 storage=0 default=0} {"fallback" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-    open_call name=index callee=0 ufcs=false index_fallback=true type_argument=1929379840 arguments=[3 1929379840] result=2 origin_file=1 origin_start=175 origin_end=179
+    open_call name=index callee=0 ufcs=false index_fallback=true type_argument=1929379840 arguments=[3 1929379840] result=2 origin_file=1 origin_start=172 origin_end=176
     requirement name=index parameters=[3 1929379840] result=2 effect=1 origin_file=1 origin_start=73 origin_end=78 fallible=true
 aliases:
   declaration=3 target=3

@@ -12,6 +12,7 @@ import (
 type CollectedTypeDeclarations struct {
 	constructorFloor DeclID // First ID beyond all pre-collected module declarations.
 	templates        []pendingTupleTemplate
+	boundRejected    *bool // installation-local signal for diagnostic recovery
 	syntax           *ast.Module
 	Declarations     DeclarationTable
 	Entries          []ScopeEntry
@@ -486,8 +487,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	staged.Expressions = append(slices.Clone(p.Expressions), generatedExpressions...)
 	staged.Defaults = append(slices.Clone(p.Defaults), generatedDefaults...)
 	staged.Types = append(staged.Types, structuredTypes...)
-	if diag := staged.installTupleTemplates(collected, scope.ID); diag != nil {
-		p.Diagnostics = append(p.Diagnostics, *diag)
+	if ds := staged.installTupleTemplates(collected, scope); len(ds) != 0 {
+		p.Diagnostics = append(p.Diagnostics, ds...)
 		return false
 	}
 	staged.Diagnostics = append(slices.Clone(p.Diagnostics), diagnostics...)

@@ -1,8 +1,8 @@
 Int = type(internal.I64)
 Bool = type(internal.BOOL)
 Digits[a] = contract(
-    eq?[a] = fn(a, a) Bool
-    div[a] = fn(a, Int) a
+    eq? = fn(a, a) Bool
+    div = fn(a, Int) a
 )
 
 reduce[t: Digits] = fn(x: t, zero: t, base: Int) t {

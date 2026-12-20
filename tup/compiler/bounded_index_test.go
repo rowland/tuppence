@@ -9,7 +9,7 @@ func TestBoundedIndexFallback(t *testing.T) {
 	const src = `Byte = type(internal.U8)
 String = type([]Byte)
 Lookup[a] = contract(
- index[a] = fn(String,a) !Byte
+ index = fn(String,a) !Byte
 )
 read[t: Lookup] = fn(s: String, i: t, fallback: Byte) Byte {
  b = s[i] || { return fallback }
@@ -19,7 +19,7 @@ read[t: Lookup] = fn(s: String, i: t, fallback: Byte) Byte {
 		{"valid", "", ""},
 		{"unhandled", " || { return fallback }", ""},
 		{"nonfallible", "!Byte", "Byte"},
-		{"missing requirement", "index[a]", "other[a]"},
+		{"missing requirement", "index = fn", "other = fn"},
 		{"wrong order", "String,a", "a,String"},
 		{"wrong key", "s[i]", "s[s]"},
 		{"wrong collection", "s[i]", "fallback[i]"},
@@ -60,7 +60,7 @@ func TestConvertedIndex(t *testing.T) {
 	const src = `Byte = type(internal.U8)
 String = type([]Byte)
 Convertible[a] = contract(
- int[a] = fn(a) Int
+ int = fn(a) Int
 )
 read[t: Convertible] = fn(s: String, i: t, fallback: Byte) Byte {
  key = i.int()

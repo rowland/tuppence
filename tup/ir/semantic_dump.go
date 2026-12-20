@@ -5,6 +5,34 @@ import (
 	"strings"
 )
 
+func dumpIntegerLiteral(out *strings.Builder, literal *IntegerLiteralTemplate) {
+	span := literal.Origin.Primary
+	fmt.Fprintf(out, ":integer=%q:sign=%d:base=%d:magnitude=%x:literal_origin_file=%d:literal_origin_start=%d:literal_origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)
+}
+
+func dumpOperationLiterals(out *strings.Builder, requirement OperationRequirement) {
+	for i, a := range requirement.Literals {
+		if a.IntegerLiteral != nil {
+			fmt.Fprintf(out, " argument=%d:negated=%t", i, a.LiteralNegated)
+			dumpIntegerLiteral(out, a.IntegerLiteral)
+		}
+	}
+}
+
+// Keep the original tuple template format without printing literal pointers.
+func dumpTupleTemplate(out *strings.Builder, tmpl *TupleTemplate) {
+	fmt.Fprintf(out, " template={Parameters:%v Fields:%+v Requirements:[", tmpl.Parameters, tmpl.Fields)
+	for i, req := range tmpl.Requirements {
+		if i != 0 {
+			out.WriteByte(' ')
+		}
+		fmt.Fprintf(out, "{Fallible:%t Name:%s Parameters:%v", req.Fallible, req.Name, req.Parameters)
+		dumpOperationLiterals(out, req)
+		fmt.Fprintf(out, " Result:%d Effect:%d Origin:%+v UFCS:%t}", req.Result, req.Effect, req.Origin, req.UFCS)
+	}
+	out.WriteString("]}")
+}
+
 // Dump returns a stable, human-readable representation of the indexed tables.
 // Tables and entries are emitted in their stored order.
 func (p IndexedProgram) Dump() string {
@@ -40,7 +68,7 @@ func (p IndexedProgram) Dump() string {
 			fmt.Fprintf(&out, " application=%d%v", typ.Application.Base, typ.Application.Arguments)
 		}
 		if typ.Template != nil {
-			fmt.Fprintf(&out, " template=%+v", *typ.Template)
+			dumpTupleTemplate(&out, typ.Template)
 		}
 		if typ.Truth == TruthTrue {
 			out.WriteString(" truth=true")
@@ -284,6 +312,7 @@ func (p IndexedProgram) Dump() string {
 		for _, requirement := range function.Requirements {
 			span := requirement.Origin.Primary
 			fmt.Fprintf(&out, "    requirement name=%s parameters=%v result=%d effect=%d origin_file=%d origin_start=%d origin_end=%d", requirement.Name, requirement.Parameters, requirement.Result, requirement.Effect, span.File, span.Start, span.End)
+			dumpOperationLiterals(&out, requirement)
 			if requirement.Fallible {
 				out.WriteString(" fallible=true")
 			}
@@ -383,8 +412,7 @@ func (p IndexedProgram) Dump() string {
 				}
 			}
 			if literal := argument.IntegerLiteral; literal != nil {
-				span := literal.Origin.Primary
-				fmt.Fprintf(&out, ":integer=%q:sign=%d:base=%d:magnitude=%x:literal_origin_file=%d:literal_origin_start=%d:literal_origin_end=%d", literal.Text, literal.Sign, literal.Base, literal.Magnitude, span.File, span.Start, span.End)
+				dumpIntegerLiteral(&out, literal)
 			}
 			if argument.Callback != nil {
 				cb := argument.Callback

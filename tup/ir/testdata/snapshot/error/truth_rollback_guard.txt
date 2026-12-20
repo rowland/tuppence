@@ -34,7 +34,7 @@ module_resolution:
 prolog:
   enabled=false modules=[] architecture=
 diagnostics:
-  severity=3 code=GENERIC_CONTRACT_BODY_UNSUPPORTED message=guard must return the declared result type origin_file=1 origin_path=main.tup origin_start=295 origin_end=322 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=GENERIC_CONTRACT_BODY_UNSUPPORTED message=guard must return the declared result type origin_file=1 origin_path=main.tup origin_start=292 origin_end=319 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
   severity=3 code=TRUTH_PREDICATE_REQUIRED message=@bool requires one pure true? overload taking this type and returning Bool origin_file=1 origin_path=main.tup origin_start=39 origin_end=65 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
   severity=3 code=TRUTH_PREDICATE_REQUIRED message=@bool requires one pure true? overload taking this type and returning Bool origin_file=1 origin_path=main.tup origin_start=176 origin_end=178 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
 

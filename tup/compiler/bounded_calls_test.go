@@ -8,11 +8,11 @@ import (
 func TestBoundedHelperCall(t *testing.T) {
 	const src = `Bool = Flag
 Scale[a] = contract(
- div[a] = fn(a, Int) a
- checked_div[a] = fn(a, Int) !a
+ div = fn(a, Int) a
+ checked_div = fn(a, Int) !a
 )
 Extended[b] = Scale[b] | contract(
- lt?[b] = fn(b, b) Bool
+ lt? = fn(b, b) Bool
 )
 size[t: Extended] = fn(x: t, n: Int) Int {
  neg = x < x
@@ -29,8 +29,8 @@ add = fn(x: Int, y: Int) Int { internal.add(x.0,y.0) }`
 		{"default parameter", "radix: Int", "radix: 10", true},
 		{"local argument", "neg = x < x", "copy = x\n neg = copy < x", true},
 		{"else if", "else { 0 }", "else if neg { 2 } else { 0 }", true},
-		{"wrong fallibility", "Scale[b] | contract(", "contract(\n div[b] = fn(b, Int) b\n checked_div[b] = fn(b, Int) b", false},
-		{"wrong parameter order", "Scale[b] | contract(", "contract(\n div[b] = fn(Int, b) b\n checked_div[b] = fn(b, Int) !b", false},
+		{"wrong fallibility", "Scale[b] | contract(", "contract(\n div = fn(b, Int) b\n checked_div = fn(b, Int) b", false},
+		{"wrong parameter order", "Scale[b] | contract(", "contract(\n div = fn(Int, b) b\n checked_div = fn(b, Int) !b", false},
 		{"wrong position", "width(x, n)", "width(n, x)", false},
 		{"missing argument", "width(x, n)", "width(x)", false},
 		{"missing operation", "Scale[b] | ", "", false},

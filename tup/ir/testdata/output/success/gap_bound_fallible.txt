@@ -1,9 +1,9 @@
 Word = type(internal.I64)
 Try[a] = contract(
-    attempt[a] = fn(a, a) !a
+    attempt = fn(a, a) !a
 )
 Add[a] = Try[a] | contract(
-    add[a] = fn(a, a) a
+    add = fn(a, a) a
 )
 twice[t: Add] = fn(x: t) t { x + x }
 # => requires attempt(t, t) !t

@@ -11,6 +11,7 @@ import (
 type contractMember struct {
 	node   ast.ContractMemberNode
 	binder string
+	body   *ast.ContractDeclaration
 }
 type localContract struct {
 	*ast.TypeDeclaration
@@ -77,7 +78,7 @@ func contractBinder(d *ast.TypeDeclaration) string {
 	return ""
 }
 
-func resolveModuleContracts(module *ast.Module, files SourceFileTable) (contractIndex, []Diagnostic) {
+func resolveModuleContracts(module *ast.Module, files SourceFileTable) (contractIndex, []*localContract, []Diagnostic) {
 	decls, _ := moduleTypeDeclarations(module)
 	names := contractNames(decls)
 	index := contractIndex{}
@@ -102,7 +103,7 @@ func resolveModuleContracts(module *ast.Module, files SourceFileTable) (contract
 		}
 	}
 	if len(diagnostics) > 0 {
-		return index, diagnostics
+		return index, nil, diagnostics
 	}
 	// Each node is expanded once. Preserve first appearance across a diamond;
 	// structural duplicates are coalesced after binding concrete type identities.
@@ -130,7 +131,7 @@ func resolveModuleContracts(module *ast.Module, files SourceFileTable) (contract
 			case *ast.ContractDeclaration:
 				if v.Members != nil {
 					for _, member := range v.Members.Members {
-						add(contractMember{member, binder})
+						add(contractMember{member, binder, v})
 					}
 				}
 				continue
@@ -167,5 +168,5 @@ func resolveModuleContracts(module *ast.Module, files SourceFileTable) (contract
 	for _, c := range ordered {
 		visit(c)
 	}
-	return index, diagnostics
+	return index, ordered, diagnostics
 }

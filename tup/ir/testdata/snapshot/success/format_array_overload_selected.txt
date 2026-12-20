@@ -26,14 +26,14 @@ declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=51 declaration_origin_derived_from=[]
   4 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=76 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=152 declaration_origin_end=317 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=shl owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=318 declaration_origin_end=357 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=146 declaration_origin_end=311 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=shl owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=312 declaration_origin_end=351 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=5 parameters=[{"x" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=0} {"b" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-    open_call name=shl callee=2 ufcs=false index_fallback=false type_argument=1929379840 arguments=[1929379841 4] result=4 origin_file=1 origin_start=304 origin_end=315
+    open_call name=shl callee=2 ufcs=false index_fallback=false type_argument=1929379840 arguments=[1929379841 4] result=4 origin_file=1 origin_start=298 origin_end=309
     requirement name=eq? parameters=[1929379840 1929379840] result=3 effect=1 origin_file=1 origin_start=103 origin_end=106
-    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=129 origin_end=132
+    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=126 origin_end=129
   2 declaration=6 parameters=[{"a" 1929379841 storage=0 default=0} {"b" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4 1929379841 4] generic_parameters=[] any=false cast=false storage=0
 aliases:
 expressions:

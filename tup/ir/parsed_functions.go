@@ -339,9 +339,16 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		return false, reported
 	}
-	contracts, errs := resolveModuleContracts(module, files)
-	if len(errs) > 0 {
-		return false, errs
+	contracts, ordered, diagnostics := resolveModuleContracts(module, files)
+	rejected := contractMemberAlreadyRejected(ordered, program.Diagnostics, files)
+	if !rejected && len(diagnostics) == 0 {
+		diagnostics = staged.checkContractBodies(rootScope, ordered, files)
+	}
+	if rejected || len(diagnostics) != 0 {
+		for _, preflight := range numericPreflight {
+			diagnostics = append(diagnostics, preflight...)
+		}
+		return false, diagnostics
 	}
 	for _, item := range module.TopLevelItems {
 		var decl *ast.TypeDeclaration

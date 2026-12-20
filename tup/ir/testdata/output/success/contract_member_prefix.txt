@@ -1,0 +1,10 @@
+Word = type(internal.I64)
+Count = Word
+# => type: Word
+Sum[a] = contract(
+    add[a, a, a] = fn(a, a) a
+    add[a, a, Count] = fn(a, Word) a
+)
+twice[t: Sum] = fn(x: t) t { x + x }
+# => requires add(t, t) t
+# => requires add(t, Word) t

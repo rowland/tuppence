@@ -23,12 +23,12 @@ declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=74 declaration_origin_end=98 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=99 declaration_origin_end=125 declaration_origin_derived_from=[]
   4 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=126 declaration_origin_end=150 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=229 declaration_origin_end=409 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=223 declaration_origin_end=403 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=5 parameters=[{"x" 1929379840 storage=0 default=0} {"zero" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
     requirement name=eq? parameters=[1929379840 1929379840] result=3 effect=1 origin_file=1 origin_start=177 origin_end=180
-    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=204 origin_end=207
+    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=201 origin_end=204
 aliases:
 expressions:
 defaults:

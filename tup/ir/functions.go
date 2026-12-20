@@ -54,10 +54,13 @@ type OperationRequirement struct {
 	Fallible   bool
 	Name       string
 	Parameters []TypeID
-	Result     TypeID
-	Effect     EffectKind
-	Origin     Origin
-	UFCS       bool // Prefer providers in the home module of parameter zero.
+	// Literals is absent for type-only signatures. Otherwise it parallels
+	// Parameters: each zero type denotes an exact, untyped integer argument.
+	Literals []CallArgument
+	Result   TypeID
+	Effect   EffectKind
+	Origin   Origin
+	UFCS     bool // Prefer providers in the home module of parameter zero.
 }
 
 // Valid reports whether the required signature and source origin are present.
@@ -65,12 +68,40 @@ func (r OperationRequirement) Valid() bool {
 	if strings.TrimSpace(r.Name) == "" || !r.Result.Valid() || !r.Effect.Valid() || !r.Origin.Valid() || (r.UFCS && len(r.Parameters) == 0) {
 		return false
 	}
-	for _, parameter := range r.Parameters {
-		if !parameter.Valid() {
+	if len(r.Literals) != 0 && len(r.Literals) != len(r.Parameters) {
+		return false
+	}
+	hasLiteral := false
+	for i, parameter := range r.Parameters {
+		if parameter.Valid() {
+			if len(r.Literals) != 0 && r.Literals[i] != (CallArgument{}) {
+				return false
+			}
+			continue
+		}
+		if len(r.Literals) == 0 || i == 0 && r.UFCS {
 			return false
 		}
+		a := r.Literals[i]
+		l := a.IntegerLiteral
+		if l == nil || l.Origin.Primary.File != r.Origin.Primary.File || !a.Valid() {
+			return false
+		}
+		// No labels, defaulting state or other call-site metadata in a signature.
+		want := CallArgument{
+			Literal: LiteralInteger, LiteralTemplate: true, IntegerLiteral: l,
+			LiteralApplicability: l.Applicability(), LiteralNegated: a.LiteralNegated,
+		}
+		if a != want {
+			return false
+		}
+		s := l.Origin.Primary
+		if s.End-s.Start != uint32(len(l.Text)) || a.LiteralNegated && s.Start == 0 {
+			return false
+		}
+		hasLiteral = true
 	}
-	return true
+	return hasLiteral == (len(r.Literals) != 0)
 }
 
 // FieldProjectionRequirement is a compile-time constraint that Receiver have

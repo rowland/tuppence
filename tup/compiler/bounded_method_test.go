@@ -7,10 +7,10 @@ import (
 
 func TestBoundedMethodChain(t *testing.T) {
 	const src = `Magnitude[a] = contract(
- add[a] = fn(a,a) a
+ add = fn(a,a) a
 )
 Digits[a] = Magnitude[a] | contract(
- mod[a] = fn(a,Int) a
+ mod = fn(a,Int) a
 )
 digit[t: Digits] = fn(x: t, n: Int) t {
  result = x.mod(n).twice()

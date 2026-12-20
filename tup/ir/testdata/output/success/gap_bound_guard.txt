@@ -1,7 +1,7 @@
 Word = type(internal.I64)
 Bool = type(internal.BOOL)
 Ordered[a] = contract(
-    lt?[a] = fn(a, a) Bool
+    lt? = fn(a, a) Bool
 )
 smaller[t: Ordered] = fn(x: t, y: t) t {
     # => requires lt?(t, t) Bool

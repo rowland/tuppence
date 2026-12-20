@@ -5,6 +5,7 @@ import "slices"
 // IndexedProgram is the first semantic snapshot: source identities have been
 // collected into validated lexical tables, with limited direct reference lowering.
 type IndexedProgram struct {
+	operationStack   []FunctionID      // query-local cycle guard for required calls
 	builderRows      *builderPositions // private signature and value readers only
 	delta            *constructorDelta // speculative suffix, never published
 	index            *queryIndex       // private phase copies only; never published
@@ -593,7 +594,7 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			for _, parameter := range requirement.Parameters {
-				if !validOperationTerm(parameter) {
+				if parameter.Valid() && !validOperationTerm(parameter) {
 					return false
 				}
 			}

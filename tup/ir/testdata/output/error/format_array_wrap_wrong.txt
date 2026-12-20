@@ -3,8 +3,8 @@ Bool = type(internal.BOOL)
 Byte = type(internal.U8)
 String = type([]Byte)
 Digits[a] = contract(
-    eq?[a] = fn(a,a) Bool
-    div[a] = fn(a,Int) a
+    eq? = fn(a,a) Bool
+    div = fn(a,Int) a
 )
 reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
     # => main.tup:9:1: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: cannot verify the final expression against the declared result

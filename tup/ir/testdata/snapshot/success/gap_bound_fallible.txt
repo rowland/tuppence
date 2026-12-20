@@ -25,23 +25,23 @@ scopes:
   1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,twice:3,add:4,attempt:5,use:6]
 declarations:
   2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
-  3 scope=1 kind=2 name=twice owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=130 declaration_origin_end=166 declaration_origin_derived_from=[]
-  4 scope=1 kind=2 name=add owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=167 declaration_origin_end=225 declaration_origin_derived_from=[]
-  5 scope=1 kind=2 name=attempt owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=226 declaration_origin_end=297 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=use owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=298 declaration_origin_end=333 declaration_origin_derived_from=[]
+  3 scope=1 kind=2 name=twice owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=124 declaration_origin_end=160 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=add owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=161 declaration_origin_end=219 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=attempt owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=220 declaration_origin_end=291 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=use owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=292 declaration_origin_end=327 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=3 parameters=[{"x" 1929379840 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
     requirement name=attempt parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=49 origin_end=56 fallible=true
-    requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=108 origin_end=111
+    requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=105 origin_end=108
   2 declaration=4 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
   3 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=6 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
 aliases:
 expressions:
 defaults:
-intrinsic owner=2 internal.add inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=201
-intrinsic owner=3 internal.checked_add inputs=I64,I64, operands=[0 1 0] result=I64 checked=true file=1 start=265
+intrinsic owner=2 internal.add inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=195
+intrinsic owner=3 internal.checked_add inputs=I64,I64, operands=[0 1 0] result=I64 checked=true file=1 start=259
 calls:
   1 scope=1 callee=0 qualifier= name=twice curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
 import_aliases:

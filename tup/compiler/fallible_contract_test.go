@@ -9,10 +9,10 @@ import (
 
 func TestFallibleContractResult(t *testing.T) {
 	const src = `Try[a] = contract(
- attempt[a] = fn(a,a) !a
+ attempt = fn(a,a) !a
 )
 Add[a] = Try[a] | contract(
- add[a] = fn(a,a) a
+ add = fn(a,a) a
 )
 twice[t: Add] = fn(x: t) t { x + x }
 add = fn(x: Word,y: Word) Word { x }
@@ -23,7 +23,7 @@ use = fn(x: Word) Word { twice(x) }`
 		{"plain provider", "!Word { internal.checked_add(x.0,y.0) }", "Word { x }", "GENERIC_OPERATION_MISSING"},
 		{"wrong payload", "!Word { internal.checked_add(x.0,y.0) }", "!Half { x }", "GENERIC_OPERATION_MISSING"},
 		{"plain requirement", "fn(a,a) !a", "fn(a,a) a", "GENERIC_OPERATION_MISSING"},
-		{"unchecked use", "add[a] = fn(a,a) a", "add[a] = fn(a,a) !a", "GENERIC_CONTRACT_UNCOVERED"},
+		{"unchecked use", "add = fn(a,a) a", "add = fn(a,a) !a", "GENERIC_CONTRACT_UNCOVERED"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			p, d := checkSource(t, strings.Replace(src, tc.old, tc.new, 1))

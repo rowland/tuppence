@@ -9,7 +9,7 @@ true?[Wrong, Wrong] = fn(w: Wrong) Wrong { w }
 Missing = type()
 # => main.tup:8:15: error[TRUTH_PREDICATE_REQUIRED]: @bool requires one pure true? overload taking this type and returning Bool
 Ordered[a] = contract(
-    lt?[a] = fn(a, a) Bool
+    lt? = fn(a, a) Bool
 )
 smaller[t: Ordered] = fn(x: t, y: t) t {
     before = x < y

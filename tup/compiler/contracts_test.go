@@ -199,7 +199,7 @@ func TestCoreAbsBound(t *testing.T) {
 func TestMixedBoundProviders(t *testing.T) {
 	const src = `Bool = Flag
 Ordered[a] = contract(
- lt?[a] = fn(a,a) Bool
+ lt? = fn(a,a) Bool
 )
 less[t: Ordered] = fn(x: t, y: t) Bool { x < y }
 choose[t: Ordered] = fn(n: Int, x: t) Int { n }
@@ -229,7 +229,7 @@ func TestMixedBoundSignatures(t *testing.T) {
 	const bound = `Bool = Flag
 Measured[a] = contract(
  div[a] = fn(a,Int) a
- lt?[a] = fn(a,a) Bool
+ lt? = fn(a,a) Bool
 )
 `
 	for _, tc := range []struct{ signature, body, code string }{
@@ -308,9 +308,9 @@ neg = fn(x: Word) Word { x }`
 }
 func TestNestedContractComposition(t *testing.T) {
 	for _, tc := range []struct{ member, code string }{
-		{"add[b] = fn(b,b) b", ""},
-		{"add[b] = fn(b) b", "GENERIC_CONTRACT_UNCOVERED"},
-		{"add[b] = fn(b,b) Word", "GENERIC_CONTRACT_UNCOVERED"},
+		{"add = fn(b,b) b", ""},
+		{"add = fn(b) b", "GENERIC_CONTRACT_UNCOVERED"},
+		{"add = fn(b,b) Word", "GENERIC_CONTRACT_UNCOVERED"},
 	} {
 		p, d := checkSource(t, `HasID = contract(
  id[a]: Signed[a]

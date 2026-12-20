@@ -9,8 +9,8 @@ func TestBoundedCarriedLoop(t *testing.T) {
 	const src = `Bool = Flag
 Byte = type(internal.U8)
 Digits[a] = contract(
- eq?[a] = fn(a,a) Bool
- div[a] = fn(a,Int) a
+ eq? = fn(a,a) Bool
+ div = fn(a,Int) a
 )
 reduce[t: Digits] = fn(x: t, base: Int) t {
  _, result = for acc, n = (array(Byte, base), x); n != x {
@@ -28,7 +28,7 @@ reduce[t: Digits] = fn(x: t, base: Int) t {
 		{"single carried", "_, result = for acc, n = (array(Byte, base), x); n != x {\n    next = n / base\n    (acc, next)", "result = for n = x; n != x {\n    n / base", true},
 		{"header cannot see body locals", "n != x {\n    next = n / base\n    (acc, next)", "n != x; (acc, next) {\n    next = n / base", false},
 		{"wrong condition", "n != x", "base", false},
-		{"missing equality", "eq?[a]", "gt?[a]", false},
+		{"missing equality", "eq? = fn", "gt? = fn", false},
 		{"wrong capacity", "Byte, base", "Byte, x", false},
 		{"unknown element", "Byte, base", "Other, base", false},
 		{"initializer sees loop local", "base), x)", "base), n)", false},

@@ -44,8 +44,8 @@ mul = fn(x: Int, y: Int) Int { internal.mul(x.0,y.0) }
 		{"10 {3}", "10 {x}"},
 		{"10 {3}", "10 {9223372036854775808}"},
 		{"else {8}", ""},
-		{"mul = fn", "other = fn"},
-		{"eq? = fn", "other = fn"},
+		{"mul = fn(x: Int", "other = fn(x: Int"},
+		{"eq? = fn(x: Int", "other = fn(x: Int"},
 		{"sizeof(x) * 8", "sizeof(x) * x"},
 		{"Bool = Flag", "Bool = Flag\nsizeof = fn(x: Int) Bool { false }"},
 	} {

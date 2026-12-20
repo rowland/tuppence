@@ -1,0 +1,9 @@
+Bool = type(internal.BOOL)
+Word = type(internal.I64)
+Unused[a] = contract(
+    eq?[a] = fn(a, a) Bool
+    # => main.tup:4:9: error[CONTRACT_SELECTOR_MISMATCH]: contract selector does not match the result of "eq?"
+    add[a, a] = fn(a, a) a
+    # => main.tup:5:5: error[CONTRACT_SELECTORS_INSUFFICIENT]: contract operation "add" requires at least 3 leading selector(s)
+    add[a, a, Word] = fn(a, Word) a
+)

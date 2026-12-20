@@ -31,17 +31,17 @@ declarations:
   4 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=52 declaration_origin_end=76 declaration_origin_derived_from=[]
   5 scope=1 kind=3 name=String owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=77 declaration_origin_end=98 declaration_origin_derived_from=[]
   6 scope=1 kind=2 name=new owner_type=5 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=90 declaration_origin_end=98 declaration_origin_derived_from=[]
-  7 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=174 declaration_origin_end=352 declaration_origin_derived_from=[]
-  8 scope=1 kind=2 name=shl owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=353 declaration_origin_end=390 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=reduce owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=168 declaration_origin_end=346 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=shl owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=347 declaration_origin_end=384 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=6 parameters=[{"" 1610614017 storage=0 default=0}] result=5 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[5 1610614017] generic_parameters=[] any=false cast=false storage=0
   2 declaration=7 parameters=[{"x" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=0} {"b" 4 storage=0 default=0}] result=5 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
-    open_call name=shl callee=0 ufcs=false index_fallback=false type_argument=1929379840 arguments=[1610614017 4] result=1610614017 origin_file=1 origin_start=303 origin_end=314
+    open_call name=shl callee=0 ufcs=false index_fallback=false type_argument=1929379840 arguments=[1610614017 4] result=1610614017 origin_file=1 origin_start=297 origin_end=308
     constructor_owner=String
-    open_call name=new callee=1 ufcs=false index_fallback=false type_argument=1929379840 arguments=[1610614017] result=5 origin_file=1 origin_start=336 origin_end=350
+    open_call name=new callee=1 ufcs=false index_fallback=false type_argument=1929379840 arguments=[1610614017] result=5 origin_file=1 origin_start=330 origin_end=344
     requirement name=eq? parameters=[1929379840 1929379840] result=3 effect=1 origin_file=1 origin_start=125 origin_end=128
-    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=151 origin_end=154
+    requirement name=div parameters=[1929379840 2] result=1929379840 effect=1 origin_file=1 origin_start=148 origin_end=151
   3 declaration=8 parameters=[{"a" 1929379841 storage=0 default=0} {"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 1929379841 2] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=5 target=5

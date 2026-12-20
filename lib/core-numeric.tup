@@ -1,38 +1,38 @@
 # Operations shared by signed and unsigned numeric types.
 Numeric[a] = contract(
-    eq?[a] = fn(a, a) Bool
-    lt?[a] = fn(a, a) Bool
-    gt?[a] = fn(a, a) Bool
-    lte?[a] = fn(a, a) Bool
-    gte?[a] = fn(a, a) Bool
-    compare_to[a] = fn(a, a) Int
-    int[a] = fn(a) Int
+    eq? = fn(a, a) Bool
+    lt? = fn(a, a) Bool
+    gt? = fn(a, a) Bool
+    lte? = fn(a, a) Bool
+    gte? = fn(a, a) Bool
+    compare_to = fn(a, a) Int
+    int = fn(a) Int
 
-    add[a] = fn(a, a) a
-    sub[a] = fn(a, a) a
-    mul[a] = fn(a, a) a
-    div[a] = fn(a, a) a
-    mod[a] = fn(a, a) a
-    pow[a] = fn(a, Int) a
+    add = fn(a, a) a
+    sub = fn(a, a) a
+    mul = fn(a, a) a
+    div = fn(a, a) a
+    mod = fn(a, a) a
+    pow = fn(a, Int) a
 
-    checked_add[a] = fn(a, a) !a
-    checked_sub[a] = fn(a, a) !a
-    checked_mul[a] = fn(a, a) !a
-    checked_div[a] = fn(a, a) !a
-    checked_mod[a] = fn(a, a) !a
-    checked_pow[a] = fn(a, Int) !a
+    checked_add = fn(a, a) !a
+    checked_sub = fn(a, a) !a
+    checked_mul = fn(a, a) !a
+    checked_div = fn(a, a) !a
+    checked_mod = fn(a, a) !a
+    checked_pow = fn(a, Int) !a
 )
 
 SignedInt[a] = Numeric[a] | contract(
-    neg[a] = fn(a) a
+    neg = fn(a) a
 )
 
 UnsignedInt[a] = Numeric[a]
 
 # Both operations retain the dividend type, including unsigned digit indexes.
 IntegerFormat[a] = Numeric[a] | contract(
-    div[a] = fn(a, Int) a
-    mod[a] = fn(a, Int) a
+    div = fn(a, Int) a
+    mod = fn(a, Int) a
 )
 
 sqr[a: Numeric]: fn(x: a) a { x * x }

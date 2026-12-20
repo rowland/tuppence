@@ -333,7 +333,15 @@ func (r reviewFile) requirement(at Span, req OperationRequirement) {
 	if req.Fallible {
 		result = "!" + result
 	}
-	r.note(at, "requires "+req.Name+"("+r.types(req.Parameters)+") "+result)
+	args := make([]string, len(req.Parameters))
+	for i, id := range req.Parameters {
+		if id.Valid() {
+			args[i] = r.typ(id)
+		} else {
+			args[i] = operationIntegerText(req.argument(i))
+		}
+	}
+	r.note(at, "requires "+req.Name+"("+strings.Join(args, ", ")+") "+result)
 }
 
 func (r reviewFile) reviewSwitch(s *CheckedSwitch) {

@@ -5,7 +5,7 @@ Byte = type(internal.U8)
 String = type([]Byte)
 # => String: []Byte
 Convertible[a] = contract(
-    int[a] = fn(a) Int
+    int = fn(a) Int
 )
 read[t: Convertible] = fn(s: String, i: t, fallback: Byte) Byte {
     # => requires int(t) Int

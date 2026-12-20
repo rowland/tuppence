@@ -27,17 +27,33 @@ type pendingTupleTemplate struct {
 	declaration *ast.TypeDeclaration
 }
 
-func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, scope ScopeID) *Diagnostic {
+func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, root *Scope) []Diagnostic {
 	if len(batch.templates) == 0 {
 		return nil
 	}
+	scope := root.ID
 	var contracts contractIndex
+	var ordered []*localContract
 	if batch.syntax != nil {
 		var diagnostics []Diagnostic
-		contracts, diagnostics = resolveModuleContracts(batch.syntax, p.SourceFiles)
+		contracts, ordered, diagnostics = resolveModuleContracts(batch.syntax, p.SourceFiles)
 		if len(diagnostics) > 0 {
-			return &diagnostics[0]
+			return diagnostics
 		}
+	}
+	// Preview whole, validated type selections for contract signatures only.
+	// The import phase owns publication and any import diagnostics.
+	view := *p
+	if len(contracts) != 0 {
+		lists, _ := collectSelectiveImports(batch.syntax, scope, p.SourceFiles)
+		if len(lists) != 0 {
+			view.ImportAliases = slices.Clone(p.ImportAliases)
+			view.Diagnostics = slices.Clone(p.Diagnostics)
+			view.installSelectiveImports(root.Module, lists, parsedModuleDeclaredNames(batch.syntax), batch, false)
+		}
+	}
+	fail := func(o Origin, code, format string, args ...any) []Diagnostic {
+		return []Diagnostic{parsedCallDiagnostic(o, code, fmt.Sprintf(format, args...))}
 	}
 	next := TypeID(0x74000000)
 	for _, pending := range batch.templates {
@@ -46,7 +62,7 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 		tmpl := &TupleTemplate{}
 		for _, param := range d.LHS.TypeParameters.Parameters {
 			if param == nil || param.Identifier == nil {
-				return tupleError(typ.Origin, "TUPLE_PARAMETER", "expected a type parameter")
+				return fail(typ.Origin, "TUPLE_PARAMETER", "expected a type parameter")
 			}
 			name := param.Identifier.Name
 			origin := parsedFunctionOriginNode(param.Identifier, p.SourceFiles)
@@ -54,7 +70,7 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 				origin = typ.Origin
 			}
 			if name == "_" || tmpl.parameter(p.Types, name).Valid() {
-				return tupleError(origin, "TUPLE_PARAMETER_DUPLICATE", "invalid or duplicate parameter %q", name)
+				return fail(origin, "TUPLE_PARAMETER_DUPLICATE", "invalid or duplicate parameter %q", name)
 			}
 			for {
 				if _, ok := p.Types.Find(next); !ok {
@@ -67,11 +83,28 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 			if param.Contract != nil {
 				matches := contracts[param.Contract.Name]
 				if len(matches) != 1 {
-					return tupleError(parsedFunctionOriginNode(param.Contract, p.SourceFiles), "TUPLE_BOUND", "expected a local contract, got %q", param.Contract.Name)
+					return fail(parsedFunctionOriginNode(param.Contract, p.SourceFiles), "TUPLE_BOUND", "expected a local contract, got %q", param.Contract.Name)
 				}
-				requirements, diag := p.lowerExplicitOperations(scope, matches[0], next, p.SourceFiles)
+				view.Types = p.Types
+				// Finish all selector checks before any failed member rolls
+				// back local types. Unrelated errors alone don't reject a tuple.
+				failedBound := func(extra ...Diagnostic) []Diagnostic {
+					if batch.boundRejected != nil {
+						*batch.boundRejected = true
+						// The module driver checks unrelated contracts after all
+						// their providers are available, not during installation.
+						return append(view.checkContractBodies(scope, matches, p.SourceFiles), extra...)
+					}
+					ds := append(view.checkContractBodies(scope, ordered, p.SourceFiles), extra...)
+					slices.SortStableFunc(ds, compareNumericTupleDiagnostics)
+					return ds
+				}
+				if len(view.checkContractBodies(scope, matches, p.SourceFiles)) > 0 {
+					return failedBound()
+				}
+				requirements, diag := view.lowerExplicitOperations(scope, matches[0], next, p.SourceFiles)
 				if diag != nil {
-					return diag
+					return failedBound(*diag)
 				}
 				tmpl.Requirements = append(tmpl.Requirements, requirements...)
 			}
@@ -93,7 +126,7 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 			if field, ok := tuple.Members[i].(*ast.LabeledTupleTypeMember); ok && field.Identifier != nil {
 				origin = parsedFunctionOriginNode(field.Identifier, p.SourceFiles)
 			}
-			return tupleError(origin, "TUPLE_FIELD_NAMES_INVALID", "tuple field names must be unique")
+			return fail(origin, "TUPLE_FIELD_NAMES_INVALID", "tuple field names must be unique")
 		}
 		for _, m := range tuple.Members {
 			var name string
@@ -109,11 +142,11 @@ func (p *IndexedProgram) installTupleTemplates(batch CollectedTypeDeclarations, 
 				}
 			}
 			if def != nil || node == nil {
-				return tupleError(typ.Origin, "TUPLE_FIELD_TYPE", "expected an explicit field type without a default")
+				return fail(typ.Origin, "TUPLE_FIELD_TYPE", "expected an explicit field type without a default")
 			}
 			field, ok := p.tupleFieldTerm(scope, typ.Template, node)
 			if !ok {
-				return tupleError(parsedFunctionOriginNode(node, p.SourceFiles), "TUPLE_FIELD_TYPE", "unknown or invalid field type %s", node.String())
+				return fail(parsedFunctionOriginNode(node, p.SourceFiles), "TUPLE_FIELD_TYPE", "unknown or invalid field type %s", node.String())
 			}
 			field.Name = name
 			typ.Template.Fields = append(typ.Template.Fields, field)
@@ -220,7 +253,7 @@ func (p IndexedProgram) validTupleTemplate(typ Type) bool {
 			return false
 		}
 		for _, id := range append(slices.Clone(req.Parameters), req.Result) {
-			if !p.validTypeForGenericOwner(id, typ.Declaration, map[TypeID]bool{}, false) {
+			if id.Valid() && !p.validTypeForGenericOwner(id, typ.Declaration, map[TypeID]bool{}, false) {
 				return false
 			}
 		}
@@ -546,5 +579,5 @@ func (p IndexedProgram) inheritTupleBounds(fn *Function, types TypeTable) {
 	walk(fn.Result)
 }
 func sameTupleOperation(a, b OperationRequirement) bool {
-	return a.Name == b.Name && a.Fallible == b.Fallible && a.Result == b.Result && a.Effect == b.Effect && a.UFCS == b.UFCS && slices.Equal(a.Parameters, b.Parameters)
+	return a.Name == b.Name && a.Fallible == b.Fallible && a.Result == b.Result && a.Effect == b.Effect && a.UFCS == b.UFCS && sameOperationArguments(a, b)
 }

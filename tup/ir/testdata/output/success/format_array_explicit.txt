@@ -4,8 +4,8 @@ Byte = type(internal.U8)
 String = type([]Byte)
 # => String: []Byte
 Digits[a] = contract(
-    eq?[a] = fn(a,a) Bool
-    div[a] = fn(a,Int) a
+    eq? = fn(a,a) Bool
+    div = fn(a,Int) a
 )
 reduce[t: Digits] = fn(x: t, base: Int, b: Byte) String {
     # => requires eq?(t, t) Bool
