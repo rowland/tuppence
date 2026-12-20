@@ -680,6 +680,10 @@ language decision; resolve it explicitly before relying on it for lowering.
       including an empty iterable and step-shape compatibility.
 - [ ] Implement and test conditional-loop result joins for initial termination,
       carried results, multiple compatible breaks, and step-shape checks.
+  - [x] Execute statement-free initialized `Int` loops with scalar results and
+        an ordinal result projection, including zero iterations and swaps.
+  - [ ] Extend shared checked regions to step-local bindings and mixed state.
+  - [ ] Route compatible breaks to the exit and continues to the header.
 - [ ] Implement and test iterable no-initializer normal completion, bare break,
       and multiple typed break results, including empty iteration.
 - [ ] Implement and test initialized iterable normal and break result joins,

@@ -7,6 +7,24 @@ an answer. Track implementation in `IR_PUNCHLIST.md`.
 
 ## For loops
 
+### Executable subset: initialized conditional helpers
+
+`TestInitializedLoopNative` exercises ordinary pure `Int` helpers. Scalar
+results and one projected ordinal slot use the same SSA header. The first
+edge supplies the initial values. Each successful test reaches a step whose
+operands all read the previous state. The backedge transfers those values
+simultaneously; a false test returns the current slot without another step.
+`TestCheckedLoopZeroAndShadow` covers a header step and lexical shadowing.
+
+Only jumps to an earlier, dominating, parameterized non-entry block are
+accepted as backedges. The verifier still intersects definitions on forward
+paths. C emission saves the backedge sources before updating destinations,
+so `(b, a, n - 1)` swaps rather than duplicating `b`.
+
+This subset does not execute statement-bearing steps, explicit transfers,
+generic loop helpers or mixed array/integer state. In particular the two
+loops in `format_int` remain checked library code, not a native formatter.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values

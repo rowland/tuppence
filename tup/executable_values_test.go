@@ -2,6 +2,7 @@ package main
 
 import (
 	"bytes"
+	"context"
 	"fmt"
 	"os"
 	"os/exec"
@@ -9,6 +10,7 @@ import (
 	"runtime"
 	"strings"
 	"testing"
+	"time"
 )
 
 const identityProgram = `identity = fn(x: Int) Int { x }
@@ -214,7 +216,12 @@ func checkEmbedded(t *testing.T, src, want string) {
 	if status := run([]string{"-o", a.exe, a.app}, &stderr); status != 0 || stderr.Len() != 0 {
 		t.Fatalf("build: %d %s", status, stderr.String())
 	}
-	if got, err := exec.Command(a.exe).CombinedOutput(); err != nil || string(got) != want {
+	ctx, cancel := context.WithTimeout(t.Context(), 10*time.Second)
+	defer cancel()
+	if got, err := exec.CommandContext(ctx, a.exe).CombinedOutput(); err != nil || string(got) != want {
+		if ctx.Err() != nil {
+			t.Fatalf("run: %v", ctx.Err())
+		}
 		t.Fatalf("run: %q %v", got, err)
 	}
 }

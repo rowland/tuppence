@@ -99,6 +99,9 @@ func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function,
 	if node == nil || node.Type == nil || node.Type.InferredReturn || target.Cast || target.GeneratedConstructor {
 		return fail("expected a checked integer helper")
 	}
+	if loop, ok := l.p.LoopBody(target.ID, b.integer); ok {
+		return l.loopFunction(target, node, loop)
+	}
 	if sw, ok := l.p.SwitchBody(target.ID, b.integer); ok {
 		return l.switchFunction(target, node, sw)
 	}
