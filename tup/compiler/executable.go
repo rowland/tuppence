@@ -211,8 +211,6 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 			value, err = l.reserveBytes(b, op)
 		case op.Shift != nil:
 			value, err = l.appendByte(b, op)
-		case op.StringLiteral != nil:
-			value = b.bytesConstant(op.Result, op.StringLiteral)
 		case op.Index != nil:
 			if blocks == nil || len(op.Uses) != 2 {
 				return unsupportedAt(b.source, op.Origin, "expected a checked byte index")

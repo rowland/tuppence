@@ -28,6 +28,9 @@ func (b *executableBlock) branch(plan ir.TruthPlan, boolean ir.TypeID, value ir.
 }
 
 func (b *executableBlock) scalar(op ir.BodyOperation) (ir.SSAValueID, error) {
+	if op.StringLiteral != nil {
+		return b.bytesConstant(op.Result, op.StringLiteral), nil
+	}
 	if op.Integer != nil {
 		return b.constant(*op.Integer, op.Origin)
 	}

@@ -46,6 +46,28 @@ func TestStringIndexCallEvidence(t *testing.T) {
 	}
 }
 
+func TestStringLoopRejectProviders(t *testing.T) {
+	const body = `build = fn(n: Int) String {
+    text = "AB"
+    _, result = for j, out = (0, array(Byte, 1)); j < n {
+        pos = j + 0
+        b = text[pos] || { return "!" }
+        (j + 1, out << b)
+    }
+    String(result)
+}
+main = fx() _ { debug(probe(build(2), 0)) }`
+	for stub, want := range map[string]string{
+		`shl = fn(xs: []Byte, b: Byte) []Byte { xs }`:      "expected a built-in byte array append",
+		`index = fn(xs: String, i: Int) !Byte { Byte(0) }`: "expected a byte indexing intrinsic provider",
+	} {
+		p, g := executableFixture(t, map[string]string{"app.tup": stub + "\n" + byteArgumentReader + body})
+		if _, err := LowerExecutable(p, g); err == nil || !strings.Contains(err.Error(), "CGEN_UNSUPPORTED: "+want) {
+			t.Errorf("%s: %v", stub, err)
+		}
+	}
+}
+
 func TestStringIndexUnsupportedArguments(t *testing.T) {
 	for _, src := range []string{
 		byteArgumentReader + `skip = fn(text: String) Int { 3 }

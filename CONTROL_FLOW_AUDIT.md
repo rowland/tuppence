@@ -84,8 +84,18 @@ before the first append. These programs project the integer, not the array.
 `TestEmitSSAArray` checks the emitted array contents, aliases, simultaneous
 edge transfers and cleanup on failure. The backing may grow while earlier
 views retain their original length; extending a shorter prefix forks it.
-Arrays remain local to one invocation. Returning a string backed by the
-array requires a separate lifetime check and is not supported here.
+Arrays remain local to one invocation. On normal exit, `String(result)`
+can now use the generated constructor on the projected byte array. Packing
+copies its live prefix into independent immutable storage before local
+cleanup. An out-of-range read instead returns the checked string literal
+directly. Neither path exposes the array to the caller.
+
+`TestStringLoopForwardNative` reads back `65, 66` after growth and `33`
+from the early return `"!"`. `TestStringLoopReverseNative` reads back
+`66, 65` from a reversed **literal** source. `TestStringLoopReceiverNative`
+uses `collect(3).read(0)` to distinguish a successful zero byte from a
+failed read. These cases use literal capacities and one loop per producer;
+they do not yet exercise the two dependent loops in `format_int`.
 
 ### Intended forms and values
 

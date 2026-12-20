@@ -653,8 +653,12 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Carry the successful byte into a loop step and append it to a local byte
       array. Test failure before appending and preserve simultaneous updates
       (`TestMixedLoopSwapNative`, `TestMixedLoopGuardedCountNative`, `TestEmitSSAArray`).
-- [ ] Allow computed reservation sizes and return an owned `String` from
-      the projected array. Verify readback after the helper returns.
+- [x] Return an owned `String` from a projected array with literal capacity.
+      Read it after the helper returns, including through a call receiver
+      (`TestStringLoopForwardNative`, `TestStringLoopReverseNative`,
+      `TestStringLoopReceiverNative`).
+- [ ] Allow computed reservation sizes. Verify readback after growth and
+      failure with a capacity computed before the loop.
 - [ ] Read the accumulated bytes in reverse order and build the final string.
       Exercise the public `string` overload through the real `format_int`.
 - [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a

@@ -197,6 +197,14 @@ func (l *executableLowerer) arguments(b *executableBlock, target ir.Function, op
 			args[arg.Parameter] = b.bytesConstant(typ, literal)
 			continue
 		}
+		// A checked producer already returned the indexed wrapper. Use its
+		// definition directly, without repeating the call or packaging it again.
+		if typ := l.program.Bytes; typ.Valid() && arg.Source.Type == typ && !target.Generic &&
+			target.Parameters[arg.Parameter].Type == typ && arg.Adaptation == ir.AdaptExact && arg.Cast == 0 &&
+			use.Definition != 0 && use.Parameter == 0 {
+			args[arg.Parameter] = b.reference(use)
+			continue
+		}
 		if !arg.IntegerOperand(b.integer) {
 			return nil, unsupportedAt(b.source, use.Origin, "unsupported integer adaptation")
 		}
