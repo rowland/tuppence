@@ -178,6 +178,11 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 		}
 	}
 	var failure Diagnostic
+	// A same-scope parameter cannot be rebound, even when its replacement
+	// is not representable as a literal template. Check the RHS first.
+	if !breakout && write.bind != nil && write.name == "" && !diagnosed {
+		failure = parsedCallDiagnostic(parsedFunctionOriginNode(ids[0], p.SourceFiles), "BODY_BINDING_UNSUPPORTED", "local binding overlaps parameter "+ids[0].Name)
+	}
 	if supported && len(ids) != len(values) {
 		failure = parsedCallDiagnostic(bindingSite(bind, p.SourceFiles), "BODY_BINDING_ARITY", "positional binding count does not match tuple length")
 	}
@@ -192,9 +197,6 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 		// may shadow an enclosing parameter just like any other outer name.
 		parameter := write.name == "" && namedParameterIndex(owner.Parameters, id.Name) >= 0
 		switch {
-		case !breakout && signedInteger(values[j]) && parameter:
-			// Preserve the existing typed parameter path for integer assignments.
-			return env
 		case seen && old.Name == nil:
 			// An unmodeled initializer (including mutable state) stays opaque.
 			supported = false

@@ -838,18 +838,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 					return
 				}
 			}
-			if site.locals.failedCallArgument(node.Arguments) {
-				return
-			}
-			// Do not report an unsupported parent for an already diagnosed argument.
-			if p.diagnosedChild(origin) {
-				return
-			}
 			// Projected contract operations are checked on the generic owner.
 			if !site.bracketOverload && genericBody && !openArgument {
 				return
 			}
-			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, parsedCallLabel(qualifier, name), site.bracketOverload))
+			p.rejectUnsupportedOperands(site, node.Arguments, origin, parsedCallLabel(qualifier, name))
 			return
 		}
 		id := p.nextCallExprID()
@@ -949,6 +942,13 @@ func (p IndexedProgram) consumesNestedString(call CallExpr) bool {
 		}
 	}
 	return false
+}
+
+// Never replace a failed dependency's diagnostic with a parent error.
+func (p *IndexedProgram) rejectUnsupportedOperands(site parsedCallSite, args *ast.FunctionArguments, origin Origin, label string) {
+	if !site.locals.failedCallArgument(args) && !p.diagnosedChild(origin) {
+		p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, label, site.bracketOverload))
+	}
 }
 
 func unsupportedCallArguments(origin Origin, label string, bracket bool) Diagnostic {

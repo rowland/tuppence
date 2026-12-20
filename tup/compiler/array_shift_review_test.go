@@ -30,7 +30,17 @@ func TestArrayShiftOrdinaryRHS(t *testing.T) {
 					if !p.Valid() || (rhs == "ident(b)" && (len(p.Calls) != 1 || p.Calls[0].Name != "ident")) || (rhs != "ident(b)" && len(p.Calls) != 0) {
 						t.Fatal(d.Formatted, p.Calls)
 					}
-					if start := strings.Index(src, "take("); start >= 0 {
+					if tc.prefix == "b = wrong\n" {
+						// Reject the parameter write, not the dependent shift or take.
+						if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "BODY_BINDING_UNSUPPORTED" {
+							t.Fatal(d.Formatted)
+						}
+						at := d.Diagnostics[0].Origin.Primary
+						start := len(scalarTypes) + strings.Index(src, tc.prefix)
+						if int(at.Start) != start || int(at.End) != start+1 {
+							t.Fatal(at)
+						}
+					} else if start := strings.Index(src, "take("); start >= 0 {
 						if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" {
 							t.Fatal(d.Formatted)
 						}

@@ -14,11 +14,16 @@ cat = fn(a: []Int, b: []Int) []Int { a }
 use = fn(xs: []Int, x: Int) []Int {
  ys = [x]
 `
-	for _, rhs := range []string{"x", "[1]"} {
-		p, d := buildSelectiveFunctions(t, "lib", "", pre+" pick(ys)\n xs = "+rhs+"\n xs.cat(b: ys)\n}\n")
-		fn, _ := functionByName(p, "use")
-		if !p.Valid() || len(d.Diagnostics) != 2 || d.Diagnostics[0].Code != "OVERLOAD_CALL_AMBIGUOUS" || d.Diagnostics[1].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(p.Calls) != 0 || len(fn.ArrayLocals) != 0 {
-			t.Errorf("shadow %s: calls=%d locals=%d %v", rhs, len(p.Calls), len(fn.ArrayLocals), d.Formatted)
+	for _, rhs := range []string{"x", "[1]", "0", "1+2"} {
+		for _, expr := range []string{"xs.cat(b: ys)", "cat(xs,b: ys)", "cat(xs,ys)", "cat(b: ys,a: xs)"} {
+			bad := " xs = " + rhs + "\n " + expr
+			for i, body := range []string{" pick(ys)\n" + bad, bad + "\n pick(ys)\n xs"} {
+				p, d := buildSelectiveFunctions(t, "lib", "", pre+body+"\n}\n")
+				fn, _ := functionByName(p, "use")
+				if !p.Valid() || len(d.Diagnostics) != 2 || d.Diagnostics[i].Code != "OVERLOAD_CALL_AMBIGUOUS" || d.Diagnostics[1-i].Code != "BODY_BINDING_UNSUPPORTED" || len(p.Calls) != 0 || len(fn.ArrayLocals) != 0 {
+					t.Errorf("%s: calls=%d locals=%d %v", body, len(p.Calls), len(fn.ArrayLocals), d.Formatted)
+				}
+			}
 		}
 	}
 	for _, expr := range []string{"cat(xs,ys)", "xs.cat(ys)", "cat(xs,ys,*)(x)", "xs.cat(ys,*)(x)", "cat(xs,ys,*)", "xs.cat(ys,*)"} {

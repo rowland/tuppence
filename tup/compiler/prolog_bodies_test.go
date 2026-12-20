@@ -275,10 +275,21 @@ func TestIntegerLocalVisibility(t *testing.T) {
 }
 
 func TestIntegerLocalParameter(t *testing.T) {
-	p := checkPrologBody(t, "show = fx(x: Int) Nil {\n debug(x)\n x = 42\n debug(x)\n}", false)
+	src := "show = fx(x: Int) Nil {\n debug(x)\n x = 42\n debug(x)\n}"
+	target := fixture(t, map[string]string{"app.tup": src})
+	target.PrologPaths = []string{DefaultProlog}
+	target.PrologExclusions = []string{DefaultProlog}
+	g, err := Load(target)
+	if err != nil {
+		t.Fatal(err)
+	}
+	p, report, err := g.Check()
+	if err != nil || !p.Valid() || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "BODY_BINDING_UNSUPPORTED" || int(report.Diagnostics[0].Origin.Primary.Start) != strings.Index(src, "x =") {
+		t.Fatal(err, report.Formatted)
+	}
 	calls := primaryCalls(p)
 	types := p.FindTypeCandidates(ir.ScopeID(p.PrimaryModule), "Int")
-	if len(calls) != 2 || len(types) != 1 {
+	if len(calls) != 1 || len(types) != 1 || int(calls[0].Origin.Primary.Start) != strings.Index(src, "debug") {
 		t.Fatal(calls, types)
 	}
 	for _, c := range calls {

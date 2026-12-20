@@ -39,6 +39,8 @@ f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
 		{"f(xs,*)(x)", mismatch},
 		{"xs.f(*)(x)", mismatch},
 		{"xs.f(*)(1+2)", mismatch},
+		{"xs.f(*)(x+1)", "PARSED_CALL_ARGS_UNSUPPORTED"},
+		{"f(xs,*)(x+1)", "PARSED_CALL_ARGS_UNSUPPORTED"},
 		{"xs.f(*)", ""},
 		{"f(xs,*)(1)", mismatch},
 		{"f(xs,*)(1+2)", mismatch},

@@ -101,6 +101,21 @@ emission. Generalize this proof to ordinary array arguments and results once
 their lifetime and calling conventions are defined; do not erase intermediate
 computations merely because a function ends with a recognizable call.
 
+Generic relays use the same one-hop proof at specialization. Resolve each
+edge at its definition site with the concrete array input; prefer applicable
+concrete declarations within that scope. A mixed chain must still end at a
+verified implementation. Native coverage is limited to byte updates in
+checked loops, not a general array ABI. Uninstantiated generic declarations
+need no emitted body. Unused concrete declarations still face the primary
+module coverage check until initialization and reachability are separated.
+
+For named array parameters, direct and receiver calls contribute the same
+argument slots to contextual inference, including captures. Check immediate
+two-stage relay applications against the remaining slots without publishing
+a synthetic flattened call. This is diagnostic support only. Generalize to
+stored partial applications and runtime-valued arguments before lowering
+them; never fold a typed operator as if it were literal arithmetic.
+
 ### Migration checks (no new syntax)
 
 - [x] Classify supported `Int` and `String` parameter and result types from the resolved signature,

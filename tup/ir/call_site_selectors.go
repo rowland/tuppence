@@ -337,7 +337,12 @@ func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall
 			operands.uses = nil
 			operands.arguments, _, sources, computed, operands.ok = p.arrayOperands(captured, owner, node.Arguments, site, site.locals.source, len(captured.Arguments))
 		}
-		if !operands.ok || !mapRemainingArguments(captured, fn.Parameters, operands.arguments) {
+		if !operands.ok {
+			visitArgumentExpressions(node.Arguments, func(e ast.Expression) { p.diagnoseFold(e, site.templates) })
+			p.rejectUnsupportedOperands(site, node.Arguments, origin, parsedCallLabel(captured.Qualifier, captured.Name))
+			return
+		}
+		if !mapRemainingArguments(captured, fn.Parameters, operands.arguments) {
 			return
 		}
 		captured.Arguments = slices.Concat(captured.Arguments, operands.arguments)

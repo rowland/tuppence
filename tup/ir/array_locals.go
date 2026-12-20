@@ -141,6 +141,11 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		if _, hidden := locals[call.Name]; call.Qualifier == "" && (hidden || namedParameterIndex(fn.Parameters, call.Name) >= 0) {
 			return
 		}
+		// A rejected operand cannot constrain any sibling, including one
+		// written before it. Receiver normalization makes this slot-neutral.
+		if locals.failedCallArgument(args) {
+			return
+		}
 		// Capture the bindings visible here, not later aliases or rebindings.
 		visible := localBindings{}
 		computed := false
@@ -160,9 +165,9 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		walkParsedCallSites(stmt, collect)
 		locals.observe(stmt, fn)
 		// planWrite excludes parameter overlaps from array value tracking.
-		// The name still masks the original receiver after its RHS.
+		// Mask every read of that parameter after checking the RHS.
 		if _, name := singleAssignment(stmt); name != "" && namedParameterIndex(fn.Parameters, name) >= 0 {
-			locals[name] = localBinding{}
+			locals[name] = localBinding{failed: true}
 		}
 	}
 	walkParsedCallExpression(body.Expression, collect)
