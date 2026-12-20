@@ -145,6 +145,7 @@ func TestCheckedNestedStringRejectedConsumers(t *testing.T) {
 		{"copy(2).read(0).missing()", []string{"copy(2).read(0).missing()"}},
 		{"copy(2).missing(0).read(0)", []string{"copy(2).missing(0)"}},
 		{"add(copy(2).read(), read(copy(3)))", []string{"copy(2).read()", "read(copy(3))"}},
+		{"add((1 + copy(2).read(0)).missing(), read(copy(3)))", []string{"(1 + copy(2).read(0)).missing()", "read(copy(3))"}},
 	} {
 		t.Run(tc.expr, func(t *testing.T) {
 			src := prefix + tc.expr + " }\npass = fn(s: String) String { s }\n"

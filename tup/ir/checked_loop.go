@@ -907,7 +907,7 @@ type bindingProbe struct {
 func (r bodyReads) checkLoopWrite(write localWrite) (CheckedRegion, bool, bool, TypeID) {
 	rhs := write.bind.Right
 	if _, comparison := rhs.(*ast.RelationalComparison); comparison {
-		rhs = (runtimeOperators{r.p, r.fn, r.env}).initializer(write.bind)
+		rhs = (runtimeOperators{r.p, r.fn, r.env, r.scope}).initializer(write.bind)
 	}
 	r.binding = &bindingProbe{write: write, result: r.env[parsedBareName(rhs)].computed}
 	value, supported, failed := r.loopBindingRegion(rhs)

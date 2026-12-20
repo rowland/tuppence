@@ -256,7 +256,7 @@ func (r bodyReads) checkArm(block *ast.BlockBody) bool {
 }
 
 func (p *IndexedProgram) checkGuardExpression(fn Function, scope ScopeID, expr ast.Expression, deps bodyReads, result bool) map[ExprID]bool {
-	expr = (runtimeOperators{p, &fn, deps.env}).expression(expr)
+	expr = (runtimeOperators{p, &fn, deps.env, scope}).expression(expr)
 	reads := make(map[ExprID]bool)
 	deps.p, deps.computed = p, reads
 	deps.walk(expr, func(site parsedCallSite) {
@@ -298,7 +298,7 @@ func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, write localWr
 	bind := *write.bind
 	first, before := len(p.Calls), len(p.Diagnostics)
 	reads := make(map[ExprID]bool)
-	expr := (runtimeOperators{p, &fn, env}).expression(bind.Right)
+	expr := (runtimeOperators{p, &fn, env, b.Scope}).expression(bind.Right)
 	var id ExprID
 	deps.computed, deps.consumed = reads, true
 	invalid := deps.walk(expr, func(site parsedCallSite) {

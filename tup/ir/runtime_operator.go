@@ -7,14 +7,17 @@ import (
 )
 
 type runtimeOperators struct {
-	p   *IndexedProgram
-	fn  *Function
-	env templateEnvironment
+	p     *IndexedProgram
+	fn    *Function
+	env   templateEnvironment
+	scope ScopeID
 }
 
 // Give the call collector and checked body the same transient call tree.
-// A pair of untyped operands belongs to constant folding, not lexical dispatch.
+// Untyped integer pairs belong to folding. String addition needs lexical
+// dispatch even for two literals; leave both untouched for call adaptation.
 func (r runtimeOperators) expression(expr ast.Expression) ast.Expression {
+	addition := false
 	var name string
 	var left, right ast.Expression
 	var pos ast.BaseNode
@@ -33,6 +36,7 @@ func (r runtimeOperators) expression(expr ast.Expression) ast.Expression {
 			return expr
 		}
 		name, left, right, pos = op.Name, n.Left, n.Right, n.BaseNode
+		addition = n.Operator == ast.OpAdd
 	default:
 		return expr
 	}
@@ -41,7 +45,10 @@ func (r runtimeOperators) expression(expr ast.Expression) ast.Expression {
 	}
 	left = r.expression(left)
 	right = r.expression(right)
-	typed := func(e ast.Expression) bool {
+	dispatch := func(e ast.Expression) bool {
+		if _, ok := e.(*ast.StringLiteral); addition && ok {
+			return true
+		}
 		if _, ok := e.(*ast.FunctionCall); ok {
 			return true
 		}
@@ -53,12 +60,17 @@ func (r runtimeOperators) expression(expr ast.Expression) ast.Expression {
 		}
 		name := parsedCallArgumentValueName(e)
 		if local, ok := r.env[name]; ok {
-			return local.owner == r.fn.ID && local.computed.Valid()
+			_, text := local.Initializer.(*ast.StringLiteral)
+			return local.owner == r.fn.ID && (local.computed.Valid() || addition && text)
 		}
 		i := namedParameterIndex(r.fn.Parameters, name)
-		return i >= 0 && r.p.checkedScalar(r.fn.Parameters[i].Type)
+		if i < 0 {
+			return false
+		}
+		id := r.fn.Parameters[i].Type
+		return r.p.checkedScalar(id) || addition && r.p.checkedString(r.scope, id)
 	}
-	if !typed(left) && !typed(right) {
+	if !dispatch(left) && !dispatch(right) {
 		return expr
 	}
 	return operatorCall(name, left, right, pos)
@@ -153,9 +165,11 @@ func (r runtimeOperators) call(n *ast.FunctionCall) *ast.FunctionCall {
 		return n
 	}
 	args := *n.Arguments
-	if child, _ := callResultHead(n); child != nil {
-		if lowered := r.call(child); lowered != child {
-			member := *n.Function.(*ast.MemberAccess)
+	// An operator receiver becomes a call result only after lowering.
+	if head, ok := n.Function.(*ast.MemberAccess); ok && head != nil {
+		receiver, _ := head.Object.(ast.Expression)
+		if lowered := r.expression(receiver); lowered != receiver {
+			member := *head
 			member.Object = lowered
 			copyCall := *n
 			copyCall.Function = &member

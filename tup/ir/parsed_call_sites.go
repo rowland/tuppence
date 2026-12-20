@@ -307,7 +307,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		// Operator lookup is semantic work even after execution is ruled out.
 		if pending != nil {
-			ops := runtimeOperators{p, &irFn, templates}
+			ops := runtimeOperators{p, &irFn, templates, callScope}
 			if assignment, _ := singleAssignment(stmt); assignment != nil {
 				if e := ops.initializer(assignment); e != assignment.Right {
 					bind := *assignment
@@ -1127,7 +1127,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			child(e)
 			return
 		}
-		e = (runtimeOperators{r.p, r.fn, r.env}).expression(e)
+		e = (runtimeOperators{r.p, r.fn, r.env, r.scope}).expression(e)
 		start := len(r.p.Diagnostics)
 		member := operand
 		member.independentOperand = true

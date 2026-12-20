@@ -26,7 +26,7 @@ type CheckedRegion struct {
 func (r bodyReads) collectResult(expr ast.Expression, observed ast.Node, direct bool, visit func(parsedCallSite)) (ast.Expression, bool) {
 	if expr != nil && r.prefix != nil {
 		original := expr
-		expr = (runtimeOperators{r.p, r.fn, r.env}).expression(expr)
+		expr = (runtimeOperators{r.p, r.fn, r.env, r.scope}).expression(expr)
 		if observed == original {
 			observed = expr
 		}
