@@ -131,7 +131,7 @@ func validArrayCarry(frame Function, r CheckedRegion, typ TypeID) bool {
 
 // Use the same lexical selection and token provenance as ordinary array
 // shifts. Both inputs are old frame slots, never array-local evaluations.
-func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID) (CheckedRegion, bool) {
+func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID, replay *loopReplay) (CheckedRegion, bool) {
 	if nilBodyNode(n.Left) || nilBodyNode(n.Right) {
 		return CheckedRegion{}, false
 	}
@@ -149,7 +149,19 @@ func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID) (C
 	if !s.captureGrouping(n, at.Primary) {
 		return CheckedRegion{}, false
 	}
-	s.Callee, s.Result = r.p.shiftResult(*r.fn, s, at)
+	var mismatch bool
+	s.Callee, s.Result, mismatch = r.p.shiftResult(*r.fn, s, at)
+	if mismatch {
+		// A failed or unsupported local can hide a frame parameter without
+		// installing a replacement slot. Its old type proves nothing.
+		current := func(u BodyUse, typ TypeID) bool {
+			local, bound := r.env[u.Name]
+			return !bound || !local.diagnosed && local.computed == typ
+		}
+		if _, shadow := r.env[op]; !shadow && current(left, s.Input) && current(right, s.Element) {
+			replay.badShifts[n] = true
+		}
+	}
 	// The reservation and the selected signature can own distinct array
 	// IDs. Compare shapes at the loop boundary, retaining the exact result.
 	if !r.p.sameArrayShape(s.Result, want) {
@@ -178,6 +190,6 @@ func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedR
 		!b.validBodyReference(frame, 0, left, CallArgument{Type: typ}) || !b.validBodyReference(frame, 0, right, CallArgument{Type: payload}) {
 		return false
 	}
-	callee, result := p.shiftResult(frame, s, Origin{Primary: r.Origin})
+	callee, result, _ := p.shiftResult(frame, s, Origin{Primary: r.Origin})
 	return callee == s.Callee && result == s.Result
 }

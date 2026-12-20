@@ -18,19 +18,25 @@ type loopProjectionSource struct {
 }
 
 // Check scalar regions in a private frame; never change the published signature.
-func (p IndexedProgram) loopInteger(fn Function, scope ScopeID) (TypeID, bool) {
-	integer, ok := p.ResolveTypeName(scope, "Int")
+func (p IndexedProgram) loopInteger(fn Function, scope ScopeID) (integer TypeID, hasText bool, ok bool) {
+	integer, ok = p.ResolveTypeName(scope, "Int")
 	if !ok {
-		return 0, false
+		return 0, false, false
 	}
 	if fn.Result != integer {
-		text, found := p.defaultLiteralType(scope, CallArgument{Literal: LiteralString})
-		if !found || text != fn.Result || fn.Generic || len(fn.Parameters) == 0 || p.IntrinsicStorage(text) != StorageBytes {
-			return 0, false
+		if fn.Generic || len(fn.Parameters) == 0 || !p.checkedString(scope, fn.Result) {
+			return 0, false, false
 		}
 		fn.Result = integer
 	}
-	return integer, p.switchSignature(fn)
+	if !fn.Generic {
+		for _, param := range fn.Parameters {
+			if param.Type != integer {
+				return integer, true, p.checkedString(scope, param.Type) && p.scalarRegionSignature(fn, param.Type)
+			}
+		}
+	}
+	return integer, false, p.switchSignature(fn)
 }
 
 func (p IndexedProgram) loopConstruction(fn Function, scope ScopeID, lhs *ast.OrdinalAssignmentLHS, expr ast.Expression) (*LoopConstruction, int) {
@@ -71,7 +77,7 @@ func (p IndexedProgram) validLoopProjection(fn Function, l *CheckedLoop) bool {
 	if c == nil {
 		return fn.Result == l.Integer && input == fn.Result
 	}
-	if fn.Result == l.Integer || !l.hasIndexSource() || len(l.Initial) < 2 || c.source != c.projection(l.Result) ||
+	if fn.Result == l.Integer || l.indexRead() == nil || len(l.Initial) < 2 || c.source != c.projection(l.Result) ||
 		!fn.Origin.Primary.contains(c.Definition) || !fn.Origin.Primary.contains(c.Origin) || !c.Origin.contains(c.Use) ||
 		c.Definition.End >= l.Origin.Start || l.Origin.End >= c.Origin.Start || c.Use.Start <= c.Origin.Start || c.Use.End >= c.Origin.End ||
 		namedParameterIndex(fn.Parameters, c.Name) >= 0 {

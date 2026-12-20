@@ -54,10 +54,9 @@ func indexBlockMatches(decl *ast.FunctionDeclaration) bool {
 	return err == nil && len(rest) == 1 && rest[0].Type == tok.TokEOF && reflect.DeepEqual(replayed, b)
 }
 
-func loopIndexSourceMatches(decl *ast.FunctionDeclaration) bool {
-	loop, _ := loopExpression(decl)
-	if loop == nil || len(decl.Body.Body.Statements) == 0 {
-		return true
+func loopIndexSourceMatches(decl *ast.FunctionDeclaration, hasText bool) bool {
+	if hasText {
+		return indexBlockMatches(decl)
 	}
 	for _, stmt := range decl.Body.Body.Statements {
 		_, rhs := immutableBinding(stmt)
@@ -103,8 +102,8 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 	return p.indexBodySignature(fn) && r.appendIndexBinding(stmt, 0, 1, fn.Result)
 }
 
-// A zero key slot resolves both operands from the written parameter names.
-// Literal and loop reads have prescribed slots in the preceding frame.
+// Resolve unspecified slots from the written names. A loop always fixes
+// the key, even when its collection comes from a formal parameter.
 func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot int, result TypeID) bool {
 	b, p, fn := r.prefix, r.p, *r.fn
 	name, rhs := immutableBinding(stmt)
@@ -151,11 +150,14 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 		}
 		object, ok := b.reference(fn, parsedCallArgumentValueName(access.Object), at(access.Object))
 		key, found := b.reference(fn, parsedCallArgumentValueName(access.Index), at(access.Index))
-		if keySlot == 0 {
-			if len(b.Operations) != 0 || object.Parameter == 0 {
+		if sourceSlot == 0 && len(b.Operations) == 0 {
+			if object.Parameter == 0 {
 				return false
 			}
-			sourceSlot, keySlot = object.Parameter, key.Parameter
+			sourceSlot = object.Parameter
+			if keySlot == 0 {
+				keySlot = key.Parameter
+			}
 		}
 		if !ok || object.Parameter != sourceSlot || keySlot < 1 || keySlot > len(fn.Parameters) || fn.Parameters[keySlot-1].Type != fn.Result {
 			return false

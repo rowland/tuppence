@@ -313,7 +313,8 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 	}
 	if !edge.UFCS && (edge.Name == "shl" || edge.Name == "shr") && len(edge.Arguments) == 2 {
 		if a, ok := g.p.findType(edge.Arguments[0]); ok && a.Kind == TypeArray {
-			return g.p.resolveArrayShift(call, a)
+			callee, result, _ := g.p.resolveArrayShift(call, a)
+			return callee, result
 		}
 	}
 	return g.resolveHelper(call)

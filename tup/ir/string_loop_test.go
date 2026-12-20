@@ -30,6 +30,70 @@ const reverseCopy = `copy = fn(n: Int) String {
 }
 `
 
+func parameterCopy() string {
+	return strings.NewReplacer("fn(n: Int)", "fn(source: String, n: Int)", "    source = \"AB\"\n", "", "Byte, 2", "Byte, n").Replace(reverseCopy)
+}
+
+func TestStringLoopIndexParameter(t *testing.T) {
+	base := parameterCopy()
+	for _, tc := range []struct {
+		src                   string
+		source, capacity, key int
+	}{
+		{base, 1, 2, 5},
+		{"Text = String\n" + strings.Replace(base, "source: String, n: Int", "n: Int, second: String, source: Text", 1), 3, 1, 6},
+	} {
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+tc.src)
+		f, _ := functionByName(p, "copy")
+		integer := f.Parameters[tc.capacity-1].Type
+		l, ok := p.LoopBody(f.ID, integer)
+		if !ok || !p.Valid() || len(d.Diagnostics) != 0 || len(l.Prefix) != 0 || l.Result != 0 || l.Construction == nil || l.Construction.Name != "ordered" || len(l.Locals) != 2 {
+			t.Fatalf("%s: loop=%v %v", tc.src, ok, d.Formatted)
+		}
+		read := l.Locals[1].Value.Operations[0]
+		reserve := l.Initial[0].Operations[0]
+		if reserve.Reserve == nil || reserve.Reserve.Capacity.Type != integer || reserve.Uses[0].Parameter != tc.capacity || read.Index == nil || read.Uses[0].Parameter != tc.source || read.Uses[1].Parameter != tc.key || read.Index.Fallback.Result != f.Result || read.Index.Fallback.StringLiteral.Value != "!" || l.Step[0].Operations[0].Shift == nil {
+			t.Fatal(p.Dump())
+		}
+		if tc.source == 3 {
+			u := &f.loop.Locals[1].Value.Operations[0].Uses[0]
+			u.Name, u.Parameter = "second", 2
+			if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+				t.Fatal("retargeted source")
+			}
+		}
+	}
+}
+
+func TestStringLoopIndexParameterReject(t *testing.T) {
+	for _, tc := range [][2]string{
+		{"source: String", "source: Other"}, {"source[i]", "source[n]"},
+		{"Byte, n", "Byte, source"}, {"ordered, _", "source = n + 0\n    ordered, _"},
+		{"n: Int", "n: Int, index: Int"}, {`return "!"`, "return -1"},
+	} {
+		src := loopIndexTypes + "Other = type([]Byte)\n" + strings.Replace(parameterCopy(), tc[0], tc[1], 1)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+		f, ok := functionByName(p, "copy")
+		if !ok || !p.Valid() || f.loop != nil || len(p.Calls) != 0 || len(d.Diagnostics) == 0 {
+			t.Errorf("%v loop=%v calls=%d %v", tc, f.loop != nil, len(p.Calls), d.Formatted)
+		}
+	}
+}
+
+func TestLoopIndexParameterIntegerResult(t *testing.T) {
+	src := strings.NewReplacer("fn(n: Int)", "fn(n: Int, digits: String)", `digits = "0123456789ABCDEF"`, "cap = n + 0").Replace(loopIndexSrc)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+	f, _ := functionByName(p, "total")
+	l, ok := p.LoopBody(f.ID, f.Result)
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || len(l.Prefix) != 1 || l.Construction != nil {
+		t.Fatal(d.Formatted)
+	}
+	op := l.Locals[1].Value.Operations[0]
+	if op.Index == nil || op.Index.Fallback.Integer == nil || op.Uses[0].Parameter != 2 || op.Uses[1].Parameter != 6 {
+		t.Fatal(p.Dump())
+	}
+}
+
 func TestStringLoop(t *testing.T) {
 	for i, src := range []string{reverseCopy, forwardCopy} {
 		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
@@ -106,9 +170,12 @@ func TestStringLoopConstructorParameter(t *testing.T) {
 }
 
 func TestStringLoopStale(t *testing.T) {
-	for _, body := range []string{forwardCopy, reverseCopy} {
+	for _, body := range []string{forwardCopy, reverseCopy, parameterCopy()} {
 		src := loopIndexTypes + body
-		for _, token := range []string{"String(", "!\"", " = for", "AB"} {
+		for _, token := range []string{"String(", "!\"", " = for", "AB", "||"} {
+			if !strings.Contains(body, token) {
+				continue
+			}
 			s := source.NewSource([]byte(src), "main.tup")
 			m, err := parse.Module(s, ast.NewModule("main"))
 			if err != nil {
@@ -125,20 +192,22 @@ func TestStringLoopStale(t *testing.T) {
 }
 
 func TestStringLoopRollback(t *testing.T) {
-	for _, bad := range []string{`return 7`, `return "!"`} {
-		src := strings.NewReplacer(`return "!"`, bad, "j + 1", "j + missing").Replace(forwardCopy) + "later = fn(n: Int) Int { add(n, absent) }\n"
-		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
-		f, _ := functionByName(p, "copy")
-		want := "BODY_UNDEFINED_IDENTIFIER,PARSED_CALL_ARGS_UNSUPPORTED"
-		if bad == `return 7` {
-			want = "BODY_UNDEFINED_IDENTIFIER,TUPLE_CONSTRUCTOR_ARGUMENTS,PARSED_CALL_ARGS_UNSUPPORTED"
-		}
-		var codes []string
-		for _, diag := range d.Diagnostics {
-			codes = append(codes, diag.Code)
-		}
-		if !p.Valid() || f.loop != nil || len(p.Calls) != 0 || strings.Join(codes, ",") != want {
-			t.Errorf("%s calls=%d errors=%v", bad, len(p.Calls), d.Formatted)
+	for _, body := range []string{forwardCopy, strings.Replace(parameterCopy(), "out << next, i", "out << next, i + missing", 1)} {
+		for _, bad := range []string{`return 7`, `return "!"`} {
+			src := strings.NewReplacer(`return "!"`, bad, "j + 1", "j + missing").Replace(body) + "later = fn(n: Int) Int { add(n, absent) }\n"
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+			f, _ := functionByName(p, "copy")
+			want := "BODY_UNDEFINED_IDENTIFIER,PARSED_CALL_ARGS_UNSUPPORTED"
+			if bad == `return 7` {
+				want = "BODY_UNDEFINED_IDENTIFIER,TUPLE_CONSTRUCTOR_ARGUMENTS,PARSED_CALL_ARGS_UNSUPPORTED"
+			}
+			var codes []string
+			for _, diag := range d.Diagnostics {
+				codes = append(codes, diag.Code)
+			}
+			if !p.Valid() || f.loop != nil || len(p.Calls) != 0 || strings.Join(codes, ",") != want {
+				t.Errorf("%s calls=%d errors=%v", bad, len(p.Calls), d.Formatted)
+			}
 		}
 	}
 }

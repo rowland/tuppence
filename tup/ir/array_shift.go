@@ -142,30 +142,32 @@ func shiftName(op ast.MulDivOp) string {
 	return ""
 }
 
-func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (FunctionID, TypeID) {
+// A missing result alone cannot distinguish an inapplicable shift from
+// a selected overload that this lowering does not support.
+func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee FunctionID, result TypeID, mismatch bool) {
 	// Ordinary lookup skips open arguments. That is not evidence that
 	// the built-in shift applies.
 	for _, arg := range call.Arguments {
 		if !p.concreteProjectionType(arg.Type, make(map[TypeID]bool)) {
-			return 0, 0
+			return 0, 0, false
 		}
 	}
 	ids := p.FindCallCandidatesWithResolution(call).Functions
 	if len(ids) == 0 {
 		// Built-in shifts grow dynamic arrays by one exact element.
 		if !array.FixedLength && array.Element == call.Arguments[1].Type {
-			return 0, array.ID
+			return 0, array.ID, false
 		}
-		return 0, 0
+		return 0, 0, true
 	}
 	if len(ids) != 1 {
-		return 0, 0
+		return 0, 0, false
 	}
 	fn, ok := p.findFunction(ids[0])
 	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
-		return 0, 0
+		return 0, 0, false
 	}
-	return fn.ID, fn.Result
+	return fn.ID, fn.Result, false
 }
 
 func (p IndexedProgram) arrayShift(owner FunctionID, l localBindings, names arrayNames, e ast.Expression) *ast.MulDivExpression {
@@ -225,11 +227,15 @@ func (b arrayBuilder) blockedOperator(name string, names arrayNames) bool {
 	return true
 }
 
+func arrayShiftMismatch(at Origin) Diagnostic {
+	return parsedCallDiagnostic(at, "ARRAY_SHIFT_MISMATCH", "expected an applicable array shift with a typed parameter")
+}
+
 func (b arrayBuilder) buildShift(n *ast.MulDivExpression, locals localBindings, names arrayNames) (TypeID, *ArrayInit, *Diagnostic) {
 	p := b.p
 	at := parsedFunctionOriginNode(n, p.SourceFiles)
 	fail := func() (TypeID, *ArrayInit, *Diagnostic) {
-		d := parsedCallDiagnostic(at, "ARRAY_SHIFT_MISMATCH", "expected an applicable array shift with a typed parameter")
+		d := arrayShiftMismatch(at)
 		return 0, nil, &d
 	}
 	s := &ArrayShift{
@@ -264,23 +270,23 @@ func (b arrayBuilder) buildShift(n *ast.MulDivExpression, locals localBindings, 
 	if !s.captureGrouping(n, at.Primary) {
 		return fail()
 	}
-	s.Callee, s.Result = p.shiftResult(b.owner, s, at)
+	s.Callee, s.Result, _ = p.shiftResult(b.owner, s, at)
 	if t, ok := p.findType(s.Result); !ok || t.Kind != TypeArray {
 		return fail()
 	}
 	return s.Result, &ArrayInit{Origin: at, Shift: s}, nil
 }
 
-func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (FunctionID, TypeID) {
+func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (callee FunctionID, result TypeID, mismatch bool) {
 	if s.Operator != "shl" && s.Operator != "shr" || p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) || s.Slot < 0 || namedParameterIndex(fn.Parameters, s.Parameter) != s.Slot {
-		return 0, 0
+		return 0, 0, false
 	}
 	if param := fn.Parameters[s.Slot]; param.Rest || param.Type != s.Element {
-		return 0, 0
+		return 0, 0, false
 	}
 	input, ok := p.findType(s.Input)
 	if !ok || input.Kind != TypeArray {
-		return 0, 0
+		return 0, 0, false
 	}
 	return p.resolveArrayShift(CallExpr{Name: s.Operator, Scope: s.Scope, Origin: at, Arguments: []CallArgument{{Type: s.Input}, {Type: s.Element}}}, input)
 }
@@ -308,6 +314,6 @@ func (p IndexedProgram) validArrayShift(fn Function, a *ArrayInit, t Type, scope
 	if !p.validArrayOperand(CallExpr{Scope: scope, Origin: a.Origin}, CallArgument{Type: s.Input, Array: &s.Source}) {
 		return false
 	}
-	callee, result := p.shiftResult(fn, s, a.Origin)
+	callee, result, _ := p.shiftResult(fn, s, a.Origin)
 	return callee == s.Callee && result == s.Result
 }

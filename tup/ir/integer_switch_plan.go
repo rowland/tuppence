@@ -38,6 +38,10 @@ func (p IndexedProgram) SwitchBody(id FunctionID, integer TypeID) (*CheckedSwitc
 }
 
 func (p IndexedProgram) switchSignature(f Function) bool {
+	return p.scalarRegionSignature(f, 0)
+}
+
+func (p IndexedProgram) scalarRegionSignature(f Function, collection TypeID) bool {
 	if !f.Valid() || f.hasRest() || !p.checkedScalar(f.Result) {
 		return false
 	}
@@ -46,7 +50,7 @@ func (p IndexedProgram) switchSignature(f Function) bool {
 		if !param.Valid() {
 			return false
 		}
-		if param.Type == f.Result {
+		if param.Type == f.Result || collection.Valid() && param.Type == collection {
 			continue
 		}
 		t, ok := p.findType(param.Type)
