@@ -21,6 +21,27 @@ type CheckedRegion struct {
 	carrySite Span
 }
 
+// orderedUses visits operation operands in order, including a choice's
+// condition followed by both arms, regardless of which arm executes.
+func (r CheckedRegion) orderedUses(yield func(BodyUse) bool) {
+	visit := func(uses []BodyUse) bool {
+		for _, u := range uses {
+			if !yield(u) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, op := range r.Operations {
+		if !visit(op.Uses) {
+			return
+		}
+		if c := op.Choice; c != nil && (!visit(c.True.Uses) || !visit(c.False.Uses)) {
+			return
+		}
+	}
+}
+
 // collectResult lowers a terminal expression for a function or region. The
 // observed node may instead be the enclosing return in a non-entry function.
 func (r bodyReads) collectResult(expr ast.Expression, observed ast.Node, direct bool, visit func(parsedCallSite)) (ast.Expression, bool) {

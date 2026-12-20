@@ -38,7 +38,8 @@ type CheckedLoop struct {
 	scope               ScopeID
 	names               []string
 	outputs             []LoopOutput // independent source evidence
-	parameters          []BodyUse    // source-selected reads, independent of mutable operations
+	operands            []BodyUse    // all source-selected operands, independent of the parameter summary
+	parameters          []BodyUse    // slot reads for projection accounting across stages
 	terminalReads       []BodyUse    // terminal operands in operation order, after inner slots expire
 }
 
@@ -55,21 +56,14 @@ type CheckedLoopGuard struct {
 	literal             string
 }
 
-func (l *CheckedLoop) parameterReads() []BodyUse {
-	var reads []BodyUse
-	record := func(op BodyOperation) {
-		for _, u := range op.Uses {
-			if u.Parameter != 0 {
-				reads = append(reads, u)
-			}
-		}
-	}
+// stageReads preserves source order within one stage. The continuation
+// has its own evidence after this stage's inner slots expire.
+func (l *CheckedLoop) stageReads() (operands, parameters []BodyUse) {
 	collect := func(r CheckedRegion) {
-		for _, op := range r.Operations {
-			record(op)
-			if c := op.Choice; c != nil {
-				record(c.True)
-				record(c.False)
+		for u := range r.orderedUses {
+			operands = append(operands, u)
+			if u.Parameter != 0 {
+				parameters = append(parameters, u)
 			}
 		}
 	}
@@ -97,13 +91,19 @@ func (l *CheckedLoop) parameterReads() []BodyUse {
 	for _, r := range l.Step {
 		collect(r)
 	}
-	return reads
+	return operands, parameters
+}
+
+func (l *CheckedLoop) parameterReads() []BodyUse {
+	_, parameters := l.stageReads()
+	return parameters
 }
 
 type CheckedLoopLocal struct {
 	Name       string
 	Definition Span
 	Value      CheckedRegion
+
 	// Independent spelling and location of the literal source or guarded exit.
 	literal     string
 	literalSite Span
@@ -150,6 +150,7 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	out.names = slices.Clone(out.names)
 	out.Outputs = slices.Clone(out.Outputs)
 	out.outputs = slices.Clone(out.outputs)
+	out.operands = slices.Clone(out.operands)
 	out.parameters = slices.Clone(out.parameters)
 	out.terminalReads = slices.Clone(out.terminalReads)
 	out.Condition = out.Condition.clone()
@@ -264,10 +265,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		}
 	}
 	prev := fn.Origin.Primary.Start
-	var saved loopComparisons
-	if !declaration.Generic {
-		saved = loopComparisons{}
-	}
+	saved := loopComparisons{}
 	for ; l != nil; l = l.Next {
 		if declaration.Generic && (l.Terminal != nil || l.Branch != nil) {
 			return false
@@ -519,7 +517,9 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 			return false
 		}
 	}
-	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) && slices.Equal(l.parameters, l.parameterReads())
+	operands, parameters := l.stageReads()
+	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) &&
+		slices.Equal(l.operands, operands) && slices.Equal(l.parameters, parameters)
 }
 
 // A terminal loop returns a scalar. An ordinal assignment may instead
@@ -746,7 +746,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	reads.integerBinder = body.integerBinder
 	var ok bool
 	prefixReads := reads
-	if reads.integerBinder == "" && !fn.Generic {
+	if !fn.Generic {
 		prefixReads.comparisons = loopComparisons{}
 	}
 	l.Prefix, ok = prefixReads.loopBindings(prefix, before, declared, l, true, allowIndex)
@@ -816,7 +816,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 			}
 		}
 		complete = complete && stageOK && ok
-		l.parameters = l.parameterReads()
+		l.operands, l.parameters = l.stageReads()
 		if indexCandidate && l.Construction != nil {
 			// A failed dependency can block a later index read without
 			// invalidating that stage's own reservation and construction.
@@ -1281,7 +1281,10 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			r.comparisons[len(r.fn.Parameters)] = value.Operations[0]
 		}
 		text, site := op.loopLiteral()
-		locals = append(locals, CheckedLoopLocal{Name: id.Name, Definition: parsedFunctionOriginNode(id, r.p.SourceFiles).Primary, Value: value, literal: text, literalSite: site})
+		locals = append(locals, CheckedLoopLocal{
+			Name: id.Name, Definition: parsedFunctionOriginNode(id, r.p.SourceFiles).Primary,
+			Value: value, literal: text, literalSite: site,
+		})
 	}
 	return locals, complete
 }

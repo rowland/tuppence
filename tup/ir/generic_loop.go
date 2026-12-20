@@ -94,15 +94,27 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		return i >= 0 && providers[i] == op.Plan.Function
 	}
 
-	binary := func(op BodyOperation, result TypeID) bool {
+	positional := func(op BodyOperation) (CallExpr, bool) {
 		call, ok := p.findCall(op.Call)
+		if !ok || call.Qualifier != "" || call.Shorthand || call.hasReceiver() || len(call.SelectorTypes) != 0 || len(call.Arguments) != 2 || len(op.Uses) != 2 {
+			return CallExpr{}, false
+		}
+		for _, a := range call.Arguments {
+			if a.Name != "" || a.Ordinal != nil {
+				return CallExpr{}, false
+			}
+		}
+		return call, true
+	}
+	binary := func(op BodyOperation, result TypeID) bool {
+		call, ok := positional(op)
 		provider, found := p.findFunction(op.Plan.Function)
-		if !ok || !found || provider.Generic || call.Qualifier != "" || call.Shorthand || call.hasReceiver() || len(call.SelectorTypes) != 0 || len(call.Arguments) != 2 || len(op.Uses) != 2 {
+		if !ok || !found || provider.Generic {
 			return false
 		}
 		needed := OperationRequirement{Name: call.Name, Result: result, Effect: EffectPure}
 		for i, u := range op.Uses {
-			if u.Definition != 0 || call.Arguments[i].Name != "" || call.Arguments[i].Ordinal != nil {
+			if u.Definition != 0 {
 				return false
 			}
 			if u.Parameter == 0 {
@@ -126,6 +138,50 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 	comparison := func(r CheckedRegion) bool {
 		return len(r.Operations) == 1 && binary(r.Operations[0], r.Operations[0].Result)
 	}
+	edges := f.OpenCalls
+	// Fixed calls are not binder requirements. Match the checked operation
+	// at its source site, then replay definition-site selection as well.
+	fixed := func(want OpenCall, at Span) bool {
+		want.TypeArgument = binder
+		want.Origin.Primary = at
+		if len(edges) == 0 || !reflect.DeepEqual(edges[0], want) || !p.validOpenCall(f, edges[0]) {
+			return false
+		}
+		edges = edges[1:]
+		return true
+	}
+	// The concrete check proved the comparison producer, truth and both
+	// arms. Check that neither arm nor the left operand needed an implicit
+	// substitution of the binder for a fixed Int.
+	choice := func(ops []BodyOperation) bool {
+		if !text || len(ops) < 2 || len(ops) > 3 {
+			return false
+		}
+		i := len(ops) - 2
+		c := ops[i].Choice
+		use := ops[i+1]
+		_, ok := positional(use)
+		provider, found := p.findFunction(use.Plan.Function)
+		if c == nil || !ok || !found || provider.Generic || use.Result != integer || use.Uses[1].Definition != i+1 {
+			return false
+		}
+		for _, arm := range []BodyOperation{c.True, c.False} {
+			if arm.Integer == nil && (len(arm.Uses) != 1 || read(arm.Uses[0]) != integer) {
+				return false
+			}
+		}
+		if i == 0 {
+			return read(use.Uses[0]) == integer
+		}
+		// A helper result is fixed only if the open and specialized calls
+		// select the same declaration with the same argument terms.
+		helper := ops[0]
+		call, ok := positional(helper)
+		if !ok || helper.Result != integer || use.Uses[0].Definition != 1 || read(helper.Uses[0]) != binder || read(helper.Uses[1]) != integer {
+			return false
+		}
+		return fixed(OpenCall{Name: call.Name, Callee: helper.Plan.Function, Arguments: []TypeID{binder, integer}, Result: integer}, helper.Origin)
+	}
 	// Replay both sides of each guard before publishing the next binding.
 	guards := l.Guards
 	constructed := false
@@ -141,12 +197,17 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 			break
 		}
 		local := l.Prefix[i]
-		if len(local.Value.Operations) != 1 {
+		ops := local.Value.Operations
+		term := integer
+		if len(ops) == 0 {
 			return false
 		}
-		op := local.Value.Operations[0]
-		term := integer
-		if op.StringLiteral != nil {
+		op := ops[0]
+		if len(ops) != 1 {
+			if !choice(ops) {
+				return false
+			}
+		} else if op.StringLiteral != nil {
 			if !text || op.Result != f.Result {
 				return false
 			}
@@ -158,6 +219,11 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 			}
 			constructed = true
 			term = binder
+		} else if text && op.Result != integer {
+			if !comparison(local.Value) {
+				return false
+			}
+			term = op.Result
 		} else if !binary(op, integer) {
 			return false
 		}
@@ -168,7 +234,6 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 	if !constructed || len(guards) != 0 || text && (l.indexSource() < 0 || l.Construction == nil) {
 		return false
 	}
-	edges := f.OpenCalls
 	// Each stage sees only the preceding normal exits. Consume open calls
 	// in one source-ordered stream, even when providers repeat across stages.
 	for ; l != nil; l = l.Next {
@@ -206,17 +271,7 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		// Regions number definitions independently. Only their final terms
 		// enter the frame seen by the next local and the loop step.
 		base := len(frame.Parameters)
-		// Fixed calls are not binder requirements. Match the checked operation
-		// at its source site, then replay definition-site selection as well.
-		fixed := func(want OpenCall, at Span) bool {
-			want.TypeArgument = binder
-			want.Origin.Primary = at
-			if len(edges) == 0 || !reflect.DeepEqual(edges[0], want) || !p.validOpenCall(f, edges[0]) {
-				return false
-			}
-			edges = edges[1:]
-			return true
-		}
+
 		for _, local := range l.Locals {
 			ops := local.Value.Operations
 			// The concrete validator proves the collection, fallback, index provider

@@ -1,9 +1,33 @@
 package main
 
 import (
+	"os"
 	"strings"
 	"testing"
 )
+
+func TestGenericStringLoopChoiceNative(t *testing.T) {
+	data, err := os.ReadFile("../lib/core-numeric.tup")
+	if err != nil {
+		t.Fatal(err)
+	}
+	contracts, _, ok := strings.Cut(string(data), "sqr[")
+	if !ok {
+		t.Fatal("missing numeric contract boundary")
+	}
+	_, body, _ := strings.Cut(genericRelay, "probe[a: Digits]")
+	for left, width := range map[string]string{"base": "2", "max_digits(x, base)": "64"} {
+		t.Run(left, func(t *testing.T) {
+			src := strings.NewReplacer(`text = "AB"`, `neg = x < zero
+ cap = `+left+` + if neg { 1 } else { 0 }
+ text = "AB"`, "array(Byte, 1)", "array(Byte, cap)", "base - 2", "cap - "+width).Replace(body)
+			checkEmbedded(t, contracts+"probe[a: IntegerFormat]"+src+stringLoopReader+`main = fx() _ {
+ debug(read(relay(Int(-1), 2), 0))
+ debug(read(relay(Int(1), 2), 0))
+}`, "66\n65\n")
+		})
+	}
+}
 
 func TestGenericStringLoopStagesNative(t *testing.T) {
 	checkEmbedded(t, `Digits[a] = contract(

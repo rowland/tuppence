@@ -216,17 +216,12 @@ func (l *CheckedLoop) continuationReads() []BodyUse {
 		return l.Next.parameters
 	}
 	var reads []BodyUse
-	collect := func(r CheckedRegion) {
-		for _, op := range r.Operations {
-			reads = append(reads, op.Uses...)
-		}
-	}
 	if c := l.Branch; c != nil {
 		reads = append(reads, c.Condition)
-		collect(c.True)
-		collect(c.False)
+		reads = slices.AppendSeq(reads, c.True.orderedUses)
+		reads = slices.AppendSeq(reads, c.False.orderedUses)
 	} else {
-		collect(*l.Terminal)
+		reads = slices.Collect(l.Terminal.orderedUses)
 	}
 	return reads
 }
