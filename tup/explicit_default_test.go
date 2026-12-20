@@ -17,10 +17,18 @@ func TestExplicitDefaultFormalNative(t *testing.T) {
 }
 
 func TestExplicitDefaultFormalOmitted(t *testing.T) {
+	checkEmbedded(t, explicitDefaultHelper+`main = fx() _ {
+    debug(scale(3, 4))
+    debug(scale(7))
+    debug(scale(2, 6))
+}`, "12\n70\n12\n")
+}
+
+func TestGenericSwitchOmittedDefaultRejected(t *testing.T) {
 	t.Parallel()
 	a := embeddedFixture(t, explicitDefaultHelper+`main = fx() _ {
     debug(scale(3, 4))
-    debug(scale(7))
+    debug(max_digits(Int(7)))
 }`)
 	var stderr bytes.Buffer
 	if status := run([]string{"-o", a.exe, a.app}, &stderr); status != 1 || !strings.Contains(stderr.String(), "app.tup:4:") || !strings.Contains(stderr.String(), "CGEN_UNSUPPORTED") {

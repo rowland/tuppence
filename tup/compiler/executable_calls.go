@@ -68,10 +68,10 @@ func (l *executableLowerer) indexedParameterType(fn ir.Function) ir.TypeID {
 func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
 	target, _ := l.p.Functions.Find(op.Plan.Function)
 	fail := func(message string) (ir.SSAValueID, error) { return 0, unsupportedAt(b.source, op.Origin, message) }
-	if len(op.Plan.Defaults) != 0 || op.Plan.Rest != nil || len(op.Plan.Arguments) != len(target.Parameters) {
+	if op.Plan.Rest != nil || len(op.Plan.Arguments)+len(op.Plan.Defaults) != len(target.Parameters) || len(op.Uses) != len(op.Plan.Arguments) {
 		return fail("expected a complete fixed-arity call")
 	}
-	if payload := l.program.U8; payload.Valid() && len(op.Plan.Arguments) == 1 && op.Plan.Arguments[0].Source.Type == payload {
+	if payload := l.program.U8; payload.Valid() && len(target.Parameters) == 1 && len(op.Plan.Arguments) == 1 && op.Plan.Arguments[0].Source.Type == payload {
 		if len(op.Uses) != 1 || op.Result != b.integer || op.Plan.Arguments[0].Adaptation != ir.AdaptExact || !l.wideningProvider(target.ID, b.integer, payload) {
 			return fail("expected a byte widening intrinsic provider")
 		}
@@ -212,7 +212,7 @@ func (b *executableBlock) reference(use ir.BodyUse) ir.SSAValueID {
 
 func (l *executableLowerer) arguments(b *executableBlock, target ir.Function, op ir.BodyOperation) ([]ir.SSAValueID, error) {
 	// Evaluate in source order, even when labels reverse the formal order.
-	args := make([]ir.SSAValueID, len(op.Uses))
+	args := make([]ir.SSAValueID, len(target.Parameters))
 	for i, arg := range op.Plan.Arguments {
 		use := op.Uses[i]
 		if literal := arg.Source.StringLiteral; literal != nil {
@@ -249,6 +249,24 @@ func (l *executableLowerer) arguments(b *executableBlock, target ir.Function, op
 			}
 		}
 		args[arg.Parameter] = id
+	}
+	if len(op.Plan.Defaults) != 0 {
+		defaults, ok := l.p.IntegerDefaults(op)
+		if !ok {
+			return nil, unsupportedAt(b.source, op.Origin, "expected checked integer defaults")
+		}
+		for _, arg := range defaults {
+			if arg.ResolvedType != b.integer {
+				return nil, unsupportedAt(b.source, op.Origin, "incompatible integer default")
+			}
+			// The literal belongs to the declaration. Its materialization belongs
+			// to the caller's block, including calls across module boundaries.
+			id, err := b.constant(arg.Source, op.Origin)
+			if err != nil {
+				return nil, err
+			}
+			args[arg.Parameter] = id
+		}
 	}
 	return args, nil
 }

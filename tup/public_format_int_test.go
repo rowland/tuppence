@@ -16,6 +16,7 @@ func TestPublicFormatIntNative(t *testing.T) {
     int(b)
 }
 digit = fn(x: Int, base: Int, i: Int) Int { read(string(x, base), i) }
+decimal = fn(x: Int, i: Int) Int { read(string(x), i) }
 main = fx() _ {
 `)
 	for _, x := range []int64{math.MinInt64, -123, -1, 0, 1, 42, math.MaxInt64} {
@@ -31,6 +32,10 @@ main = fx() _ {
 					b = int(text[i])
 				}
 				fmt.Fprintln(&want, b)
+				if base == 10 {
+					fmt.Fprintf(&src, "    debug(decimal(%d, %d))\n", x, i)
+					fmt.Fprintln(&want, b)
+				}
 			}
 		}
 	}

@@ -130,6 +130,7 @@ type Function struct {
 	ID                   FunctionID
 	Declaration          DeclID
 	Parameters           []FunctionParameter
+	defaultSpans         []Span // Declaration-only literal positions, indexed by formal when present.
 	Result               TypeID
 	ResultPending        bool // The source requests result inference and no result type is known yet.
 	Effect               EffectKind

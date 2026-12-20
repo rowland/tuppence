@@ -120,8 +120,11 @@ base before zero, shares the saved comparison between the capacity choice
 and the final sign branch, and reverses only the digits. The test checks
 each byte and both out-of-range positions for signed extrema, negative,
 zero and positive inputs in bases 2, 10 and 16 and invalid bases -1, 0,
-1 and 17. This covers `Int` with an explicit base, not arbitrary widths
-or evaluation of omitted defaults.
+1 and 17. The decimal cases also check `string(x)` against the same bytes
+and bounds. Concrete calls materialize omitted `Int` literals from their
+formal declarations after explicit operands, then use the same SSA call.
+This does not cover arbitrary widths, generic callees with omitted slots,
+or evaluation of general default expressions.
 
 ### Intended forms and values
 

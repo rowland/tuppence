@@ -981,6 +981,15 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			if index, ok := bodyScopeIndices[candidate.parsed]; ok {
 				staged.Scopes[index].Function = candidate.function.ID
 			}
+			// Default provenance belongs to this declaration, not its callable type.
+			for i, param := range candidate.parameters {
+				if param.literal != nil {
+					if candidate.function.defaultSpans == nil {
+						candidate.function.defaultSpans = make([]Span, len(candidate.parameters))
+					}
+					candidate.function.defaultSpans[i] = parsedFunctionOriginNode(param.literal, files).Primary
+				}
+			}
 			staged.Functions = append(staged.Functions, candidate.function)
 		}
 	}

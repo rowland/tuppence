@@ -672,6 +672,9 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Build the signed result and exercise the public `string` overload
       through the real generic `format_int` for `Int` and explicit bases
       (`TestPublicFormatIntNative`).
+- [x] Materialize omitted integer literal defaults on checked concrete calls,
+      including `string(x)` and named holes (`TestIntegerDefaultSlots`,
+      `TestMultipleIntDefaultsNative`, `TestPublicFormatIntNative`).
 - [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a
       literal for a fixed `Int` formal (`TestGenericCountLiteralBase`,
       `TestGenericLoopLiteralBase`). A literal in the binder slot still

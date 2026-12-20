@@ -31,7 +31,7 @@ relay = fn(n: 10) Text { copy(n) }
 	}
 }
 
-func TestStringForwardReject(t *testing.T) {
+func TestStringForwardEligibility(t *testing.T) {
 	const src = loopIndexTypes + `Other = type([]Byte)
 make_other = fn(n: Int) Other { "AB" }
 other = fn(n: Int) Other { make_other(n) }
@@ -46,7 +46,7 @@ wrong = fn(n: Int) String { make_other(n) }
 	for _, name := range []string{"other", "omitted", "wrong"} {
 		f, ok := functionByName(p, name)
 		b := f.StraightLine
-		if !ok || b == nil || p.StringForward(f.ID) {
+		if !ok || b == nil || p.StringForward(f.ID) != (name == "omitted") {
 			t.Fatalf("%s: %+v", name, b)
 		}
 		if name == "wrong" {

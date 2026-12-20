@@ -15,9 +15,14 @@ func (p IndexedProgram) StringForward(id FunctionID) bool {
 	}
 	op := b.Operations[b.Result-1]
 	target, ok := p.findFunction(op.Plan.Function)
-	return op.Call.Valid() && ok && (!target.Generic || target.loop != nil) && target.Result == fn.Result &&
-		len(op.Plan.Defaults) == 0 && op.Plan.Rest == nil &&
-		len(op.Plan.Arguments) == len(target.Parameters) && p.validCheckedBody(fn)
+	if !op.Call.Valid() || !ok || target.Generic && target.loop == nil || target.Result != fn.Result || op.Plan.Rest != nil || !p.validCheckedBody(fn) {
+		return false
+	}
+	if len(op.Plan.Defaults) != 0 {
+		_, ok := p.IntegerDefaults(op)
+		return ok
+	}
+	return len(op.Plan.Arguments) == len(target.Parameters)
 }
 
 // Recheck the stored links against the completed snapshot. Syntax and the
