@@ -40,7 +40,7 @@ complete operator support. `a` is the element type. See SPECIFICATION.md
 | --- | --- | --- |
 | `array(a, n)` | Reserve capacity, initially empty without a generator | The formatter uses `SSAReserveBytes`; capacity is not length. Construction is distinct from an ordinary call on an existing array. |
 | `len(xs)`, `cap(xs)` | Initialized length and capacity | Specified as built-ins. Public capacity policy remains open. Do not infer generic array coverage from String wrappers. |
-| `xs << item` / `shl(xs, item)` | `([]a, a) → []a`, append one element | `lib/core-array.tup` declares the byte overload. `tup/ir/array_shift.go` retains an implicit operator fallback for dynamic arrays without an applicable declaration. Written calls require a declaration. |
+| `xs << item` / `shl(xs, item)` | `([]a, a) → []a`, append one element | `lib/core-array.tup` declares generic `shl[a]` and concrete `shl[[]Byte]` overloads. `tup/ir/array_shift.go` retains an implicit operator fallback for dynamic arrays without an applicable declaration. Written calls require a declaration. |
 | `xs >> item` / `shr(xs, item)` | Same shape, prepend one element | Checked in array shift paths; the byte append instruction does not implement prepend. |
 | `xs[i]`, `with`, slicing, concatenation, reverse | Array access, update and composition | See D. A working String operation does not establish an operation on arbitrary `[]a`. |
 

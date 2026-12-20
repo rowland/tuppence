@@ -19,8 +19,18 @@ func TestCoreArrayAppend(t *testing.T) {
 }
 
 func TestArrayAppendNamedProvider(t *testing.T) {
-	const provider = `push = fn(xs: []Byte, item: Byte) []Byte { internal.append(xs, item) }
-`
+	for name, provider := range map[string]string{
+		"concrete": `push = fn(xs: []Byte, item: Byte) []Byte { internal.append(xs, item) }
+`,
+		"generic": `push[a] = fn(xs: []a, item: a) []a { internal.append(xs, item) }
+`,
+	} {
+		t.Run(name, func(t *testing.T) { checkNamedAppend(t, provider) })
+	}
+}
+
+func checkNamedAppend(t *testing.T, provider string) {
+	t.Helper()
 	src := strings.NewReplacer("acc << b", "push(acc, b)", "out << next", "out.push(next)").Replace(flipSource)
 	checkEmbedded(t, provider+src+stringLoopReader+`main = fx() _ {
     text = flip(4)

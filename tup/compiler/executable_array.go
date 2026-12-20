@@ -49,9 +49,11 @@ func (l *executableLowerer) appendByte(b *executableBlock, op ir.BodyOperation) 
 	if s.Callee.Valid() {
 		fn, found := l.p.Functions.Find(s.Callee)
 		appendable = false
-		if found && len(fn.Parameters) == 2 && fn.Result == s.Result {
-			sig := ir.IntrinsicSignature{Name: "append"}
-			if provider := l.inlineProvider(fn, sig, [3]int{0, 1}, fn.Parameters[0].Type, s.Element); provider != nil {
+		// Loop validation has resolved the exact array and element on this
+		// edge. Check the definition itself without rewriting generic formals.
+		if found && fn.Valid() && !fn.Any && !fn.Cast && !fn.GeneratedConstructor && fn.Storage == 0 {
+			provider := l.providerDeclaration(fn)
+			if body, ok := l.checkedIntrinsic(fn, provider); ok && body.Signature.IsAppend() {
 				l.emitted[provider] = true
 				appendable = true
 			}
