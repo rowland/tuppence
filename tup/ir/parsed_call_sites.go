@@ -429,7 +429,19 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	first := len(p.Calls)
 	beforeTail := len(p.Diagnostics)
-	tail, _ = reads().collectResult(tail, current, direct == tail, visit)
+	builder := arrayBuilder{p: p, owner: irFn, scope: callScope}
+
+	receiver, d := builder.checkReturnShift(tail, locals, arrayScope)
+	if d != nil {
+		p.Diagnostics = append(p.Diagnostics, *d)
+		return pending
+	}
+	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
+		if site.result {
+			site.arrayReceiver = receiver
+		}
+		visit(site)
+	})
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
 		parameter = guardTailParameter(irFn, prefix, tail)
@@ -505,6 +517,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	arrayReceiver   string // Resolved terminal array parameter update.
 	arrayScope      arrayNames
 	indexPayload    TypeID    // only the direct consumer of a guarded index
 	frame           *Function // Region view, including carried slots and prior step locals.
@@ -648,7 +661,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		// Resolve named receivers in the active frame, not just the signature.
 		args := node.Arguments
-		var receiver string
+		receiver := site.arrayReceiver
 		var producer ExprID
 		if qualifier != "" && !genericBody && !site.bracketOverload && node.FunctionBlock == nil && args != nil && !args.PartialApplication {
 			if id, found := p.receiverSource(scope, enclosing, site.frame, site.templates, qualifier); found {
@@ -1219,7 +1232,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			invalid = r.failedName(name) || invalid
 		} else if receiver, _ := callResultHead(node); receiver != nil {
 			child(receiver)
-		} else if q, _, ok := parsedCallExpressionHead(node.Function); ok && q != "" && r.failedName(q) {
+		} else if q, member, ok := parsedCallExpressionHead(node.Function); ok && q != "" && (r.failedName(q) || r.failedArrayMember(q, member)) {
 			invalid = true
 		} else {
 			walkParsedCallExpression(node.Function, visit)

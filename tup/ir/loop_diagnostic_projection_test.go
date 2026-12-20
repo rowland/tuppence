@@ -47,7 +47,7 @@ func TestMixedLoopShiftMaskedParameter(t *testing.T) {
 }
 
 func TestMixedLoopShiftApplicableOverload(t *testing.T) {
-	src := loopIndexTypes + "shl = fn(a: []Byte, x: String) []Byte { a }\n" + strings.Replace(forwardCopy, "out << b", "out << text", 1)
+	src := loopIndexTypes + "shl = fn(a: []Byte, x: String) []Byte { a }\n" + strings.Replace(forwardCopyBody, "out << b", "out << text", 1)
 	p, r := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
 	if !p.Valid() || len(r.Diagnostics) != 0 {
 		t.Fatal(r.Formatted)

@@ -36,6 +36,29 @@ func (r bodyReads) failedName(name string) bool {
 	return failed
 }
 
+// Arrays have no home provider. A failed lexical member blocks the call
+// regardless of its arguments. Don't apply this rule to module qualifiers.
+func (r bodyReads) failedArrayMember(receiver, member string) bool {
+	if r.p == nil || r.fn == nil || !(r.locals[member].failed || r.env[member].diagnosed) {
+		return false
+	}
+	id := r.env[receiver].computed
+	if local, bound := r.locals[receiver]; bound {
+		builder := arrayBuilder{p: r.p, owner: *r.fn}
+		if array := builder.arrayBinding(local); array != nil {
+			id = array.Type
+		} else if _, reserved := local.source.(*ast.ArrayFunctionCall); reserved {
+			return r.failedName(member)
+		}
+	} else if !id.Valid() {
+		if i := namedParameterIndex(r.fn.Parameters, receiver); i >= 0 {
+			id = r.fn.Parameters[i].Type
+		}
+	}
+	typ, found := r.p.findType(id)
+	return found && typ.Kind == TypeArray && r.failedName(member)
+}
+
 // Keep the first definition as a blocker, but never replace a previous
 // value with a failed update.
 func (r bodyReads) failedWrite(w localWrite, invalid bool) bool {

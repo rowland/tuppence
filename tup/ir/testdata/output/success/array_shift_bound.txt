@@ -6,7 +6,8 @@ sample = fn(b: Byte) Bag {
     acc = array(Byte, 1)
     # => line 5: construct []Byte; reserve only, length 0
     out = acc << b
-    # => line 6: construct []Byte; built-in shl(line 5, b: Byte)
+    # => line 6: construct []Byte; overloaded shl(line 5, b: Byte)
     Bag(out)
     # => Bag([]Byte from line 6) -> Bag
 }
+shl = fn(a: []Byte, b: Byte) []Byte { a }

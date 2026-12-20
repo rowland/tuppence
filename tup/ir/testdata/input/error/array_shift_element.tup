@@ -3,3 +3,4 @@ Byte = type(internal.U8)
 Other = type(internal.U8)
 Bag = type(items: []Byte)
 sample = fn(b: Other) Bag { Bag(array(Byte, 1) << b) }
+shl = fn(a: []Byte, b: Byte) []Byte { a }

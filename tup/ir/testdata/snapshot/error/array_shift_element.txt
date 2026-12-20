@@ -10,14 +10,19 @@ types:
   4 kind=1 name=Other declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=U8
   1610614017 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
   5 kind=3 name= declaration=0 home_module=0 default_constructor=6 element=0 elements=[1610614017] error_placeholder=false fixed_length=false length=0 element_names=["items"] element_defaults=[0]
+  1929379840 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=2 name= declaration=0 home_module=0 default_constructor=0 element=3 elements=[] error_placeholder=false fixed_length=false length=0
 type_references:
   1358955777 scope=1 name=Byte type=3 origin_file=1 generic_declaration=0
   1610612736 scope=1 name=Other type=4 origin_file=1 generic_declaration=0
   1610612737 scope=1 name=Bag type=5 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Byte type=3 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Byte type=3 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Byte type=3 origin_file=1 generic_declaration=0
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Byte:3,Other:4,Bag:5,new:6,sample:7]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Byte:3,Other:4,Bag:5,new:6,sample:7,shl:8]
 declarations:
   2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Byte owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=49 declaration_origin_derived_from=[]
@@ -25,10 +30,12 @@ declarations:
   5 scope=1 kind=3 name=Bag owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=76 declaration_origin_end=101 declaration_origin_derived_from=[]
   6 scope=1 kind=2 name=new owner_type=5 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=86 declaration_origin_end=101 declaration_origin_derived_from=[]
   7 scope=1 kind=2 name=sample owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=102 declaration_origin_end=156 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=shl owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=157 declaration_origin_end=198 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=6 parameters=[{"items" 1610614017 storage=0 default=0}] result=5 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[5 1610614017] generic_parameters=[] any=false cast=false storage=0
   2 declaration=7 parameters=[{"b" 4 storage=0 default=0}] result=5 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[5 4] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=8 parameters=[{"a" 1929379840 storage=0 default=0} {"b" 3 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 1929379840 3] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=5 target=5
 expressions:

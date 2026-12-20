@@ -5,6 +5,9 @@ import (
 	"testing"
 )
 
+const arrayShl = "shl[a]: fn(xs: []a, x: a) []a { internal.append(xs, x) }\n"
+const arrayShr = "shr[a]: fn(xs: []a, x: a) []a { internal.prepend(xs, x) }\n"
+
 func TestMixedLoopArrayCall(t *testing.T) {
 	for name, decl := range map[string]string{
 		"concrete": "shl = fn(xs: []Byte, x: Byte) []Byte { xs }\n",
@@ -14,17 +17,18 @@ func TestMixedLoopArrayCall(t *testing.T) {
 	}
 }
 
-func TestMixedLoopImplicitPrepend(t *testing.T) {
-	src := loopIndexTypes + strings.Replace(guardedMixedLoop, "out << b", "out >> b", 1)
+func TestMixedLoopPrepend(t *testing.T) {
+	src := loopIndexTypes + arrayShr + strings.Replace(guardedMixedLoop, "out << b", "out >> b", 1)
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
 	f, _ := functionByName(p, "count")
 	loop, ok := p.LoopBody(f.ID, f.Result)
 	if !ok || !p.Valid() || len(d.Diagnostics) != 0 {
-		t.Fatalf("missing implicit prepend: %v", d.Formatted)
+		t.Fatalf("missing prepend: %v", d.Formatted)
 	}
 	op := loop.Step[1].Operations[0]
 	s := op.Shift
-	if s == nil || s.Operator != "shr" || s.written || s.Callee != 0 || s.Result != s.Input ||
+	provider, found := functionByName(p, "shr")
+	if s == nil || s.Operator != "shr" || s.written || !found || s.Callee != provider.ID || s.Result != s.Input ||
 		s.Element != loop.Locals[1].Value.Operations[0].Result || src[op.Origin.Start:op.Origin.End] != "out >> b" {
 		t.Fatal(op)
 	}

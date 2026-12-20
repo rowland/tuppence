@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const loopChoiceSource = loopIndexTypes + `width = fn(x: Int, base: Int) Int { base }
+const loopChoiceSource = loopIndexTypes + arrayShl + `width = fn(x: Int, base: Int) Int { base }
 copy = fn(x: Int, base: Int) String {
     zero = Int(0)
     neg = x < zero

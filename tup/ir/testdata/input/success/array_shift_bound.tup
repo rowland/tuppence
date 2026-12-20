@@ -6,3 +6,4 @@ sample = fn(b: Byte) Bag {
     out = acc << b
     Bag(out)
 }
+shl = fn(a: []Byte, b: Byte) []Byte { a }

@@ -9,7 +9,8 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
-const forwardCopy = `copy = fn(n: Int) String {
+const forwardCopy = arrayShl + forwardCopyBody
+const forwardCopyBody = `copy = fn(n: Int) String {
     text = "AB"
     _, result = for j, out = (0, array(Byte, 1)); j < n {
         pos = j + 0
@@ -19,7 +20,8 @@ const forwardCopy = `copy = fn(n: Int) String {
     String(result)
 }
 `
-const reverseCopy = `copy = fn(n: Int) String {
+const reverseCopy = arrayShl + reverseCopyBody
+const reverseCopyBody = `copy = fn(n: Int) String {
     source = "AB"
     ordered, _ = for out, remaining = (array(Byte, 2), n); remaining > 0 {
         i = remaining - 1
@@ -200,8 +202,10 @@ func TestStringLoopConstructorPrefixRollback(t *testing.T) {
 	}
 }
 
-func parameterCopy() string {
-	return strings.NewReplacer("fn(n: Int)", "fn(source: String, n: Int)", "    source = \"AB\"\n", "", "Byte, 2", "Byte, n").Replace(reverseCopy)
+func parameterCopy() string { return arrayShl + parameterCopyBody() }
+
+func parameterCopyBody() string {
+	return strings.NewReplacer("fn(n: Int)", "fn(source: String, n: Int)", "    source = \"AB\"\n", "", "Byte, 2", "Byte, n").Replace(reverseCopyBody)
 }
 
 func TestStringLoopIndexParameter(t *testing.T) {

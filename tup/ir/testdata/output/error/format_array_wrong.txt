@@ -12,3 +12,4 @@ reduce[t: Digits] = fn(x: t, base: Int, b: Byte) t {
     }
     result
 }
+shl = fn(a: []Byte, b: Byte) []Byte { a }

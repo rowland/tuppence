@@ -188,9 +188,9 @@ type OpenCall struct {
 	IndexFallback bool   // Fallible lexical index with direct return on the false branch.
 	Name          string
 	UFCS          bool       // Receiver is argument zero.
-	shiftOperator bool       // Only source << and >> permit implicit array fallback.
+	shiftOperator bool       // Source << or >>, not a written call.
 	arrayReceiver string     // Written receiver of a concrete array update.
-	Callee        FunctionID // Zero for a built-in array shift or an operation selected at specialization.
+	Callee        FunctionID // Zero for an operation selected at specialization.
 	TypeArgument  TypeID
 	Arguments     []TypeID
 	Result        TypeID
@@ -337,7 +337,7 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 	if len(edge.Arguments) == 2 && edge.Arguments[1] != g.term {
 		if a, ok := g.p.findType(edge.Arguments[0]); ok && a.Kind == TypeArray {
 			call.Receiver = edge.arrayReceiver
-			callee, result, _ := g.p.resolveArrayUpdate(call, a, !edge.shiftOperator)
+			callee, result, _ := g.p.resolveArrayShift(call, a)
 			return callee, result
 		}
 	}

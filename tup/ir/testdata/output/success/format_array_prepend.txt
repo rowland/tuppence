@@ -10,7 +10,8 @@ reduce[t: Digits] = fn(x: t, base: Int, b: Byte) t {
     # => requires div(t, Int) t
     _, result = for acc, n = (array(Byte, base), x); n != x {
         (acc >> b, n / base)
-        # => array shr([]Byte, Byte) -> []Byte
+        # => helper shr([]Byte, Byte) -> []Byte
     }
     result
 }
+shr = fn(a: []Byte, b: Byte) []Byte { a }

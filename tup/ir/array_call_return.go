@@ -3,8 +3,9 @@ package ir
 // ArrayCallReturn refers to the final expression, after unwrapping return.
 // The span distinguishes its producer from other calls of the same type.
 type ArrayCallReturn struct {
-	Call ExprID
-	Site Span
+	Call                      ExprID
+	Site                      Span
+	name, qualifier, receiver string
 }
 
 type pendingArrayReturn struct {
@@ -73,7 +74,7 @@ func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending 
 			p.arrayCallMismatch(call.Origin)
 			break
 		}
-		fn.ArrayReturn = &ArrayCallReturn{Call: call.ID, Site: call.Origin.Primary}
+		fn.ArrayReturn = &ArrayCallReturn{Call: call.ID, Site: call.Origin.Primary, name: call.Name, qualifier: call.Qualifier, receiver: call.Receiver}
 		break
 	}
 	return 0
@@ -94,6 +95,15 @@ func (p *IndexedProgram) resolveArrayReturns(work []pendingArrayReturn) {
 	}
 }
 
+func (p IndexedProgram) validArrayReturnReceiver(fn Function, call CallExpr) bool {
+	if fn.ArrayReturn == nil || fn.ArrayReturn.Call != call.ID || call.receiverToken == nil || call.receiverToken.producer.Valid() || len(call.Arguments) != 2 {
+		return false
+	}
+	array, _ := p.findType(call.Arguments[0].Type)
+	_, result, _ := p.resolveArrayShift(call, array)
+	return p.sameArrayShape(result, fn.Result)
+}
+
 func (p IndexedProgram) validArrayCallReturn(fn Function, scope ScopeID, end uint32) bool {
 	ret := fn.ArrayReturn
 	if fn.Generic || fn.ResultPending || fn.ReturnedArray != 0 || fn.BodyArray != nil || fn.BodyTuple != nil || fn.BodyReference.Valid() || fn.BodyCall.Valid() || fn.BodyConstructor.Valid() {
@@ -111,7 +121,7 @@ func (p IndexedProgram) validArrayCallReturn(fn Function, scope ScopeID, end uin
 		scope = inner
 	}
 	call, ok := p.Calls.Find(ret.Call)
-	if !ok || call.Scope != scope || call.Origin.Primary != ret.Site {
+	if !ok || call.Scope != scope || call.Origin.Primary != ret.Site || call.Name != ret.name || call.Qualifier != ret.qualifier || call.Receiver != ret.receiver {
 		return false
 	}
 	id, ok := p.arrayCallResult(call)

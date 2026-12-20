@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-const dependentLoop = `flip = fn(n: Int) String {
+const dependentLoop = arrayShl + `flip = fn(n: Int) String {
     digits = "A\0é"
     cap = n + 0
     reversed, count = for acc, size = (array(Byte, cap), 0); size < n {

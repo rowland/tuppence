@@ -189,8 +189,7 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	left, lok := b.reference(*r.fn, parsedBareName(n.left), parsedFunctionOriginNode(n.left, r.p.SourceFiles).Primary)
 	right, rok := b.reference(*r.fn, parsedBareName(n.right), parsedFunctionOriginNode(n.right, r.p.SourceFiles).Primary)
 	op := n.name
-	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
-	if !lok || !rok || left.Name == "" || right.Name == "" || builder.blockedOperator(op, arrayNames{outer: r.env, module: r.moduleNames}) {
+	if !lok || !rok || left.Name == "" || right.Name == "" {
 		return CheckedRegion{}, false
 	}
 	s := &ArrayShift{Owner: r.fn.ID, Scope: r.scope, Operator: op, Left: left.Origin, Right: right.Origin,
@@ -207,18 +206,29 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 			return CheckedRegion{}, false
 		}
 	}
+	// A failed or unsupported local can hide a frame parameter without
+	// installing a replacement slot. Its old type proves nothing.
+	current := func(u BodyUse, typ TypeID) bool {
+		local, bound := r.env[u.Name]
+		return !bound || !local.diagnosed && local.computed == typ
+	}
+	if !current(left, s.Input) || !current(right, s.Element) {
+		return CheckedRegion{}, false
+	}
+	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
+	// Array types have no home module, so even receiver calls fall back
+	// to lexical lookup. Only concrete array operands prove a mismatch.
+	if builder.shiftHeadBlocked(op, arrayNames{outer: r.env, module: r.moduleNames}) {
+		if r.p.concreteShiftOperands(s.Input, s.Element) {
+			replay.shiftMismatch[expr] = !r.failedName(op)
+		}
+		return CheckedRegion{}, false
+	}
 	var mismatch bool
 	s.Callee, s.Result, mismatch = r.p.shiftResult(*r.fn, s, at)
 	if mismatch {
-		// A failed or unsupported local can hide a frame parameter without
-		// installing a replacement slot. Its old type proves nothing.
-		current := func(u BodyUse, typ TypeID) bool {
-			local, bound := r.env[u.Name]
-			return !bound || !local.diagnosed && local.computed == typ
-		}
-		if _, shadow := r.env[op]; !shadow && current(left, s.Input) && current(right, s.Element) {
-			replay.badShifts[expr] = true
-		}
+		replay.shiftMismatch[expr] = true
+		return CheckedRegion{}, false
 	}
 	// The reservation and the selected signature can own distinct array
 	// IDs. Compare shapes at the loop boundary, retaining the exact result.

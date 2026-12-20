@@ -5,7 +5,10 @@ import (
 	"testing"
 )
 
-const genericStringLoop = loopIndexTypes + `eq? = fn(a: Int,b: Int) Bool { internal.eq?(a.0,b.0) }
+const genericStringLoop = `shl = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }
+` + genericStringLoopBody
+
+const genericStringLoopBody = loopIndexTypes + `eq? = fn(a: Int,b: Int) Bool { internal.eq?(a.0,b.0) }
 div = fn(a: Int,b: Int) Int { internal.div(a.0,b.0) }
 Digits[a] = contract(
  new = fn(0) a
@@ -28,15 +31,15 @@ relay = fn(x: Int, base: Int) String { render(x,base) }
 func TestGenericStringLoopArrayCalls(t *testing.T) {
 	for _, form := range loopArrayForms {
 		t.Run(form.expr, func(t *testing.T) {
-			src := strings.Replace(genericStringLoop, "out << b", form.expr, 1)
+			src := strings.Replace(genericStringLoopBody, "out << b", form.expr, 1)
 			written := strings.Contains(form.expr, "(")
-			if written {
+			t.Run("missing provider", func(t *testing.T) {
 				p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
 				f, _ := functionByName(p, "render")
 				if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_CONTRACT_BODY_UNSUPPORTED" || len(f.OpenCalls) != 0 || f.loop != nil {
 					t.Errorf("missing provider: %v, calls=%v", d.Formatted, f.OpenCalls)
 				}
-			}
+			})
 			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src+form.name+" = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }\n")
 			f, _ := functionByName(p, "render")
 			provider, _ := functionByName(p, form.name)
@@ -64,7 +67,7 @@ func TestGenericStringLoopArrayCalls(t *testing.T) {
 func TestGenericStringLoopProvider(t *testing.T) {
 	const provider = `shl[[]Byte] = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }
 `
-	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoop+provider)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoopBody+provider)
 	f, _ := functionByName(p, "render")
 	relay, _ := functionByName(p, "relay")
 	fn, _ := functionByName(p, "shl")
@@ -100,7 +103,7 @@ func TestGenericStringLoopProvider(t *testing.T) {
 func TestGenericStringLoopProviderMismatch(t *testing.T) {
 	const provider = `shl = fn(xs: []Byte, x: Byte) []Int { array(Int, 1) }
 `
-	_, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoop+provider)
+	_, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoopBody+provider)
 	if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_CONTRACT_BODY_UNSUPPORTED" || d.Diagnostics[0].Message != "loop step must match initializer arity and types" {
 		t.Fatal(d.Formatted)
 	}

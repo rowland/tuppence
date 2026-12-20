@@ -9,6 +9,7 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
+const guardedShiftLoop = arrayShl + guardedMixedLoop
 const guardedMixedLoop = `count = fn(n: Int) Int {
     text = "AB"
     i, _ = for j, out = (0, array(Byte, 1)); j < n {
@@ -21,7 +22,7 @@ const guardedMixedLoop = `count = fn(n: Int) Int {
 `
 
 func TestMixedLoopReservationBinding(t *testing.T) {
-	for result, body := range []string{guardedMixedLoop, forwardCopy} {
+	for result, body := range []string{guardedShiftLoop, forwardCopy} {
 		for _, tc := range []struct {
 			prefix, name string
 			slot, source int
@@ -99,7 +100,8 @@ func TestStringLoopReservationRollback(t *testing.T) {
 
 func TestMixedLoopGuarded(t *testing.T) {
 	for _, src := range []string{guardedMixedLoop, "Octet = Byte\n" + strings.NewReplacer("Byte", "Octet", "out", "buf", "b = text", "item = text", "<< b", "<< item").Replace(guardedMixedLoop)} {
-		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+arrayShl+src)
+		provider, found := functionByName(p, "shl")
 		f, _ := functionByName(p, "count")
 		l, ok := p.LoopBody(f.ID, f.Result)
 		if !ok || len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 3 || l.Result != 0 {
@@ -107,7 +109,7 @@ func TestMixedLoopGuarded(t *testing.T) {
 		}
 		x, s := l.Locals[1].Value.Operations[0], l.Step[1].Operations[0]
 		if x.Index == nil || x.Index.Fallback.Result != f.Result || x.Uses[1].Parameter != 5 ||
-			s.Shift == nil || s.Shift.Callee != 0 || s.Shift.Element != x.Result || s.Shift.Operator != "shl" ||
+			s.Shift == nil || !found || s.Shift.Callee != provider.ID || s.Shift.Element != x.Result || s.Shift.Operator != "shl" ||
 			s.Result != l.Initial[1].Operations[0].Result || len(s.Uses) != 2 || s.Uses[0].Parameter != 4 ||
 			s.Uses[1].Parameter != 6 || l.Step[0].Operations[0].Uses[0].Parameter != 3 {
 			t.Fatal(p.Dump())
@@ -152,7 +154,7 @@ func TestMixedLoopArrayShiftOverload(t *testing.T) {
 
 func TestMixedLoopShiftProvenance(t *testing.T) {
 	src := strings.NewReplacer("i, _", "i, _, _", "j, out =", "j, out, alt =",
-		"array(Byte, 1)", "array(Byte, 1), array(Byte, 2)", "out << b", "alt << b, out").Replace(guardedMixedLoop)
+		"array(Byte, 1)", "array(Byte, 1), array(Byte, 2)", "out << b", "alt << b, out").Replace(guardedShiftLoop)
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
 	f, _ := functionByName(p, "count")
 	if f.loop == nil || !p.Valid() || len(d.Diagnostics) != 0 {
@@ -173,13 +175,13 @@ func TestMixedLoopReject(t *testing.T) {
 		{"array(Byte", "array(Other"}, {"out << b", "out << pos"}, {"out << b", "out"},
 		{"pos", "shl"}, {"out", "shl"}, {"pos", "index"}, {"b = text", "out = text"},
 		{"j + 1", "j + int(b)"}, {"j + 1", "j + missing"}, {"i, _", "_, i"},
-		{"count =", "shl = 1\ncount ="},
-		{"count =", "shl = fn(a: []Byte, x: Byte) Int { 1 }\ncount ="},
-		{"count =", "shl = fn(a: []Byte, x: Byte) []Other { array(Other, 1) }\ncount ="},
-		{"count =", "shl = fx(a: []Byte, x: Byte) []Byte { a }\ncount ="},
+		{arrayShl, "shl = 1\n"},
+		{arrayShl, "shl = fn(a: []Byte, x: Byte) Int { 1 }\n"},
+		{arrayShl, "shl = fn(a: []Byte, x: Byte) []Other { array(Other, 1) }\n"},
+		{arrayShl, "shl = fx(a: []Byte, x: Byte) []Byte { a }\n"},
 	} {
 		t.Run(tc.to, func(t *testing.T) {
-			src := loopIndexTypes + "Other = type(internal.U8)\n" + strings.ReplaceAll(guardedMixedLoop, tc.from, tc.to)
+			src := loopIndexTypes + "Other = type(internal.U8)\n" + strings.ReplaceAll(guardedShiftLoop, tc.from, tc.to)
 			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
 			f, ok := functionByName(p, "count")
 			if !ok || !p.Valid() || f.loop != nil || f.StraightLine != nil || len(p.Calls) != 0 {
@@ -204,7 +206,7 @@ func TestMixedLoopCorrupt(t *testing.T) {
 		"variant":     func(a *CheckedReservation, s *BodyOperation) { s.Reserve = a },
 	} {
 		t.Run(name, func(t *testing.T) {
-			p, _ := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+"Twin = Byte\n"+guardedMixedLoop)
+			p, _ := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+"Twin = Byte\n"+guardedShiftLoop)
 			f, _ := functionByName(p, "count")
 			if f.loop == nil {
 				t.Fatal("no loop")
@@ -218,7 +220,7 @@ func TestMixedLoopCorrupt(t *testing.T) {
 }
 
 func TestMixedLoopStale(t *testing.T) {
-	for _, body := range []string{mixedLoop, guardedMixedLoop} {
+	for _, body := range []string{mixedLoop, guardedMixedLoop + arrayShl} {
 		src := loopIndexTypes + body
 		for _, token := range []string{"Byte, ", "2)", "1)", "out, j -", "out <<", "<<", "b)"} {
 			i := strings.Index(body, token)

@@ -7,7 +7,7 @@ import (
 
 func TestStringLoopOverloadReplay(t *testing.T) {
 	for _, prefix := range []bool{false, true} {
-		src := strings.Replace(parameterCopy(), "out << next", "out << source", 1)
+		src := strings.Replace(parameterCopyBody(), "out << next", "out << source", 1)
 		if prefix {
 			src = strings.NewReplacer("ordered, _ =", "cap = n + 1\n    ordered, _ =", "array(Byte, n)", "array(Byte, cap)").Replace(src)
 		}

@@ -12,6 +12,8 @@ import (
 func TestArrayShiftCheckedOperands(t *testing.T) {
 	const pre = `Int = type(internal.I64)
 Byte = type(internal.U8)
+shl = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }
+shr = fn(xs: []Byte, x: Byte) []Byte { internal.prepend(xs, x) }
 take = fn(items: []Byte) Byte { 0 }
 sample = fn(b: Byte, c: Byte) Byte {
  spare = array(Byte, 2)
@@ -26,7 +28,7 @@ sample = fn(b: Byte, c: Byte) Byte {
 		t.Run(tc.name, func(t *testing.T) {
 			src := pre + tc.body + "\n}\n"
 			p, report := buildSelectiveFunctions(t, "lib", "", src)
-			if len(report.Diagnostics) > 0 {
+			if !p.Valid() || len(report.Diagnostics) > 0 {
 				t.Fatal(report.Formatted)
 			}
 			var s *ArrayShift
@@ -44,7 +46,8 @@ sample = fn(b: Byte, c: Byte) Byte {
 					}
 				}
 			}
-			if s == nil || s.Operator != tc.op || s.Parameter != "b" || s.Slot != 0 {
+			provider, ok := functionByName(p, tc.op)
+			if !ok || s == nil || s.Callee != provider.ID || s.Result != provider.Result || s.Operator != tc.op || s.Parameter != "b" || s.Slot != 0 {
 				t.Fatalf("wrong shift: %+v", s)
 			}
 			if tc.name != "inline" && s.Source.Local != uint32(strings.Index(src, "array(Byte, 1)")) {
@@ -64,6 +67,8 @@ sample = fn(b: Byte, c: Byte) Byte {
 			}
 			s.Left.End++
 			check("left end")
+			s.Callee = 0
+			check("missing callee")
 			s.Operator = tc.other
 			check("operator")
 			s.Parameter, s.Slot = "c", 1

@@ -601,9 +601,9 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 // Only independent proofs survive the indexed probe. Replay them at the
 // original expressions, not after sibling or deferred call diagnostics.
 type loopReplay struct {
-	recording   bool
-	checkedExit map[*ast.ForExpression]bool
-	badShifts   map[ast.Expression]bool
+	recording     bool
+	checkedExit   map[*ast.ForExpression]bool
+	shiftMismatch map[ast.Expression]bool // false: head already diagnosed
 }
 
 type loopSyntax struct {
@@ -757,7 +757,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	l.Prefix, ok = prefixReads.loopBindings(prefix, before, declared, l, true, allowIndex)
 	indexCandidate = allowIndex && (hasText || l.indexSource() >= 0)
 	if indexCandidate {
-		replay = &loopReplay{recording: true, badShifts: make(map[ast.Expression]bool), checkedExit: make(map[*ast.ForExpression]bool)}
+		replay = &loopReplay{recording: true, shiftMismatch: make(map[ast.Expression]bool), checkedExit: make(map[*ast.ForExpression]bool)}
 	}
 	reads.integerBinder = ""
 	complete := ok
@@ -1404,8 +1404,10 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 			want = step.slotType(i, 0)
 			if n, ok := loopArraySyntax(v); ok && replay != nil {
 				at := parsedFunctionOriginNode(v, r.p.SourceFiles)
-				if replay.badShifts[v] {
-					r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(at))
+				if bad, checked := replay.shiftMismatch[v]; checked {
+					if bad {
+						r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(at))
+					}
 					continue
 				}
 				_, binary := v.(*ast.MulDivExpression)

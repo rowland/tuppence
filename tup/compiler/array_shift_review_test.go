@@ -5,8 +5,7 @@ import (
 	"testing"
 )
 
-const shiftReviewPrefix = `Byte = type(internal.U8)
-Other = type(internal.U8)
+const shiftReviewPrefix = byteShiftProvider + `Other = type(internal.U8)
 ident = fn(x: Byte) Byte { x }
 take = fn(xs: []Byte) Int { 1 }
 get = fn(b: Byte, wrong: Other, open: any) Int {
@@ -102,8 +101,9 @@ func TestArrayShiftGrouping(t *testing.T) {
 						}
 					}
 					s := init.Shift
+					requireByteShift(t, p, s)
 					text := scalarTypes + src
-					if s == nil || text[a.ShiftSite.Start:a.ShiftSite.End] != expr || text[s.Left.Start:s.Left.End] != left || text[s.Right.Start:s.Right.End] != "b" {
+					if text[a.ShiftSite.Start:a.ShiftSite.End] != expr || text[s.Left.Start:s.Left.End] != left || text[s.Right.Start:s.Right.End] != "b" {
 						t.Fatal(a, s)
 					}
 					old := *s

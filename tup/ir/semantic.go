@@ -752,7 +752,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if call.Receiver != "" {
 				id := p.receiverTypeID(call)
-				if !p.typedReceiver(scope, id) {
+				if !p.typedReceiver(scope, id) && !p.validArrayReturnReceiver(fn, call) {
 					return false
 				}
 				if call.stringReceiver() {

@@ -65,11 +65,51 @@ get = fn(b: Byte) Int { wrong(array(Byte, 1) << b) }`)
 	}
 }
 
+const byteShiftProvider = `Byte = type(internal.U8)
+shl = fn(xs: []Byte, b: Byte) []Byte { xs }
+`
+
+func requireByteShift(t *testing.T, p ir.IndexedProgram, s *ir.ArrayShift) {
+	t.Helper()
+	if s == nil || !s.Callee.Valid() {
+		t.Fatal("missing shift provider", s)
+	}
+	fn, ok := p.Functions.Find(s.Callee)
+	decl, _ := p.Declarations.Find(fn.Declaration)
+	if !ok || decl.Name != "shl" || s.Operator != decl.Name || len(fn.Parameters) != 2 || fn.Parameters[1].Type != s.Element || fn.Result != s.Result {
+		t.Fatalf("wrong shift provider: %+v", s)
+	}
+	// Separate []Byte annotations need not share a type ID.
+	for _, id := range []ir.TypeID{s.Input, fn.Parameters[0].Type, s.Result} {
+		a, found := p.Types.Find(id)
+		if !found || a.Kind != ir.TypeArray || a.FixedLength || a.Element != s.Element {
+			t.Fatal("wrong shift array", a, s)
+		}
+	}
+}
+
+func TestArrayShiftMissingProvider(t *testing.T) {
+	for _, op := range []string{"<<", ">>"} {
+		t.Run(op, func(t *testing.T) {
+			p, d := checkSource(t, `Byte = type(internal.U8)
+take = fn(xs: []Byte) Int { 1 }
+get = fn(b: Byte) Int { take(array(Byte, 1) `+op+` b) }`)
+			if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_SHIFT_MISMATCH" || len(p.Calls) != 0 {
+				t.Fatal(d.Formatted, p.Calls)
+			}
+		})
+	}
+}
+
 func TestArrayShiftRollback(t *testing.T) {
 	const pre = `Byte = type(internal.U8)
+shl[a] = fn(xs: []a, b: a) []a { xs }
 take = fn(xs: []Word) Word { 1 }
 get = fn(b: Byte) Word { `
-	base, _ := checkSource(t, pre+`1 }`)
+	base, report := checkSource(t, pre+`1 }`)
+	if !base.Valid() || len(report.Diagnostics) != 0 {
+		t.Fatal(report.Formatted)
+	}
 	p, d := checkSource(t, pre+`take(array(Byte, 1) << b) }`)
 	if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_TYPE_MISMATCH" || len(p.Calls) != 0 || len(p.Types) != len(base.Types) || len(p.Functions) != len(base.Functions) || len(p.Declarations) != len(base.Declarations) {
 		t.Fatal(d.Formatted, p.Dump())
@@ -77,8 +117,7 @@ get = fn(b: Byte) Word { `
 }
 
 func TestArrayShiftLinks(t *testing.T) {
-	const src = `Byte = type(internal.U8)
-take = fn(xs: []Byte) Int { 1 }
+	const src = byteShiftProvider + `take = fn(xs: []Byte) Int { 1 }
 get = fn(b: Byte, c: Byte) Int {
  acc = array(Byte, 1)
  first = acc << c
@@ -96,9 +135,15 @@ get = fn(b: Byte, c: Byte) Int {
 		t.Fatal(l, a)
 	}
 	s := l[1].Init.Shift
+	requireByteShift(t, p, s)
+	requireByteShift(t, p, l[2].Init.Shift)
+	if s.Callee != l[2].Init.Shift.Callee {
+		t.Fatal("inconsistent shift providers")
+	}
 	for name, forge := range map[string]func(){
 		"scope":            func() { s.Scope++ },
 		"owner":            func() { s.Owner++ },
+		"missing callee":   func() { s.Callee = 0 },
 		"callee":           func() { s.Callee = fn.ID },
 		"name":             func() { s.Parameter = "b" },
 		"slot":             func() { s.Slot = 0 },
@@ -128,8 +173,7 @@ get = fn(b: Byte, c: Byte) Int {
 func TestArrayShiftShadowedConsumer(t *testing.T) {
 	for _, body := range []string{`get = fn(b: Byte, take: Int) Int { take(array(Byte, 1) << b) }`, `get = fn(b: Byte) Int { take = 1
  take(array(Byte, 1) << b) }`} {
-		p, d := checkSource(t, `Byte = type(internal.U8)
-take = fn(xs: []Byte) Int { 1 }
+		p, d := checkSource(t, byteShiftProvider+`take = fn(xs: []Byte) Int { 1 }
 `+body)
 		if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(p.Calls) != 0 {
 			t.Fatal(d.Formatted, p.Calls)
@@ -143,6 +187,7 @@ Other = type(internal.U8)
 take = fn(xs: []Byte) Int { 1 }
 `
 	for _, tc := range []struct{ name, body string }{
+		{"control", `get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`},
 		{"nominal", `get = fn(b: Other) Int { take(array(Byte, 1) << b) }`},
 		{"local shadow", `get = fn(b: Byte) Int { shl = 2
  take(array(Byte, 1) << b) }`},
@@ -159,7 +204,26 @@ get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`},
  take(out) }`},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, d := checkSource(t, pre+tc.body)
+			target := fixture(t, map[string]string{
+				"app.tup":      scalarTypes + pre + tc.body,
+				"provider.tup": `shl[a]: fn(xs: []a, b: a) []a { xs }`,
+			})
+			target.PrologPaths = []string{target.ModuleRoots.ProgramRoot + "/provider"}
+			target.PrologExclusions = target.PrologPaths
+			g, err := Load(target)
+			if err != nil {
+				t.Fatal(err)
+			}
+			p, d, err := g.Check()
+			if err != nil {
+				t.Fatal(err)
+			}
+			if tc.name == "control" {
+				if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 1 || !p.Calls[0].Arguments[0].Array.Init.Shift.Callee.Valid() {
+					t.Fatal(d.Formatted, p.Calls)
+				}
+				return
+			}
 			if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_SHIFT_MISMATCH" || len(p.Calls) > 0 {
 				t.Fatal(d.Formatted, p.Calls)
 			}
@@ -187,7 +251,7 @@ func TestArrayShiftOperand(t *testing.T) {
 get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			p, d := checkSource(t, "Byte = type(internal.U8)\nString = type(xs: []Byte)\n"+tc.source)
+			p, d := checkSource(t, byteShiftProvider+"String = type(xs: []Byte)\n"+tc.source)
 			if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
 				t.Fatal(d.Formatted, p.Valid(), p.Calls)
 			}
@@ -201,12 +265,14 @@ get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`, false},
 				if len(fn.ArrayLocals) != 2 || a.Local != fn.ArrayLocals[1].Init.Origin.Primary.Start {
 					t.Fatal(a, fn.ArrayLocals)
 				}
+				requireByteShift(t, p, fn.ArrayLocals[1].Init.Shift)
 			} else {
 				if a.Init == nil || a.Init.Shift == nil {
 					t.Fatal(a)
 				}
 				s := a.Init.Shift
-				if s.Callee != 0 || s.Operator != "shl" || s.Parameter != "b" || s.Input != s.Result || s.Source.Init == nil || s.Source.Init.Generator == nil || len(s.Source.Init.Generator.Capacity) != 1 {
+				requireByteShift(t, p, s)
+				if s.Parameter != "b" || s.Source.Init == nil || s.Source.Init.Generator == nil || len(s.Source.Init.Generator.Capacity) != 1 {
 					t.Fatal(s)
 				}
 				s.Source.Init.Generator = nil
