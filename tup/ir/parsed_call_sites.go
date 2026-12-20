@@ -672,6 +672,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		if !ok {
 			if !site.bracketOverload {
+				if prior, yes := node.Function.(*ast.FunctionCall); yes && !genericBody && node.FunctionBlock == nil {
+					p.checkImmediateApplication(prior, node, scope, enclosing, origin)
+				}
 				return
 			}
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, headCode,

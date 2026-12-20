@@ -273,7 +273,7 @@ func (p *IndexedProgram) resolveCallDiagnostics(calls []CallExpr, computedReads 
 		}
 		if len(result.Functions) == 1 {
 			if p.selectedRelayMismatch(call, result.Functions[0]) {
-				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the array argument in the specialized body"))
+				p.Diagnostics = append(p.Diagnostics, relayMismatchDiagnostic(call.Origin))
 				continue
 			}
 			selected[call.ID] = result
@@ -300,6 +300,41 @@ func (p *IndexedProgram) resolveCallDiagnostics(calls []CallExpr, computedReads 
 		p.Diagnostics = append(p.Diagnostics, d)
 	}
 	return selected, pendingRange
+}
+
+func relayMismatchDiagnostic(at Origin) Diagnostic {
+	return parsedCallDiagnostic(at, "ARRAY_TYPE_MISMATCH", "no applicable overload accepts the array argument in the specialized body")
+}
+
+// Check an immediate second stage without publishing a flattened call or
+// changing the captured operands. General curry execution remains separate.
+func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall, scope ScopeID, owner FunctionID, origin Origin) {
+	if prior.Arguments == nil || !prior.Arguments.PartialApplication || node.Arguments == nil || node.Arguments.PartialApplication {
+		return
+	}
+	at := parsedFunctionOriginNode(prior, p.SourceFiles).Primary
+	for i := len(p.Calls) - 1; i >= 0; i-- {
+		captured := p.Calls[i]
+		if !captured.Curry || captured.Scope != scope || captured.Origin.Primary != at {
+			continue
+		}
+		args, _, ok := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, owner)
+		if !ok {
+			return
+		}
+		captured.Arguments = slices.Concat(captured.Arguments, args)
+		captured.Origin, captured.Curry = origin, false
+		if !captured.Valid() {
+			return
+		}
+		result := p.FindCallCandidatesWithResolution(captured)
+		if len(result.Functions) == 1 && p.selectedRelayMismatch(captured, result.Functions[0]) {
+			d := relayMismatchDiagnostic(origin)
+			d.resolutionSlot = len(p.Calls) + 1
+			p.Diagnostics = append(p.Diagnostics, d)
+		}
+		return
+	}
 }
 
 // A lack of candidates is not itself an error. Keep the dependency walk
