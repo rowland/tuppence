@@ -72,7 +72,7 @@ func TestArrayShiftReturnProvider(t *testing.T) {
 							if len(d.Diagnostics) != 0 {
 								t.Fatal(d.Formatted)
 							}
-							if written {
+							if left == "xs" {
 								target, _ := functionByName(p, form.name)
 								if f.ArrayReturn == nil || len(p.Calls) != 1 || f.ArrayReturn.Call != p.Calls[0].ID {
 									t.Fatal("lost call return", f.ArrayReturn)
@@ -102,6 +102,87 @@ func TestArrayShiftReturnProvider(t *testing.T) {
 					}
 				})
 			}
+		}
+	}
+}
+
+func TestArrayShiftReturnEvidence(t *testing.T) {
+	for _, form := range loopArrayForms {
+		expr := strings.Replace(form.expr, "out", "xs", 1)
+		t.Run(expr, func(t *testing.T) {
+			src := loopIndexTypes + form.name + " = fn(xs: []Byte, x: Byte) []Byte { xs }\n" +
+				"relay = fn(xs: []Byte, b: Byte, c: Byte, ys: []Byte) []Byte { " + expr + " }"
+			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			fn, _ := functionByName(p, "relay")
+			target, _ := functionByName(p, form.name)
+			if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 1 || fn.ArrayReturn == nil {
+				t.Fatal(d.Formatted, p.Dump())
+			}
+			call := p.Calls[0]
+			s := call.arrayShift
+			text := func(at Span) string { return src[at.Start:at.End] }
+			if s == nil || s.Owner != fn.ID || s.Callee != target.ID || s.Result != target.Result ||
+				s.written != strings.Contains(expr, "(") || s.receiver != strings.Contains(expr, ".") ||
+				text(fn.ArrayReturn.Site) != expr || text(s.Left) != "xs" || text(s.Right) != "b" || s.Slot != 1 {
+				t.Fatal(s)
+			}
+			for name, forge := range map[string]func(*ArrayShift){
+				"owner":         func(s *ArrayShift) { s.Owner = target.ID },
+				"callee":        func(s *ArrayShift) { s.Callee = fn.ID },
+				"operand":       func(s *ArrayShift) { s.Slot, s.Parameter = 2, "c" },
+				"site":          func(s *ArrayShift) { s.Left.Start++ },
+				"receiver":      func(s *ArrayShift) { s.receiver = !s.receiver },
+				"syntax":        func(s *ArrayShift) { s.written = !s.written },
+				"right sibling": func(s *ArrayShift) { s.Slot, s.Parameter, s.parameter = 2, "c", "c" },
+			} {
+				bad := *s
+				forge(&bad)
+				p.Calls[0].arrayShift = &bad
+				if p.Valid() {
+					t.Errorf("accepted forged %s", name)
+				}
+			}
+			p.Calls[0].arrayShift = nil
+			if p.Valid() {
+				t.Error("accepted erased evidence")
+			}
+			p.Calls[0].arrayShift = s
+			s.leftName, s.Input = "ys", fn.Parameters[3].Type
+			p.Calls[0].Arguments[0].Type = s.Input
+			if p.Valid() {
+				t.Error("accepted sibling array")
+			}
+		})
+	}
+}
+
+func TestArrayShiftReturnBlocked(t *testing.T) {
+	for _, form := range loopArrayForms {
+		if form.name == "push" {
+			continue
+		}
+		expr := strings.Replace(form.expr, "out", "xs", 1)
+		provider := strings.Replace(arrayShl, "shl", form.name, 1)
+		for _, tc := range []struct{ name, extra, prefix, code, site string }{
+			{"parameter", ", " + form.name + ": Int", "", "ARRAY_SHIFT_MISMATCH", expr},
+			{"local", "", form.name + " = b\n", "ARRAY_SHIFT_MISMATCH", expr},
+			{"failed", "", "b = absent\n", "BODY_UNDEFINED_IDENTIFIER", "absent"},
+		} {
+			t.Run(expr+"/"+tc.name, func(t *testing.T) {
+				params := "xs: []Byte, b: Byte"
+				if tc.name == "failed" {
+					params = "xs: []Byte"
+				}
+				src := loopIndexTypes + provider + "relay = fn(" + params + tc.extra + ") []Byte { " + tc.prefix + expr + " }"
+				p, d := buildSelectiveFunctions(t, "lib", "", src)
+				fn, ok := functionByName(p, "relay")
+				if !ok || !p.Valid() || len(p.Calls) != 0 || fn.ArrayReturn != nil || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code {
+					t.Fatal(d.Formatted, len(p.Calls), fn.ArrayReturn)
+				}
+				if at := d.Diagnostics[0].Origin.Primary; src[at.Start:at.End] != tc.site {
+					t.Fatal(at)
+				}
+			})
 		}
 	}
 }

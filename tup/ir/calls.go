@@ -152,6 +152,7 @@ type CallExpr struct {
 	CallReceiver   bool   // UFCS on the result linked by Arguments[0].FromCall.
 	receiverSpan   Span   // Written operand, retained even if the body is rejected.
 	receiverToken  *receiverToken
+	arrayShift     *ArrayShift // Terminal parameter update, before operator normalization.
 	Name           string
 	SelectorTypes  []TypeID // Optional call-site overload prefix; return type first.
 	SelectorRest   int      // One-based rest position in SelectorTypes (result is 1); zero if absent.

@@ -5,6 +5,7 @@ import (
 
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/parse"
+	"github.com/rowland/tuppence/tup/source"
 	"github.com/rowland/tuppence/tup/tok"
 )
 
@@ -30,25 +31,46 @@ func (p IndexedProgram) indexResult(fn Function) bool {
 	return fn.Effect == EffectPure && !fn.ResultPending && p.checkedScalar(fn.Result)
 }
 
-// The guard has no parser span, and the consumer can be nested in a loop
-// step. Replay only the candidate's block, retaining original file offsets
-// so equality checks both syntax and every source link, not just leaf text.
-func indexBlockMatches(decl *ast.FunctionDeclaration) bool {
-	b, src := decl.Body, decl.Source
-	start, end := b.StartOffset, b.StartOffset+b.Length
+// Retain original file offsets so replay checks source links as well as syntax.
+func replayTokens(src *source.Source, start, length int32) []tok.Token {
+	end := start + length
 	if src == nil || start < 0 || end <= start || int(end) > len(src.Contents) {
-		return false
+		return nil
 	}
 	tokens, err := tok.Tokenize(src.Contents[start:end], src.Filename)
 	if err != nil {
-		return false
+		return nil
 	}
 	for i := range tokens {
 		if tokens[i].Invalid {
-			return false
+			return nil
 		}
 		tokens[i].File = src
 		tokens[i].Offset += start
+	}
+	return tokens
+}
+
+func functionDeclarationMatches(top moduleTopLevelFunction) bool {
+	decl := top.declaration
+	tokens := replayTokens(decl.Source, decl.StartOffset, decl.Length)
+	if len(tokens) == 0 {
+		return false
+	}
+	item, rest, err := parse.TopLevelItem(tokens)
+	if err != nil || len(rest) != 1 || rest[0].Type != tok.TokEOF {
+		return false
+	}
+	replayed, ok := parseModuleTopLevelFunction(item)
+	return ok && reflect.DeepEqual(replayed, top)
+}
+
+// The guard has no parser span, and the consumer can be nested in a loop step.
+func indexBlockMatches(decl *ast.FunctionDeclaration) bool {
+	b := decl.Body
+	tokens := replayTokens(decl.Source, b.StartOffset, b.Length)
+	if len(tokens) == 0 {
+		return false
 	}
 	replayed, rest, err := parse.Block(tokens)
 	return err == nil && len(rest) == 1 && rest[0].Type == tok.TokEOF && reflect.DeepEqual(replayed, b)

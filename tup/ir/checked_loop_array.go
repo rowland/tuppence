@@ -192,19 +192,10 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	if !lok || !rok || left.Name == "" || right.Name == "" {
 		return CheckedRegion{}, false
 	}
-	s := &ArrayShift{Owner: r.fn.ID, Scope: r.scope, Operator: op, Left: left.Origin, Right: right.Origin,
-		Input: r.fn.Parameters[left.Parameter-1].Type, Element: r.fn.Parameters[right.Parameter-1].Type,
-		Slot: right.Parameter - 1, Parameter: right.Name}
-	if binary, ok := expr.(*ast.MulDivExpression); ok {
-		if !s.captureGrouping(binary, at.Primary) {
-			return CheckedRegion{}, false
-		}
-	} else {
-		s.written, s.receiver = true, n.receiver
-		s.operator, s.leftName, s.parameter = op, left.Name, right.Name
-		if !s.pinOperands(at.Primary) {
-			return CheckedRegion{}, false
-		}
+	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
+	s := builder.frameShift(expr, n, at.Primary, left, right)
+	if s == nil {
+		return CheckedRegion{}, false
 	}
 	// A failed or unsupported local can hide a frame parameter without
 	// installing a replacement slot. Its old type proves nothing.
@@ -215,7 +206,6 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	if !current(left, s.Input) || !current(right, s.Element) {
 		return CheckedRegion{}, false
 	}
-	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
 	// Array types have no home module, so even receiver calls fall back
 	// to lexical lookup. Only concrete array operands prove a mismatch.
 	if builder.shiftHeadBlocked(op, arrayNames{outer: r.env, module: r.moduleNames}) {

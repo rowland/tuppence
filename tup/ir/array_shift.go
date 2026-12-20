@@ -7,9 +7,9 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-// ArrayShift records a declared binary array update selected by an
-// operator or, in a loop, a direct or receiver call.
-// A selected declaration does not by itself establish append semantics.
+// ArrayShift records the operands and selection of an array-element call
+// (operator, direct or receiver). A matching signature alone establishes
+// neither insertion nor even that the provider changes its input.
 type ArrayShift struct {
 	Owner                  FunctionID
 	Scope                  ScopeID
@@ -253,58 +253,78 @@ func arrayShiftMismatch(at Origin) Diagnostic {
 	return parsedCallDiagnostic(at, "ARRAY_SHIFT_MISMATCH", "expected an applicable array shift with a typed parameter")
 }
 
+// Both loop slots and terminal parameters are reads of the current frame,
+// not newly evaluated array producers.
+func (b arrayBuilder) frameShift(expr ast.Expression, n shiftSyntax, at Span, left, right BodyUse) *ArrayShift {
+	s := &ArrayShift{Owner: b.owner.ID, Scope: b.scope, Operator: n.name, Left: left.Origin, Right: right.Origin,
+		Input: b.owner.Parameters[left.Parameter-1].Type, Element: b.owner.Parameters[right.Parameter-1].Type,
+		Slot: right.Parameter - 1, Parameter: right.Name}
+	if binary, ok := expr.(*ast.MulDivExpression); ok {
+		if !s.captureGrouping(binary, at) {
+			return nil
+		}
+	} else {
+		s.written, s.receiver = true, n.receiver
+		s.operator, s.leftName, s.parameter = n.name, left.Name, right.Name
+		if !s.pinOperands(at) {
+			return nil
+		}
+	}
+	return s
+}
+
 // An array result bypasses scalar operator lowering. Check the terminal
 // update in the current frame, without publishing a speculative generator.
 // Written calls still use ordinary recording (including UFCS provenance).
-func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings, names arrayNames) (receiver string, diagnostic *Diagnostic) {
+func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings, names arrayNames) (*ArrayShift, *Diagnostic) {
 	if b.owner.Generic || nilBodyNode(expr) {
-		return "", nil
+		return nil, nil
 	}
 	if result, ok := b.p.findType(b.owner.Result); !ok || result.Kind != TypeArray {
-		return "", nil
+		return nil, nil
 	}
 	n, ok := loopArraySyntax(expr)
 	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
-		return "", nil
+		return nil, nil
 	}
-	parameter := func(e ast.Expression) TypeID {
+	frame := CheckedBody{}
+	parameter := func(e ast.Expression) (TypeID, BodyUse) {
 		name := parsedBareName(e)
 		if _, local := locals[name]; local || names.masked[name] || name == "" {
-			return 0
+			return 0, BodyUse{}
 		}
-		i := namedParameterIndex(b.owner.Parameters, name)
-		if i < 0 || b.owner.Parameters[i].Rest {
-			return 0
+		use, ok := frame.reference(b.owner, name, parsedFunctionOriginNode(e, b.p.SourceFiles).Primary)
+		if !ok || b.owner.Parameters[use.Parameter-1].Rest {
+			return 0, BodyUse{}
 		}
-		return b.owner.Parameters[i].Type
+		return b.owner.Parameters[use.Parameter-1].Type, use
 	}
-	right := parameter(n.right)
+	right, r := parameter(n.right)
 	if !right.Valid() {
-		return "", nil
+		return nil, nil
 	}
-	left := parameter(n.left)
-	parameterReceiver := n.receiver && left.Valid()
+	left, l := parameter(n.left)
 	if _, inline := n.left.(*ast.ArrayFunctionCall); inline {
 		trial := b.p.arrayProbe()
 		b.p, b.add, b.cache = &trial, trial.callBodyAllocator(), arrayConstructors{}
 		var d *Diagnostic
 		left, _, d = b.generator(n.left, 0)
 		if d != nil {
-			return "", nil
+			return nil, nil
 		}
 	} else if local := b.shiftLocal(locals, n.left); local != nil {
 		left = local.Type
 	}
 	array, ok := b.p.findType(left)
 	if !ok || array.Kind != TypeArray {
-		return "", nil
+		return nil, nil
 	}
 	_, binary := expr.(*ast.MulDivExpression)
 	// Only the operator names warrant shift diagnostics. A differently
-	// named receiver can still resolve to an ordinary array provider.
+	// named call can still resolve to an ordinary array provider.
 	shift := n.name == "shl" || n.name == "shr"
-	if !shift && (!parameterReceiver || array.Element != right) {
-		return "", nil
+	if !shift && (l.Parameter == 0 || array.Element != right) {
+		return nil, nil
 	}
 	at := parsedFunctionOriginNode(expr, b.p.SourceFiles)
 	call := CallExpr{Name: n.name, Scope: b.scope, Origin: at, Arguments: []CallArgument{{Type: left}, {Type: right}}}
@@ -314,21 +334,24 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 	local, bound := locals[n.name]
 	if bound || b.shiftHeadBlocked(n.name, names) {
 		if !shift || local.failed || names.outer[n.name].diagnosed || !b.p.concreteShiftOperands(left, right) {
-			return "", nil
+			return nil, nil
 		}
 		d := arrayShiftMismatch(at)
-		return "", &d
+		return nil, &d
 	}
-	_, result, mismatch := b.p.resolveArrayShift(call, array)
+	callee, result, mismatch := b.p.resolveArrayShift(call, array)
 	// A written call can carry defaults or conversions a binary update cannot.
 	if shift && mismatch && (binary || len(b.p.FindCallCandidates(call)) == 0) {
 		d := arrayShiftMismatch(at)
-		return "", &d
+		return nil, &d
 	}
-	if parameterReceiver && b.p.sameArrayShape(result, b.owner.Result) {
-		return call.Receiver, nil
+	if l.Parameter != 0 && b.p.sameArrayShape(result, b.owner.Result) {
+		if s := b.frameShift(expr, n, at.Primary, l, r); s != nil {
+			s.Callee, s.Result = callee, result
+			return s, nil
+		}
 	}
-	return "", nil
+	return nil, nil
 }
 
 func (b arrayBuilder) shiftHeadBlocked(name string, names arrayNames) bool {

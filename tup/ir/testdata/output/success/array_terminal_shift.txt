@@ -1,0 +1,11 @@
+Byte = type(internal.U8)
+shl = fn(xs: []Byte, b: Byte) []Byte { xs }
+shr = fn(xs: []Byte, b: Byte) []Byte { xs }
+left = fn(xs: []Byte, b: Byte) []Byte { xs << b }
+# => return shl([]Byte, Byte) -> []Byte
+right = fn(xs: []Byte, b: Byte) []Byte { return xs >> b }
+# => return shr([]Byte, Byte) -> []Byte
+direct = fn(xs: []Byte, b: Byte) []Byte { shl(xs, b) }
+# => return shl([]Byte, Byte) -> []Byte
+receiver = fn(xs: []Byte, b: Byte) []Byte { xs.shl(b) }
+# => return shl([]Byte, Byte) -> []Byte

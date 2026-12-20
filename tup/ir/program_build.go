@@ -188,6 +188,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	pending, computedReads := program.collectParsedOverloadBracketCallSites(parsed, declaredNames)
 	selected, pendingRange := program.appendRecordedCallOverloadDiagnostics(computedReads)
 	program.publishCheckedBodies(pending, selected)
+	program.recordArrayForwards(parsed, selected)
 	program.index = nil
 	for _, call := range pendingRange {
 		if !program.entryReportsRange(parsed[program.PrimaryModule], call) {

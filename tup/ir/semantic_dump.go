@@ -390,6 +390,9 @@ func (p IndexedProgram) Dump() string {
 		} else if call.Receiver != "" {
 			fmt.Fprintf(&out, "  ufcs receiver=%s\n", call.Receiver)
 		}
+		if s := call.arrayShift; s != nil {
+			fmt.Fprintf(&out, "  array_return_call=%s owner=%d callee=%d result=%d written=%t receiver=%t left=%s@%v right=%s@%v slot=%d\n", s.Operator, s.Owner, s.Callee, s.Result, s.written, s.receiver, s.leftName, s.Left, s.Parameter, s.Right, s.Slot)
+		}
 		if c := call.Indirect; c != nil {
 			fmt.Fprintf(&out, "  parameter_call owner=%d slot=%d type=%d result=%d\n", c.Owner, c.Position, c.Type, c.Result)
 		}

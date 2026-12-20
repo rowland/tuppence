@@ -237,6 +237,8 @@ See also [nested construction](output/success/ctor_path_outer.txt).
 
 ## Array constructor arguments
 
+Compare [terminal operator, direct and receiver calls](output/success/array_terminal_shift.txt)
+with [a parameter hiding the operator](output/error/array_terminal_shadow.txt).
 Compare [a bound array shift](output/success/array_shift_bound.txt) with
 [a distinct element of the same storage width](output/error/array_shift_element.txt).
 The shift consumes its input once and supplies a separate result to the constructor.

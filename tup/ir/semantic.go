@@ -728,7 +728,7 @@ func (p IndexedProgram) Valid() bool {
 	// and type. Require that proof below, including for dependent stages.
 	pendingReceivers := make(map[ExprID]FunctionID)
 	for _, call := range p.Calls {
-		if len(call.LocalTemplates) > 0 || call.hasReceiver() {
+		if len(call.LocalTemplates) > 0 || call.hasReceiver() || call.arrayShift != nil {
 			fn, found := p.findFunction(p.templateFunction(call.Origin.Primary))
 			if !found || !fn.Origin.Primary.contains(call.Origin.Primary) {
 				return false
@@ -739,6 +739,9 @@ func (p IndexedProgram) Valid() bool {
 				scope = d.Scope
 			}
 			if scope != call.Scope {
+				return false
+			}
+			if call.arrayShift != nil && (fn.ArrayReturn == nil || fn.ArrayReturn.Call != call.ID || call.arrayShift.Owner != fn.ID) {
 				return false
 			}
 			if call.hasReceiver() && fn.Generic && fn.loop == nil {
@@ -752,7 +755,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if call.Receiver != "" {
 				id := p.receiverTypeID(call)
-				if !p.typedReceiver(scope, id) && !p.validArrayReturnReceiver(fn, call) {
+				if !p.typedReceiver(scope, id) && call.arrayShift == nil {
 					return false
 				}
 				if call.stringReceiver() {

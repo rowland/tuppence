@@ -1,0 +1,3 @@
+Byte = type(internal.U8)
+shl = fn(xs: []Byte, b: Byte) []Byte { xs }
+relay = fn(xs: []Byte, b: Byte, shl: Byte) []Byte { xs << b }

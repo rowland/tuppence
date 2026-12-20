@@ -431,14 +431,23 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	beforeTail := len(p.Diagnostics)
 	builder := arrayBuilder{p: p, owner: irFn, scope: callScope}
 
-	receiver, d := builder.checkReturnShift(tail, locals, arrayScope)
+	shift, d := builder.checkReturnShift(tail, locals, arrayScope)
 	if d != nil {
 		p.Diagnostics = append(p.Diagnostics, *d)
 		return pending
 	}
+	if op, ok := tail.(*ast.MulDivExpression); ok && shift != nil {
+		tail = operatorCall(shift.Operator, op.Left, op.Right, op.BaseNode)
+		if current == op {
+			current = tail
+		}
+		if direct == op {
+			direct = tail
+		}
+	}
 	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
-			site.arrayReceiver = receiver
+			site.arrayShift = shift
 		}
 		visit(site)
 	})
@@ -517,7 +526,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
-	arrayReceiver   string // Resolved terminal array parameter update.
+	arrayShift      *ArrayShift // Resolved terminal array parameter update.
 	arrayScope      arrayNames
 	indexPayload    TypeID    // only the direct consumer of a guarded index
 	frame           *Function // Region view, including carried slots and prior step locals.
@@ -661,7 +670,10 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		// Resolve named receivers in the active frame, not just the signature.
 		args := node.Arguments
-		receiver := site.arrayReceiver
+		var receiver string
+		if s := site.arrayShift; s != nil && s.receiver {
+			receiver = s.leftName
+		}
 		var producer ExprID
 		if qualifier != "" && !genericBody && !site.bracketOverload && node.FunctionBlock == nil && args != nil && !args.PartialApplication {
 			if id, found := p.receiverSource(scope, enclosing, site.frame, site.templates, qualifier); found {
@@ -806,7 +818,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		id := p.nextCallExprID()
 		call := CallExpr{
 			ID: id, Scope: scope, Qualifier: qualifier, Receiver: receiver, CallReceiver: chained, Name: name, Origin: origin,
-			Arguments: arguments, Curry: curry, LocalTemplates: uses,
+			Arguments: arguments, Curry: curry, LocalTemplates: uses, arrayShift: site.arrayShift,
 		}
 		if call.hasReceiver() {
 			object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)

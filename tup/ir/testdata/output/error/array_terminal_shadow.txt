@@ -1,0 +1,4 @@
+Byte = type(internal.U8)
+shl = fn(xs: []Byte, b: Byte) []Byte { xs }
+relay = fn(xs: []Byte, b: Byte, shl: Byte) []Byte { xs << b }
+# => main.tup:3:53: error[ARRAY_SHIFT_MISMATCH]: expected an applicable array shift with a typed parameter

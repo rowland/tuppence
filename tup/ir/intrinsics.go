@@ -198,32 +198,36 @@ func (p IndexedProgram) IntrinsicImplementation(owner FunctionID) (IntrinsicCall
 	return body, body.Owner.Valid()
 }
 
+func (p IndexedProgram) arrayInsertionSignature(fn Function) bool {
+	if fn.Effect != EffectPure || fn.ResultPending || len(fn.Parameters) != 2 {
+		return false
+	}
+	for _, param := range fn.Parameters {
+		if param.Rest || param.Default != 0 || param.Name == "" {
+			return false
+		}
+	}
+	// Signature arrays may have different IDs even for identical []T.
+	xs, ok := p.Types.Find(fn.Parameters[0].Type)
+	result, found := p.Types.Find(fn.Result)
+	if !ok || !found || xs.Kind != TypeArray || xs.FixedLength || result.Kind != TypeArray || result.FixedLength ||
+		xs.Element != fn.Parameters[1].Type || result.Element != xs.Element {
+		return false
+	}
+	if fn.Generic {
+		binder, ok := p.arrayBinder(xs, fn)
+		return ok && len(fn.GenericParameters) == 1 && fn.GenericParameters[0] == binder.Name
+	}
+	return p.concreteProjectionType(xs.Element, make(map[TypeID]bool))
+}
+
 func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 	fn, ok := p.Functions.Find(call.Owner)
 	if !ok || fn.BodyCall.Valid() || fn.BodyReference.Valid() || fn.BodyTuple != nil || !call.Origin.Valid() || !fn.Origin.Primary.contains(call.Origin.Primary) {
 		return false
 	}
 	if call.Signature.isArrayInsertion() {
-		if fn.Effect != EffectPure || fn.ResultPending || len(fn.Parameters) != 2 || call.Operands != [3]int{0, 1} {
-			return false
-		}
-		for _, param := range fn.Parameters {
-			if param.Rest || param.Default != 0 || param.Name == "" {
-				return false
-			}
-		}
-		// Signature arrays may have different IDs even for identical []T.
-		xs, ok := p.Types.Find(fn.Parameters[0].Type)
-		result, found := p.Types.Find(fn.Result)
-		if !ok || !found || xs.Kind != TypeArray || xs.FixedLength || result.Kind != TypeArray || result.FixedLength ||
-			xs.Element != fn.Parameters[1].Type || result.Element != xs.Element {
-			return false
-		}
-		if fn.Generic {
-			binder, ok := p.arrayBinder(xs, fn)
-			return ok && len(fn.GenericParameters) == 1 && fn.GenericParameters[0] == binder.Name
-		}
-		return p.concreteProjectionType(xs.Element, make(map[TypeID]bool))
+		return call.Operands == [3]int{0, 1} && p.arrayInsertionSignature(fn)
 	}
 	if call.Signature.IsPrintI64Line() {
 		result, found := p.Types.Find(fn.Result)
