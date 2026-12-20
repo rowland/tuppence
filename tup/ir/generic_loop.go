@@ -3,8 +3,6 @@ package ir
 import (
 	"reflect"
 	"slices"
-
-	"github.com/rowland/tuppence/tup/ast"
 )
 
 // loopInteger admits only one declaration-owned binder alongside fixed
@@ -32,18 +30,11 @@ func (p *IndexedProgram) checkIntegerLoop(body parsedCallBody) bool {
 	if !eligible {
 		return false
 	}
-	// The first prefix constructs the binder. Do not promote a
-	// concrete Int constructor or a shadowing value to an open requirement.
-	stmts := body.declaration.Body.Body.Statements
-	if len(stmts) != loopPrefixCount(integer, f.Result)+1 {
-		return false
-	}
-	_, rhs := immutableBinding(stmts[0])
-	call, ok := rhs.(*ast.FunctionCall)
 	body.integerBinder = f.GenericParameters[0]
-	if !ok || call == nil || call.ParameterTypes != nil || parsedConstructorBinder(call.Function) != body.integerBinder || namedParameterIndex(f.Parameters, body.integerBinder) >= 0 {
+	if namedParameterIndex(f.Parameters, body.integerBinder) >= 0 {
 		return false
 	}
+
 	trial := p.guardProbe()
 	trial.Functions[body.index] = loopFrame(f, integer)
 	if !trial.checkLoopBody(body) || len(trial.Diagnostics) != len(p.Diagnostics) || len(trial.Types) != len(p.Types) {
@@ -58,13 +49,6 @@ func (p *IndexedProgram) checkIntegerLoop(body parsedCallBody) bool {
 	return true
 }
 
-func loopPrefixCount(integer, result TypeID) int {
-	if result == integer {
-		return 1
-	} // binder constructor
-	return 2 // constructor and fixed index source
-}
-
 // Replay open terms from the same one-based reads as the concrete regions.
 // A slot initialized from a literal is fixed Int; a read of a binder stays
 // open even though its specialized representation is also Int.
@@ -73,8 +57,8 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 	d, ok := p.findDeclaration(f.Declaration)
 	integer := l.Integer
 	text := f.Result != integer
-	if !ok || len(f.FieldRequirements) != 0 || len(l.Prefix) != loopPrefixCount(integer, f.Result) || len(l.Prefix[0].Value.Operations) != 1 ||
-		len(l.Condition.Operations) != 1 || len(l.Initial) != len(l.Step) || len(l.names) != len(l.Initial) {
+	if !ok || len(f.FieldRequirements) != 0 || evidence != nil && len(evidence) != len(f.Requirements) ||
+		len(l.Initial) != len(l.Step) || len(l.names) != len(l.Initial) {
 		return false
 	}
 	var binder TypeID
@@ -111,20 +95,79 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		i := slices.IndexFunc(f.Requirements, func(req OperationRequirement) bool { return sameTupleOperation(req, needed) })
 		return i >= 0 && providers[i] == op.Plan.Function
 	}
-	ctor := l.Prefix[0].Value.Operations[0]
-	call, ok := p.findCall(ctor.Call)
-	if !ok || call.Name != "new" || call.Qualifier != "Int" || p.callConstructorType(call) != integer || len(call.SelectorTypes) != 0 ||
-		len(call.Arguments) != 1 || call.Arguments[0].IntegerLiteral == nil || !matches(integerConstructorRequirement(binder, call.Arguments[0], call.Origin), ctor) {
-		return false
-	}
-	visible[l.Prefix[0].Name] = len(slots)
-	slots = append(slots, binder)
-	if text {
-		if l.indexSource() != 1 || l.Construction == nil {
+
+	binary := func(op BodyOperation, result TypeID) bool {
+		call, ok := p.findCall(op.Call)
+		provider, found := p.findFunction(op.Plan.Function)
+		if !ok || !found || provider.Generic || call.Qualifier != "" || call.Shorthand || call.hasReceiver() || len(call.SelectorTypes) != 0 || len(call.Arguments) != 2 || len(op.Uses) != 2 {
 			return false
 		}
-		visible[l.Prefix[1].Name] = len(slots)
-		slots = append(slots, f.Result)
+		needed := OperationRequirement{Name: call.Name, Result: result, Effect: EffectPure}
+		for i, u := range op.Uses {
+			if u.Definition != 0 || call.Arguments[i].Name != "" || call.Arguments[i].Ordinal != nil {
+				return false
+			}
+			if u.Parameter == 0 {
+				if call.Arguments[i].IntegerLiteral == nil {
+					return false
+				}
+				needed.appendArgument(call.Arguments[i])
+			} else {
+				term := read(u)
+				if !term.Valid() {
+					return false
+				}
+				needed.appendArgument(CallArgument{Type: term})
+			}
+		}
+		if !slices.Contains(needed.Parameters, binder) {
+			return result == op.Result
+		}
+		return matches(needed, op)
+	}
+	comparison := func(r CheckedRegion) bool {
+		return len(r.Operations) == 1 && binary(r.Operations[0], r.Operations[0].Result)
+	}
+	// Replay both sides of each guard before publishing the next binding.
+	guards := l.Guards
+	constructed := false
+	for i := 0; i <= len(l.Prefix); i++ {
+		for len(guards) > 0 && guards[0].After == i {
+			g := guards[0]
+			if !text || !comparison(g.Condition) || g.Right != nil && !comparison(*g.Right) {
+				return false
+			}
+			guards = guards[1:]
+		}
+		if i == len(l.Prefix) {
+			break
+		}
+		local := l.Prefix[i]
+		if len(local.Value.Operations) != 1 {
+			return false
+		}
+		op := local.Value.Operations[0]
+		term := integer
+		if op.StringLiteral != nil {
+			if !text || op.Result != f.Result {
+				return false
+			}
+			term = f.Result
+		} else if call, found := p.findCall(op.Call); found && call.Name == "new" {
+			if visible[f.GenericParameters[0]] != 0 || call.Qualifier != "Int" || p.callConstructorType(call) != integer || len(call.SelectorTypes) != 0 ||
+				len(call.Arguments) != 1 || call.Arguments[0].IntegerLiteral == nil || !matches(integerConstructorRequirement(binder, call.Arguments[0], call.Origin), op) {
+				return false
+			}
+			constructed = true
+			term = binder
+		} else if !binary(op, integer) {
+			return false
+		}
+		visible[local.Name] = len(slots)
+		slots = append(slots, term)
+	}
+	if !constructed || len(guards) != 0 || text && (l.indexSource() < 0 || l.Construction == nil) {
+		return false
 	}
 	base := len(slots)
 	for _, init := range l.Initial {
@@ -155,37 +198,7 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 	for i, name := range l.names {
 		visible[name] = base + i
 	}
-	binary := func(op BodyOperation, result TypeID) bool {
-		call, ok := p.findCall(op.Call)
-		provider, found := p.findFunction(op.Plan.Function)
-		if !ok || !found || provider.Generic || call.Qualifier != "" || call.Shorthand || call.hasReceiver() || len(call.SelectorTypes) != 0 || len(call.Arguments) != 2 || len(op.Uses) != 2 {
-			return false
-		}
-		needed := OperationRequirement{Name: call.Name, Result: result, Effect: EffectPure}
-		for i, u := range op.Uses {
-			if u.Definition != 0 || call.Arguments[i].Name != "" || call.Arguments[i].Ordinal != nil {
-				return false
-			}
-			if u.Parameter == 0 {
-				if call.Arguments[i].IntegerLiteral == nil {
-					return false
-				}
-				needed.appendArgument(call.Arguments[i])
-			} else {
-				term := read(u)
-				if !term.Valid() {
-					return false
-				}
-				needed.appendArgument(CallArgument{Type: term})
-			}
-		}
-		if !slices.Contains(needed.Parameters, binder) {
-			return result == integer
-		}
-		return matches(needed, op)
-	}
-	cond := l.Condition.Operations[0]
-	if slots[base+l.Result] != l.slotType(l.Result, 0) || !binary(cond, cond.Result) {
+	if slots[base+l.Result] != l.slotType(l.Result, 0) || !comparison(l.Condition) {
 		return false
 	}
 	// Regions number definitions independently. Only their final terms

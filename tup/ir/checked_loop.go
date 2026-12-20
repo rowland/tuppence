@@ -249,7 +249,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	formalCount := len(fn.Parameters)
 	result := fn.Result
 	if fn.Generic {
-		if l.continues() || len(l.Guards) != 0 || !p.validLoopTerms(fn, evidence) {
+		if l.continues() || !p.validLoopTerms(fn, evidence) {
 			return false
 		}
 		fn = loopFrame(fn, integer)
@@ -1215,6 +1215,15 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			value, supported = CheckedRegion{Origin: op.Origin, Operations: []BodyOperation{op}}, true
 		} else if !literal {
 			value, supported, failed, result = r.checkLoopWrite(write)
+			// Only the open binder may supply a specialized constructor.
+			// After substitution a(0) and Int(0) select the same provider.
+			if prefix && r.integerBinder != "" && supported && len(value.Operations) == 1 {
+				if call, ok := r.p.findCall(value.Operations[0].Call); ok && call.Name == "new" {
+					n, _ := rhs.(*ast.FunctionCall)
+					_, shadowed := r.env[r.integerBinder]
+					supported = !shadowed && n != nil && n.ParameterTypes == nil && parsedConstructorBinder(n.Function) == r.integerBinder
+				}
+			}
 		}
 		declared[write.name] = localBinding{mutable: write.bind.Mut || write.old.mutable}
 		if failed {

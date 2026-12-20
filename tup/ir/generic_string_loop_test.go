@@ -92,6 +92,72 @@ func TestGenericStringLoop(t *testing.T) {
 	}
 }
 
+func TestGenericStringLoopPrefix(t *testing.T) {
+	src := strings.NewReplacer("zero = a(0)\n text = \"AB\"", `if base < 2 || base > 16 { return "invalid base" }
+ text = "AB"
+ capacity = base + 0
+ zero = a(0)
+ if x == zero { return "0" }`, "array(Byte, 1)", "array(Byte, capacity)").Replace(genericStringLoop)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+	f, _ := functionByName(p, "render")
+	relay, _ := functionByName(p, "relay")
+	integer := relay.Parameters[0].Type
+	l, ok := p.LoopBody(f.ID, integer)
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || !p.StringForward(relay.ID) || len(f.OpenCalls) != 3 || len(f.Requirements) != 3 {
+		t.Fatal(d.Formatted, ok, p.Valid(), len(f.OpenCalls), len(f.Requirements))
+	}
+	if len(l.Guards) != 2 || l.Guards[0].After != 0 || l.Guards[1].After != 3 ||
+		l.Guards[1].Condition.Operations[0].Uses[1].Parameter != 5 || l.Initial[1].Operations[0].Uses[0].Parameter != 4 {
+		t.Fatal("wrong guard or reservation slot")
+	}
+	op := relay.StraightLine.Operations[0]
+	for _, change := range []func(*CheckedLoop){
+		func(l *CheckedLoop) {
+			u := &l.Guards[1].Condition.Operations[0].Uses[1]
+			u.Name, u.Parameter = "capacity", 4
+		},
+		func(l *CheckedLoop) { u := &l.Guards[0].Right.Operations[0].Uses[0]; u.Name, u.Parameter = "x", 1 },
+		func(l *CheckedLoop) { u := &l.Prefix[1].Value.Operations[0].Uses[0]; u.Name, u.Parameter = "x", 1 },
+		func(l *CheckedLoop) { u := &l.Initial[1].Operations[0].Uses[0]; u.Name, u.Parameter = "zero", 5 },
+		func(l *CheckedLoop) {
+			l.Prefix[1].Name = "a"
+			l.Prefix[1].Definition.End = l.Prefix[1].Definition.Start + 1
+			l.Initial[1].Operations[0].Uses[0].Name = "a"
+		},
+	} {
+		saved := f.loop.cloneStages()
+		change(f.loop)
+		_, callee := p.IntegerCallee(op, integer)
+		if _, ok := p.LoopBody(f.ID, integer); ok || callee || p.Valid() || p.StringForward(relay.ID) {
+			t.Fatal("accepted fixed/binder swap or shadow")
+		}
+		*f.loop = *saved
+	}
+	source, _, _ := strings.Cut(src, "relay =")
+	for _, tc := range []struct {
+		binding string
+		late    bool
+	}{
+		{"zero = Int(0)", false},
+		{"a = base + 0\n zero = a(0)", false},
+		{"zero = a(0)\n extra = base + 1 + 1", true},
+	} {
+		bad := strings.Replace(source, "zero = a(0)", tc.binding, 1)
+		q, report := buildSelectiveFunctions(t, "lib", "answer: 1\n", bad)
+		g, found := functionByName(q, "render")
+		if !q.Valid() || g.loop != nil || len(q.Calls) != 0 {
+			t.Fatal(tc, found, q.Diagnostics, len(q.Calls))
+		}
+		if tc.late {
+			if !found || len(report.Diagnostics) != 0 || len(g.OpenCalls) != 3 {
+				t.Fatal("expected full open check before rollback", found, report.Formatted)
+			}
+		} else if found || len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "GENERIC_CONTRACT_BODY_UNSUPPORTED" {
+			t.Fatal("expected rejected constructor", tc, found, report.Formatted)
+		}
+	}
+}
+
 func TestGenericStringLoopRollback(t *testing.T) {
 	// An extra fixed subtraction passes ordinary loop checking but fails
 	// open-term replay after the complete concrete trial.
