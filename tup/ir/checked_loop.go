@@ -159,12 +159,12 @@ func bindLoopName(frame *Function, base int, name string, typ TypeID) bool {
 }
 
 func (p IndexedProgram) validLoopBody(fn Function) bool {
-	return p.validateLoop(fn, nil)
+	return p.validateLoop(fn, nil, nil)
 }
 
 // Selection and snapshot validation share the concrete regions. Selection
 // additionally checks the caller's evidence against the open terms.
-func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvidence) bool {
+func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvidence, pendingReceivers map[ExprID]FunctionID) bool {
 	// A corrupt call can resolve back to a loop already under validation.
 	// The stack travels with this value copy, so siblings are unaffected.
 	if slices.Contains(p.loopStack, fn.ID) {
@@ -208,7 +208,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		if l.Next == nil && l.nextOrigin != (Span{}) || l.Next != nil && (l.nextOrigin != l.Next.Origin || l.Construction == nil) {
 			return false
 		}
-		if !p.validLoopStage(&fn, l, scope, prev, hasText, allowIndex) {
+		if !p.validLoopStage(&fn, l, scope, prev, hasText, allowIndex, pendingReceivers) {
 			return false
 		}
 		if l.Next == nil {
@@ -232,7 +232,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	return false
 }
 
-func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope ScopeID, prev uint32, hasText, allowIndex bool) bool {
+func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope ScopeID, prev uint32, hasText, allowIndex bool, pendingReceivers map[ExprID]FunctionID) bool {
 	fn := *outer
 	integer := fn.Result
 	owner := fn.Origin.Primary
@@ -255,6 +255,15 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 	ordered := func(f Function, r CheckedRegion) bool {
 		if r.Switch != nil || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validRegion(f, scope, r) {
 			return false
+		}
+		// validRegion checked the receiver use and validBodyReference matched
+		// its argument against the exact visible slot in f.Parameters.
+		if len(pendingReceivers) != 0 {
+			for _, op := range r.Operations {
+				if pendingReceivers[op.Call] == f.ID {
+					delete(pendingReceivers, op.Call)
+				}
+			}
 		}
 		prev = r.Origin.End
 		if sourceSlot == 0 && !hasText {

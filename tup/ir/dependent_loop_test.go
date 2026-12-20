@@ -23,6 +23,76 @@ const dependentLoop = `flip = fn(n: Int) String {
 }
 `
 
+func TestStringLoopUFCSFrame(t *testing.T) {
+	for _, tc := range []struct{ name, src, receiver string }{
+		{"copy", strings.Replace(forwardCopy, "j + 0", "j.add(0)", 1), "j"},
+		{"flip", strings.Replace(dependentLoop, "remaining - 1", "remaining.sub(1)", 1), "remaining"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+tc.src)
+			f, _ := functionByName(p, tc.name)
+			integer := f.Parameters[0].Type
+			l, ok := p.LoopBody(f.ID, integer)
+			if !ok || !p.Valid() || len(d.Diagnostics) != 0 {
+				t.Fatal(d.Formatted, ok, p.Valid())
+			}
+			stage := f.loop
+			if tc.name == "flip" {
+				stage = stage.Next
+			}
+			op := &stage.Locals[0].Value.Operations[0]
+			for i := range p.Calls {
+				c := &p.Calls[i]
+				if c.ID != op.Call {
+					continue
+				}
+				if c.Receiver != tc.receiver || c.Arguments[0].Type != integer || integer == l.ReturnType {
+					t.Fatal(c)
+				}
+				orphan := *c
+				orphan.ID = p.scanNextCallExprID()
+				unowned := p
+				unowned.Calls = append(unowned.Calls, orphan)
+				if unowned.Valid() {
+					t.Fatal("accepted receiver with no owning operation")
+				}
+				reject := func() {
+					t.Helper()
+					if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+						t.Fatal("accepted forged receiver")
+					}
+				}
+				c.Arguments[0].Type = f.Result
+				reject()
+				c.Arguments[0].Type = integer
+				op.Uses[0].Parameter = 1 // same type, different binding
+				reject()
+				return
+			}
+			t.Fatal("missing UFCS call")
+		})
+	}
+}
+
+func TestNonLoopUFCSFrame(t *testing.T) {
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+`inc = fn(x: Int) Int { x.add(1) }`)
+	if !p.Valid() || len(d.Diagnostics) != 0 {
+		t.Fatal(d.Formatted)
+	}
+	for i := range p.Calls {
+		c := &p.Calls[i]
+		if c.Receiver == "x" {
+			c.Receiver = "j"
+			c.receiverToken.name = "j"
+			if p.Valid() {
+				t.Fatal("accepted non-parameter receiver")
+			}
+			return
+		}
+	}
+	t.Fatal("missing UFCS call")
+}
+
 func TestDependentLoop(t *testing.T) {
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+dependentLoop)
 	f, _ := functionByName(p, "flip")

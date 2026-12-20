@@ -715,34 +715,9 @@ func (p IndexedProgram) Valid() bool {
 		}
 	}
 	availableResults := map[ExprID]int{}
-	// Region parameters are not callable parameters. Only admit these
-	// receivers on their owning operations; validLoopBody checks the exact
-	// slot against the visible frame at each use, including shadowing.
-	loopCalls := make(map[ExprID]FunctionID)
-	for i := range p.Functions {
-		fn := &p.Functions[i]
-		if l := fn.loop; l != nil {
-			index := func(region CheckedRegion) {
-				for _, op := range region.Operations {
-					if op.Call.Valid() {
-						loopCalls[op.Call] = fn.ID
-					}
-				}
-			}
-			for _, local := range l.Prefix {
-				index(local.Value)
-			}
-			for _, r := range l.Initial {
-				index(r)
-			}
-			for _, local := range l.Locals {
-				index(local.Value)
-			}
-			for _, r := range l.Step {
-				index(r)
-			}
-		}
-	}
+	// Only the owning loop's checked region can prove a receiver's binding
+	// and type. Require that proof below, including for dependent stages.
+	pendingReceivers := make(map[ExprID]FunctionID)
 	for index, call := range p.Calls {
 		availableResults[call.ID] = index
 		if len(call.LocalTemplates) > 0 || call.hasReceiver() {
@@ -758,20 +733,24 @@ func (p IndexedProgram) Valid() bool {
 			if scope != call.Scope {
 				return false
 			}
-			loopCall := loopCalls[call.ID] == fn.ID
-			if call.hasReceiver() && fn.Generic && !loopCall {
+			if call.hasReceiver() && fn.Generic && fn.loop == nil {
 				return false
+			}
+			if fn.loop != nil && (call.Receiver != "" || fn.Generic && call.CallReceiver) {
+				pendingReceivers[call.ID] = fn.ID
 			}
 			if call.CallReceiver && !p.nestedReceiver(scope, call.Arguments[0].Type) {
 				return false
 			}
 			if call.Receiver != "" {
-				id, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver)
-				if loopCall {
-					id, ok = fn.Result, true
-				}
-				if !ok || id != call.Arguments[0].Type || !p.typedReceiver(scope, id) {
+				id := call.Arguments[0].Type
+				if !p.typedReceiver(scope, id) {
 					return false
+				}
+				if fn.loop == nil {
+					if formal, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver); !ok || formal != id {
+						return false
+					}
 				}
 			}
 			for _, u := range call.LocalTemplates {
@@ -935,7 +914,7 @@ func (p IndexedProgram) Valid() bool {
 		if fn.StraightLine != nil && !p.validCheckedBody(fn) {
 			return false
 		}
-		if fn.loop != nil && !p.validLoopBody(fn) {
+		if fn.loop != nil && !p.validateLoop(fn, nil, pendingReceivers) {
 			return false
 		}
 		if fn.selection != nil && !p.validSwitchBody(fn) {
@@ -944,6 +923,9 @@ func (p IndexedProgram) Valid() bool {
 		if fn.Conditional != nil && !p.validConditional(fn) {
 			return false
 		}
+	}
+	if len(pendingReceivers) != 0 {
+		return false
 	}
 	for _, diagnostic := range p.Diagnostics {
 		if !diagnostic.Valid() {
