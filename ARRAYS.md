@@ -30,6 +30,56 @@ positive case, rejection tests, snapshot validation and the module test gates.
   exhaustion policy (likely process panic), growth past limit and whether to
   keep public cap are open. Do not expose reuse or ARC counts through cap.
 
+## Operation inventory and declaration gaps
+
+The following are semantic shapes, not new source syntax or a claim of
+complete operator support. `a` is the element type. See SPECIFICATION.md
+(operators, indexing and dynamic array instantiation) and the D queue below.
+
+| Operation | Intended meaning | Current boundary |
+| --- | --- | --- |
+| `array(a, n)` | Reserve capacity, initially empty without a generator | The formatter uses `SSAReserveBytes`; capacity is not length. Construction is distinct from an ordinary call on an existing array. |
+| `len(xs)`, `cap(xs)` | Initialized length and capacity | Specified as built-ins. Public capacity policy remains open. Do not infer generic array coverage from String wrappers. |
+| `xs << item` / `shl(xs, item)` | `([]a, a) → []a`, append one element | `tup/ir/array_shift.go` tries overloads, then permits an exact-element dynamic-array fallback with no callee. `tup/compiler/executable_array.go` lowers the built-in byte loop case to `SSAAppendByte`. |
+| `xs >> item` / `shr(xs, item)` | Same shape, prepend one element | Checked in array shift paths; the byte append instruction does not implement prepend. |
+| `xs[i]`, `with`, slicing, concatenation, reverse | Array access, update and composition | See D. A working String operation does not establish an operation on arbitrary `[]a`. |
+
+`format_int` in `lib/core-numeric.tup` appends bytes in two loops, constructs
+`String` from each projected array, then uses `"-" + magnitude` for a negative
+number. Only the last step is concatenation. `lib/core-string.tup` declares
+`add(String, String)` with `internal.concat(a.0, b.0)`. The compiler checks
+the selected wrapper and operand order before emitting `SSAConcatBytes`.
+
+Reproduction at `5b08e07f`: in a loop copying `"AB"` into `array(Byte, 1)`,
+read the second byte after packing. `out << b` prints 66. Replacing that
+expression alone with `shl(out, b)` gives `PARSED_CALL_ARGS_UNSUPPORTED`;
+`out.shl(b)` gives `PARSED_CALL_LOCAL_UNSUPPORTED`. Adding a local pure
+`shl` that returns its input makes the operator type-check but fail with
+`CGEN_UNSUPPORTED`. Never silently append in place of that selected body.
+
+### Migration checks (proposal, no new syntax)
+
+- [ ] Classify supported parameter and result types from the resolved signature,
+  independently of the body. Remove the use of `indexedParameterType` and
+  `StringForward` as permission to pass a String. Test an unused parameter,
+  two forwarding layers and a real reader; reject unrelated byte wrappers.
+  Keep checking every reachable body and the ownership of each call separately.
+- [ ] Give the core array operations discoverable declarations. Prefer generic
+  Tuppence bodies over hidden fallbacks. Use a checked `internal` primitive
+  for storage work that cannot be expressed in the language. Model whole
+  arrays explicitly: the current `IntrinsicCall` projects field zero of
+  wrappers, not a raw array. Specify borrow, result ownership and failure.
+- [ ] Exercise `<<`, direct `shl` and UFCS on one fixture. With the same visible
+  providers, require the same selected declaration and bytes. In one scope
+  prefer an applicable concrete byte overload to a generic; preserve lexical
+  shadowing and UFCS home lookup. Check a different element type, a custom
+  no-op body, ambiguity and an unsupported selected implementation. Remove
+  the no-callee fallback only once the replacement covers its existing uses.
+- [ ] If a primitive needs a bodyless declaration, associate its implementation
+  with the resolved declaration, not the spelling. Keep intrinsic identity
+  separate from any future foreign symbol, calling convention, link or load
+  policy. No FFI syntax or project configuration is decided here.
+
 ## Lowering constraints
 
 Evaluate initializers in source order except for unobservable pure optimizations.
