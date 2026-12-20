@@ -30,7 +30,7 @@ var signatures = coreIntrinsics()
 const printI64LineName = "print_i64_line"
 
 // IsAppend identifies the whole-value operation. The owner supplies the
-// concrete array and element types, not scalar storage descriptors.
+// array and element types, not scalar storage descriptors.
 func (s IntrinsicSignature) IsAppend() bool {
 	return s == (IntrinsicSignature{Name: "append"})
 }
@@ -195,7 +195,7 @@ func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 		return false
 	}
 	if call.Signature.IsAppend() {
-		if fn.Effect != EffectPure || fn.Generic || fn.ResultPending || len(fn.Parameters) != 2 || call.Operands != [3]int{0, 1} {
+		if fn.Effect != EffectPure || fn.ResultPending || len(fn.Parameters) != 2 || call.Operands != [3]int{0, 1} {
 			return false
 		}
 		for _, param := range fn.Parameters {
@@ -206,8 +206,15 @@ func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 		// Signature arrays may have different IDs even for identical []T.
 		xs, ok := p.Types.Find(fn.Parameters[0].Type)
 		result, found := p.Types.Find(fn.Result)
-		return ok && found && xs.Kind == TypeArray && !xs.FixedLength && result.Kind == TypeArray && !result.FixedLength &&
-			xs.Element == fn.Parameters[1].Type && result.Element == xs.Element && p.concreteProjectionType(xs.Element, make(map[TypeID]bool))
+		if !ok || !found || xs.Kind != TypeArray || xs.FixedLength || result.Kind != TypeArray || result.FixedLength ||
+			xs.Element != fn.Parameters[1].Type || result.Element != xs.Element {
+			return false
+		}
+		if fn.Generic {
+			binder, ok := p.arrayBinder(xs, fn)
+			return ok && len(fn.GenericParameters) == 1 && fn.GenericParameters[0] == binder.Name
+		}
+		return p.concreteProjectionType(xs.Element, make(map[TypeID]bool))
 	}
 	if call.Signature.IsPrintI64Line() {
 		result, found := p.Types.Find(fn.Result)
