@@ -51,9 +51,9 @@ the literal, but the ordinary argument plan selects an I64 constructor for
 the fixed `Int` slot. With `digits(-123,Int(10))` or `digits(-123,10)` the
 binder remains open; a literal constructor alone cannot specialize the loop.
 
-This subset does not execute mutable or untyped step locals, explicit transfers
-or mixed array/integer state. In particular the two
-loops in `format_int` remain checked library code, not a native formatter.
+The scalar subset above excludes mutable or untyped step locals, explicit
+transfers and mixed array/integer state. The byte-array examples below
+extend that subset to the two loops in `format_int`.
 
 ### A fallible byte read with an early return
 
@@ -112,6 +112,16 @@ is `169, 195, 0, 65` (bytes, not characters). Empty input reads as `-1`;
 first- and second-loop failures yield `33` and `63` respectively. This
 concrete path does not establish generic digit extraction, conditional sign
 handling or execution of `format_int`.
+
+`TestPublicFormatIntNative` calls the embedded public `string(x, base)`
+overload from a helper with two `Int` inputs and an `Int` byte index.
+Its private `format_int` specialization uses `a(0)`, checks the
+base before zero, shares the saved comparison between the capacity choice
+and the final sign branch, and reverses only the digits. The test checks
+each byte and both out-of-range positions for signed extrema, negative,
+zero and positive inputs in bases 2, 10 and 16 and invalid bases -1, 0,
+1 and 17. This covers `Int` with an explicit base, not arbitrary widths
+or evaluation of omitted defaults.
 
 ### Intended forms and values
 

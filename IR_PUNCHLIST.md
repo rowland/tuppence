@@ -660,16 +660,18 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Allow a reservation size from an `Int` parameter or immutable prefix
       local. Verify readback after growth and failure with a capacity computed
       before the loop (`TestStringLoopComputedCapacityNative`).
-- [ ] Compute the capacity from `max_digits(x, base)` and a conditional
-      sign adjustment inside the generic formatter.
+- [x] Compute the capacity from `max_digits(x, base)` and a conditional
+      sign adjustment inside the generic formatter (`TestGenericStringLoopChoiceNative`,
+      `TestPublicFormatIntNative`).
 - [x] Read a `String` parameter in a guarded loop, including a nested call
       returning owned storage (`TestStringLoopParameterNative`).
 - [x] Reverse accumulated bytes in a second initialized loop in the same
       concrete function. Verify projected count, shared capacity, independent
       buffers and both fallbacks (`TestDependentStringLoopsSSA`,
       `TestDependentStringLoopsNative`, `TestDependentStringLoopsSecondFailure`).
-- [ ] Build the signed result and exercise the public `string` overload
-      through the real generic `format_int`.
+- [x] Build the signed result and exercise the public `string` overload
+      through the real generic `format_int` for `Int` and explicit bases
+      (`TestPublicFormatIntNative`).
 - [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a
       literal for a fixed `Int` formal (`TestGenericCountLiteralBase`,
       `TestGenericLoopLiteralBase`). A literal in the binder slot still
