@@ -16,6 +16,9 @@ type CheckedRegion struct {
 	Operations  []BodyOperation
 	Switch      *CheckedSwitch
 	constructor FunctionID
+	// Bare array steps may read another slot of the same type.
+	carryName string
+	carrySite Span
 }
 
 // collectResult lowers a terminal expression for a function or region. The
@@ -304,6 +307,10 @@ func (r CheckedRegion) clone() CheckedRegion {
 	for i := range r.Operations {
 		op := &r.Operations[i]
 		op.Uses = slices.Clone(op.Uses)
+		if op.Reserve != nil {
+			a := *op.Reserve
+			op.Reserve = &a
+		}
 		if op.StringLiteral != nil {
 			s := *op.StringLiteral
 			op.StringLiteral = &s

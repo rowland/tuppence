@@ -66,8 +66,8 @@ func cloneLoopLocals(locals []CheckedLoopLocal) []CheckedLoopLocal {
 func (l *CheckedLoop) frame(fn Function) (Function, bool) {
 	base := len(fn.Parameters)
 	fn.Parameters = slices.Clone(fn.Parameters)
-	for _, name := range l.names {
-		if !bindLoopName(&fn, base, name, fn.Result) {
+	for i, name := range l.names {
+		if !bindLoopName(&fn, base, name, l.slotType(i, fn.Result)) {
 			return Function{}, false
 		}
 	}
@@ -219,8 +219,16 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		return false
 	}
 	owner, prev = l.Origin, l.Origin.Start
-	for _, r := range l.Initial {
-		if !ordered(fn, r) {
+	if l.slotType(l.Result, 0) != fn.Result {
+		return false
+	}
+	for i, r := range l.Initial {
+		if l.slotType(i, 0) != fn.Result {
+			if fn.Generic || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validReservation(fn, scope, r) {
+				return false
+			}
+			prev = r.Origin.End
+		} else if !ordered(fn, r) {
 			return false
 		}
 	}
@@ -242,8 +250,13 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		return false
 	}
 	step = true
-	for _, r := range l.Step {
-		if !ordered(frame, r) {
+	for i, r := range l.Step {
+		if typ := l.slotType(i, 0); typ != fn.Result {
+			if !owner.contains(r.Origin) || r.Origin.Start <= prev || !validArrayCarry(frame, r, typ) {
+				return false
+			}
+			prev = r.Origin.End
+		} else if !ordered(frame, r) {
 			return false
 		}
 	}
@@ -439,15 +452,15 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 	// checking independent operands in the same disposable lexical frame.
 	executable := ok
 
+	l.Initial, ok = reads.loopSlots(initial, 0, body.declaration, nil)
+	executable = executable && ok
 	frame, ok := l.frame(outer)
 	if !ok {
 		return reject()
 	}
-	l.Initial, ok = reads.loopRegions(initial, 0)
-	executable = executable && ok
 	reads.fn = &frame
 	for i, name := range l.names {
-		reads.env[name] = localTemplate{owner: fn.ID, computed: integer, diagnosed: i >= len(l.Initial) || len(l.Initial[i].Operations) == 0}
+		reads.env[name] = localTemplate{owner: fn.ID, computed: frame.Parameters[len(outer.Parameters)+i].Type, diagnosed: !l.slotType(i, 0).Valid()}
 	}
 	l.Condition, l.Truth, ok = reads.loopCondition(h.Condition)
 	executable = executable && ok
@@ -466,7 +479,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 	}
 	next, ok := templateValues(&ast.Assignment{Right: step}, lhs)
 	if ok {
-		l.Step, ok = reads.loopRegions(next, 1)
+		l.Step, ok = reads.loopSlots(next, 1, nil, l)
 	} else if len(initial) > 1 {
 		// A single expression may return a tuple. Probe without demanding
 		// Int; only a successfully checked scalar proves a shape error.
@@ -697,8 +710,15 @@ func (r bodyReads) loopCondition(expr ast.Expression) (CheckedRegion, TruthPlan,
 // Width is the number of carried slots expected from each expression.
 // Zero checks the expression without imposing a step shape.
 func (r bodyReads) loopRegions(values []ast.Expression, width int) ([]CheckedRegion, bool) {
+	return r.loopSlots(values, width, nil, nil)
+}
+
+// Initializers see the outer frame. All steps see the same old slots;
+// only the projected slot must agree with the enclosing result.
+func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.FunctionDeclaration, step *CheckedLoop) ([]CheckedRegion, bool) {
 	regions := make([]CheckedRegion, len(values))
 	complete := true
+	var builder *arrayBuilder
 	for i, v := range values {
 		if _, nested := v.(*ast.SwitchExpression); nested {
 			return nil, false
@@ -706,11 +726,27 @@ func (r bodyReads) loopRegions(values []ast.Expression, width int) ([]CheckedReg
 		if nilBodyNode(v) {
 			return nil, false
 		}
+		if call, array := v.(*ast.ArrayFunctionCall); initial != nil && array {
+			if builder == nil {
+				if !indexBlockMatches(initial) {
+					return nil, false
+				}
+				builder = &arrayBuilder{p: r.p, scope: r.scope, owner: *r.fn, cache: arrayConstructors{}, add: r.p.callBodyAllocator()}
+			}
+			var ok bool
+			regions[i], ok = builder.loopReservation(call)
+			complete = complete && ok
+			continue
+		}
 		var mismatch func(TypeID) *Diagnostic
+		want := r.fn.Result
+		if step != nil {
+			want = step.slotType(i, want)
+		}
 		if width > 0 {
 			at := parsedFunctionOriginNode(v, r.p.SourceFiles)
 			mismatch = func(result TypeID) *Diagnostic {
-				if width == 1 && result == r.fn.Result {
+				if width == 1 && result == want {
 					return nil
 				}
 				if width > 1 {
@@ -721,6 +757,23 @@ func (r bodyReads) loopRegions(values []ast.Expression, width int) ([]CheckedReg
 				}
 				d := parsedCallDiagnostic(at, "BODY_LOOP_SHAPE", "loop step must match the initializer type")
 				return &d
+			}
+			if step != nil {
+				b := CheckedBody{}
+				u, bound := b.reference(*r.fn, parsedBareName(v), at.Primary)
+				if bound && u.Name != "" {
+					actual := r.fn.Parameters[u.Parameter-1].Type
+					if d := mismatch(actual); d != nil {
+						r.p.Diagnostics = append(r.p.Diagnostics, *d)
+						continue
+					}
+					if actual != r.fn.Result {
+						op := BodyOperation{Origin: at.Primary, Result: actual, Effect: EffectPure, Uses: []BodyUse{u}}
+						regions[i] = CheckedRegion{Origin: op.Origin, Operations: []BodyOperation{op},
+							carryName: u.Name, carrySite: at.Primary}
+						continue
+					}
+				}
 			}
 		}
 		if _, comparison := v.(*ast.RelationalComparison); comparison {
@@ -741,6 +794,12 @@ func (r bodyReads) loopRegions(values []ast.Expression, width int) ([]CheckedReg
 		if !ok {
 			complete = false
 			continue
+		}
+		if step != nil && len(region.Operations) > 0 {
+			if d := mismatch(region.Operations[len(region.Operations)-1].Result); d != nil {
+				r.p.Diagnostics = append(r.p.Diagnostics, *d)
+				continue
+			}
 		}
 		regions[i] = region
 	}

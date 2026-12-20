@@ -29,6 +29,7 @@ func (b *CheckedBody) allowsBareReturn(fn Function) bool {
 }
 
 type BodyOperation struct {
+	Reserve       *CheckedReservation
 	StringLiteral *StringLiteralTemplate
 	Index         *CheckedIndex
 
@@ -601,6 +602,10 @@ func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	}
 	if op.Name != "" {
 		fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
+	}
+	if a := op.Reserve; a != nil {
+		fmt.Fprintf(out, " reserve=%s@%v capacity=%q@%v constructor=%d result=%d effect=%d\n", a.Element, a.Site, a.Capacity.Text, a.Capacity.Origin.Primary, a.Capacity.Constructor, op.Result, op.Effect)
+		return
 	}
 	if s := op.StringLiteral; s != nil {
 		fmt.Fprintf(out, " string=%q bytes=%x result=%d effect=%d\n", s.Text, s.Value, op.Result, op.Effect)
