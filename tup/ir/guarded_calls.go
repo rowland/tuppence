@@ -313,36 +313,10 @@ func (g *guardedBodyChecker) resolveOpenCall(edge OpenCall) (FunctionID, TypeID)
 	}
 	if !edge.UFCS && (edge.Name == "shl" || edge.Name == "shr") && len(edge.Arguments) == 2 {
 		if a, ok := g.p.findType(edge.Arguments[0]); ok && a.Kind == TypeArray {
-			return g.resolveArrayShift(call, a)
+			return g.p.resolveArrayShift(call, a)
 		}
 	}
 	return g.resolveHelper(call)
-}
-
-func (g *guardedBodyChecker) resolveArrayShift(call CallExpr, array Type) (FunctionID, TypeID) {
-	// Ordinary lookup skips open arguments. That is not evidence that
-	// the built-in shift applies.
-	for _, arg := range call.Arguments {
-		if !g.p.concreteProjectionType(arg.Type, make(map[TypeID]bool)) {
-			return 0, 0
-		}
-	}
-	ids := g.p.FindCallCandidatesWithResolution(call).Functions
-	if len(ids) == 0 {
-		// Built-in shifts grow dynamic arrays by one exact element.
-		if !array.FixedLength && array.Element == call.Arguments[1].Type {
-			return 0, array.ID
-		}
-		return 0, 0
-	}
-	if len(ids) != 1 {
-		return 0, 0
-	}
-	fn, ok := g.p.findFunction(ids[0])
-	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !g.p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
-		return 0, 0
-	}
-	return fn.ID, fn.Result
 }
 
 func (g *guardedBodyChecker) resolveHelper(call CallExpr) (FunctionID, TypeID) {

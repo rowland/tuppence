@@ -1,0 +1,188 @@
+package compiler
+
+import (
+	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
+)
+
+func TestArrayShiftOverload(t *testing.T) {
+	const pre = `Byte = type(internal.U8)
+Other = type(internal.U8)
+shl = fn(xs: []Byte, b: Byte) []Other { array(Other, 0) }
+take = fn(xs: []Other) Int { 1 }
+`
+	p, d := checkSource(t, pre+`get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
+		t.Fatal(d.Formatted, p.Calls)
+	}
+	arg := p.Calls[0].Arguments[0]
+	s := arg.Array.Init.Shift
+	f, ok := p.Functions.Find(s.Callee)
+	decl, _ := p.Declarations.Find(f.Declaration)
+	if !ok || decl.Name != "shl" || f.Result != arg.Type || s.Input == arg.Type {
+		t.Fatal(s)
+	}
+	s.Callee = 0
+	if p.Valid() {
+		t.Fatal("forged built-in instead of overload")
+	}
+	p, d = checkSource(t, pre+`wrong = fn(xs: []Byte) Int { 1 }
+get = fn(b: Byte) Int { wrong(array(Byte, 1) << b) }`)
+	if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_TYPE_MISMATCH" || !p.Valid() || len(p.Calls) != 0 {
+		t.Fatal(d.Formatted, p.Calls)
+	}
+}
+
+func TestArrayShiftRollback(t *testing.T) {
+	const pre = `Byte = type(internal.U8)
+take = fn(xs: []Word) Word { 1 }
+get = fn(b: Byte) Word { `
+	base, _ := checkSource(t, pre+`1 }`)
+	p, d := checkSource(t, pre+`take(array(Byte, 1) << b) }`)
+	if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_TYPE_MISMATCH" || len(p.Calls) != 0 || len(p.Types) != len(base.Types) || len(p.Functions) != len(base.Functions) || len(p.Declarations) != len(base.Declarations) {
+		t.Fatal(d.Formatted, p.Dump())
+	}
+}
+
+func TestArrayShiftLinks(t *testing.T) {
+	const src = `Byte = type(internal.U8)
+take = fn(xs: []Byte) Int { 1 }
+get = fn(b: Byte, c: Byte) Int {
+ acc = array(Byte, 1)
+ first = acc << c
+ second = first << b
+ take(second)
+}`
+	p, d := checkSource(t, src)
+	if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
+		t.Fatal(d.Formatted, p.Calls)
+	}
+	a := p.Calls[0].Arguments[0].Array
+	fn, _ := p.Functions.Find(a.Owner)
+	l := fn.ArrayLocals
+	if len(l) != 3 || l[1].Init.Shift == nil || l[2].Init.Shift == nil || l[1].Init.Shift.Source.Local != l[0].Init.Origin.Primary.Start || l[2].Init.Shift.Source.Local != l[1].Init.Origin.Primary.Start || l[1].Init.Shift.Slot != 1 || a.Local != l[2].Init.Origin.Primary.Start {
+		t.Fatal(l, a)
+	}
+	s := l[1].Init.Shift
+	for name, forge := range map[string]func(){
+		"scope":            func() { s.Scope++ },
+		"owner":            func() { s.Owner++ },
+		"callee":           func() { s.Callee = fn.ID },
+		"name":             func() { s.Parameter = "b" },
+		"slot":             func() { s.Slot = 0 },
+		"element":          func() { s.Element = fn.Result },
+		"input":            func() { s.Input = fn.Result },
+		"result":           func() { s.Result = fn.Result },
+		"order":            func() { s.Source.Local = l[2].Init.Origin.Primary.Start },
+		"self":             func() { s.Source.Local = l[1].Init.Origin.Primary.Start },
+		"left":             func() { s.Left = s.Right },
+		"overlap":          func() { s.Right.Start = s.Left.Start },
+		"dual":             func() { s.Source.Init = &l[0].Init },
+		"alias input":      func() { a.Local = l[0].Init.Origin.Primary.Start },
+		"missing producer": func() { a.ShiftSite = ir.Span{} },
+		"earlier sibling":  func() { l[2].Init.Shift.Source.Local = l[0].Init.Origin.Primary.Start },
+	} {
+		t.Run(name, func(t *testing.T) {
+			old, oldUse, oldLast := *s, *a, *l[2].Init.Shift
+			defer func() { *s, *a, *l[2].Init.Shift = old, oldUse, oldLast }()
+			forge()
+			if p.Valid() {
+				t.Fatal("accepted forged shift")
+			}
+		})
+	}
+}
+
+func TestArrayShiftShadowedConsumer(t *testing.T) {
+	for _, body := range []string{`get = fn(b: Byte, take: Int) Int { take(array(Byte, 1) << b) }`, `get = fn(b: Byte) Int { take = 1
+ take(array(Byte, 1) << b) }`} {
+		p, d := checkSource(t, `Byte = type(internal.U8)
+take = fn(xs: []Byte) Int { 1 }
+`+body)
+		if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_LOCAL_UNSUPPORTED" || len(p.Calls) != 0 {
+			t.Fatal(d.Formatted, p.Calls)
+		}
+	}
+}
+
+func TestArrayShiftReject(t *testing.T) {
+	const pre = `Byte = type(internal.U8)
+Other = type(internal.U8)
+take = fn(xs: []Byte) Int { 1 }
+`
+	for _, tc := range []struct{ name, body string }{
+		{"nominal", `get = fn(b: Other) Int { take(array(Byte, 1) << b) }`},
+		{"local shadow", `get = fn(b: Byte) Int { shl = 2
+ take(array(Byte, 1) << b) }`},
+		{"module shadow", `shl = 5
+get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`},
+		{"outer shadow", `get = fn(b: Byte) Int {
+ shl = 5
+ nested = fn(c: Byte) Int { take(array(Byte, 1) << c) }
+ 0
+}`},
+		{"parameter shadow", `get = fn(b: Byte, shl: Int) Int { take(array(Byte, 1) << b) }`},
+		{"bound", `get = fn(b: Other) Int { acc = array(Byte, 1)
+ out = acc << b
+ take(out) }`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := checkSource(t, pre+tc.body)
+			if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_SHIFT_MISMATCH" || len(p.Calls) > 0 {
+				t.Fatal(d.Formatted, p.Calls)
+			}
+			for _, fn := range p.Functions {
+				if len(fn.ArrayLocals) > 1 || tc.name != "bound" && len(fn.ArrayLocals) > 0 {
+					t.Fatal(fn.ArrayLocals)
+				}
+			}
+		})
+	}
+}
+
+func TestArrayShiftOperand(t *testing.T) {
+	for _, tc := range []struct {
+		name, source string
+		bound        bool
+	}{
+		{"inline", `get = fn(b: Byte) String { String(array(Byte, 1) << b) }`, false},
+		{"bound", `get = fn(b: Byte) String {
+ acc = array(Byte, 1)
+ out = acc << b
+ String(out)
+}`, true},
+		{"ordinary", `take = fn(xs: []Byte) Int { 1 }
+get = fn(b: Byte) Int { take(array(Byte, 1) << b) }`, false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			p, d := checkSource(t, "Byte = type(internal.U8)\nString = type(xs: []Byte)\n"+tc.source)
+			if len(d.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 1 {
+				t.Fatal(d.Formatted, p.Valid(), p.Calls)
+			}
+			c := p.Calls[0]
+			a := c.Arguments[0].Array
+			if len(p.FindCallCandidates(c)) != 1 || a == nil {
+				t.Fatal(c)
+			}
+			fn, _ := p.Functions.Find(a.Owner)
+			if tc.bound {
+				if len(fn.ArrayLocals) != 2 || a.Local != fn.ArrayLocals[1].Init.Origin.Primary.Start {
+					t.Fatal(a, fn.ArrayLocals)
+				}
+			} else {
+				if a.Init == nil || a.Init.Shift == nil {
+					t.Fatal(a)
+				}
+				s := a.Init.Shift
+				if s.Callee != 0 || s.Operator != "shl" || s.Parameter != "b" || s.Input != s.Result || s.Source.Init == nil || s.Source.Init.Generator == nil || len(s.Source.Init.Generator.Capacity) != 1 {
+					t.Fatal(s)
+				}
+				s.Source.Init.Generator = nil
+				if p.Valid() {
+					t.Fatal("missing input generator")
+				}
+			}
+		})
+	}
+}

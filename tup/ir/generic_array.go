@@ -45,25 +45,57 @@ func (p IndexedProgram) visibleArrayGeneric(call CallExpr) bool {
 // A concrete local supplies a type, not an initializer to probe against []t.
 // Leave visibility, ranking, explicit substitutions and contract checking to
 // the ordinary resolver, just as for a typed function parameter.
-func (p *IndexedProgram) recordTypedArrayCall(call CallExpr, owner Function, sources []ast.Expression, computed []bool) bool {
-	if !p.visibleArrayGeneric(call) {
-		return false
+func (p *IndexedProgram) recordTypedArrayCall(call CallExpr, owner Function, sources []ast.Expression, computed []bool, site *parsedCallSite) bool {
+	if site != nil {
+		head := call.Name
+		if call.Qualifier != "" {
+			head = call.Qualifier
+		}
+		_, local := site.locals[head]
+		_, outer := site.shadows[head]
+		if local || outer || p.parameterShadowsHead(call.Scope, owner.ID, head) {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+head))
+			return true
+		}
 	}
+	trial := p.arrayProbe()
+	trial.Types = slices.Clip(trial.Types)
 	call.Arguments = slices.Clone(call.Arguments)
 	for i, source := range sources {
 		if source == nil {
 			continue
 		}
-		if !computed[i] {
+		arg := &call.Arguments[i]
+		if computed[i] {
+			key := parsedFunctionOriginNode(source, p.SourceFiles).Primary.Start
+			local := owner.arrayLocal(key)
+			if local == nil {
+				return false
+			}
+			var operand ArrayOperand
+			arg.Type, operand = local.operand(owner.ID)
+			arg.Array = &operand
+			continue
+		}
+		shift, ok := source.(*ast.MulDivExpression)
+		if !ok || site == nil {
 			return false
 		}
-		key := parsedFunctionOriginNode(source, p.SourceFiles).Primary.Start
-		local := owner.arrayLocal(key)
-		if local == nil {
-			return false
+		builder := arrayBuilder{p: &trial, owner: owner, scope: call.Scope, cache: arrayConstructors{}, add: trial.callBodyAllocator()}
+		id, init, d := builder.buildShift(shift, site.locals, site.arrayScope)
+		if d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			return true
 		}
-		call.Arguments[i].Type = local.Type
-		call.Arguments[i].Array = &ArrayOperand{Owner: owner.ID, Local: key}
+		arg.Type = id
+		arg.Array = &ArrayOperand{Owner: owner.ID, Init: init, ShiftSite: init.Origin.Primary}
+	}
+	if site != nil {
+		if _, ctor := trial.constructorTarget(call); !ctor && len(trial.FindCallCandidates(call)) != 1 {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "ARRAY_TYPE_MISMATCH", "expected a unique applicable array consumer"))
+			return true
+		}
+		return p.publishArrayCall(&trial, call, owner.ID, *site)
 	}
 	call.ID = p.nextCallExprID()
 	return p.recordCallExpr(call, nil, nil)

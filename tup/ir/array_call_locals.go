@@ -33,6 +33,25 @@ func (p *IndexedProgram) installLocal(w localWrite, body *ast.BlockBody, index i
 			}
 		}
 	}
+	if shift := p.arrayShift(fn.ID, locals, w.arrayScope, node); shift != nil {
+		trial := p.arrayProbe()
+		builder := arrayBuilder{owner: fn, p: &trial, scope: scope, cache: arrayConstructors{}, add: trial.callBodyAllocator()}
+		id, init, d := builder.buildShift(shift, locals, w.arrayScope)
+		if d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			fail()
+			return
+		}
+		if w.seen || bind.Mut {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, "ARRAY_REBIND_UNSUPPORTED", "array shifts require an immutable binding"))
+			fail()
+			return
+		}
+		trial.bindArray(fn.ID, ArrayLocal{Type: id, Init: *init})
+		p.publishProbe(trial)
+		locals[name] = localBinding{source: node, callDependent: true}
+		return
+	}
 	if !isCall && !construction {
 		next, code := locals.transition(w, rhs)
 		if code != "" {
@@ -99,7 +118,7 @@ func (p *IndexedProgram) returnArrayCallLocal(fn Function, locals localBindings,
 
 func (p IndexedProgram) validArrayProducer(owner Function, local ArrayLocal, scope ScopeID) bool {
 	a := local.Init
-	if local.TemplateUse != (Span{}) || a.Origin.Valid() || a.Length != 0 || a.Fill || a.Generator != nil || len(a.Elements) != 0 {
+	if local.TemplateUse != (Span{}) || a.Origin.Valid() || a.Length != 0 || a.Fill || a.Generator != nil || a.Shift != nil || len(a.Elements) != 0 {
 		return false
 	}
 	if inner, ok := p.functionBodyScope(owner.ID); ok {

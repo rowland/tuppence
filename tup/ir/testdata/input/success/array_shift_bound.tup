@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+Bag = type(items: []Byte)
+sample = fn(b: Byte) Bag {
+    acc = array(Byte, 1)
+    out = acc << b
+    Bag(out)
+}

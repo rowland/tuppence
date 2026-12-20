@@ -457,6 +457,9 @@ func (p IndexedProgram) Dump() string {
 			}
 			if a := argument.Array; a != nil && a.Local != 0 {
 				fmt.Fprintf(&out, ":array_ref owner=%d local@%d", a.Owner, a.Local)
+				if a.ShiftSite.Valid() {
+					fmt.Fprintf(&out, " shift_site=%v", a.ShiftSite)
+				}
 			} else if a != nil && a.Init != nil {
 				fmt.Fprintf(&out, ":array owner=%d length=%d fill=%t", a.Owner, a.Init.Length, a.Init.Fill)
 				dumpGenerator(&out, a.Init)
@@ -579,6 +582,19 @@ func dumpArraySteps(out *strings.Builder, steps []ArrayStep) {
 	out.WriteString("]")
 }
 func dumpGenerator(out *strings.Builder, a *ArrayInit) {
+	if s := a.Shift; s != nil {
+		fmt.Fprintf(out, " shift=%s owner=%d scope=%d callee=%d result=%d site=%v left=%v input=%d local@%d right=%v parameter=%s@%d element=%d", s.Operator, s.Owner, s.Scope, s.Callee, s.Result, a.Origin.Primary, s.Left, s.Input, s.Source.Local, s.Right, s.Parameter, s.Slot, s.Element)
+		fmt.Fprintf(out, " checked=local@%d %s%v %s", s.producer, s.operator, s.middle, s.parameter)
+		if s.prefix.Valid() || s.suffix.Valid() {
+			fmt.Fprintf(out, " grouping=%v,%v", s.prefix, s.suffix)
+		}
+		if s.Source.ShiftSite.Valid() {
+			fmt.Fprintf(out, " input_shift=%v", s.Source.ShiftSite)
+		}
+		if s.Source.Init != nil && s.Source.Init.Shift == nil {
+			dumpGenerator(out, s.Source.Init)
+		}
+	}
 	if g := a.Generator; g != nil {
 		out.WriteString(" capacity=")
 		dumpArraySteps(out, g.Capacity)

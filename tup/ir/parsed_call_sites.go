@@ -211,6 +211,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	direct, _, _ := statementFreeBodyExpression(declaration)
 	locals := localBindings{}
+	arrayScope := arrayNames{outer: outer.bindings, module: body.moduleNames}
 	var contexts arrayContexts
 	infer := func() arrayContexts {
 		if contexts.shapes == nil {
@@ -250,6 +251,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		site.prefix = prefix
 		site.shadows = outer.bindings
+		site.arrayScope = arrayScope
 		site.integerBinder = body.integerBinder
 		if site.expr == current && site.recorded == nil {
 			site.recorded = &recorded
@@ -317,6 +319,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			}
 		}
 		write := locals.planWrite(stmt, irFn)
+		write.arrayScope = arrayScope
 		current = stmt
 		if write.bind != nil {
 			current = write.bind.Right
@@ -392,6 +395,14 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 					}
 				}
 			}
+		} else if write.bind != nil {
+			// Single assignments overlapping parameters are not installed as
+			// locals. Subsequent shifts can no longer assume the original value.
+			_, name := singleAssignment(stmt)
+			if arrayScope.masked == nil {
+				arrayScope.masked = make(map[string]bool)
+			}
+			arrayScope.masked[name] = true
 		} else {
 			locals.maskBreakout(stmt)
 		}
@@ -493,6 +504,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	arrayScope      arrayNames
 	indexPayload    TypeID    // only the direct consumer of a guarded index
 	frame           *Function // Region view, including carried slots and prior step locals.
 	integerBinder   string

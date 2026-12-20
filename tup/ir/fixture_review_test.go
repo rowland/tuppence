@@ -283,6 +283,17 @@ func (r reviewFile) init(a *ArrayInit, id TypeID) string {
 	if a.Fill {
 		return fmt.Sprintf("; fill %d from one evaluation", a.Length)
 	}
+	if s := a.Shift; s != nil {
+		left := "inline array"
+		if s.Source.Local != 0 {
+			left = fmt.Sprintf("line %d", r.line(s.Source.Local)+1)
+		}
+		kind := "built-in"
+		if s.Callee.Valid() {
+			kind = "overloaded"
+		}
+		return fmt.Sprintf("; %s %s(%s, %s: %s)", kind, s.Operator, left, s.Parameter, r.typ(s.Element))
+	}
 	if g := a.Generator; g != nil {
 		if len(g.Body) == 0 {
 			return "; reserve only, length 0"

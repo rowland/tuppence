@@ -1,0 +1,6 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+Other = type(internal.U8)
+Bag = type(items: []Byte)
+sample = fn(b: Other) Bag { Bag(array(Byte, 1) << b) }
+# => main.tup:5:33: error[ARRAY_SHIFT_MISMATCH]: expected an applicable array shift with a typed parameter

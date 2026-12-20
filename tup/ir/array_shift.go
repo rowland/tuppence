@@ -1,0 +1,310 @@
+package ir
+
+import (
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/tok"
+)
+
+// ArrayShift is a new evaluation. The left operand is either an inline
+// generator or an earlier owner-local computation, never the result itself.
+type ArrayShift struct {
+	Owner                  FunctionID
+	Scope                  ScopeID
+	Operator               string
+	Callee                 FunctionID // zero denotes the built-in operation
+	Input, Element, Result TypeID
+	Left, Right            Span
+	Source                 ArrayOperand
+	Parameter              string
+	Slot                   int
+	// The three gaps pin both operand extents even when grouping is erased.
+	// A written alias resolves to its producer, not to a new evaluation.
+	prefix, middle, suffix Span
+	producer               uint32
+	operator, parameter    string
+}
+
+func (s *ArrayShift) validSpans(at Span) bool {
+	if !at.contains(s.Left) || !at.contains(s.Right) || s.Left.End <= s.Left.Start || s.Right.Start <= s.Left.End || s.Right.End <= s.Right.Start || int(s.Right.End-s.Right.Start) != len(s.Parameter) {
+		return false
+	}
+	var prefix, suffix Span
+	if at.Start != s.Left.Start {
+		prefix = Span{File: at.File, Start: at.Start, End: s.Left.Start}
+	}
+	if at.End != s.Right.End {
+		suffix = Span{File: at.File, Start: s.Right.End, End: at.End}
+	}
+	return s.prefix == prefix && s.suffix == suffix && s.middle == (Span{File: at.File, Start: s.Left.End, End: s.Right.Start}) &&
+		s.Source.Local == s.producer && s.Operator == s.operator && s.Parameter == s.parameter
+}
+
+// The binary node includes parentheses, while its operands do not. Check
+// the omitted tokens against the source before discarding the buffer.
+func (s *ArrayShift) captureGrouping(n *ast.MulDivExpression, at Span) bool {
+	if !at.contains(s.Left) || !at.contains(s.Right) || s.Left.Start >= s.Left.End || s.Left.End >= s.Right.Start || s.Right.Start >= s.Right.End || n.Source == nil || int(at.End) > len(n.Source.Contents) {
+		return false
+	}
+	// Tokenize once, so comments cannot hide a delimiter or the operator.
+	tokens, err := tok.Tokenize(n.Source.Contents[at.Start:at.End], n.Source.Filename)
+	if err != nil {
+		return false
+	}
+	tokens = slices.DeleteFunc(tokens, func(t tok.Token) bool {
+		return t.Type == tok.TokComment || t.Type == tok.TokEOL || t.Type == tok.TokEOF
+	})
+	span := func(t tok.Token) Span {
+		return Span{File: at.File, Start: at.Start + uint32(t.Offset), End: at.Start + uint32(t.Offset+t.Length)}
+	}
+	if len(tokens) < 3 || span(tokens[0]).Start != at.Start || span(tokens[len(tokens)-1]).End != at.End {
+		return false
+	}
+	// Match only the grouping outside the parser's operand extents.
+	parens := func(kind tok.TokenType) int {
+		count := 0
+		for len(tokens) > 0 && tokens[0].Type == kind {
+			tokens = tokens[1:]
+			count++
+		}
+		return count
+	}
+	opens := parens(tok.TokOpenParen)
+	if len(tokens) == 0 || span(tokens[0]).Start != s.Left.Start {
+		return false
+	}
+	if left, inline := n.Left.(*ast.ArrayFunctionCall); inline {
+		if left == nil || tokens[0].Type != tok.TokKwArray {
+			return false
+		}
+		for len(tokens) > 0 && span(tokens[0]).End < s.Left.End {
+			tokens = tokens[1:]
+		}
+		end := tok.TokCloseParen
+		if left.Initializer != nil {
+			end = tok.TokCloseBrace
+		}
+		if len(tokens) == 0 || tokens[0].Type != end {
+			return false
+		}
+	} else if tokens[0].Type != tok.TokID || tokens[0].Value() != parsedBareName(n.Left) {
+		return false
+	}
+	if len(tokens) == 0 || span(tokens[0]).End != s.Left.End {
+		return false
+	}
+	tokens = tokens[1:]
+	if parens(tok.TokCloseParen) != opens || len(tokens) < 2 {
+		return false
+	}
+	op := tokens[0]
+	tokens = tokens[1:]
+	opens = parens(tok.TokOpenParen)
+	if len(tokens) == 0 || span(tokens[0]) != s.Right || tokens[0].Type != tok.TokID {
+		return false
+	}
+	right := tokens[0]
+	tokens = tokens[1:]
+	if parens(tok.TokCloseParen) != opens || len(tokens) != 0 {
+		return false
+	}
+	switch op.Type {
+	case tok.TokOpSHL:
+		s.operator = "shl"
+	case tok.TokOpSHR:
+		s.operator = "shr"
+	default:
+		return false
+	}
+	s.parameter = right.Value()
+	s.producer = s.Source.Local
+	if at.Start != s.Left.Start {
+		s.prefix = Span{at.File, at.Start, s.Left.Start}
+	}
+	if at.End != s.Right.End {
+		s.suffix = Span{at.File, s.Right.End, at.End}
+	}
+	s.middle = Span{at.File, s.Left.End, s.Right.Start}
+	return s.validSpans(at)
+}
+
+func shiftName(op ast.MulDivOp) string {
+	switch op {
+	case ast.OpShiftLeft:
+		return "shl"
+	case ast.OpShiftRight:
+		return "shr"
+	}
+	return ""
+}
+
+func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (FunctionID, TypeID) {
+	// Ordinary lookup skips open arguments. That is not evidence that
+	// the built-in shift applies.
+	for _, arg := range call.Arguments {
+		if !p.concreteProjectionType(arg.Type, make(map[TypeID]bool)) {
+			return 0, 0
+		}
+	}
+	ids := p.FindCallCandidatesWithResolution(call).Functions
+	if len(ids) == 0 {
+		// Built-in shifts grow dynamic arrays by one exact element.
+		if !array.FixedLength && array.Element == call.Arguments[1].Type {
+			return 0, array.ID
+		}
+		return 0, 0
+	}
+	if len(ids) != 1 {
+		return 0, 0
+	}
+	fn, ok := p.findFunction(ids[0])
+	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
+		return 0, 0
+	}
+	return fn.ID, fn.Result
+}
+
+func (p IndexedProgram) arrayShift(owner FunctionID, l localBindings, names arrayNames, e ast.Expression) *ast.MulDivExpression {
+	n, ok := e.(*ast.MulDivExpression)
+	if !ok || n == nil || shiftName(n.Operator) == "" {
+		return nil
+	}
+	if _, inline := n.Left.(*ast.ArrayFunctionCall); !inline && l[parsedBareName(n.Left)].source == nil {
+		return nil
+	}
+	// Leave ordinary values (including aliases and masked formals) to the
+	// normal expression walk. Check applicability only after recognition:
+	// a wrong element type or shadowed operator is still a shift error.
+	name := parsedBareName(n.Right)
+	if _, masked := l[name]; name == "" || masked || names.masked[name] {
+		return nil
+	}
+	fn, ok := p.findFunction(owner)
+	slot := namedParameterIndex(fn.Parameters, name)
+	if !ok || slot < 0 || fn.Parameters[slot].Rest || !p.concreteProjectionType(fn.Parameters[slot].Type, make(map[TypeID]bool)) {
+		return nil
+	}
+	return n
+}
+
+// Unindexed values can block operator lookup but cannot supply candidates.
+// The current block is checked separately, at each RHS rather than at use.
+type arrayNames struct {
+	masked map[string]bool
+	outer  templateEnvironment
+	module map[string]int
+}
+
+func (b arrayBuilder) blockedOperator(name string, names arrayNames) bool {
+	_, outer := names.outer[name]
+	if !outer && names.module[name] == 0 {
+		return false
+	}
+	scope, ok := b.p.findScope(b.scope)
+	for steps := 0; ok && steps < len(b.p.Scopes); steps++ {
+		if scope.Initial && outer {
+			return true
+		}
+		if count, entry, alias := b.p.lexicalNameBindings(scope, name); count != 0 {
+			id := entry.Declaration
+			if alias.Declaration.Valid() {
+				id = alias.Declaration
+			}
+			decl, _ := b.p.findDeclaration(id)
+			return decl.Kind != DeclFunction
+		}
+		if scope.Initial {
+			break
+		}
+		scope, ok = b.p.findScope(scope.Parent)
+	}
+	return true
+}
+
+func (b arrayBuilder) buildShift(n *ast.MulDivExpression, locals localBindings, names arrayNames) (TypeID, *ArrayInit, *Diagnostic) {
+	p := b.p
+	at := parsedFunctionOriginNode(n, p.SourceFiles)
+	fail := func() (TypeID, *ArrayInit, *Diagnostic) {
+		d := parsedCallDiagnostic(at, "ARRAY_SHIFT_MISMATCH", "expected an applicable array shift with a typed parameter")
+		return 0, nil, &d
+	}
+	s := &ArrayShift{
+		Owner: b.owner.ID, Scope: b.scope, Operator: shiftName(n.Operator),
+		Parameter: parsedBareName(n.Right), Source: ArrayOperand{Owner: b.owner.ID},
+		Left:  parsedFunctionOriginNode(n.Left, p.SourceFiles).Primary,
+		Right: parsedFunctionOriginNode(n.Right, p.SourceFiles).Primary,
+	}
+	s.Slot = namedParameterIndex(b.owner.Parameters, s.Parameter)
+	_, shadow := locals[s.Operator]
+	_, masked := locals[s.Parameter]
+	if shadow || masked || s.Slot < 0 || b.blockedOperator(s.Operator, names) {
+		return fail()
+	}
+	s.Element = b.owner.Parameters[s.Slot].Type
+	if left, inline := n.Left.(*ast.ArrayFunctionCall); inline {
+		var d *Diagnostic
+		s.Input, s.Source.Init, d = b.generator(left, 0)
+		if d != nil {
+			return 0, nil, d
+		}
+	} else {
+		source := locals[parsedBareName(n.Left)].source
+		key := parsedFunctionOriginNode(source, p.SourceFiles).Primary.Start
+		owner, _ := p.findFunction(b.owner.ID)
+		local := owner.arrayLocal(key)
+		if local == nil {
+			return fail()
+		}
+		s.Input, s.Source = local.operand(owner.ID)
+	}
+	if !s.captureGrouping(n, at.Primary) {
+		return fail()
+	}
+	s.Callee, s.Result = p.shiftResult(b.owner, s, at)
+	if t, ok := p.findType(s.Result); !ok || t.Kind != TypeArray {
+		return fail()
+	}
+	return s.Result, &ArrayInit{Origin: at, Shift: s}, nil
+}
+
+func (p IndexedProgram) shiftResult(fn Function, s *ArrayShift, at Origin) (FunctionID, TypeID) {
+	if s.Operator != "shl" && s.Operator != "shr" || p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) || s.Slot < 0 || namedParameterIndex(fn.Parameters, s.Parameter) != s.Slot {
+		return 0, 0
+	}
+	if param := fn.Parameters[s.Slot]; param.Rest || param.Type != s.Element {
+		return 0, 0
+	}
+	input, ok := p.findType(s.Input)
+	if !ok || input.Kind != TypeArray {
+		return 0, 0
+	}
+	return p.resolveArrayShift(CallExpr{Name: s.Operator, Scope: s.Scope, Origin: at, Arguments: []CallArgument{{Type: s.Input}, {Type: s.Element}}}, input)
+}
+
+func (p IndexedProgram) validArrayShift(fn Function, a *ArrayInit, t Type, scope ScopeID) bool {
+	s := a.Shift
+	if body, ok := p.functionBodyScope(fn.ID); ok {
+		scope = body
+	}
+	at := a.Origin.Primary
+	if s.Owner != fn.ID || s.Source.Owner != fn.ID || s.Scope != scope || s.Result != t.ID || a.Generator != nil || a.Elements != nil || a.Length != 0 || a.Fill {
+		return false
+	}
+	if !s.validSpans(at) {
+		return false
+	}
+	if init := s.Source.Init; init != nil {
+		input, ok := p.findType(s.Input)
+		if !ok || input.FixedLength || init.Generator == nil || init.Shift != nil || init.Origin.Primary != s.Left {
+			return false
+		}
+	} else if local := fn.arrayLocal(s.Source.Local); local == nil || local.Type != s.Input {
+		return false
+	}
+	if !p.validArrayOperand(CallExpr{Scope: scope, Origin: a.Origin}, CallArgument{Type: s.Input, Array: &s.Source}) {
+		return false
+	}
+	callee, result := p.shiftResult(fn, s, a.Origin)
+	return callee == s.Callee && result == s.Result
+}

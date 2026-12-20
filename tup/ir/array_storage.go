@@ -136,6 +136,8 @@ func (p IndexedProgram) planArrayInit(owner FunctionID, id TypeID, a *ArrayInit,
 	// sequence wrapper is not a byte, nor is a union a scalar payload.
 	plain := elem.Kind == TypeNominal && elem.Representation.Valid() && elem.Representation != StorageBytes && elem.Representation != StoragePTR
 	switch {
+	case a.Shift != nil:
+		return ArrayStoragePlan{}, false // Not an empty initializer; execution is pending.
 	case a.Generator != nil:
 		plan.EvaluateCapacity = len(a.Generator.Capacity) > 0
 		plan.Build = ArrayGenerate

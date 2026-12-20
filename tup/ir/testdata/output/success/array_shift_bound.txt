@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+Byte = type(internal.U8)
+Bag = type(items: []Byte)
+# => Bag: items: []Byte
+sample = fn(b: Byte) Bag {
+    acc = array(Byte, 1)
+    # => line 5: construct []Byte; reserve only, length 0
+    out = acc << b
+    # => line 6: construct []Byte; built-in shl(line 5, b: Byte)
+    Bag(out)
+    # => Bag([]Byte from line 6) -> Bag
+}

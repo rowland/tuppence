@@ -13,6 +13,7 @@ type ArrayInit struct {
 	Origin    Origin
 	Length    uint64 // Literal/fixed count; dynamic blocks use Generator.Capacity.
 	Generator *ArrayGenerator
+	Shift     *ArrayShift
 	Fill      bool
 	Elements  []ArrayElement
 }
@@ -269,6 +270,9 @@ func (p IndexedProgram) validArraySource(fn Function, a *ArrayInit, t Type, scop
 	if t.Kind != TypeArray || !a.Origin.Valid() {
 		return false
 	}
+	if a.Shift != nil {
+		return p.validArrayShift(fn, a, t, scope)
+	}
 	if a.Generator != nil {
 		return p.validGenerator(fn, a, t, scope)
 	}
@@ -276,7 +280,7 @@ func (p IndexedProgram) validArraySource(fn Function, a *ArrayInit, t Type, scop
 }
 
 func (p IndexedProgram) validArrayInit(fn Function, a *ArrayInit, t Type, scope ScopeID, cache arrayConstructors) bool {
-	if a.Generator != nil || t.Kind != TypeArray || !a.Origin.Valid() {
+	if a.Generator != nil || a.Shift != nil || t.Kind != TypeArray || !a.Origin.Valid() {
 		return false
 	}
 	if t.FixedLength && a.Length != t.Length {

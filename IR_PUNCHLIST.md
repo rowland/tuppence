@@ -642,6 +642,11 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Execute a literal string indexed by an `Int` parameter, returning a
       signed integer literal on failure and widening the byte on success
       (`TestStringIndexFallbackNative`, `TestStringIndexByteOffsetsNative`).
+- [x] Check inline and immutable bound array shifts with a concrete parameter
+      element as unary call operands (`TestArrayShiftOperand`, `TestArrayShiftLinks`,
+      `TestArrayShiftOverload`). These are distinct checked producers, not storage plans.
+- [ ] Lower and execute the checked shift before constructing a string from
+      its result. Test `String(array(Byte, 1) << b)` and the bound equivalent.
 - [ ] Carry the successful byte into a loop step and append it to a byte
       array. Test failure before appending and preserve simultaneous updates.
 - [ ] Read the accumulated bytes in reverse order and build the final string.

@@ -9,9 +9,18 @@ import (
 // ArrayOperand keeps construction evidence at the use, not on a shared
 // template. A local literal's source span may precede the call.
 type ArrayOperand struct {
-	Owner FunctionID
-	Local uint32 // Nonzero refers to one owner-local computation instead of Init.
-	Init  *ArrayInit
+	Owner     FunctionID
+	Local     uint32 // Nonzero refers to one owner-local computation instead of Init.
+	Init      *ArrayInit
+	ShiftSite Span // Anchor the shift even when a same-type input is also visible.
+}
+
+func (l *ArrayLocal) operand(owner FunctionID) (TypeID, ArrayOperand) {
+	a := ArrayOperand{Owner: owner, Local: l.site().Start}
+	if l.Init.Shift != nil {
+		a.ShiftSite = l.site()
+	}
+	return l.Type, a
 }
 
 func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool {
@@ -33,9 +42,23 @@ func (p IndexedProgram) validArrayOperand(call CallExpr, arg CallArgument) bool 
 	}
 	if a.Local != 0 {
 		local := fn.arrayLocal(a.Local)
+		if local != nil && local.Init.Shift != nil {
+			if a.ShiftSite != local.site() || arg.Type != local.Type {
+				return false
+			}
+		} else if a.ShiftSite != (Span{}) {
+			return false
+		}
 		return local != nil && local.site().End <= call.Origin.Primary.Start && fn.visibleGuardOperand(local.site(), call.Origin.Primary) && p.sameArrayShape(local.Type, arg.Type) && a.Init == nil
 	}
 	if a.Init == nil || !fn.Origin.Primary.contains(a.Init.Origin.Primary) || !fn.visibleGuardOperand(a.Init.Origin.Primary, call.Origin.Primary) {
+		return false
+	}
+	if a.Init.Shift != nil {
+		if a.ShiftSite != a.Init.Origin.Primary || !call.Origin.Primary.contains(a.ShiftSite) {
+			return false
+		}
+	} else if a.ShiftSite != (Span{}) {
 		return false
 	}
 	t, ok := p.findType(arg.Type)
@@ -163,10 +186,6 @@ func (l localBindings) install(w localWrite, next localBinding) {
 	l[w.name] = next
 }
 
-func (l localBindings) hasArgument(args *ast.FunctionArguments) bool {
-	return l.visitArguments(args, func(string, ast.Expression) bool { return true })
-}
-
 // Visit array sources in argument order. The name is empty for inline values.
 func (l localBindings) visitArguments(args *ast.FunctionArguments, visit func(string, ast.Expression) bool) bool {
 	check := func(expr ast.Expression) bool {
@@ -229,13 +248,21 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		return false, false
 	}
 	// Do not recursively lower nested ordinary calls twice.
-	if !locals.hasArgument(arguments) {
+	argumentSource := func(e ast.Expression) ast.Expression {
+		if p.arrayShift(owner, locals, site.arrayScope, e) != nil {
+			return e
+		}
+		return locals.source(e)
+	}
+	hasArray := false
+	visitArgumentExpressions(arguments, func(e ast.Expression) { hasArray = hasArray || argumentSource(e) != nil })
+	if !hasArray {
 		return false, false
 	}
 	var literals []ast.Expression
 	var computed []bool
 	args, curry, ok := lowerArguments(arguments, func(e ast.Expression) (CallArgument, bool) {
-		lit := locals.source(e)
+		lit := argumentSource(e)
 		literals = append(literals, lit)
 		computed = append(computed, lit != nil && parsedBareName(e) != "" && (locals[parsedBareName(e)].root != nil || !templateArray(lit)))
 		if lit != nil {
@@ -255,7 +282,14 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		}
 	}
 	fn, _ := p.findFunction(owner)
-	if p.recordTypedArrayCall(call, fn, literals, computed) {
+	// Shift results are typed before consumer selection. Never retry them as
+	// templates, even if the consumer cannot accept the selected result.
+	for _, source := range literals {
+		if _, shift := source.(*ast.MulDivExpression); shift {
+			return p.recordTypedArrayCall(call, fn, literals, computed, &site), false
+		}
+	}
+	if p.visibleArrayGeneric(call) && p.recordTypedArrayCall(call, fn, literals, computed, nil) {
 		return true, false
 	}
 	var winner *IndexedProgram
@@ -420,19 +454,23 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		p.Diagnostics = append(p.Diagnostics, *failure)
 		return true, false
 	}
+	return p.publishArrayCall(winner, selected, owner, site), false
+}
+
+func (p *IndexedProgram) publishArrayCall(winner *IndexedProgram, selected CallExpr, owner FunctionID, site parsedCallSite) bool {
 	selected.ID = winner.nextCallExprID()
 	if _, ok := winner.constructorTarget(selected); ok {
 		before := len(winner.Diagnostics)
 		winner.recordConstructorCall(selected, owner, site.direct || site.result)
 		if len(winner.Diagnostics) > before {
 			p.Diagnostics = winner.Diagnostics
-			return true, false
+			return true
 		}
 	} else if !winner.recordCallExpr(selected, nil, nil) {
-		return false, false
+		return false
 	}
 	p.publishProbe(*winner)
-	return true, false
+	return true
 }
 
 func sameArrayTargets(a, b CallExpr) bool {

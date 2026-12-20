@@ -176,11 +176,7 @@ func (g *guardedBodyChecker) expression(e ast.Expression) TypeID {
 	case *ast.ArrayFunctionCall:
 		return g.arrayType(n)
 	case *ast.MulDivExpression:
-		if n.Operator == ast.OpShiftLeft || n.Operator == ast.OpShiftRight {
-			name := "shl"
-			if n.Operator == ast.OpShiftRight {
-				name = "shr"
-			}
+		if name := shiftName(n.Operator); name != "" {
 			if g.infer || g.names[name].Valid() {
 				return 0
 			}

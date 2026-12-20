@@ -237,6 +237,10 @@ See also [nested construction](output/success/ctor_path_outer.txt).
 
 ## Array constructor arguments
 
+Compare [a bound array shift](output/success/array_shift_bound.txt) with
+[a distinct element of the same storage width](output/error/array_shift_element.txt).
+The shift consumes its input once and supplies a separate result to the constructor.
+
 Compare [one computed value](output/success/array_ctor_repeat.txt) with
 [two template adaptations](output/success/array_ctor_template.txt). Check
 [reordered fields and a default](output/success/array_ctor_named.txt),

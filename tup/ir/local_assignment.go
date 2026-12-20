@@ -51,10 +51,11 @@ func (l localBindings) maskBreakout(stmt ast.Statement) {
 // template nor an array value is available. Captures live in the enclosing
 // template prefix, not here. Mutability belongs to the name, not its value.
 type localWrite struct {
-	bind *ast.Assignment
-	name string // empty for non-locals (including parameter overlaps)
-	old  localBinding
-	seen bool
+	arrayScope arrayNames
+	bind       *ast.Assignment
+	name       string // empty for non-locals (including parameter overlaps)
+	old        localBinding
+	seen       bool
 }
 
 func (locals localBindings) planWrite(stmt ast.Statement, fn Function) localWrite {
