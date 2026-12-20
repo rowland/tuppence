@@ -29,6 +29,9 @@ const (
 	SSAGtI64
 	SSAEqI64
 	SSANotBool
+	SSAConstBytes
+	SSAIndexBytesI64 // Final instruction: branch on Result (Bool); Payload (U8) exists only on true.
+	SSAWidenU8I64
 )
 
 // These are unchecked storage operations, not source-level function names.
@@ -100,6 +103,8 @@ type SSAInstruction struct {
 	Callee  FunctionID
 	Args    []SSAValueID
 	Integer int64
+	Bytes   []byte   `json:",omitzero"` // Immutable decoded data. Empty is non-nil.
+	Payload SSAValue `json:",omitzero"`
 	Origin  Span
 }
 type SSAReturn struct {
@@ -135,12 +140,14 @@ type SSAFunction struct {
 	Origin Span
 }
 
-// I64 and Bool are semantic identities selected by lowering, not storage kinds.
+// I64, Bool, Bytes and U8 are semantic identities selected by lowering, not storage kinds.
 // Zero result means status only. Entry block parameters are function inputs.
 type SSAProgram struct {
 	Entry     FunctionID
 	I64       TypeID
 	Bool      TypeID // May be zero only when no Bool values or operations are used.
+	Bytes     TypeID `json:",omitzero"`
+	U8        TypeID `json:",omitzero"`
 	Functions []SSAFunction
 }
 
@@ -158,12 +165,14 @@ func ssaInside(parent, child Span) bool {
 }
 
 func (p SSAProgram) valueType(t TypeID) bool {
-	return t != 0 && (t == p.I64 || t == p.Bool)
+	return t != 0 && (t == p.I64 || t == p.Bool || t == p.Bytes || t == p.U8)
 }
 
 // VerifySSA checks all signatures before bodies so declaration order is immaterial.
 func VerifySSA(p SSAProgram) error {
-	if p.Entry == 0 || p.Bool != 0 && p.Bool == p.I64 {
+	if p.Entry == 0 || p.Bool != 0 && p.Bool == p.I64 ||
+		p.Bytes != 0 && (p.Bytes == p.Bool || p.Bytes == p.I64) ||
+		p.U8 != 0 && (p.U8 == p.Bool || p.U8 == p.I64 || p.U8 == p.Bytes) {
 		return fmt.Errorf("invalid SSA types or entry")
 	}
 	funcs := make(map[FunctionID]SSAFunction, len(p.Functions))
@@ -185,7 +194,7 @@ func VerifySSA(p SSAProgram) error {
 		return fmt.Errorf("invalid SSA entry %d", p.Entry)
 	}
 	// A lone status-only entry with no instructions needs no integer type.
-	if p.I64 == 0 && (p.Bool != 0 || len(funcs) != 1 || len(entry.Blocks) != 1 || len(entry.Blocks[0].Instructions) != 0) {
+	if p.I64 == 0 && (p.Bool != 0 || p.Bytes != 0 || p.U8 != 0 || len(funcs) != 1 || len(entry.Blocks) != 1 || len(entry.Blocks[0].Instructions) != 0) {
 		return fmt.Errorf("missing SSA integer type")
 	}
 	for _, f := range p.Functions {
@@ -251,7 +260,12 @@ func (p SSAProgram) verifySSAFunction(f SSAFunction, funcs map[FunctionID]SSAFun
 			if b.Jump != nil || b.Return != (SSAReturn{}) || !ssaInside(b.Origin, br.Origin) || p.Bool == 0 || seen[br.Condition] != p.Bool {
 				return fmt.Errorf("invalid branch in block %d", b.ID)
 			}
-			if err := send(br.True, br.Origin, maps.Clone(seen)); err != nil {
+			success := maps.Clone(seen)
+			if n := len(b.Instructions); n > 0 && b.Instructions[n-1].Op == SSAIndexBytesI64 {
+				payload := b.Instructions[n-1].Payload
+				success[payload.ID] = payload.Type
+			}
+			if err := send(br.True, br.Origin, success); err != nil {
 				return err
 			}
 			if err := send(br.False, br.Origin, seen); err != nil {
@@ -292,8 +306,31 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 		if !ssaInside(b.Origin, op.Origin) {
 			return fmt.Errorf("instruction %d: invalid origin", i)
 		}
+		if op.Op != SSAConstBytes && op.Bytes != nil || op.Op != SSAIndexBytesI64 && op.Payload != (SSAValue{}) {
+			return fmt.Errorf("instruction %d: unexpected byte fields", i)
+		}
 		var result TypeID
 		switch op.Op {
+		case SSAConstBytes:
+			if p.Bytes == 0 || op.Bytes == nil || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 0 {
+				return fmt.Errorf("instruction %d: invalid byte constant", i)
+			}
+			result = p.Bytes
+		case SSAIndexBytesI64:
+			if p.Bool == 0 || p.Bytes == 0 || p.U8 == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 2 || seen[op.Args[0]] != p.Bytes || seen[op.Args[1]] != p.I64 {
+				return fmt.Errorf("instruction %d: invalid byte index", i)
+			}
+			if i != len(b.Instructions)-1 || b.Branch == nil || b.Branch.Condition != op.Result.ID || op.Payload.Type != p.U8 || !define(op.Payload, op.Origin) {
+				return fmt.Errorf("instruction %d: invalid checked result", i)
+			}
+			// Reserve the ID function-wide but publish it only on the true edge.
+			delete(seen, op.Payload.ID)
+			result = p.Bool
+		case SSAWidenU8I64:
+			if p.U8 == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 1 || seen[op.Args[0]] != p.U8 {
+				return fmt.Errorf("instruction %d: invalid byte widening", i)
+			}
+			result = p.I64
 		case SSAConstI64:
 			if op.Callee != 0 || len(op.Args) != 0 {
 				return fmt.Errorf("instruction %d: invalid constant", i)

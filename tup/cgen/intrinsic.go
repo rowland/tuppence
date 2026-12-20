@@ -17,11 +17,12 @@ const Preamble = `#include <stdint.h>
 #include <math.h>
 #include <stdio.h>
 typedef struct { char data[48]; } tu_float_buffer;
-typedef struct { const uint8_t *data; size_t len; } tu_bytes;
-` + statusType + `
+` + bytesType + statusType + `
 _Static_assert(sizeof(_Float16)==2 && sizeof(float)==4 && sizeof(double)==8, "unsupported scalar layout");
 `
 
+const bytesType = `typedef struct { const uint8_t *data; size_t len; } tu_bytes;
+`
 const statusType = `typedef enum { TU_OK, TU_ERROR, TU_POLICY } tu_status;`
 
 const printI64Line = `#include <inttypes.h>

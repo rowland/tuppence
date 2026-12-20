@@ -183,7 +183,7 @@ int main(void){ uint8_t v;
 		t.Fatal("emitted corrupt snapshot")
 	}
 }
-func runC(t *testing.T, code string) {
+func runC(t *testing.T, code string, flags ...string) {
 	t.Helper()
 	cc, err := exec.LookPath("cc")
 	if err != nil {
@@ -196,6 +196,7 @@ func runC(t *testing.T, code string) {
 		t.Fatal(err)
 	}
 	args := []string{"-std=gnu11", "-Wall", "-Wextra", "-Werror", src, "-lm", "-o", exe}
+	args = append(args, flags...)
 	if os.Getenv("TUP_UBSAN") == "1" {
 		args = append(args, "-fsanitize=undefined", "-fno-sanitize-recover=all")
 	}

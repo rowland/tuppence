@@ -14,6 +14,9 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	}
 	var code strings.Builder
 	var helpers strings.Builder
+	if p.Bytes != 0 {
+		helpers.WriteString(bytesType)
+	}
 	symbols := make(map[ir.SSAOpcode]string)
 	prints, returnsInt := false, false
 	for _, f := range p.Functions {
@@ -69,6 +72,33 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				}
 				var callee string
 				switch op.Op {
+				case ir.SSAConstBytes:
+					id := op.Result.ID
+					// Static backing survives returns. Empty spans need no array.
+					data := "NULL"
+					if len(op.Bytes) != 0 {
+						data = fmt.Sprintf("data%d", id)
+						fmt.Fprintf(&code, "    static const uint8_t %s[] = {", data)
+						for _, b := range op.Bytes {
+							fmt.Fprintf(&code, "%d,", b)
+						}
+						code.WriteString("};\n")
+					}
+					values[id] = fmt.Sprintf("v%d", id)
+					fmt.Fprintf(&code, "    const tu_bytes v%d = {%s, %d};\n    (void)v%d;\n", id, data, len(op.Bytes), id)
+					continue
+				case ir.SSAIndexBytesI64:
+					if symbols[op.Op] == "" {
+						helpers.WriteString(checkedByteIndex)
+						symbols[op.Op] = "tu_index_bytes_i64"
+					}
+					ok, payload := fmt.Sprintf("v%d", op.Result.ID), fmt.Sprintf("v%d", op.Payload.ID)
+					values[op.Result.ID], values[op.Payload.ID] = ok, payload
+					fmt.Fprintf(&code, "    uint8_t %s;\n    const uint8_t %s = %s(%s, %s, &%s);\n", payload, ok, symbols[op.Op], args[0], args[1], payload)
+					continue
+				case ir.SSAWidenU8I64:
+					values[op.Result.ID] = "(int64_t)(" + args[0] + ")"
+					continue
 				case ir.SSAConstI64:
 					values[op.Result.ID] = cInteger(op.Integer)
 					continue
@@ -123,6 +153,14 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	return executableC(helpers.String()+code.String(), prints, returnsInt), nil
 }
 
+// Bounds failure is a false result, not a runtime status failure.
+const checkedByteIndex = `static uint8_t tu_index_bytes_i64(tu_bytes a, int64_t i, uint8_t *out) {
+    if (i < 0 || (uint64_t)i >= a.len) return 0;
+    *out = a.data[i];
+    return 1;
+}
+`
+
 func ssaTemplate(op ir.SSAOpcode) (Template, error) {
 	if sig, ok := op.ComparisonSignature(); ok {
 		return TemplateFor(sig)
@@ -135,7 +173,12 @@ func ssaTemplate(op ir.SSAOpcode) (Template, error) {
 }
 
 func ssaType(p ir.SSAProgram, t ir.TypeID) string {
-	if t == p.Bool {
+	switch t {
+	case p.Bytes:
+		return ctype(ir.StorageBytes)
+	case p.U8:
+		return ctype(ir.StorageU8)
+	case p.Bool:
 		return ctype(ir.StorageBOOL)
 	}
 	return ctype(ir.StorageI64)
