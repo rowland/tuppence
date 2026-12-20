@@ -232,9 +232,12 @@ func (p IndexedProgram) operationProviders(operation CallExpr, receiver ModuleID
 			}
 			return
 		}
-		for i, fn := range p.Functions {
-			decl, ok := p.findDeclaration(fn.Declaration)
-			if !ok {
+		// Both home and lexical providers must match the spelling or
+		// a local alias. Leave visibility and ranking to the usual checks.
+		scan := p.callScan(operation)
+		for i := range p.Functions {
+			decl, ok := p.findDeclaration(p.Functions[i].Declaration)
+			if !ok || !scan.possible(decl) {
 				continue
 			}
 			distance, visible := p.operationProviderDistance(operation, receiver, decl)

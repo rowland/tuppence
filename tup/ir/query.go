@@ -31,6 +31,9 @@ func (p IndexedProgram) Query() Query {
 	return Query{p}
 }
 
+func (q Query) IntegerCallee(op BodyOperation, integer TypeID) (Function, bool) {
+	return q.program.IntegerCallee(op, integer)
+}
 func (q Query) FindCallCandidates(c CallExpr) []FunctionID { return q.program.FindCallCandidates(c) }
 func (q Query) FindCallCandidatesWithResolution(c CallExpr) CallCandidateResult {
 	return q.program.FindCallCandidatesWithResolution(c)

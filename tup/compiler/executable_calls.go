@@ -52,7 +52,13 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	}
 	if target.Generic {
 		var ok bool
-		target, ok = l.p.IntegerCallee(op, b.integer)
+		// Borrow positions only for this lowering. Recheck every call,
+		// including later uses of an already emitted specialization.
+		if l.query == nil {
+			q := l.p.Query()
+			l.query = &q
+		}
+		target, ok = l.query.IntegerCallee(op, b.integer)
 		if !ok {
 			return fail("expected a checked Int specialization")
 		}

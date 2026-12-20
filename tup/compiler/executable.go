@@ -107,6 +107,7 @@ func outputFunction(p ir.IndexedProgram, op ir.BodyOperation) (ir.Function, bool
 
 type executableLowerer struct {
 	p            ir.IndexedProgram
+	query        *ir.Query
 	graph        *Graph
 	active, done map[ir.FunctionID]bool
 	emitted      map[*ast.FunctionDeclaration]bool
