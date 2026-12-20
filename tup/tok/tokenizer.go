@@ -125,11 +125,12 @@ outer:
 		case stateStart:
 			switch c {
 			case 0:
-				if t.index != len(t.source) {
-					tokenType = TokINV
-					markInvalid()
+				if t.index == len(t.source) {
+					break outer
 				}
-				break outer
+				tokenType = TokINV
+				markInvalid()
+				done = true
 			case ' ', '\t', '\r':
 				start = t.index + 1
 			case '\n':
@@ -573,7 +574,7 @@ outer:
 			}
 		case stateRawStrLit:
 			switch {
-			case c == 0:
+			case t.index == len(t.source):
 				markInvalid()
 				break outer
 			case c == '`':
@@ -589,7 +590,7 @@ outer:
 			}
 		case stateStrLit:
 			switch {
-			case c == 0:
+			case t.index == len(t.source):
 				markInvalid()
 				break outer
 			case c == '\\':
@@ -615,7 +616,7 @@ outer:
 			}
 		case stateMultiStrBody:
 			switch {
-			case c == 0:
+			case t.index == len(t.source):
 				markInvalid()
 				break outer
 			case c == '\\':

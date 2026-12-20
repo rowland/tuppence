@@ -592,6 +592,16 @@ func TestHexadecimalLiterals(t *testing.T) {
 	}
 }
 
+func TestStandaloneNULAdvances(t *testing.T) {
+	z := NewTokenizer([]byte("\x00x"), "test.tup")
+	if got := z.Next(); got.Type != TokINV || !got.Invalid || got.Value() != "\x00" {
+		t.Fatalf("expected one invalid NUL byte, got %+v", got)
+	}
+	if got := z.Next(); got.Type != TokID || got.Value() != "x" {
+		t.Fatalf("expected identifier after NUL, got %+v", got)
+	}
+}
+
 func TestRawStringLiterals(t *testing.T) {
 	tests := []struct {
 		name     string
@@ -602,6 +612,7 @@ func TestRawStringLiterals(t *testing.T) {
 		// Basic cases
 		{"empty", "``", TokRawStrLit, false},
 		{"simple", "`abc`", TokRawStrLit, false},
+		{"embedded_nul", "`A\x00Z`", TokRawStrLit, false},
 		{"spaces", "`   `", TokRawStrLit, false},
 		{"tabs", "`\t\t`", TokRawStrLit, false},
 
@@ -665,6 +676,7 @@ func TestStringLiterals(t *testing.T) {
 		// Basic cases
 		{"empty", `""`, TokStrLit, false},
 		{"simple", `"abc"`, TokStrLit, false},
+		{"embedded_nul", "\"A\x00Z\"", TokStrLit, false},
 		{"spaces", `"   "`, TokStrLit, false},
 		{"tabs", `"\t\t"`, TokStrLit, false},
 
@@ -798,6 +810,7 @@ func TestMultiLineStringLiteral(t *testing.T) {
 		// Basic cases
 		{"empty_string", "```\n\n```", TokMultiStrLit, false},
 		{"simple_text", "```\nSome text\n```", TokMultiStrLit, false},
+		{"embedded_nul", "```\nA\x00Z\n```", TokMultiStrLit, false},
 		{"with_processor", "```processor\nSome text\n```", TokMultiStrLit, false},
 		{"consistent_indentation", "```\n  First line\n  Second line\n  ```", TokMultiStrLit, false},
 
