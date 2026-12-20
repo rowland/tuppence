@@ -7,12 +7,14 @@ import (
 )
 
 type localTemplate struct {
-	owner       FunctionID
-	computed    TypeID // fixed call result, never a literal template or capture
-	Name        *ast.Identifier
-	Initializer ast.Expression
-	folded      *CallArgument
-	diagnosed   bool
+	owner        FunctionID
+	producer     ExprID // initializer of an immutable computed binding
+	producerSpan Span   // parsed RHS, independent of the call ID
+	computed     TypeID // fixed call result, never a literal template or capture
+	Name         *ast.Identifier
+	Initializer  ast.Expression
+	folded       *CallArgument
+	diagnosed    bool
 }
 
 func immutableBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {

@@ -230,8 +230,18 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		if call.CallReceiver != op.receiver.Valid() || call.CallReceiver && op.receiver != call.Arguments[0].FromCall {
 			return false
 		}
-		if call.Receiver != "" && (op.Uses[0].Name != call.Receiver || op.Uses[0].Parameter == 0) {
-			return false
+		if call.Receiver != "" {
+			use := op.Uses[0]
+			if use.Name != call.Receiver {
+				return false
+			}
+			if producer := call.receiverToken.producer; producer.Valid() {
+				if use.Definition <= 0 || use.Definition > i || b.Operations[use.Definition-1].Call != producer {
+					return false
+				}
+			} else if use.Parameter == 0 {
+				return false
+			}
 		}
 		for j, use := range op.Uses {
 			if !op.Origin.contains(use.Origin) || use.Origin.Start < prev || use.Origin.End <= use.Origin.Start || use.Name != "" && use.Origin.End-use.Origin.Start != uint32(len(use.Name)) {

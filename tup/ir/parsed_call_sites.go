@@ -632,8 +632,10 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		// Resolve named receivers in the active frame, not just the signature.
 		args := node.Arguments
 		var receiver string
+		var producer ExprID
 		if qualifier != "" && !genericBody && !site.bracketOverload && node.FunctionBlock == nil && args != nil && !args.PartialApplication {
-			if _, found := p.receiverType(scope, enclosing, site.frame, qualifier); found {
+			if id, found := p.receiverSource(scope, enclosing, site.frame, site.templates, qualifier); found {
+				producer = id
 				receiver = qualifier
 			}
 		}
@@ -670,7 +672,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			qualifier = ""
 			args = receiverArguments(node)
 		}
-		if _, shadowed := site.templates[localHead]; shadowed && !chained && (receiver == "" || site.frame == nil) {
+		if _, shadowed := site.templates[localHead]; shadowed && !chained && (receiver == "" || site.frame == nil && !producer.Valid()) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
 		}
@@ -779,7 +781,10 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)
 			call.receiverSpan = parsedFunctionOriginNode(object, p.SourceFiles).Primary
 			if receiver != "" {
-				call.receiverToken = &receiverToken{name: parsedBareName(object), span: call.receiverSpan}
+				call.receiverToken = &receiverToken{name: parsedBareName(object), span: call.receiverSpan, producer: producer}
+				if producer.Valid() {
+					call.receiverToken.producerSpan = site.templates[receiver].producerSpan
+				}
 			}
 			_, local := site.locals[name]
 			_, inherited := site.shadows[name]
@@ -906,9 +911,14 @@ func callResultHead(node *ast.FunctionCall) (ast.Expression, string) {
 	return nil, ""
 }
 
-func (p IndexedProgram) receiverType(scope ScopeID, owner FunctionID, frame *Function, name string) (TypeID, bool) {
+// A named receiver reads an existing binding. Retain the initializer ID
+// separately: an immutable local may be read more than once.
+func (p IndexedProgram) receiverSource(scope ScopeID, owner FunctionID, frame *Function, env templateEnvironment, name string) (ExprID, bool) {
 	if name == "" {
 		return 0, false
+	}
+	if local, ok := env[name]; ok && local.owner == owner && local.producer.Valid() {
+		return local.producer, p.typedReceiver(scope, local.computed)
 	}
 	var typ TypeID
 	if frame != nil {
@@ -918,8 +928,7 @@ func (p IndexedProgram) receiverType(scope ScopeID, owner FunctionID, frame *Fun
 	} else {
 		typ, _ = p.parameterTypeOfEnclosingFunction(owner, name)
 	}
-	return typ, typ.Valid() && p.typedReceiver(scope, typ)
-
+	return 0, typ.Valid() && p.typedReceiver(scope, typ)
 }
 
 // Share the original operand nodes with checked-body collection. Do not

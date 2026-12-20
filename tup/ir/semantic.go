@@ -752,7 +752,16 @@ func (p IndexedProgram) Valid() bool {
 				if !p.typedReceiver(scope, id) {
 					return false
 				}
-				if fn.loop == nil {
+				if producer := call.receiverToken.producer; producer.Valid() {
+					init, found := p.findCall(producer)
+					if !found || fn.loop != nil || init.Scope != scope || init.Origin.Primary != call.receiverToken.producerSpan ||
+						p.templateFunction(init.Origin.Primary) != fn.ID || init.Origin.Primary.End > call.receiverSpan.Start {
+						return false
+					}
+					if result, _ := p.resolvedCallResult(init, true); result != id {
+						return false
+					}
+				} else if fn.loop == nil {
 					if formal, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver); !ok || formal != id {
 						return false
 					}

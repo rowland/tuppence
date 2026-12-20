@@ -130,6 +130,13 @@ loop counts three digits for -123 with the base omitted. Defaults do not
 bind generic parameters. Other widths and general default expressions
 remain outside this execution proof.
 
+`Int(42).max_digits()`, `Int.new(42).max_digits()` and `x.max_digits()`
+after `x = Int(42)` return 20, just like `max_digits(x)`. An inline
+constructor supplies a nested call result. An immutable straight-line
+local reads its existing initializer result, so repeated calls can reuse
+it. The receiver occupies slot zero; `x.max_digits(1: 16)` returns 17.
+This does not cover mutable receivers or untyped literal templates.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values

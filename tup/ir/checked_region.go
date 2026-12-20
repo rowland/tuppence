@@ -98,7 +98,7 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 		// A lexical blocker matters only after home lookup, once argument
 		// types are known. The ordinary call collector checks that fallback.
 		child, _ := callResultHead(n)
-		if _, receiver := r.p.receiverType(r.scope, r.fn.ID, r.fn, qualifier); child != nil || receiver {
+		if _, receiver := r.p.receiverSource(r.scope, r.fn.ID, r.fn, r.env, qualifier); child != nil || receiver {
 			return n.FunctionBlock == nil && n.Arguments != nil && !n.Arguments.PartialApplication
 		}
 		_, local := r.env[name]

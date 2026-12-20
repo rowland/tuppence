@@ -162,10 +162,13 @@ type CallExpr struct {
 }
 
 // Named receivers have no child call to witness their source after a
-// rejected body drops its operations. Keep the parsed identifier separately.
+// rejected body drops its operations. Keep the parsed identifier and, for
+// a computed local, the initializer's source independently of its call ID.
 type receiverToken struct {
-	name string
-	span Span
+	producer     ExprID // named local initializer, not an inline FromCall operand
+	producerSpan Span
+	name         string
+	span         Span
 }
 
 func (c CallExpr) hasReceiver() bool { return c.Receiver != "" || c.CallReceiver }
@@ -174,6 +177,9 @@ func (c CallExpr) validReceiverSource() bool {
 	s := c.receiverSpan
 	if c.Receiver != "" {
 		if c.receiverToken == nil || c.receiverToken.name != c.Receiver || c.receiverToken.span != s {
+			return false
+		}
+		if c.receiverToken.producer.Valid() != (c.receiverToken.producerSpan != (Span{})) {
 			return false
 		}
 	} else if c.receiverToken != nil {

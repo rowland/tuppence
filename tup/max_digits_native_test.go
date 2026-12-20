@@ -12,6 +12,23 @@ func TestMaxDigitsConstructorReceiver(t *testing.T) {
 }`, "20\n20\n64\n17\n20\n")
 }
 
+func TestMaxDigitsLocalReceiver(t *testing.T) {
+	checkEmbedded(t, `capacity = fn(n: Int) Int {
+ x = n + 1
+ x.max_digits()
+}
+main = fx() {
+ x = Int(42)
+ y = x.add(1)
+ debug(x.max_digits())
+ debug(max_digits(x))
+ debug(x.max_digits(base: 2))
+ debug(y.max_digits(1: 16))
+ debug(y.sub(x))
+ debug(capacity(7))
+}`, "20\n20\n64\n17\n1\n20\n")
+}
+
 func TestMaxDigitsLiteralBase(t *testing.T) {
 	checkEmbedded(t, `main = fx() {
  debug(max_digits(Int(-123), 10))
