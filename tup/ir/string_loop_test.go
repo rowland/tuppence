@@ -30,6 +30,44 @@ const reverseCopy = `copy = fn(n: Int) String {
 }
 `
 
+func TestStringLoopConstructorPrefix(t *testing.T) {
+	for _, rhs := range []string{"Int(0)", "Int.new(0)"} {
+		t.Run(rhs, func(t *testing.T) {
+			src := strings.NewReplacer("n: Int", "n: Int, zero: Int", "source =", "zero = "+rhs+"\n    source =", "remaining > 0", "remaining > zero").Replace(reverseCopy)
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+			f, _ := functionByName(p, "copy")
+			integer := f.Parameters[0].Type
+			l, ok := p.LoopBody(f.ID, integer)
+			if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.ReturnType != f.Result || integer == f.Result || len(l.Prefix) != 2 {
+				t.Fatal(d.Formatted, ok, p.Valid())
+			}
+			op := l.Prefix[0].Value.Operations[0]
+			ctor, found := p.findFunction(op.Plan.Function)
+			if !found || ctor.Result != integer || op.Result != integer || !op.Call.Valid() || op.Plan.Arguments[0].Source.IntegerLiteral.Text != "0" || l.Condition.Operations[0].Uses[1].Parameter != 3 {
+				t.Fatal(op, l.Condition)
+			}
+			f.loop.Condition.Operations[0].Uses[1].Parameter = 2
+			if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+				t.Fatal("accepted shadowed parameter")
+			}
+		})
+	}
+}
+
+func TestStringLoopConstructorPrefixRollback(t *testing.T) {
+	for _, tc := range []struct{ prefix, code string }{
+		{"zero = Int(0)\n    zero = Int.new(1)", "BODY_DUPLICATE_BINDING"},
+		{"zero = Byte(0)", "STORAGE_CONSTRUCTOR_ARGUMENTS"},
+	} {
+		src := strings.Replace(reverseCopy, "source =", tc.prefix+"\n    source =", 1)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", loopIndexTypes+src)
+		f, _ := functionByName(p, "copy")
+		if !p.Valid() || f.loop != nil || len(p.Calls) != 0 || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code {
+			t.Errorf("%s: calls=%d errors=%v", tc.prefix, len(p.Calls), d.Formatted)
+		}
+	}
+}
+
 func parameterCopy() string {
 	return strings.NewReplacer("fn(n: Int)", "fn(source: String, n: Int)", "    source = \"AB\"\n", "", "Byte, 2", "Byte, n").Replace(reverseCopy)
 }

@@ -1,9 +1,12 @@
 package main
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestDependentLoopUFCSNative(t *testing.T) {
-	checkEmbedded(t, `convert = fn(x: Int, base: Int) String {
+	const src = `convert = fn(x: Int, base: Int) String {
     digits = "0123456789ABCDEF"
     max_chars = base + 0
     reversed, _, count = for acc, n, size = (array(Byte, max_chars), x, 0); n != 0 {
@@ -19,12 +22,20 @@ func TestDependentLoopUFCSNative(t *testing.T) {
     }
     String(ordered)
 }
-`+stringLoopReader+`main = fx() _ {
+` + stringLoopReader + `main = fx() _ {
     debug(read(convert(Int(-123), 10), 0))
     debug(read(convert(Int(-123), 10), 1))
     debug(read(convert(Int(-123), 10), 2))
     debug(read(convert(Int(-123), 10), 3))
-}`, "49\n50\n51\n-1\n")
+}`
+	const want = "49\n50\n51\n-1\n"
+	checkEmbedded(t, src, want)
+	for _, rhs := range []string{"Int(0)", "Int.new(0)", "base - base"} {
+		t.Run(rhs, func(t *testing.T) {
+			program := strings.NewReplacer("digits =", "zero = "+rhs+"\n    digits =", "n != 0", "n != zero").Replace(src)
+			checkEmbedded(t, program, want)
+		})
+	}
 }
 
 func TestStringLoopReceiverNative(t *testing.T) {

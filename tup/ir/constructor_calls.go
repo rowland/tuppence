@@ -103,14 +103,14 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "expected complete constructor arguments"))
 		return true
 	}
-	handled := p.recordConstructorCall(call, enclosing, site.direct || site.result)
+	handled := p.recordConstructorCall(call, enclosing, site)
 	if site.recorded != nil && p.checkedScalar(target.ID) && len(p.Calls) > 0 && p.Calls[len(p.Calls)-1].ID == call.ID {
 		*site.recorded = call.ID
 	}
 	return handled
 }
 
-func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing FunctionID, direct bool) bool {
+func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing FunctionID, site parsedCallSite) bool {
 	trial := p.constructorProbe()
 	if typ, ok := p.constructorTarget(call); ok && typ.Representation.Valid() && len(call.Arguments) == 1 && call.Arguments[0].Literal.Valid() {
 		trial.ensureStorageConstructor(typ.ID)
@@ -135,9 +135,13 @@ func (p *IndexedProgram) recordConstructorCall(call CallExpr, enclosing Function
 		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "no matching constructor"))
 		return true
 	}
-	if direct && !call.Curry && len(result.Functions) == 1 {
+	if (site.direct || site.result) && !call.Curry && len(result.Functions) == 1 {
 		selected, _ := trial.findFunction(result.Functions[0])
 		owner, _ := trial.findFunction(enclosing)
+		// A checked region can have a different result from its enclosing function.
+		if site.frame != nil && site.frame.ID == enclosing {
+			owner = *site.frame
+		}
 		expected, _ := trial.findType(owner.Result)
 		if !selected.Generic && selected.Result.Valid() && owner.Result.Valid() && owner.Result != selected.Result && (expected.Kind == TypeNominal || expected.Kind == TypeArray || owner.DeclaredArrayUnion || expected.Kind == TypeTuple && expected.DefaultConstructor.Valid()) {
 			p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "constructor does not match result type"))

@@ -461,7 +461,7 @@ func (p *IndexedProgram) publishArrayCall(winner *IndexedProgram, selected CallE
 	selected.ID = winner.nextCallExprID()
 	if _, ok := winner.constructorTarget(selected); ok {
 		before := len(winner.Diagnostics)
-		winner.recordConstructorCall(selected, owner, site.direct || site.result)
+		winner.recordConstructorCall(selected, owner, site)
 		if len(winner.Diagnostics) > before {
 			p.Diagnostics = winner.Diagnostics
 			return true
