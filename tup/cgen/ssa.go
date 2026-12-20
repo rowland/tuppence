@@ -28,35 +28,65 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	}
 	for _, f := range p.Functions {
 		fmt.Fprintf(&code, "%s {\n", ssaSignature(f, p))
+		slots := arraySlots(p, f)
+		status, failure, success := "tu_status status", "return status", "return TU_OK"
+		if len(slots) != 0 {
+			if symbols[ir.SSAReserveBytes] == "" {
+				helpers.WriteString(byteArrayRuntime)
+				symbols[ir.SSAReserveBytes] = "tu_reserve_bytes"
+			}
+			code.WriteString("    tu_status status = TU_OK;\n")
+			status, failure, success = "status", "goto cleanup", "goto cleanup"
+			for _, id := range slots {
+				fmt.Fprintf(&code, "    tu_byte_array v%d = {0};\n", id)
+			}
+		}
 		values := make(map[ir.SSAValueID]string)
 		params := make(map[ir.SSABlockID][]ir.SSAValue)
 		for _, block := range f.Blocks[1:] {
 			params[block.ID] = block.Parameters
 			for _, param := range block.Parameters {
+				if param.Type == p.ByteArray {
+					continue
+				}
 				fmt.Fprintf(&code, "    %s v%d;\n", ssaType(p, param.Type), param.ID)
 			}
 		}
 		edge := func(e ir.SSAEdge, indent string) {
 			dst := params[e.Target]
-			// Only a backedge targets already emitted parameters. Snapshot all
-			// sources before overwriting any of them, including cyclic swaps.
+			// Snapshot all backedge sources, retaining each array occurrence
+			// before dropping any destination, including swaps and duplicates.
+			source := func(i int) string {
+				s := values[e.Args[i]]
+				if dst[i].Type == p.ByteArray {
+					return "tu_share_bytes(" + s + ")"
+				}
+				return s
+			}
+			assign := func(indent string, param ir.SSAValue, src string) {
+				if param.Type == p.ByteArray {
+					fmt.Fprintf(&code, "%stu_take_bytes(&v%d, %s);\n", indent, param.ID, src)
+				} else {
+					fmt.Fprintf(&code, "%sv%d = %s;\n", indent, param.ID, src)
+				}
+			}
 			if len(dst) != 0 && values[dst[0].ID] != "" {
 				fmt.Fprintf(&code, "%s{\n", indent)
 				for i, param := range dst {
-					fmt.Fprintf(&code, "%s    %s next%d = %s;\n", indent, ssaType(p, param.Type), i, values[e.Args[i]])
+					fmt.Fprintf(&code, "%s    %s next%d = %s;\n", indent, ssaType(p, param.Type), i, source(i))
 				}
 				for i, param := range dst {
-					fmt.Fprintf(&code, "%s    v%d = next%d;\n", indent, param.ID, i)
+					assign(indent+"    ", param, fmt.Sprintf("next%d", i))
 				}
 				fmt.Fprintf(&code, "%s}\n", indent)
 			} else {
 				for i, param := range dst {
-					fmt.Fprintf(&code, "%sv%d = %s;\n", indent, param.ID, values[e.Args[i]])
+					assign(indent, param, source(i))
 				}
 			}
 			fmt.Fprintf(&code, "%sgoto b%d;\n", indent, e.Target)
 		}
-		status := "tu_status status"
+
 		for i, block := range f.Blocks {
 			if i != 0 {
 				fmt.Fprintf(&code, "b%d: ;\n", block.ID)
@@ -72,6 +102,12 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				}
 				var callee string
 				switch op.Op {
+				case ir.SSAReserveBytes, ir.SSAAppendByte:
+					if symbols[op.Op] == "" {
+						helpers.WriteString(appendByteRuntime)
+						symbols[op.Op] = "tu_append_byte"
+					}
+					callee = symbols[op.Op]
 				case ir.SSAConstBytes:
 					id := op.Result.ID
 					// Static backing survives returns. Empty spans need no array.
@@ -126,10 +162,12 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				if id := op.Result.ID; id != 0 {
 					name := fmt.Sprintf("v%d", id)
 					values[id] = name
-					fmt.Fprintf(&code, "    %s %s;\n", ssaType(p, op.Result.Type), name)
+					if op.Result.Type != p.ByteArray {
+						fmt.Fprintf(&code, "    %s %s;\n", ssaType(p, op.Result.Type), name)
+					}
 					args = append(args, "&"+name)
 				}
-				fmt.Fprintf(&code, "    %s = %s(%s);\n    if (status != TU_OK) return status;\n", status, callee, strings.Join(args, ", "))
+				fmt.Fprintf(&code, "    %s = %s(%s);\n    if (status != TU_OK) %s;\n", status, callee, strings.Join(args, ", "), failure)
 				status = "status"
 			}
 			switch br := block.Branch; {
@@ -145,8 +183,15 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				if block.Return.Value != 0 {
 					fmt.Fprintf(&code, "    *out = %s;\n", values[block.Return.Value])
 				}
-				code.WriteString("    return TU_OK;\n")
+				fmt.Fprintf(&code, "    %s;\n", success)
 			}
+		}
+		if len(slots) != 0 {
+			code.WriteString("cleanup:\n")
+			for _, id := range slots {
+				fmt.Fprintf(&code, "    tu_drop_bytes(v%d);\n", id)
+			}
+			code.WriteString("    return status;\n")
 		}
 		code.WriteString("}\n")
 	}
@@ -174,6 +219,8 @@ func ssaTemplate(op ir.SSAOpcode) (Template, error) {
 
 func ssaType(p ir.SSAProgram, t ir.TypeID) string {
 	switch t {
+	case p.ByteArray:
+		return "tu_byte_array"
 	case p.Bytes:
 		return ctype(ir.StorageBytes)
 	case p.U8:
