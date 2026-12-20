@@ -10,8 +10,10 @@ type_references:
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[b:1,a:2]
 declarations:
+  1 scope=1 kind=1 name=b owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main-next.tup" declaration_origin_start=5 declaration_origin_end=6 declaration_origin_derived_from=[]
+  2 scope=1 kind=1 name=a owner_type=0 exported=false declaration_origin_file=2 declaration_origin_path="main.tup" declaration_origin_start=8 declaration_origin_end=9 declaration_origin_derived_from=[]
 bindings:
 functions:
 aliases:

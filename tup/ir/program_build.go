@@ -69,7 +69,6 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	var bodies []parsedValueBodyReference
 	var tupleBodies []parsedPositionalTupleBody
 	rolledBackPredicates := make(map[TypeID]bool)
-	signatures := beginSignaturePhase(program)
 	tupleExports := make(map[ModuleID]map[ast.Node]*parsedIntegerTupleExport)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {
@@ -80,7 +79,12 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 				}
 			}
 			tupleExports[module.ID] = classified
-			preflight := numericTuplePreflightWithExports(syntax, program.SourceFiles, classified)
+		}
+	}
+	signatures := beginSignaturePhase(program)
+	compileFunctions := func(module Module) {
+		if syntax := parsed[module.ID]; syntax != nil {
+			preflight := numericTuplePreflightWithExports(syntax, program.SourceFiles, tupleExports[module.ID])
 			if blockedFunctions[module.ID] {
 				var numeric []Diagnostic
 				for _, diagnostics := range preflight {
@@ -93,21 +97,74 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 			}
 		}
 	}
+	// Guarded generic bodies check concrete operators inside the signature
+	// transaction. Publish complete provider overload sets before consumers.
+	providers := make(map[ModuleID]bool)
+	if plan != nil && program.Prolog.Enabled {
+		for _, id := range program.Prolog.Modules {
+			providers[id] = true
+		}
+	}
+	// Without a prolog retain the original declaration and alias order.
+	consumers := make(map[ModuleID]Module)
+	for _, module := range program.Modules {
+		if len(providers) == 0 || providers[module.ID] {
+			compileFunctions(module)
+		} else {
+			consumers[module.ID] = module
+		}
+	}
+	if len(providers) != 0 {
+		if err := program.installPrologExports(plan.exclusions, DeclFunction); err != nil {
+			return err
+		}
+	}
+	beforeValues := *program
 	for i := range program.Scopes {
 		scope := &program.Scopes[i]
 		if scope.Initial {
 			program.collectParsedModuleValues(parsed[scope.Module], scope, declaredNames[scope.Module], tupleExports[scope.Module])
 		}
 	}
-	// Lowercase selections can refer to either values or functions. Publish
-	// whole lists only after every provider's declarations are available.
+	// A consumer's signature transaction must see the same nearer bindings
+	// as ordinary body lookup. Values are independent of function signatures;
+	// visit explicit providers first so whole overload lists are available too.
+	installSelections := func(id ModuleID) {
+		program.installSelectiveImports(id, selections[id], declaredNames[id], CollectedTypeDeclarations{}, true)
+	}
+	if len(consumers) != 0 {
+		signatures.extend(beforeValues, *program)
+		var visit func(ModuleID)
+		visit = func(id ModuleID) {
+			module, pending := consumers[id]
+			if !pending {
+				return
+			}
+			delete(consumers, id)
+			for _, list := range selections[id] {
+				if !list.identifiers {
+					continue
+				}
+				if target, ok := program.Modules.ResolveImport(id, list.path, program.ModuleResolution); ok {
+					visit(target)
+				}
+			}
+			installSelections(id)
+			compileFunctions(module)
+		}
+		for _, module := range program.Modules {
+			visit(module.ID)
+		}
+	}
 	for _, module := range program.Modules {
-		program.installSelectiveImports(module.ID, selections[module.ID], declaredNames[module.ID], CollectedTypeDeclarations{}, true)
+		if len(providers) == 0 || providers[module.ID] {
+			installSelections(module.ID)
+		}
 	}
 	// Resolve bodies only after module declarations and explicit selections
 	// are in place. Prolog names live in the outer lexical scope.
 	if plan != nil {
-		if err := program.installPrologExports(plan.exclusions, false); err != nil {
+		if err := program.installPrologExports(plan.exclusions, DeclValue); err != nil {
 			return err
 		}
 	}
@@ -247,7 +304,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 				install(provider)
 			}
 		}
-		if err := program.installPrologExports(plan.exclusions, true); err != nil {
+		if err := program.installPrologExports(plan.exclusions, DeclType); err != nil {
 			return nil, nil, err
 		}
 	}

@@ -518,9 +518,15 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 		}
 	}
+	// Private values occupy the module namespace even when a provider's
+	// function signatures are scheduled before its value declarations.
+	privateNames := privateModuleNames(module)
 	for _, scoped := range declarations {
 		declaration, scope := scoped.declaration, scoped.scope
 		origin := parsedFunctionOriginNode(declaration, files)
+		if scope == rootScope && scoped.ownerType == "" && privateNames[declaration.LHS.Name.Name] {
+			diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_VALUE_NAME_DUPLICATE", Message: fmt.Sprintf("function name %q already bound to a private value", declaration.LHS.Name.Name), Origin: parsedFunctionOriginNode(declaration.LHS.Name, files)})
+		}
 		var ownerTypeDecl DeclID
 		if scoped.ownerType != "" && !scoped.declarationOnly {
 			moduleScope := scope

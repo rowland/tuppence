@@ -1,6 +1,28 @@
 package ir
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
+
+func TestPrivateValueNamedImport(t *testing.T) {
+	const imp = `v = import("lib")`
+	for _, binding := range []string{`v = 7`, `v = mut 7`, `v = "text"`, `x, ...v = (1,2,3)`, `(v: x) = (x: 7)`} {
+		for _, src := range []string{imp + "\n" + binding, binding + "\n" + imp, binding} {
+			text := src + "\nkeep = import(\"lib\")\n"
+			p, r := buildSelectiveFunctions(t, "lib", "other: 1\n", text)
+			m, _ := p.Modules.Find(p.PrimaryModule)
+			id, ok := p.ResolveValueReference(ScopeID(m.ID), "v")
+			d, _ := p.Declarations.Find(id)
+			if !p.Valid() || !ok || d.Exported || (d.IntegerLiteral != nil) != (binding == "v = 7") || len(m.Imports) != 1 || m.Imports[0].LocalName != "keep" {
+				t.Errorf("%s: invalid binding set: %v", src, r.Formatted)
+			}
+			if src == binding && len(r.Diagnostics) != 0 || src != binding && (len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "IMPORT_NAME_DUPLICATE" || int(r.Diagnostics[0].Origin.Primary.Start) != strings.Index(src, imp)) {
+				t.Errorf("%s: %v", src, r.Formatted)
+			}
+		}
+	}
+}
 
 func TestPrivateModuleInteger(t *testing.T) {
 	const collision = `(local: answer) = import("lib")` + "\n"

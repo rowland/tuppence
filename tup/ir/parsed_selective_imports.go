@@ -40,21 +40,59 @@ func parsedModuleDeclaredNames(syntax *ast.Module) map[string]int {
 			names[name.Name]++
 		}
 		if assignment != nil {
-			switch lhs := assignment.Left.(type) {
-			case *ast.OrdinalAssignmentLHS:
-				for _, ident := range lhs.Identifiers {
-					names[ident.Name]++
-				}
-			case *ast.LabeledAssignmentLHS:
-				if _, selective := assignment.Right.(*ast.ImportExpression); !selective {
-					for _, rename := range lhs.Renames {
-						names[rename.Name()]++
+			moduleAssignmentNames(assignment, func(name string, _ ast.Node) { names[name]++ })
+		}
+	}
+	return names
+}
+
+// Qualifiers and functions must see the same private declarations, regardless
+// of which phase runs first or whether the initializer has a value template.
+func privateModuleNames(module *ast.Module) map[string]bool {
+	names := make(map[string]bool)
+	for _, item := range module.TopLevelItems {
+		if a, ok := item.(*ast.Assignment); ok && a != nil {
+			if _, imported := a.Right.(*ast.ImportExpression); !imported {
+				moduleAssignmentNames(a, func(name string, _ ast.Node) { names[name] = name != "_" })
+			}
+		}
+	}
+	return names
+}
+
+// Visit only value bindings. A type member belongs to the compile-time
+// namespace; return the first unsupported one for a diagnostic at collection.
+func moduleAssignmentNames(a *ast.Assignment, visit func(string, ast.Node)) *ast.TypeIdentifier {
+	var unsupported *ast.TypeIdentifier
+	switch lhs := a.Left.(type) {
+	case *ast.OrdinalAssignmentLHS:
+		for _, id := range lhs.Identifiers {
+			if id != nil {
+				visit(id.Name, id)
+			}
+		}
+		if rest := lhs.RestOperator; rest != nil && rest.Identifier != nil {
+			visit(rest.Identifier.Name, rest.Identifier)
+		}
+	case *ast.LabeledAssignmentLHS:
+		if _, selective := a.Right.(*ast.ImportExpression); !selective {
+			for _, rename := range lhs.Renames {
+				// The wrapper has no source span. The left identifier is
+				// the binding; Original names the selected member.
+				switch member := rename.(type) {
+				case *ast.RenameIdentifier:
+					if member != nil && member.Identifier != nil {
+						visit(member.Name(), member.Identifier)
+					}
+				case *ast.RenameType:
+					if member != nil && unsupported == nil {
+						unsupported = member.Identifier
 					}
 				}
 			}
 		}
 	}
-	return names
+	return unsupported
 }
 
 func collectSelectiveImports(syntax *ast.Module, scope ScopeID, files SourceFileTable) ([]parsedSelectiveImport, []Diagnostic) {

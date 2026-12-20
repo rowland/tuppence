@@ -92,13 +92,40 @@ func (p IndexedProgram) emptyConstructor(scope ScopeID, name string, origin Orig
 	return &EmptyConstructorTemplate{Name: name, Result: id, Constructor: typ.DefaultConstructor, Origin: origin}
 }
 
-// Keep unsupported export identities for selection diagnostics. Private values
-// are indexed only for single immutable integer literal bindings so far.
+// Only compare proven scalar defaults here. Destructured RHSs are not
+// individual operands and function results require the later signature phase.
+func (p IndexedProgram) moduleLiteralMismatch(scope ScopeID, original, replacement *ast.Assignment) bool {
+	defaultType := func(a *ast.Assignment) TypeID {
+		if _, name := singleAssignment(a); name == "" {
+			return 0
+		}
+		arg, _, ok := fieldDefaultLiteral(a.Right)
+		if !ok {
+			return 0
+		}
+		id, _ := p.defaultLiteralType(scope, arg)
+		return id
+	}
+	before, after := defaultType(original), defaultType(replacement)
+	return before.Valid() && after.Valid() && before != after
+}
+
+// A private value hides outer bindings even when its initializer has no
+// supported representation. Keep the declaration separate from its template.
 func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Scope, names map[string]int, tuples map[ast.Node]*parsedIntegerTupleExport) {
 	if syntax == nil {
 		return
 	}
 	next := nextDeclarationID(p.Declarations)
+	install := func(decl Declaration) {
+		p.Declarations = append(p.Declarations, decl)
+		scope.Entries = append(scope.Entries, ScopeEntry{Name: decl.Name, Declaration: next, Offset: decl.Origin.Primary.Start})
+		next++
+	}
+	// A conflict never erases the first private binding. Check writes against
+	// that declaration, and repeated targets against the current statement.
+	first := make(map[string]*ast.Assignment)
+	last := make(map[string]*ast.Assignment)
 	for _, item := range syntax.TopLevelItems {
 		wrapped, exported := item.(*ast.ExportAssignment)
 		var assignment *ast.Assignment
@@ -109,7 +136,42 @@ func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Sc
 			if !ok {
 				continue
 			}
-			if _, ok := private.Right.(*ast.IntegerLiteral); !ok {
+			if _, imported := private.Right.(*ast.ImportExpression); imported {
+				continue
+			}
+			_, single := singleAssignment(private)
+			_, literal := private.Right.(*ast.IntegerLiteral)
+			template := false
+			unsupported := moduleAssignmentNames(private, func(name string, node ast.Node) {
+				if name == "_" {
+					return
+				}
+				origin := parsedImportOrigin(node, p.SourceFiles)
+				repeated := last[name] == private
+				last[name] = private
+				if original := first[name]; original != nil {
+					if repeated || !canReassign(original.Mut, private) {
+						p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_VALUE_NAME_DUPLICATE", Message: fmt.Sprintf("value name %q already bound in this module", name), Origin: origin})
+					} else if p.moduleLiteralMismatch(scope.ID, original, private) {
+						p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_VALUE_TYPE_MISMATCH", Message: fmt.Sprintf("replacement for %q must have its original type", name), Origin: origin})
+					}
+					return
+				}
+				first[name] = private
+				if literal && !private.Mut && single != "" {
+					template = true
+					return
+				}
+				d := Declaration{ID: next, Scope: scope.ID, Name: name, Kind: DeclValue, Origin: origin}
+				if d.Valid() {
+					install(d)
+				}
+			})
+			if unsupported != nil {
+				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "MODULE_TYPE_BINDING_UNSUPPORTED",
+					Message: "type bindings in module destructuring require a selective import", Origin: parsedImportOrigin(unsupported, p.SourceFiles)})
+			}
+			if !template {
 				continue
 			}
 			assignment = private
@@ -125,10 +187,7 @@ func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Sc
 		}
 		name := lhs.Identifiers[0].Name
 		origin := parsedImportOrigin(lhs.Identifiers[0], p.SourceFiles)
-		if names[name] != 1 {
-			if !exported {
-				continue
-			}
+		if exported && names[name] != 1 {
 			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "EXPORTED_VALUE_NAME_DUPLICATE",
 				Message: fmt.Sprintf("exported value name %q already bound in this module", name), Origin: origin})
 			continue
@@ -175,8 +234,6 @@ func (p *IndexedProgram) collectParsedModuleValues(syntax *ast.Module, scope *Sc
 		}
 		// Install declaration and scope entry together only after the complete
 		// artifact has validated; malformed caller ASTs cannot leave partial state.
-		p.Declarations = append(p.Declarations, decl)
-		scope.Entries = append(scope.Entries, ScopeEntry{Name: name, Declaration: next, Offset: origin.Primary.Start})
-		next++
+		install(decl)
 	}
 }

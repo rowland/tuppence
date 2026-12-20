@@ -34,9 +34,8 @@ func (p *IndexedProgram) AddPrologAlias(alias ImportAlias) bool {
 	return true
 }
 
-// Publish types before consumer type resolution, then values and functions
-// once their declarations exist. Check uniqueness across both phases.
-func (p *IndexedProgram) installPrologExports(exclusions []string, typesOnly bool) error {
+// Publish each kind once. Earlier exports still reserve their names.
+func (p *IndexedProgram) installPrologExports(exclusions []string, kind DeclKind) error {
 	if p == nil || !p.Prolog.Enabled {
 		return nil
 	}
@@ -49,8 +48,7 @@ func (p *IndexedProgram) installPrologExports(exclusions []string, typesOnly boo
 			return fmt.Errorf("module %q has no prolog scope", consumer.Path)
 		}
 		var aliases []ImportAlias
-		// A nonnegative entry indexes a function row in this batch. Other
-		// names are reserved, including types installed in the first pass.
+		// A nonnegative entry indexes this batch; -1 reserves a prior export.
 		seen := make(map[string]int)
 		for _, providerID := range p.Prolog.Modules {
 			for _, declaration := range p.Declarations {
@@ -58,7 +56,10 @@ func (p *IndexedProgram) installPrologExports(exclusions []string, typesOnly boo
 					continue
 				}
 				if index, found := seen[declaration.Name]; found {
-					if index < 0 || declaration.Kind != DeclFunction || aliases[index].Module != providerID {
+					if index < 0 && declaration.Kind != kind {
+						continue // Overloads checked together in an earlier phase.
+					}
+					if index < 0 || declaration.Kind != kind || kind != DeclFunction || aliases[index].Module != providerID {
 						return fmt.Errorf("ambiguous prolog name %q", declaration.Name)
 					}
 					alias := &aliases[index]
@@ -69,13 +70,11 @@ func (p *IndexedProgram) installPrologExports(exclusions []string, typesOnly boo
 					alias.Overloads = append(alias.Overloads, declaration.ID)
 					continue
 				}
-				seen[declaration.Name] = -1
-				if (declaration.Kind == DeclType) != typesOnly {
+				if declaration.Kind != kind {
+					seen[declaration.Name] = -1
 					continue
 				}
-				if declaration.Kind == DeclFunction {
-					seen[declaration.Name] = len(aliases)
-				}
+				seen[declaration.Name] = len(aliases)
 				aliases = append(aliases, ImportAlias{
 					Scope: moduleScope.Parent, LocalName: declaration.Name,
 					Module: providerID, Declaration: declaration.ID, Origin: moduleScope.Origin,
