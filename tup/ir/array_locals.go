@@ -114,6 +114,7 @@ type arrayContexts struct {
 func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.BlockBody) arrayContexts {
 	type use struct {
 		call    CallExpr
+		args    *ast.FunctionArguments
 		site    parsedCallSite
 		locals  localBindings
 		choices arrayChoices
@@ -123,6 +124,18 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 	collect := func(site parsedCallSite) {
 		call, args, ok := p.concreteCallHead(scope, site.expr)
 		if !ok || args == nil {
+			return
+		}
+		if node, written := site.expr.(*ast.FunctionCall); written && call.Qualifier != "" && !site.bracketOverload && node.FunctionBlock == nil && !args.PartialApplication {
+			if i := namedParameterIndex(fn.Parameters, call.Qualifier); i >= 0 {
+				typ, _ := p.findType(fn.Parameters[i].bindingType())
+				if typ.Kind != TypeArray {
+					return
+				}
+				args = p.normalizeReceiver(&call, node, call.Qualifier, 0, nil)
+			}
+		}
+		if _, hidden := locals[call.Name]; call.Qualifier == "" && (hidden || namedParameterIndex(fn.Parameters, call.Name) >= 0) {
 			return
 		}
 		// Capture the bindings visible here, not later aliases or rebindings.
@@ -138,7 +151,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		if !computed {
 			return
 		}
-		pending = append(pending, use{call: call, site: site, locals: visible})
+		pending = append(pending, use{call: call, args: args, site: site, locals: visible})
 	}
 	for _, stmt := range body.Statements {
 		walkParsedCallSites(stmt, collect)
@@ -157,7 +170,7 @@ func (p IndexedProgram) arrayUseContexts(fn Function, scope ScopeID, body *ast.B
 		for _, u := range pending {
 			n := len(p.Diagnostics)
 			u.choices = arrayChoices{site: u.call.Origin.Primary}
-			_, ambiguous := p.tryArrayCall(u.call, u.site, fn.ID, u.locals, nil, &u.choices)
+			_, ambiguous := p.tryArrayCall(u.call, u.site, fn.ID, u.args, u.locals, nil, &u.choices)
 			if ambiguous {
 				retry = append(retry, u)
 			}

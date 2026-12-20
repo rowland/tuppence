@@ -65,7 +65,7 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 	if !ok {
 		return false
 	}
-	if !genericBody && p.recordArrayCall(call, site, enclosing) {
+	if !genericBody && p.recordArrayCall(call, site, enclosing, args) {
 		return true
 	}
 	if node, ok := site.expr.(*ast.FunctionCall); ok && site.bracketOverload {

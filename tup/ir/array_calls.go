@@ -213,9 +213,33 @@ func (l localBindings) visitArguments(args *ast.FunctionArguments, visit func(st
 // ensureStorageConstructor appends declarations, functions and scope entries.
 func (p IndexedProgram) arrayProbe() IndexedProgram { return p.constructorProbe() }
 
-func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, owner FunctionID) bool {
+// Keep contextual sources aligned with prior arguments already captured.
+func (p IndexedProgram) arrayOperands(call CallExpr, owner FunctionID, arguments *ast.FunctionArguments, locals localBindings, source func(ast.Expression) ast.Expression, offset int) ([]CallArgument, bool, []ast.Expression, []bool, bool) {
+	literals := make([]ast.Expression, offset)
+	computed := make([]bool, offset)
+	args, curry, ok := lowerArguments(arguments, func(e ast.Expression) (CallArgument, bool) {
+		lit := source(e)
+		literals = append(literals, lit)
+		computed = append(computed, lit != nil && parsedBareName(e) != "" && (locals[parsedBareName(e)].root != nil || !templateArray(lit)))
+		if lit != nil {
+			return CallArgument{}, true
+		}
+		return p.parsedCallArgumentFromExpression(call.Scope, call.Origin, e, owner)
+	})
+	return args, curry, literals, computed, ok
+}
+
+func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, args *ast.FunctionArguments) bool {
+	if call.hasReceiver() {
+		// Only an array formal supplies a typed receiver without local or producer evidence.
+		id, _ := p.parameterTypeOfEnclosingFunction(owner, call.Receiver)
+		typ, _ := p.findType(id)
+		if typ.Kind != TypeArray || site.frame != nil || call.receiverToken == nil || call.receiverToken.producer.Valid() {
+			return false
+		}
+	}
 	locals, infer := site.locals, site.infer
-	handled, ambiguous := p.tryArrayCall(call, site, owner, locals, nil, nil)
+	handled, ambiguous := p.tryArrayCall(call, site, owner, args, locals, nil, nil)
 	if ambiguous && infer != nil {
 		hints := infer()
 		if report, conflict := hints.conflicts[call.Origin.Primary]; conflict {
@@ -225,7 +249,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, own
 			return true
 		}
 		if len(hints.shapes) > 0 {
-			handled, ambiguous = p.tryArrayCall(call, site, owner, locals, hints.shapes, nil)
+			handled, ambiguous = p.tryArrayCall(call, site, owner, args, locals, hints.shapes, nil)
 		}
 	}
 	if ambiguous {
@@ -236,14 +260,7 @@ func (p *IndexedProgram) recordArrayCall(call CallExpr, site parsedCallSite, own
 
 // Ambiguity publishes neither a candidate nor a diagnostic until the caller
 // has had a chance to propagate constraints from other uses of this binding.
-func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, locals localBindings, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
-	var arguments *ast.FunctionArguments
-	switch node := site.expr.(type) {
-	case *ast.FunctionCall:
-		arguments = node.Arguments
-	case *ast.TypeConstructorCall:
-		arguments = node.Arguments
-	}
+func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner FunctionID, arguments *ast.FunctionArguments, locals localBindings, contexts arrayShapes, choices *arrayChoices) (handled, unresolved bool) {
 	if arguments == nil {
 		return false, false
 	}
@@ -259,17 +276,11 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 	if !hasArray {
 		return false, false
 	}
-	var literals []ast.Expression
-	var computed []bool
-	args, curry, ok := lowerArguments(arguments, func(e ast.Expression) (CallArgument, bool) {
-		lit := argumentSource(e)
-		literals = append(literals, lit)
-		computed = append(computed, lit != nil && parsedBareName(e) != "" && (locals[parsedBareName(e)].root != nil || !templateArray(lit)))
-		if lit != nil {
-			return CallArgument{}, true
-		}
-		return p.parsedCallArgumentFromExpression(call.Scope, call.Origin, e, owner)
-	})
+	// Structural array formals have no home module to bypass lexical shadowing.
+	if call.Qualifier == "" && p.rejectShadowedReceiver(call, site, owner) {
+		return true, false
+	}
+	args, curry, literals, computed, ok := p.arrayOperands(call, owner, arguments, locals, argumentSource, 0)
 	if !ok {
 		return false, false
 	}

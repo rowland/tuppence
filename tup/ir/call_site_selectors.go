@@ -308,7 +308,7 @@ func relayMismatchDiagnostic(at Origin) Diagnostic {
 
 // Check an immediate second stage without publishing a flattened call or
 // changing the captured operands. General curry execution remains separate.
-func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall, scope ScopeID, owner FunctionID, origin Origin) {
+func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall, scope ScopeID, owner FunctionID, origin Origin, site parsedCallSite) {
 	if prior.Arguments == nil || !prior.Arguments.PartialApplication || node.Arguments == nil || node.Arguments.PartialApplication {
 		return
 	}
@@ -318,23 +318,82 @@ func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall
 		if !captured.Curry || captured.Scope != scope || captured.Origin.Primary != at {
 			continue
 		}
-		args, _, ok := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, owner)
-		if !ok {
+		selected := p.FindCallCandidatesWithResolution(captured)
+		if len(selected.Functions) != 1 {
 			return
 		}
-		captured.Arguments = slices.Concat(captured.Arguments, args)
-		captured.Origin, captured.Curry = origin, false
+		fn, ok := p.findFunction(selected.Functions[0])
+		if !ok || fn.arrayRelay == nil {
+			return
+		}
+		captured.Origin = origin
+		operands := p.ordinaryCallOperands(scope, origin, owner, site, node.Arguments, false, len(captured.Arguments))
+		if operands.diagnosedLocal {
+			return
+		}
+		var sources []ast.Expression
+		var computed []bool
+		if !operands.ok {
+			operands.uses = nil
+			operands.arguments, _, sources, computed, operands.ok = p.arrayOperands(captured, owner, node.Arguments, site.locals, site.locals.source, len(captured.Arguments))
+		}
+		if !operands.ok || !mapRemainingArguments(captured, fn.Parameters, operands.arguments) {
+			return
+		}
+		captured.Arguments = slices.Concat(captured.Arguments, operands.arguments)
+		captured.LocalTemplates = slices.Concat(captured.LocalTemplates, operands.uses)
+		captured.Curry = false
+		view := p
+		if len(sources) > 0 {
+			trial := p.arrayProbe()
+			trial.Types = slices.Clip(trial.Types)
+			trial.Calls = slices.Clip(trial.Calls)
+			caller, _ := trial.findFunction(owner)
+			if d := trial.lowerGenericArrays(&captured, fn, caller, sources, computed); d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
+				return
+			}
+			view = &trial
+		}
 		if !captured.Valid() {
 			return
 		}
-		result := p.FindCallCandidatesWithResolution(captured)
-		if len(result.Functions) == 1 && p.selectedRelayMismatch(captured, result.Functions[0]) {
+		result := view.FindCallCandidatesWithResolution(captured)
+		if len(result.Functions) == 1 && result.Functions[0] == fn.ID && view.selectedRelayMismatch(captured, fn.ID) {
 			d := relayMismatchDiagnostic(origin)
 			d.resolutionSlot = len(p.Calls) + 1
 			p.Diagnostics = append(p.Diagnostics, d)
 		}
 		return
 	}
+}
+
+// The second stage has its own positional prefix. Translate its slots back
+// to the original signature without reordering or rewriting captured reads.
+func mapRemainingArguments(captured CallExpr, params []FunctionParameter, args []CallArgument) bool {
+	bound := make([]bool, len(params))
+	if !mapCallArgumentSlots(captured, params, func(_ CallArgument, slot int) bool {
+		bound[slot] = true
+		return true
+	}) {
+		return false
+	}
+	var remaining []FunctionParameter
+	var slots []int
+	for i, param := range params {
+		if !bound[i] {
+			remaining = append(remaining, param)
+			slots = append(slots, i)
+		}
+	}
+	i := 0
+	return mapCallArgumentSlots(CallExpr{Arguments: args}, remaining, func(arg CallArgument, slot int) bool {
+		if arg.Name == "" {
+			args[i].Ordinal = &slots[slot]
+		}
+		i++
+		return true
+	})
 }
 
 // A lack of candidates is not itself an error. Keep the dependency walk

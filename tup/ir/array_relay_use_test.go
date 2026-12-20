@@ -27,6 +27,69 @@ g[t] = fn(xs: []t, x: t) []t { xs.f(x) }
 	}
 }
 
+func TestArrayRelayImmediateApplication(t *testing.T) {
+	const providers = `String = type(internal.U8)
+Int = type(internal.I64)
+put = fn(xs: []String, x: String) []String { xs }
+f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
+`
+	const mismatch = "ARRAY_TYPE_MISMATCH"
+	const shadow = "PARSED_CALL_LOCAL_UNSUPPORTED"
+	for _, tc := range []struct{ body, want string }{
+		{"f(xs,*)(x)", mismatch},
+		{"f(xs,*)(1)", mismatch},
+		{"f(xs,*)(1+2)", mismatch},
+		{"y = 1\n f(xs,*)(y)", mismatch},
+		{"f(xs: xs,*)(x)", mismatch},
+		{"f(x: x,*)(xs)", mismatch},
+		{"f(x: x,*)([x])", mismatch},
+		{"f(x: x,*)(xs: [x])", mismatch},
+		{"f(xs: [x],*)(x)", mismatch},
+		{"f = x\n f(xs: [x],*)(x)", shadow},
+		{"f(xs,*)(x: x)", mismatch},
+		{"f(0: xs,*)(x)", mismatch},
+		{"f(xs: xs,*)(0: x)", mismatch},
+		{"f(xs: xs,*)(xs: xs)", ""},
+		{"f(xs,*)(x,*)", ""},
+		{"y = 1+2\n f(xs,*)(y)", mismatch},
+		{"y = 1\n f(x: y,*)(xs)", mismatch},
+		{"f(xs,*)", ""},
+		{"f = x\n f(xs,x)", shadow},
+		{"f = x\n f(xs,*)(x)", shadow},
+	} {
+		t.Run(tc.body, func(t *testing.T) {
+			text := providers + "use = fn(xs: []Int, x: Int) []Int {\n " + tc.body + "\n}\n"
+			p, d := buildSelectiveFunctions(t, "lib", "", text)
+			if !p.Valid() || tc.want == "" && len(d.Diagnostics) != 0 || tc.want != "" && (len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.want) {
+				t.Fatalf("valid=%t diagnostics=%v, want %s", p.Valid(), d.Formatted, tc.want)
+			}
+			seen := false
+			for _, c := range p.Calls {
+				if c.Name == "f" {
+					if seen || !c.Curry || len(c.Arguments) != 1 || tc.want == shadow {
+						t.Fatalf("unexpected published call: %+v", c)
+					}
+					seen = true
+				}
+			}
+			if !seen && tc.want != shadow {
+				t.Fatal("missing capture")
+			}
+			if tc.want == mismatch {
+				span := d.Diagnostics[0].Origin.Primary
+				if got := text[span.Start:span.End]; got != tc.body[strings.LastIndex(tc.body, "f("):] {
+					t.Errorf("mismatch at %q, want whole application", got)
+				}
+				valid := strings.ReplaceAll(text, "[]String, x: String) []String", "[]Int, x: Int) []Int")
+				p, d := buildSelectiveFunctions(t, "lib", "", valid)
+				if !p.Valid() || len(d.Diagnostics) != 0 {
+					t.Errorf("matching provider: valid=%t diagnostics=%v", p.Valid(), d.Formatted)
+				}
+			}
+		})
+	}
+}
+
 func TestArrayRelayBoundReceiver(t *testing.T) {
 	const providers = `String = type(internal.U8)
 Int = type(internal.I64)

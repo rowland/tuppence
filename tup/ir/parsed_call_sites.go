@@ -630,6 +630,72 @@ func (p IndexedProgram) parameterShadowsHead(scope ScopeID, enclosing FunctionID
 	return false
 }
 
+type ordinaryOperands struct {
+	arguments                                   []CallArgument
+	uses                                        []LocalTemplateUse
+	curry, ok                                   bool
+	diagnosedLocal, readsComputed, nestedResult bool
+}
+
+// offset keeps template links in source order across application stages.
+func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclosing FunctionID, site parsedCallSite, args *ast.FunctionArguments, chained bool, offset int) ordinaryOperands {
+	var out ordinaryOperands
+	index := offset - 1
+	out.arguments, out.curry, out.ok = lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
+		index++
+		if computed, ok := site.operands[expr]; ok {
+			out.readsComputed = true
+			return CallArgument{Type: computed.Result}, true
+		}
+		if _, branch := expr.(*ast.IfExpression); branch && site.operands != nil {
+			return CallArgument{}, false
+		}
+		// Instantiate at the use scope, retaining the initializer span.
+		if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
+			if local.Name == nil {
+				if local.owner == enclosing && local.computed.Valid() {
+					out.readsComputed = true
+					return CallArgument{Type: local.computed}, true
+				}
+				// Still visit other arguments for independent errors.
+				out.diagnosedLocal = local.diagnosed
+				return CallArgument{}, local.diagnosed
+			}
+			return p.localTemplateArgument(scope, origin, expr, enclosing, local, index, &out.uses)
+		}
+		// Resolve scalar and array children together. An array-only probe
+		// can return a constructor's type without its checked call edge.
+		if nestedBodyCall(expr) && site.templates != nil {
+			linked, ok := p.nestedCallArgument(scope, expr, true)
+			if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.typedReceiver(scope, linked.Type)) {
+				return CallArgument{}, false
+			}
+			if ok {
+				out.nestedResult = out.nestedResult || linked.FromCall.Valid() && p.checkedNestedResult(scope, linked.Type)
+				out.readsComputed = out.readsComputed || site.computedReads[linked.FromCall]
+				return linked, true
+			}
+		}
+		if arg, ok := p.foldInteger(expr, site.templates); ok {
+			return arg, true
+		}
+		arg, ok := p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
+		if !ok && site.moduleValues {
+			// Only ordinary same-module values, never a synthetic local use.
+			name := parsedCallArgumentValueName(expr)
+			if id, resolved := p.ResolveValueReference(scope, name); resolved {
+				d, _ := p.findDeclaration(id)
+				s, _ := p.findScope(scope)
+				if lit := d.IntegerLiteral; lit != nil && d.Scope == ScopeID(s.Module) {
+					return CallArgument{Literal: LiteralInteger, LiteralTemplate: true, IntegerLiteral: lit, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(lit.Magnitude)}, true
+				}
+			}
+		}
+		return arg, ok
+	})
+	return out
+}
+
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
 	if p.recordConcreteConstructor(scope, site, enclosing, genericBody) {
 		return
@@ -673,7 +739,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if !ok {
 			if !site.bracketOverload {
 				if prior, yes := node.Function.(*ast.FunctionCall); yes && !genericBody && node.FunctionBlock == nil {
-					p.checkImmediateApplication(prior, node, scope, enclosing, origin)
+					p.checkImmediateApplication(prior, node, scope, enclosing, origin, site)
 				}
 				return
 			}
@@ -712,9 +778,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if !genericBody && !chained && p.recordCallableArguments(head, node, enclosing, site) {
 			return
 		}
-		if !genericBody && !chained && p.recordArrayCall(head, site, enclosing) {
-			return
-		}
+
 		localHead := name
 		if qualifier != "" {
 			localHead = qualifier
@@ -725,73 +789,21 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		shadowedHead := !ufcs && p.parameterShadowsHead(scope, enclosing, localHead)
 		if ufcs {
 			qualifier = ""
-			args = receiverArguments(node)
+			args = p.normalizeReceiver(&head, node, receiver, producer, site.templates)
 		}
 		local, shadowed := site.templates[localHead]
 		if shadowed && !chained && (receiver == "" || site.frame == nil && !producer.Valid() && !local.stringTemplate(enclosing)) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
 		}
-		var diagnosedLocal, readsComputed, nestedResult bool
-		var uses []LocalTemplateUse
-		index := -1
-		arguments, curry, argsOK := lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
-			index++
-			if computed, ok := site.operands[expr]; ok {
-				readsComputed = true
-				return CallArgument{Type: computed.Result}, true
-			}
-			if _, branch := expr.(*ast.IfExpression); branch && site.operands != nil {
-				return CallArgument{}, false
-			}
-			// Instantiate at the use scope, retaining the initializer span.
-			if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
-				if local.Name == nil {
-					if local.owner == enclosing && local.computed.Valid() {
-						readsComputed = true
-						return CallArgument{Type: local.computed}, true
-					}
-					// Still visit other arguments for independent errors.
-					diagnosedLocal = local.diagnosed
-					return CallArgument{}, local.diagnosed
-				}
-				return p.localTemplateArgument(scope, origin, expr, enclosing, local, index, &uses)
-			}
-			// Resolve scalar and array children together. An array-only probe
-			// can return a constructor's type without its checked call edge.
-			if nestedBodyCall(expr) && site.templates != nil {
-				linked, ok := p.nestedCallArgument(scope, expr, true)
-				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.typedReceiver(scope, linked.Type)) {
-					return CallArgument{}, false
-				}
-				if ok {
-					nestedResult = nestedResult || linked.FromCall.Valid() && p.checkedNestedResult(scope, linked.Type)
-					readsComputed = readsComputed || site.computedReads[linked.FromCall]
-					return linked, true
-				}
-			}
-			if arg, ok := p.foldInteger(expr, site.templates); ok {
-				return arg, true
-			}
-			arg, ok := p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
-			if !ok && site.moduleValues {
-				// Only ordinary same-module values, never a synthetic local use.
-				name := parsedCallArgumentValueName(expr)
-				if id, resolved := p.ResolveValueReference(scope, name); resolved {
-					d, _ := p.findDeclaration(id)
-					s, _ := p.findScope(scope)
-					if lit := d.IntegerLiteral; lit != nil && d.Scope == ScopeID(s.Module) {
-						return CallArgument{Literal: LiteralInteger, LiteralTemplate: true, IntegerLiteral: lit, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(lit.Magnitude)}, true
-					}
-				}
-			}
-			return arg, ok
-		})
-
-		if diagnosedLocal && argsOK {
+		if !genericBody && !chained && p.recordArrayCall(head, site, enclosing, args) {
 			return
 		}
-		if !argsOK {
+		operands := p.ordinaryCallOperands(scope, origin, enclosing, site, args, chained, 0)
+		if operands.diagnosedLocal && operands.ok {
+			return
+		}
+		if !operands.ok {
 			// Lowering stops at the first unsupported operand. Check every
 			// argument for independent fold errors before reporting the parent.
 			before := len(p.Diagnostics)
@@ -836,32 +848,20 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 		id := p.nextCallExprID()
-		call := CallExpr{
-			ID: id, Scope: scope, Qualifier: qualifier, Receiver: receiver, CallReceiver: chained, Name: name, Origin: origin,
-			Arguments: arguments, Curry: curry, LocalTemplates: uses, arrayShift: site.arrayShift,
-		}
+		arguments, uses := operands.arguments, operands.uses
+		call := head
+		call.ID, call.Arguments, call.Curry = id, arguments, operands.curry
+		call.LocalTemplates, call.arrayShift = uses, site.arrayShift
 		if call.hasReceiver() {
-			object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)
-			call.receiverSpan = parsedFunctionOriginNode(object, p.SourceFiles).Primary
-			if receiver != "" {
-				call.receiverToken = &receiverToken{name: parsedBareName(object), span: call.receiverSpan, producer: producer}
-				if producer.Valid() {
-					call.receiverToken.producerSpan = site.templates[receiver].producerSpan
-				} else if len(uses) > 0 && uses[0].Argument == 0 && arguments[0].Literal == LiteralString {
-					literal := uses[0]
-					call.receiverToken.literal = &literal
-				}
+			if receiver != "" && !producer.Valid() && len(uses) > 0 && uses[0].Argument == 0 && arguments[0].Literal == LiteralString {
+				literal := uses[0]
+				call.receiverToken.literal = &literal
 			}
-			_, local := site.locals[name]
-			_, inherited := site.shadows[name]
-			inFrame := site.frame != nil && namedParameterIndex(site.frame.Parameters, name) >= 0
-			if (local || inherited || inFrame || p.parameterShadowsHead(scope, enclosing, name)) && !p.hasHomeCandidate(call) {
-				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows lexical fallback "+name))
+			if p.rejectShadowedReceiver(call, site, enclosing) {
 				return
 			}
-
 		}
-		readsComputed = readsComputed || call.readsTemplate()
+		readsComputed := operands.readsComputed || call.readsTemplate()
 		if shadowedHead && readsComputed {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+localHead))
 			return
@@ -872,7 +872,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				return
 			}
 		}
-		if nestedResult && !site.bracketOverload && !call.Curry && p.unsupportedNestedConsumer(call) {
+		if operands.nestedResult && !site.bracketOverload && !call.Curry && p.unsupportedNestedConsumer(call) {
 			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, callLabel(call), false))
 			return
 		}
@@ -999,6 +999,33 @@ func (p IndexedProgram) receiverSource(scope ScopeID, owner FunctionID, frame *F
 		typ, _ = p.parameterTypeOfEnclosingFunction(owner, name)
 	}
 	return 0, typ.Valid() && p.namedReceiverType(scope, typ, frame == nil)
+}
+
+func (p IndexedProgram) normalizeReceiver(head *CallExpr, node *ast.FunctionCall, receiver string, producer ExprID, env templateEnvironment) *ast.FunctionArguments {
+	head.Qualifier, head.Receiver, head.CallReceiver = "", receiver, receiver == ""
+	object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)
+	head.receiverSpan = parsedFunctionOriginNode(object, p.SourceFiles).Primary
+	if receiver != "" {
+		head.receiverToken = &receiverToken{name: parsedBareName(object), span: head.receiverSpan, producer: producer}
+		if producer.Valid() {
+			head.receiverToken.producerSpan = env[receiver].producerSpan
+		}
+	}
+	return receiverArguments(node)
+}
+
+func (p *IndexedProgram) rejectShadowedReceiver(call CallExpr, site parsedCallSite, owner FunctionID) bool {
+	_, local := site.locals[call.Name]
+	_, inherited := site.shadows[call.Name]
+	inFrame := site.frame != nil && namedParameterIndex(site.frame.Parameters, call.Name) >= 0
+	if !local && !inherited && !inFrame && !p.parameterShadowsHead(call.Scope, owner, call.Name) {
+		return false
+	}
+	if len(call.Arguments) > 0 && p.hasHomeCandidate(call) {
+		return false
+	}
+	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows lexical fallback "+call.Name))
+	return true
 }
 
 // Share the original operand nodes with checked-body collection. Do not
@@ -1264,6 +1291,9 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			invalid = r.failedName(name) || invalid
 		} else if receiver, _ := callResultHead(node); receiver != nil {
 			child(receiver)
+		} else if prior, ok := node.Function.(*ast.FunctionCall); ok && prior.Arguments != nil && prior.Arguments.PartialApplication {
+			// A capture reads the same lexical bindings as its application.
+			child(prior)
 		} else if q, member, ok := parsedCallExpressionHead(node.Function); ok && q != "" && (r.failedName(q) || r.failedArrayMember(q, member)) {
 			invalid = true
 		} else {
