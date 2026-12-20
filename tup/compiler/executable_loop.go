@@ -25,7 +25,7 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 				return err
 			}
 		}
-		if loop.Next != nil || loop.Terminal != nil {
+		if loop.Next != nil || loop.Terminal != nil || loop.Branch != nil {
 			if loop.Construction == nil || len(loop.Outputs) != len(values) {
 				return unsupportedAt(node, loop.Origin, "incomplete loop exit bindings")
 			}
@@ -43,7 +43,29 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 			continue
 		}
 		at := b.Origin
-		if r := loop.Terminal; r != nil {
+		if c := loop.Branch; c != nil {
+			at = c.Origin
+			b.Origin.End = at.End
+			u := c.Condition
+			if err := l.ensureTruth(b, c.Truth, u.Origin); err != nil {
+				return err
+			}
+			b.branch(c.Truth, l.program.Bool, b.reference(u), u.Origin, at, ir.SSAEdge{Target: b.ID + 1, Origin: c.True.Origin}, ir.SSAEdge{Origin: c.False.Origin})
+			branch := b.Branch
+			join := valueJoin{owner: b.Origin, at: at, typ: fn.Result}
+			for i, arm := range []ir.CheckedRegion{c.True, c.False} {
+				b.advance(&blocks, arm.Origin)
+				if i == 1 {
+					branch.False.Target = b.ID
+				}
+				value, err := l.region(b, &blocks, arm)
+				if err != nil {
+					return err
+				}
+				join.yield(b, value, arm.Origin)
+			}
+			result.ID = join.close(b, &blocks)
+		} else if r := loop.Terminal; r != nil {
 			at = r.Origin
 			b.Origin.End = at.End
 			result.ID, err = l.region(b, &blocks, *r)

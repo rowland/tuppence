@@ -19,6 +19,7 @@ type CheckedLoop struct {
 	// in logical order, then Construction.Binding. Inner slots expire.
 	Next                *CheckedLoop
 	Terminal            *CheckedRegion // ordinary result after a named construction, instead of Next
+	Branch              *LoopBranch    // alternative terminal with two exclusive result regions
 	nextOrigin          Span
 	Origin              Span
 	Prefix              []CheckedLoopLocal
@@ -133,6 +134,11 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	}
 	out := *l
 	out.Next = l.Next.cloneStages()
+	if l.Branch != nil {
+		c := *l.Branch
+		c.True, c.False = c.True.clone(), c.False.clone()
+		out.Branch = &c
+	}
 	if l.Terminal != nil {
 		r := l.Terminal.clone()
 		out.Terminal = &r
@@ -256,15 +262,25 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		}
 	}
 	prev := fn.Origin.Primary.Start
+	var saved loopComparisons
+	if !fn.Generic {
+		saved = loopComparisons{}
+	}
 	for ; l != nil; l = l.Next {
-		if l.Next != nil && (l.Terminal != nil || l.nextOrigin != l.Next.Origin || l.Construction == nil) {
+		if l.Next != nil && (l.Terminal != nil || l.Branch != nil || l.nextOrigin != l.Next.Origin || l.Construction == nil) {
 			return false
 		}
-		if !p.validLoopStage(&fn, l, scope, prev, hasText, allowIndex, pendingReceivers) {
+		if !p.validLoopStage(&fn, l, scope, prev, hasText, allowIndex, pendingReceivers, saved) {
 			return false
 		}
 		if l.Next == nil {
-			if r := l.Terminal; r != nil {
+			if c := l.Branch; c != nil {
+				fn.Result = result
+				if fn.Generic || l.Terminal != nil || !l.extendOuter(&fn) || c.Origin != l.nextOrigin || !fn.Origin.Primary.contains(c.Origin) || c.Origin.Start <= l.Construction.Origin.End || !p.validLoopBranch(fn, scope, c, saved) {
+					return false
+				}
+				delete(saved, c.Condition.Parameter)
+			} else if r := l.Terminal; r != nil {
 				fn.Result = result
 				if fn.Generic || !l.extendOuter(&fn) || r.Origin != l.nextOrigin || !fn.Origin.Primary.contains(r.Origin) || r.Origin.Start <= l.Construction.Origin.End || r.Switch != nil || !p.validRegion(fn, scope, *r) {
 					return false
@@ -272,7 +288,15 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 			} else if l.nextOrigin != (Span{}) {
 				return false
 			}
-			return fn.loop.stageUses(len(fn.loop.Prefix)+formalCount, nil)
+			// Keep prefix evidence until both prefix and terminal choices have been checked.
+			for _, local := range fn.loop.Prefix {
+				for _, op := range local.Value.Operations {
+					if op.Choice != nil && len(op.Uses) == 1 {
+						delete(saved, op.Uses[0].Parameter)
+					}
+				}
+			}
+			return len(saved) == 0 && fn.loop.stageUses(len(fn.loop.Prefix)+formalCount, nil)
 		}
 		if !l.extendOuter(&fn) {
 			return false
@@ -292,7 +316,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	return false
 }
 
-func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope ScopeID, prev uint32, hasText, allowIndex bool, pendingReceivers map[ExprID]FunctionID) bool {
+func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope ScopeID, prev uint32, hasText, allowIndex bool, pendingReceivers map[ExprID]FunctionID, comparisons loopComparisons) bool {
 	fn := *outer
 	integer := fn.Result
 	owner := fn.Origin.Primary
@@ -311,7 +335,6 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		sourceSlot = x.parameters[0]
 		collection = formals[sourceSlot-1].Type
 	}
-	var comparisons loopComparisons
 	step := false
 	ordered := func(f Function, r CheckedRegion) bool {
 		if r.Switch != nil || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validRegionWithComparisons(f, scope, r, comparisons) {
@@ -446,25 +469,8 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		return true
 	}
 	fn.Parameters = slices.Clone(fn.Parameters)
-	if !fn.Generic {
-		comparisons = loopComparisons{}
-	}
 	if !bindings(&fn, l.Prefix, true) || guard != len(l.Guards) || prev >= l.Origin.Start {
 		return false
-	}
-	// A saved comparison is executable here only as a choice producer.
-	// Keep all slots visible until every repeated use has been validated.
-	if len(comparisons) > 0 {
-		for _, local := range l.Prefix {
-			for _, op := range local.Value.Operations {
-				if op.Choice != nil {
-					delete(comparisons, op.Uses[0].Parameter)
-				}
-			}
-		}
-		if len(comparisons) != 0 {
-			return false
-		}
 	}
 	comparisons = nil
 	*outer = fn
@@ -731,7 +737,11 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	declared := localBindings{}
 	reads.integerBinder = body.integerBinder
 	var ok bool
-	l.Prefix, ok = reads.loopBindings(prefix, before, declared, l, true, allowIndex)
+	prefixReads := reads
+	if reads.integerBinder == "" && !fn.Generic {
+		prefixReads.comparisons = loopComparisons{}
+	}
+	l.Prefix, ok = prefixReads.loopBindings(prefix, before, declared, l, true, allowIndex)
 	indexCandidate = allowIndex && (hasText || l.indexSource() >= 0)
 	if indexCandidate {
 		replay = &loopReplay{recording: true, badShifts: make(map[*ast.MulDivExpression]bool), checkedExit: make(map[*ast.ForExpression]bool)}
@@ -849,9 +859,8 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 		if l.Terminal != nil {
 			outer.Result = fn.Result
 			outer.loop = root
-			r, supported := reads.region(block.Expression)
-			l.Terminal = &r
-			complete = complete && supported && r.Switch == nil
+			supported := reads.loopTerminal(l, block.Expression, prefixReads.comparisons)
+			complete = complete && supported
 		}
 		l = l.Next
 	}
@@ -1124,9 +1133,6 @@ func (r bodyReads) loopDeclarationType(rhs ast.Expression, result TypeID, folded
 // Extend only the private region frame. Each RHS sees the preceding bindings.
 func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared localBindings, stage *CheckedLoop, prefix, allowIndex bool) ([]CheckedLoopLocal, bool) {
 	var locals []CheckedLoopLocal
-	if prefix && r.integerBinder == "" && !r.fn.Generic {
-		r.comparisons = loopComparisons{}
-	}
 
 	base := len(r.fn.Parameters)
 	complete := true
@@ -1461,6 +1467,11 @@ func (l *CheckedLoop) dump(out *strings.Builder) {
 				out.WriteString("  bind construction <missing>\n")
 			} else {
 				fmt.Fprintf(out, "  bind construction %+v\n", l.Construction.Binding)
+			}
+			if c := l.Branch; c != nil {
+				fmt.Fprintf(out, "  terminal branch at=%v condition=%+v producer=%d truth=%+v\n", c.Origin, c.Condition, c.producer, c.Truth)
+				dumpBodyOperations(out, c.True.Operations)
+				dumpBodyOperations(out, c.False.Operations)
 			}
 			if r := l.Terminal; r != nil {
 				fmt.Fprintf(out, "  terminal at=%v\n", r.Origin)

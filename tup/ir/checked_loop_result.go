@@ -196,7 +196,7 @@ func (l *CheckedLoop) extendOuter(fn *Function) bool {
 }
 
 func (l *CheckedLoop) continues() bool {
-	return l != nil && (l.Next != nil || l.Terminal != nil)
+	return l != nil && (l.Next != nil || l.Terminal != nil || l.Branch != nil)
 }
 
 func (l *CheckedLoop) continuationReads() []BodyUse {
@@ -204,8 +204,17 @@ func (l *CheckedLoop) continuationReads() []BodyUse {
 		return l.Next.parameters
 	}
 	var reads []BodyUse
-	for _, op := range l.Terminal.Operations {
-		reads = append(reads, op.Uses...)
+	collect := func(r CheckedRegion) {
+		for _, op := range r.Operations {
+			reads = append(reads, op.Uses...)
+		}
+	}
+	if c := l.Branch; c != nil {
+		reads = append(reads, c.Condition)
+		collect(c.True)
+		collect(c.False)
+	} else {
+		collect(*l.Terminal)
 	}
 	return reads
 }
@@ -237,7 +246,7 @@ func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 		}
 		outer++ // construction binding
 		reads := s.continuationReads()
-		if s.Terminal != nil {
+		if s.Next == nil {
 			if record {
 				s.terminalReads = reads
 			} else if !slices.Equal(s.terminalReads, reads) {
@@ -259,7 +268,7 @@ func (l *CheckedLoop) stageUses(base int, diagnostics *[]Diagnostic) bool {
 			if !found && record {
 				*diagnostics = append(*diagnostics, parsedCallDiagnostic(Origin{Primary: o.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", o.Name)))
 			}
-			if !found || l.Terminal == nil && len(reads) != 1 {
+			if !found || l.Next != nil && len(reads) != 1 {
 				return false
 			}
 			first := reads[0].Origin
