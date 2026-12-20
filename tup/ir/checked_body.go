@@ -280,6 +280,13 @@ func (p IndexedProgram) checkedTarget(r CallCandidateResult) (Function, bool) {
 	return p.checkedIntegerCall(f, r)
 }
 
+// IntegerOperand reports whether an already resolved argument can be lowered
+// as an integer value without executing a conversion.
+func (a ResolvedCallArgument) IntegerOperand(integer TypeID) bool {
+	return a.Cast == 0 && (a.Adaptation == AdaptExact && a.Source.Type == integer ||
+		a.Adaptation == AdaptLiteral && a.Storage == StorageI64 && a.Constructor.Valid() && a.Source.IntegerLiteral != nil)
+}
+
 // Execution still uses the declaration ID as the callee key. Only one
 // substitution, the definition's lexical I64-backed Int, may use that key.
 func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (Function, bool) {
@@ -287,20 +294,41 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 		return Function{}, false
 	}
 	bound := r.GenericBindings[0]
-	if bound.Candidate != f.ID || bound.Deferred || len(bound.TypeArguments) != 1 {
+	if bound.Candidate != f.ID || len(bound.TypeArguments) != 1 || !bound.TypeArguments[0].Valid() || len(r.OperationEvidence) != len(f.Requirements) {
 		return Function{}, false
 	}
 	integer := bound.TypeArguments[0]
-	for _, arg := range r.Call.Arguments {
-		if arg.Type != integer {
+	if bound.Deferred {
+		// Signature matching defers even literals in fixed slots. Only the
+		// ordinary plan can discharge those; never infer a binder from it.
+		plan, ok := p.ResolveCallPlan(r.Call, f.ID)
+		if !ok || plan.Rest != nil || len(plan.Defaults) != 0 {
 			return Function{}, false
+		}
+		literal := false
+		for _, arg := range plan.Arguments {
+			if !arg.IntegerOperand(integer) {
+				return Function{}, false
+			}
+			if arg.Adaptation == AdaptLiteral {
+				if f.Parameters[arg.Parameter].Type != integer {
+					return Function{}, false
+				}
+				literal = true
+			}
+		}
+		if !literal {
+			return Function{}, false
+		}
+	} else {
+		for _, arg := range r.Call.Arguments {
+			if arg.Type != integer {
+				return Function{}, false
+			}
 		}
 	}
 	if f.selection != nil {
 		return f, integer == f.Result && p.switchSignature(f)
-	}
-	if len(r.OperationEvidence) != len(f.Requirements) {
-		return Function{}, false
 	}
 	if f.loop != nil {
 		return f, integer == f.Result && p.validateLoop(f, r.OperationEvidence)

@@ -2,6 +2,13 @@ package main
 
 import "testing"
 
+func TestMaxDigitsLiteralBase(t *testing.T) {
+	checkEmbedded(t, `main = fx() {
+ debug(max_digits(Int(-123), 10))
+ debug(max_digits(base: 16, x: Int(42)))
+}`, "20\n17\n")
+}
+
 // Use the embedded generic definition, including its conservative base-16
 // bound and fallback. These are capacities, not lengths of formatted strings.
 func TestMaxDigitsNative(t *testing.T) {

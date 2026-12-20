@@ -639,8 +639,15 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Execute `n.mod(base).abs().int()` for `Int` and sum the extracted
       digits in an initialized loop (`TestChainedCarriedReceiver`). This
       proves the arithmetic, not generic formatting or string indexing.
-- [ ] Extend switch specialization beyond exact `Int` arguments. Test explicit
-      literal adaptation and omitted defaults separately from other layouts.
+- [x] Execute `digits(Int(-123),10)` with an already bound `Int` and a
+      literal for a fixed `Int` formal (`TestGenericCountLiteralBase`,
+      `TestGenericLoopLiteralBase`). A literal in the binder slot still
+      leaves the substitution unresolved.
+- [x] Execute a generic switch with an explicit literal in a fixed `Int`
+      slot and a typed binder (`TestMaxDigitsLiteralBase`). Require complete
+      operation evidence (`TestGenericIntegerSwitchLiteralEvidence`).
+- [ ] Extend switch specialization to omitted defaults and other layouts
+      separately from explicitly supplied arguments.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.
       Reuse the computed values in either comparison, in the explicit return,
       and on fallthrough. See `TestComputedGuardSSA`, `TestComputedGuardReuse`

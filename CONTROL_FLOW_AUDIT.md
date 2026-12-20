@@ -45,8 +45,14 @@ fallback but not an applicable home function (`TestCarriedReceiverHomePrecedence
 The test sums digits rather than appending bytes. It does not execute
 the generic `format_int` loop or construct a string.
 
-This subset does not execute mutable or untyped step locals, explicit transfers,
-generic loop helpers or mixed array/integer state. In particular the two
+`digits(Int(-123),10)` prints `3` (`TestGenericCountLiteralBase`). The
+typed argument binds the generic parameter. Signature matching still defers
+the literal, but the ordinary argument plan selects an I64 constructor for
+the fixed `Int` slot. With `digits(-123,Int(10))` or `digits(-123,10)` the
+binder remains open; a literal constructor alone cannot specialize the loop.
+
+This subset does not execute mutable or untyped step locals, explicit transfers
+or mixed array/integer state. In particular the two
 loops in `format_int` remain checked library code, not a native formatter.
 
 ### Intended forms and values

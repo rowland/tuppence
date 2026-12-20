@@ -157,7 +157,7 @@ func (b *executableBlock) arguments(op ir.BodyOperation) ([]ir.SSAValueID, error
 	args := make([]ir.SSAValueID, len(op.Uses))
 	for i, arg := range op.Plan.Arguments {
 		use := op.Uses[i]
-		if arg.Cast != 0 || !(arg.Adaptation == ir.AdaptExact && arg.Source.Type == b.integer || arg.Adaptation == ir.AdaptLiteral && arg.Storage == ir.StorageI64 && arg.Constructor.Valid() && arg.Source.IntegerLiteral != nil) {
+		if !arg.IntegerOperand(b.integer) {
 			return nil, unsupportedAt(b.source, use.Origin, "unsupported integer adaptation")
 		}
 		id := b.reference(use)

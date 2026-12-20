@@ -91,6 +91,59 @@ func TestGenericLoopEvidence(t *testing.T) {
 	}
 }
 
+func TestGenericIntegerSwitchLiteralEvidence(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, countSource+`
+choose[a: Digits] = fn(x: a, base: Int) Int {
+ switch base { 2 { 8 } else { 4 } }
+}
+use = fn(x: Int) Int { choose(x,2) }`)
+	f, _ := functionByName(p, "choose")
+	caller, _ := functionByName(p, "use")
+	if !p.Valid() || f.selection == nil || caller.StraightLine == nil || caller.StraightLine.Result != 1 {
+		t.Fatal("missing generic switch or caller", f.Requirements, caller.StraightLine)
+	}
+	call, _ := p.findCall(caller.StraightLine.Operations[0].Call)
+	r := p.FindCallCandidatesWithResolution(call)
+	if _, ok := p.checkedTarget(r); !ok || len(r.OperationEvidence) == 0 || !r.GenericBindings[0].Deferred {
+		t.Fatal("missing deferred fixed-slot call evidence", r)
+	}
+	r.OperationEvidence = r.OperationEvidence[1:]
+	if _, ok := p.checkedTarget(r); ok {
+		t.Fatal("fixed literal discharged an unrelated operation requirement")
+	}
+}
+
+func TestGenericLoopLiteralBase(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, countSource+`
+use = fn() Int { digits(Int(-123),10) }
+first = fn() Int { digits(-123,Int(10)) }
+both = fn() Int { digits(-123,10) }`)
+	for _, name := range []string{"first", "both"} {
+		f, _ := functionByName(p, name)
+		if b := f.StraightLine; b != nil && b.Result != 0 {
+			t.Fatal("executed unbound call", name)
+		}
+	}
+	caller, _ := functionByName(p, "use")
+	b := caller.StraightLine
+	if !p.Valid() || b == nil || b.Result != 2 {
+		t.Fatal("missing call with contextual literal")
+	}
+	op := b.Operations[1]
+	arg := &op.Plan.Arguments[1]
+	ctor, ok := p.findFunction(arg.Constructor)
+	if !ok || ctor.Result != caller.Result || arg.Parameter != 1 || arg.Adaptation != AdaptLiteral || arg.Storage != StorageI64 || arg.Source.IntegerLiteral == nil || arg.Source.IntegerLiteral.Text != "10" {
+		t.Fatal("wrong base adaptation", arg)
+	}
+	if _, ok := p.IntegerCallee(op, caller.Result); !ok {
+		t.Fatal("missing specialization")
+	}
+	arg.Constructor = op.Plan.Function
+	if _, ok := p.IntegerCallee(op, caller.Result); ok || p.Valid() {
+		t.Fatal("accepted corrupt base constructor")
+	}
+}
+
 func TestGenericLoopTypedArguments(t *testing.T) {
 	p := buildParsedSignatureTestProgram(t, countSource+`
 use = fn() Int { digits(Int(-123),Int(10)) }
