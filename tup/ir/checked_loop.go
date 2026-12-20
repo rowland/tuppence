@@ -187,11 +187,15 @@ func cloneLoopLocals(locals []CheckedLoopLocal) []CheckedLoopLocal {
 // Extend only the region's view, never the callable signature. Initializers
 // have already been checked, so a carried binding can shadow an outer formal.
 func (l *CheckedLoop) frame(fn Function) (Function, bool) {
+	return l.frameWithTerms(fn, nil)
+}
+
+func (l *CheckedLoop) frameWithTerms(fn Function, terms []TypeID) (Function, bool) {
 	base := len(fn.Parameters)
 	fn.Parameters = slices.Clone(fn.Parameters)
 	complete := true
 	for i, name := range l.names {
-		if !bindLoopName(&fn, base, name, l.slotType(i, 0)) {
+		if !bindLoopName(&fn, base, name, l.slotTerm(i, terms)) {
 			// Preserve slot numbering and the first binding on a duplicate.
 			// The partial frame is usable only for diagnostics.
 			fn.Parameters = append(fn.Parameters, FunctionParameter{})
@@ -248,10 +252,8 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	}
 	formalCount := len(fn.Parameters)
 	result := fn.Result
+	declaration := fn
 	if fn.Generic {
-		if l.continues() || !p.validLoopTerms(fn, evidence) {
-			return false
-		}
 		fn = loopFrame(fn, integer)
 	}
 	fn.Result = integer // scalar regions, not the enclosing return
@@ -263,10 +265,13 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	}
 	prev := fn.Origin.Primary.Start
 	var saved loopComparisons
-	if !fn.Generic {
+	if !declaration.Generic {
 		saved = loopComparisons{}
 	}
 	for ; l != nil; l = l.Next {
+		if declaration.Generic && (l.Terminal != nil || l.Branch != nil) {
+			return false
+		}
 		if l.Next != nil && (l.Terminal != nil || l.Branch != nil || l.nextOrigin != l.Next.Origin || l.Construction == nil) {
 			return false
 		}
@@ -276,13 +281,13 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		if l.Next == nil {
 			if c := l.Branch; c != nil {
 				fn.Result = result
-				if fn.Generic || l.Terminal != nil || !l.extendOuter(&fn) || c.Origin != l.nextOrigin || !fn.Origin.Primary.contains(c.Origin) || c.Origin.Start <= l.Construction.Origin.End || !p.validLoopBranch(fn, scope, c, saved) {
+				if l.Terminal != nil || !l.extendOuter(&fn) || c.Origin != l.nextOrigin || !fn.Origin.Primary.contains(c.Origin) || c.Origin.Start <= l.Construction.Origin.End || !p.validLoopBranch(fn, scope, c, saved) {
 					return false
 				}
 				delete(saved, c.Condition.Parameter)
 			} else if r := l.Terminal; r != nil {
 				fn.Result = result
-				if fn.Generic || !l.extendOuter(&fn) || r.Origin != l.nextOrigin || !fn.Origin.Primary.contains(r.Origin) || r.Origin.Start <= l.Construction.Origin.End || r.Switch != nil || !p.validRegion(fn, scope, *r) {
+				if !l.extendOuter(&fn) || r.Origin != l.nextOrigin || !fn.Origin.Primary.contains(r.Origin) || r.Origin.Start <= l.Construction.Origin.End || r.Switch != nil || !p.validRegion(fn, scope, *r) {
 					return false
 				}
 			} else if l.nextOrigin != (Span{}) {
@@ -296,7 +301,10 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 					}
 				}
 			}
-			return len(saved) == 0 && fn.loop.stageUses(len(fn.loop.Prefix)+formalCount, nil)
+			// Replay open terms only after validating the complete stage chain,
+			// including its widths, forward links and source-selected reads.
+			return len(saved) == 0 && fn.loop.stageUses(len(fn.loop.Prefix)+formalCount, nil) &&
+				(!declaration.Generic || p.validLoopTerms(declaration, evidence))
 		}
 		if !l.extendOuter(&fn) {
 			return false

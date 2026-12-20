@@ -183,11 +183,23 @@ func (p IndexedProgram) validLoopExit(fn Function, l *CheckedLoop) bool {
 // Only normal exits extend the outer frame. Neither carried names nor
 // step locals participate in this numbering.
 func (l *CheckedLoop) extendOuter(fn *Function) bool {
+	return l.extendOuterWithTerms(fn, nil)
+}
+
+// Open replay uses initializer terms rather than their concrete storage types.
+func (l *CheckedLoop) slotTerm(i int, terms []TypeID) TypeID {
+	if terms != nil {
+		return terms[i]
+	}
+	return l.slotType(i, 0)
+}
+
+func (l *CheckedLoop) extendOuterWithTerms(fn *Function, terms []TypeID) bool {
 	if l.Construction == nil {
 		return false
 	}
 	for i, o := range l.Outputs {
-		t := l.slotType(i, 0)
+		t := l.slotTerm(i, terms)
 		if o.Name != "_" && (!t.Valid() || !bindLoopName(fn, 0, o.Name, t)) {
 			return false
 		}

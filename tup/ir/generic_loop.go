@@ -62,15 +62,15 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		return false
 	}
 	var binder TypeID
-	slots := []TypeID{0}
+	frame := f
+	frame.Parameters = slices.Clone(f.Parameters)
 	// Several open signatures can select the very same Int provider.
 	// Check the binding as well as the type before matching a requirement.
-	visible := make(map[string]int)
 	read := func(u BodyUse) TypeID {
-		if u.Name == "" || u.Definition != 0 || u.Parameter <= 0 || visible[u.Name] != u.Parameter {
+		if u.Name == "" || u.Definition != 0 || u.Parameter <= 0 || u.Parameter > len(frame.Parameters) || frame.Parameters[u.Parameter-1].Name != u.Name {
 			return 0
 		}
-		return slots[u.Parameter]
+		return frame.Parameters[u.Parameter-1].Type
 	}
 	for _, a := range f.Parameters {
 		if a.Default.Valid() || a.Name == f.GenericParameters[0] {
@@ -79,8 +79,6 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		if a.Type != integer {
 			binder = a.Type
 		}
-		visible[a.Name] = len(slots)
-		slots = append(slots, a.Type)
 	}
 	m := genericArgumentMatch{TypeArguments: []TypeID{integer}}
 	providers := make([]FunctionID, len(f.Requirements))
@@ -154,7 +152,7 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 			}
 			term = f.Result
 		} else if call, found := p.findCall(op.Call); found && call.Name == "new" {
-			if visible[f.GenericParameters[0]] != 0 || call.Qualifier != "Int" || p.callConstructorType(call) != integer || len(call.SelectorTypes) != 0 ||
+			if namedParameterIndex(frame.Parameters, f.GenericParameters[0]) >= 0 || call.Qualifier != "Int" || p.callConstructorType(call) != integer || len(call.SelectorTypes) != 0 ||
 				len(call.Arguments) != 1 || call.Arguments[0].IntegerLiteral == nil || !matches(integerConstructorRequirement(binder, call.Arguments[0], call.Origin), op) {
 				return false
 			}
@@ -163,116 +161,133 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		} else if !binary(op, integer) {
 			return false
 		}
-		visible[local.Name] = len(slots)
-		slots = append(slots, term)
+		if !bindLoopName(&frame, len(f.Parameters), local.Name, term) {
+			return false
+		}
 	}
 	if !constructed || len(guards) != 0 || text && (l.indexSource() < 0 || l.Construction == nil) {
 		return false
 	}
-	base := len(slots)
-	for _, init := range l.Initial {
-		if len(init.Operations) != 1 {
-			return false
-		}
-		op := init.Operations[0]
-		if op.Call != 0 || op.Sizeof != 0 {
-			return false
-		}
-		term := integer
-		if op.Reserve != nil {
-			if !text || len(op.Uses) > 1 || len(op.Uses) == 1 && read(op.Uses[0]) != integer {
-				return false
-			}
-			term = op.Result
-		} else if op.Integer == nil {
-			if len(op.Uses) != 1 {
-				return false
-			}
-			term = read(op.Uses[0])
-			if !term.Valid() {
-				return false
-			}
-		}
-		slots = append(slots, term)
-	}
-	for i, name := range l.names {
-		visible[name] = base + i
-	}
-	if slots[base+l.Result] != l.slotType(l.Result, 0) || !comparison(l.Condition) {
-		return false
-	}
-	// Regions number definitions independently. Only their final terms
-	// enter the frame seen by the next local and the loop step.
 	edges := f.OpenCalls
-	// Fixed calls are not binder requirements. Match the checked operation
-	// at its source site, then replay definition-site selection as well.
-	fixed := func(want OpenCall, at Span) bool {
-		want.TypeArgument = binder
-		want.Origin.Primary = at
-		if len(edges) == 0 || !reflect.DeepEqual(edges[0], want) || !p.validOpenCall(f, edges[0]) {
-			return false
-		}
-		edges = edges[1:]
-		return true
-	}
-	for _, local := range l.Locals {
-		ops := local.Value.Operations
-		// The concrete validator proves the collection, fallback, index provider
-		// and payload. Its Int key must also be fixed before substitution.
-		if text && len(ops) == 1 && (len(edges) == 0 || !edges[0].UFCS) {
-			op := ops[0]
-			if op.Index != nil {
-				if len(op.Uses) != 2 || read(op.Uses[0]) != f.Result || read(op.Uses[1]) != integer ||
-					!fixed(OpenCall{Name: "index", IndexFallback: true, Callee: op.Index.Function, Arguments: []TypeID{f.Result, integer}, Result: op.Result}, op.Index.Access) {
+	// Each stage sees only the preceding normal exits. Consume open calls
+	// in one source-ordered stream, even when providers repeat across stages.
+	for ; l != nil; l = l.Next {
+		outer := frame
+		terms := make([]TypeID, len(l.Initial))
+		for i, init := range l.Initial {
+			if len(init.Operations) != 1 {
+				return false
+			}
+			op := init.Operations[0]
+			if op.Call != 0 || op.Sizeof != 0 {
+				return false
+			}
+			term := integer
+			if op.Reserve != nil {
+				if !text || len(op.Uses) > 1 || len(op.Uses) == 1 && read(op.Uses[0]) != integer {
 					return false
 				}
-			} else if op.Result != integer || !binary(op, integer) {
-				return false
+				term = op.Result
+			} else if op.Integer == nil {
+				if len(op.Uses) != 1 {
+					return false
+				}
+				term = read(op.Uses[0])
+				if !term.Valid() {
+					return false
+				}
 			}
-			visible[local.Name] = len(slots)
-			slots = append(slots, op.Result)
-			continue
+			terms[i] = term
 		}
-		if len(ops) == 0 || len(ops) > len(edges) {
+		frame, ok = l.frameWithTerms(outer, terms)
+		if !ok || terms[l.Result] != l.slotType(l.Result, 0) || !comparison(l.Condition) {
 			return false
 		}
-		for i, op := range ops {
-			edge := edges[i]
-			if !p.validLoopReceiver(f, binder, ops, i, edge, read) {
+		// Regions number definitions independently. Only their final terms
+		// enter the frame seen by the next local and the loop step.
+		base := len(frame.Parameters)
+		// Fixed calls are not binder requirements. Match the checked operation
+		// at its source site, then replay definition-site selection as well.
+		fixed := func(want OpenCall, at Span) bool {
+			want.TypeArgument = binder
+			want.Origin.Primary = at
+			if len(edges) == 0 || !reflect.DeepEqual(edges[0], want) || !p.validOpenCall(f, edges[0]) {
 				return false
 			}
-			if i > 0 && edges[i-1].Result != edge.Arguments[0] {
+			edges = edges[1:]
+			return true
+		}
+		for _, local := range l.Locals {
+			ops := local.Value.Operations
+			// The concrete validator proves the collection, fallback, index provider
+			// and payload. Its Int key must also be fixed before substitution.
+			if text && len(ops) == 1 && (len(edges) == 0 || !edges[0].UFCS) {
+				op := ops[0]
+				if op.Index != nil {
+					if len(op.Uses) != 2 || read(op.Uses[0]) != f.Result || read(op.Uses[1]) != integer ||
+						!fixed(OpenCall{Name: "index", IndexFallback: true, Callee: op.Index.Function, Arguments: []TypeID{f.Result, integer}, Result: op.Result}, op.Index.Access) {
+						return false
+					}
+				} else if op.Result != integer || !binary(op, integer) {
+					return false
+				}
+				if !bindLoopName(&frame, base, local.Name, op.Result) {
+					return false
+				}
+				continue
+			}
+			if len(ops) == 0 || len(ops) > len(edges) {
 				return false
 			}
-			// Only deferred receiver operations consume outer evidence.
-			if !edge.Callee.Valid() && !matches(OperationRequirement{Name: edge.Name, UFCS: true, Parameters: edge.Arguments, Result: edge.Result, Effect: EffectPure}, op) {
+			for i, op := range ops {
+				edge := edges[i]
+				if !p.validLoopReceiver(f, binder, ops, i, edge, read) {
+					return false
+				}
+				if i > 0 && edges[i-1].Result != edge.Arguments[0] {
+					return false
+				}
+				// Only deferred receiver operations consume outer evidence.
+				if !edge.Callee.Valid() && !matches(OperationRequirement{Name: edge.Name, UFCS: true, Parameters: edge.Arguments, Result: edge.Result, Effect: EffectPure}, op) {
+					return false
+				}
+			}
+			if !bindLoopName(&frame, base, local.Name, edges[len(ops)-1].Result) {
+				return false
+			}
+			edges = edges[len(ops):]
+		}
+		for i, r := range l.Step {
+			if len(r.Operations) != 1 {
+				return false
+			}
+			op := r.Operations[0]
+			if text && op.Shift != nil {
+				s := op.Shift
+				if len(op.Uses) != 2 || read(op.Uses[0]) != terms[i] || read(op.Uses[1]) != s.Element ||
+					!fixed(OpenCall{Name: s.Operator, Callee: s.Callee, Arguments: []TypeID{s.Input, s.Element}, Result: op.Result}, op.Origin) {
+					return false
+				}
+			} else if !op.Call.Valid() {
+				// A direct carried read (e.g. the computed index), not a
+				// layout query whose input need not match its result.
+				if op.Sizeof != 0 || len(op.Uses) != 1 || read(op.Uses[0]) != terms[i] {
+					return false
+				}
+			} else if !binary(op, terms[i]) {
 				return false
 			}
 		}
-		visible[local.Name] = len(slots)
-		slots = append(slots, edges[len(ops)-1].Result)
-		edges = edges[len(ops):]
-	}
-	for i, r := range l.Step {
-		if len(r.Operations) != 1 {
+		if text {
+			c := l.Construction
+			if c == nil || !fixed(OpenCall{Name: "new", Qualifier: c.TypeName, Callee: c.Function, Arguments: []TypeID{terms[l.Result]}, Result: f.Result}, c.Origin) {
+				return false
+			}
+		}
+		if l.Next != nil && !l.extendOuterWithTerms(&outer, terms) {
 			return false
 		}
-		op := r.Operations[0]
-		if text && op.Shift != nil {
-			s := op.Shift
-			if len(op.Uses) != 2 || read(op.Uses[0]) != slots[base+i] || read(op.Uses[1]) != s.Element ||
-				!fixed(OpenCall{Name: s.Operator, Callee: s.Callee, Arguments: []TypeID{s.Input, s.Element}, Result: op.Result}, op.Origin) {
-				return false
-			}
-		} else if !binary(op, slots[base+i]) {
-			return false
-		}
-	}
-	if text {
-		c := l.Construction
-		if !fixed(OpenCall{Name: "new", Qualifier: c.TypeName, Callee: c.Function, Arguments: []TypeID{slots[base+l.Result]}, Result: f.Result}, c.Origin) {
-			return false
-		}
+		frame = outer
 	}
 	return len(edges) == 0
 }

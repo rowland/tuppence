@@ -25,6 +25,79 @@ render[a: Digits] = fn(x: a, base: Int) String {
 relay = fn(x: Int, base: Int) String { render(x,base) }
 `
 
+func TestGenericStringLoopStages(t *testing.T) {
+	// Both projected integers specialize to Int, but only the quotient
+	// can supply the binder argument to div in the second stage.
+	src := strings.NewReplacer(
+		"_, result = for j, out = (x, array(Byte, 1))", "quotient, result, count = for j, out, size = (x, array(Byte, 1), 0)",
+		"base - 2", "size + 0",
+		"out << b)", "out << b, size + 1)",
+		"String(result)", `source = String(result)
+ _, ordered, _ = for remaining, acc, j = (count, array(Byte, base), quotient); remaining > 0 {
+  i = remaining - 1
+  next = source[i] || { return "?" }
+  (i, acc << next, j / base)
+ }
+ String(ordered)`).Replace(genericStringLoop)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+	f, _ := functionByName(p, "render")
+	relay, _ := functionByName(p, "relay")
+	integer := relay.Parameters[0].Type
+	l, ok := p.LoopBody(f.ID, integer)
+	if !ok || l.Next == nil || !p.Valid() || len(d.Diagnostics) != 0 || !p.StringForward(relay.ID) || len(f.OpenCalls) != 6 {
+		t.Fatal(d.Formatted, ok, p.Valid(), f.OpenCalls)
+	}
+	op := relay.StraightLine.Operations[0]
+	reject := func() {
+		t.Helper()
+		_, loop := p.LoopBody(f.ID, integer)
+		_, callee := p.IntegerCallee(op, integer)
+		if loop || callee || p.Valid() || p.StringForward(relay.ID) {
+			t.Fatal("accepted corrupt stage")
+		}
+	}
+	for i := 0; i < 3; i++ {
+		a, b := &f.OpenCalls[i], &f.OpenCalls[i+3]
+		*a, *b = *b, *a
+		reject()
+		*a, *b = *b, *a
+	}
+	for _, change := range []func(*CheckedLoop){
+		func(l *CheckedLoop) { l.Next.Next = l },
+		func(l *CheckedLoop) { l.Next.Step = nil },
+		func(l *CheckedLoop) {
+			u := &l.Next.Initial[1].Operations[0].Uses[0]
+			u.Name, u.Parameter = "zero", 3
+			l.Next.parameters = l.Next.parameterReads()
+		},
+		func(l *CheckedLoop) {
+			u := &l.Next.Step[2].Operations[0].Uses[1]
+			u.Name, u.Parameter = "zero", 3
+			l.Next.parameters = l.Next.parameterReads()
+		},
+		func(l *CheckedLoop) {
+			u := &l.Next.Step[0].Operations[0].Uses[0]
+			// Substitute the other carried Int, whose initializer came
+			// from the projected binder rather than the fixed count.
+			*u = l.Next.Step[2].Operations[0].Uses[0]
+			u.Origin = l.Next.Step[0].Origin
+			l.Next.parameters = l.Next.parameterReads()
+		},
+	} {
+		saved := *f.loop
+		*f.loop = *l.cloneStages()
+		change(f.loop)
+		reject()
+		*f.loop = saved
+	}
+	source, _, _ := strings.Cut(src, "relay =")
+	q, report := buildSelectiveFunctions(t, "lib", "answer: 1\n", strings.Replace(source, "remaining - 1", "remaining - 1 - 0", 1))
+	g, _ := functionByName(q, "render")
+	if !q.Valid() || len(report.Diagnostics) != 0 || len(g.OpenCalls) != 6 || g.loop != nil || len(q.Calls) != 0 {
+		t.Fatal(report.Formatted, len(g.OpenCalls), len(q.Calls))
+	}
+}
+
 func TestGenericStringLoop(t *testing.T) {
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoop)
 	f, _ := functionByName(p, "render")
