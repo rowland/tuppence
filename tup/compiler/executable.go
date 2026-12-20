@@ -132,9 +132,13 @@ func (b *executableBlock) constant(arg ir.CallArgument, at ir.Span) (ir.SSAValue
 	if !ok {
 		return 0, unsupportedAt(b.source, arg.IntegerLiteral.Origin.Primary, integerRangeError)
 	}
+	return b.integerConstant(n, at), nil
+}
+
+func (b *executableBlock) integerConstant(n int64, at ir.Span) ir.SSAValueID {
 	v := b.value(b.integer, at)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstI64, Result: v, Integer: n, Origin: at})
-	return v.ID, nil
+	return v.ID
 }
 
 func (l *executableLowerer) block(fn ir.Function, node *ast.FunctionDeclaration) *executableBlock {

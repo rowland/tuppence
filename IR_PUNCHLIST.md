@@ -611,7 +611,15 @@ language decision; resolve it explicitly before relying on it for lowering.
       in straight-line helpers. Pass the selected literal or reference through
       a typed SSA block parameter before consuming it in arithmetic. See
       `TestChoiceSSA`, `TestChoiceNative`, and `TestChoiceLeftOperand`. This
-      checks the sign adjustment, not `max_digits` or formatter execution.
+      checks the sign adjustment in isolation.
+- [x] Execute the embedded `max_digits(x, base) + if neg { 1 } else { 0 }`
+      for two explicitly supplied, typed `Int` operands. Retain definition-site
+      operators and lower the generic helper once for that substitution, with
+      I64 `sizeof`, nested integer switches, and fallback cases. See
+      `TestMaxDigitsSSA`, `TestMaxDigitsNative`, `TestCheckedIntegerSwitchCall`.
+      This computes capacity, not a formatted string.
+- [ ] Extend switch specialization beyond exact `Int` arguments. Test explicit
+      literal adaptation and omitted defaults separately from other layouts.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.
       Reuse the computed values in either comparison, in the explicit return,
       and on fallthrough. See `TestComputedGuardSSA`, `TestComputedGuardReuse`

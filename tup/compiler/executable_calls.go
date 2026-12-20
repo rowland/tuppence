@@ -33,10 +33,8 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	if len(op.Plan.Defaults) != 0 || op.Plan.Rest != nil || len(op.Plan.Arguments) != len(target.Parameters) {
 		return fail("expected a complete fixed-arity call")
 	}
-	for _, param := range target.Parameters {
-		if param.Type != b.integer || param.Default != 0 || param.Rest {
-			return fail("expected integer parameters without defaults")
-		}
+	if !target.Generic && !b.integerParameters(target) {
+		return fail("expected integer parameters without defaults")
 	}
 	ins := ir.SSAInstruction{Origin: op.Origin}
 	if _, ok := outputFunction(l.p, op); ok {
@@ -45,32 +43,11 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		}
 		ins.Op = ir.SSAPrintI64Line
 	} else {
-		if target.ID == l.program.Entry || l.active[target.ID] {
-			return fail("recursive calls are not supported")
-		}
 		if statusOnly(target) && op.Name != "" {
 			return fail("helper has no executable data result")
 		}
-		if !l.done[target.ID] {
-			node := l.declaration(target)
-			if node == nil || node.Type == nil || node.Type.InferredReturn || target.Generic || target.Cast || target.GeneratedConstructor {
-				return fail("expected a checked integer helper")
-			}
-			if target.Result == l.program.Bool && target.Result.Valid() {
-				if !l.binaryIntrinsic(target, node) {
-					return fail("expected a checked I64 comparison wrapper")
-				}
-			} else if target.Result != b.integer && !statusOnly(target) {
-				return fail("expected a checked integer helper")
-			} else if target.StraightLine == nil && target.Conditional == nil {
-				if !l.binaryIntrinsic(target, node) {
-					return fail("expected a checked integer helper")
-				}
-			} else if body := target.StraightLine; body != nil && body.Unsupported.Valid() {
-				return 0, unsupportedAt(node, body.Unsupported, "unsupported integer helper body")
-			} else if err := l.function(target, node); err != nil {
-				return 0, err
-			}
+		if err := l.ensureCallee(b, target, op.Origin); err != nil {
+			return 0, err
 		}
 		ins.Op, ins.Callee = ir.SSACall, target.ID
 	}
@@ -84,6 +61,42 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	}
 	b.Instructions = append(b.Instructions, ins)
 	return ins.Result.ID, nil
+}
+
+func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function, at ir.Span) error {
+	fail := func(message string) error { return unsupportedAt(b.source, at, message) }
+	if target.ID == l.program.Entry || l.active[target.ID] {
+		return fail("recursive calls are not supported")
+	}
+	if l.done[target.ID] {
+		return nil
+	}
+	node := l.declaration(target)
+	if node == nil || node.Type == nil || node.Type.InferredReturn || target.Cast || target.GeneratedConstructor {
+		return fail("expected a checked integer helper")
+	}
+	if target.Generic {
+		return l.integerSwitch(target, node)
+	}
+	if target.Result == l.program.Bool && target.Result.Valid() {
+		if !l.binaryIntrinsic(target, node) {
+			return fail("expected a checked I64 comparison wrapper")
+		}
+		return nil
+	}
+	if target.Result != b.integer && !statusOnly(target) {
+		return fail("expected a checked integer helper")
+	}
+	if target.StraightLine == nil && target.Conditional == nil {
+		if !l.binaryIntrinsic(target, node) {
+			return fail("expected a checked integer helper")
+		}
+		return nil
+	}
+	if body := target.StraightLine; body != nil && body.Unsupported.Valid() {
+		return unsupportedAt(node, body.Unsupported, "unsupported integer helper body")
+	}
+	return l.function(target, node)
 }
 
 func (b *executableBlock) reference(use ir.BodyUse) ir.SSAValueID {
