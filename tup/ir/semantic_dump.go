@@ -147,6 +147,9 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
+		if sw := function.integerSwitch; sw != nil {
+			sw.dump(&out)
+		}
 		for c := function.Conditional; c != nil; c = c.Next {
 			fmt.Fprintf(&out, "  checked_conditional owner=%d scope=%d at=%v truth=%d predicate=%d\n", c.Owner, c.Scope, c.Origin, c.Truth.Mode, c.Truth.Predicate)
 			if len(c.Prefix) > 0 {

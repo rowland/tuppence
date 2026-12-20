@@ -30,6 +30,20 @@ declarations:
   7 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
 bindings:
 functions:
+  integer_switch owner=1 scope=1 int=2 bool=3 truth=1 predicate=0
+    at={1 142 242} op="eq?" name="" slot=0 target=3 inputs=4
+    at={1 149 162} op="mul" name="" slot=0 target=2 inputs=2
+    at={1 149 158} op="sizeof" name="x" slot=1 target=0 inputs=0
+    at={1 161 162} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
+    at={1 173 174} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
+    at={1 177 214} op="eq?" name="" slot=0 target=3 inputs=6
+    at={1 184 188} op="" name="base" slot=2 target=0 inputs=0
+    at={1 191 192} op="" name="" slot=0 target=4 inputs=0 integer="2" base=10 sign=1 magnitude=02
+    at={1 194 195} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
+    at={1 197 199} op="" name="" slot=0 target=4 inputs=0 integer="10" base=10 sign=1 magnitude=0a
+    at={1 201 202} op="" name="" slot=0 target=4 inputs=0 integer="3" base=10 sign=1 magnitude=03
+    at={1 210 211} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
+    at={1 232 234} op="" name="" slot=0 target=4 inputs=0 integer="64" base=10 sign=1 magnitude=40
   1 declaration=4 parameters=[{"x" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=1}] result=2 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
     requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=75 origin_end=78
   2 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0

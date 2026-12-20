@@ -12,6 +12,7 @@ func (ctx *parserContext) SwitchExpression(tokens []tok.Token) (*ast.SwitchExpre
 	if ctx.peek(remainder).Type != tok.TokKwSwitch {
 		return nil, tokens, ErrNoMatch
 	}
+	first := remainder[0]
 	remainder = remainder[1:]
 
 	subject, remainder, err := ctx.Expression(remainder)
@@ -60,11 +61,14 @@ func (ctx *parserContext) SwitchExpression(tokens []tok.Token) (*ast.SwitchExpre
 	}
 
 	remainder = ctx.skipTrivia(remainder)
+	last := ctx.peek(remainder)
 	if remainder, found = CloseBrace(remainder); !found {
 		return nil, remainder, ctx.errorExpectingTokenType(tok.TokCloseBrace, remainder)
 	}
 
-	return ast.NewSwitchExpression(subject, cases, elseBlock), remainder, nil
+	expr := ast.NewSwitchExpression(subject, cases, elseBlock)
+	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 // switch_case = match_condition function_block .

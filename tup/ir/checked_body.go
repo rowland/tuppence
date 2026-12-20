@@ -244,7 +244,26 @@ func (p IndexedProgram) checkedTarget(r CallCandidateResult) (Function, bool) {
 		return Function{}, false
 	}
 	f, ok := p.findFunction(r.Functions[0])
-	return f, ok && p.straightLineSignature(f) && !f.ResultPending
+	return f, ok && !f.ResultPending && (p.straightLineSignature(f) || p.checkedIntegerSwitchCall(f, r))
+}
+
+// Only specialize a selected, fully bound switch. Keep the declaration ID
+// and written argument order for ordinary call planning and revalidation.
+func (p IndexedProgram) checkedIntegerSwitchCall(f Function, r CallCandidateResult) bool {
+	if !f.Generic || r.Call.Curry || len(r.GenericBindings) != 1 || len(r.Call.Arguments) != len(f.Parameters) {
+		return false
+	}
+	bound := r.GenericBindings[0]
+	if bound.Candidate != f.ID || bound.Deferred || len(bound.TypeArguments) != 1 || bound.TypeArguments[0] != f.Result || !p.checkedScalar(f.Result) {
+		return false
+	}
+	for _, arg := range r.Call.Arguments {
+		if arg.Type != f.Result {
+			return false
+		}
+	}
+	_, ok := p.IntegerSwitchPlan(f.ID, f.Result)
+	return ok
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {
