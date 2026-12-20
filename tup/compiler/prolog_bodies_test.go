@@ -288,6 +288,23 @@ func TestIntegerLocalParameter(t *testing.T) {
 	}
 }
 
+func TestTypedUFCSPrologExclusion(t *testing.T) {
+	p := checkPrologBody(t, `digit = fn(n: Int, base: Int) Int { n.mod(base) }`, false)
+	calls := primaryCalls(p)
+	if len(calls) != 1 || calls[0].Receiver != "n" || len(p.FindCallCandidates(calls[0])) != 1 {
+		t.Fatalf("missing home call: %v", calls)
+	}
+	for i, a := range p.ImportAliases {
+		if a.Source == ir.ImportAliasSourceProlog && a.LocalName == "mod" {
+			p.ImportAliases = append(p.ImportAliases[:i], p.ImportAliases[i+1:]...)
+			break
+		}
+	}
+	if len(p.FindCallCandidates(calls[0])) != 0 || len(p.Query().FindCallCandidates(calls[0])) != 0 {
+		t.Fatal("Int alone exposed excluded mod")
+	}
+}
+
 func TestPrologUnindexedLocals(t *testing.T) {
 	t.Parallel()
 	const prefix = "take = fn(a: Nil) Nil { a }\nshow = fx(x: Int) Nil {\n "

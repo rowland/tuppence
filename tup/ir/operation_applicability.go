@@ -237,10 +237,7 @@ func (p IndexedProgram) operationProviders(operation CallExpr, receiver ModuleID
 			if !ok {
 				continue
 			}
-			distance, visible := p.functionVisibilityDistance(operation.Scope, operation.Name, decl)
-			if receiver.Valid() && decl.Name == operation.Name && p.receiverModuleProviderVisible(operation.Scope, receiver, decl) {
-				distance, visible = -1, true
-			}
+			distance, visible := p.operationProviderDistance(operation, receiver, decl)
 			if visible && !yield(i, distance) {
 				return
 			}
@@ -248,12 +245,74 @@ func (p IndexedProgram) operationProviders(operation CallExpr, receiver ModuleID
 	}
 }
 
-func (p IndexedProgram) receiverModuleProviderVisible(scope ScopeID, receiverModule ModuleID, decl Declaration) bool {
+// Home is closer than every lexical scope. Candidate matching, not the
+// presence of a spelling, decides whether that distance wins.
+func (p IndexedProgram) operationProviderDistance(call CallExpr, receiver ModuleID, decl Declaration) (int, bool) {
+	if receiver.Valid() && decl.Name == call.Name && p.receiverModuleProviderVisible(call, receiver, decl) {
+		return -1, true
+	}
+	return p.functionVisibilityDistance(call.Scope, call.Name, decl)
+}
+
+// A selective type import has no module qualifier. A prolog alias of the
+// same type does not grant access to the module's other exports.
+func (p IndexedProgram) selectiveReceiverVisible(scope ScopeID, typ Type, export string) bool {
+	for parent := range p.lexicalScopes(scope) {
+		if parent.Kind != ScopeModule || !parent.Initial {
+			continue
+		}
+		aliases := p.ImportAliases
+		if p.index != nil {
+			aliases = p.index.selectiveByScope[parent.ID]
+		}
+		for _, alias := range aliases {
+			if alias.Scope != parent.ID || alias.Source != ImportAliasSourceSelective || alias.Module != typ.HomeModule || export != "" && alias.ExportName != export {
+				continue
+			}
+			// The selected declaration can itself be an alias. Compare its
+			// resolved identity, not its declaration or storage layout.
+			if id, ok := p.selectiveTypeAliasTarget(parent, alias); ok && id == typ.ID && len(p.namedAliases(parent.ID, alias.LocalName)) == 1 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func (p IndexedProgram) receiverModuleProviderVisible(call CallExpr, receiverModule ModuleID, decl Declaration) bool {
+	scope := call.Scope
 	provider, ok := p.findScope(decl.Scope)
 	if !ok || provider.Module != receiverModule || provider.Kind != ScopeModule {
 		return false
 	}
 	definition, ok := p.findScope(scope)
-	return ok && (definition.Module == receiverModule ||
-		(decl.Exported && moduleImports(p.Modules, definition.Module, receiverModule)))
+	if !ok || definition.Module == receiverModule {
+		return ok
+	}
+	if !decl.Exported {
+		return false
+	}
+	if p.moduleImports(definition.Module, receiverModule) {
+		return true
+	}
+	if len(call.Arguments) > 0 {
+		typ, _ := p.findType(call.Arguments[0].Type)
+		if p.selectiveReceiverVisible(scope, typ, "") {
+			return true
+		}
+	}
+	// The prolog is selective. A lexical competitor does not hide a
+	// home provider, but an excluded export is not a prolog binding.
+	for alias := range p.declarationAliases(decl.ID) {
+		if alias.Source != ImportAliasSourceProlog || alias.LocalName != decl.Name ||
+			(alias.Declaration != decl.ID && !slices.Contains(alias.Overloads, decl.ID)) {
+			continue
+		}
+		for parent := range p.lexicalScopes(scope) {
+			if parent.ID == alias.Scope && p.validImportAliasBinding(alias) {
+				return true
+			}
+		}
+	}
+	return false
 }

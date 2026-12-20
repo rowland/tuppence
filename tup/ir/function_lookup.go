@@ -161,7 +161,7 @@ func (p IndexedProgram) defaultIntegerOverloads(call CallExpr, matches []Functio
 
 // FindCallCandidatesWithResolution ranks candidates without mutating the source call.
 func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCandidateResult {
-	result := p.findCallCandidates(call)
+	result, _ := p.findCallCandidates(call)
 	matches := p.selectCandidateTier(result.Functions)
 	if len(matches) > 1 {
 		call.Arguments = append([]CallArgument(nil), call.Arguments...)
@@ -197,13 +197,15 @@ func (p IndexedProgram) FindCallCandidatesWithResolution(call CallExpr) CallCand
 // FindCallCandidates returns exact-type overload candidates for a direct call.
 // It preserves table order among survivors, preferring exact array shapes to slice views.
 func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
-	return p.findCallCandidates(call).Functions
+	result, _ := p.findCallCandidates(call)
+	return result.Functions
 }
 
-func (p IndexedProgram) findCallCandidates(call CallExpr) CallCandidateResult {
+// Also report whether the best applicable route precedes lexical lookup.
+func (p IndexedProgram) findCallCandidates(call CallExpr) (CallCandidateResult, bool) {
 	result := CallCandidateResult{Call: call}
 	if call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
-		return result
+		return result, false
 	}
 	bestDistance := int(^uint(0) >> 1)
 candidates:
@@ -314,7 +316,7 @@ candidates:
 	if len(result.Functions) != 0 {
 		result.RequirementFailures = nil
 	}
-	return result
+	return result, bestDistance < 0 && len(result.Functions) != 0
 }
 
 // Call queries allow opaque type IDs in partial snapshots but have no caller
@@ -399,6 +401,9 @@ func (s callScan) possible(d Declaration) bool {
 
 // callConstructorType resolves both T(...) and T.new(...) through the visible type binding.
 func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
+	if call.Receiver != "" {
+		return 0
+	}
 	name := call.Name
 	if call.Qualifier != "" {
 		name = call.Qualifier
@@ -410,6 +415,29 @@ func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
 	return types[0]
 }
 
+func (p IndexedProgram) typedReceiver(scope ScopeID, id TypeID) bool {
+	if !p.checkedScalar(id) {
+		return false
+	}
+	if integer, ok := p.ResolveTypeName(scope, "Int"); ok && id == integer {
+		return true
+	}
+	// A selective rename changes the local spelling, not the receiver type.
+	typ, _ := p.findType(id)
+	return p.selectiveReceiverVisible(scope, typ, "Int")
+}
+
+// Leaf bodies can share a module scope, so parameter and local blockers
+// are not necessarily present in the scope graph. Only a winning home
+// route can ignore such a blocker.
+func (p IndexedProgram) hasHomeCandidate(call CallExpr) bool {
+	if call.Receiver == "" {
+		return false
+	}
+	_, home := p.findCallCandidates(call)
+	return home
+}
+
 func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declaration) (int, bool) {
 	return p.callVisibilityForOwner(call, declaration, p.callConstructorType(call))
 }
@@ -417,6 +445,16 @@ func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declar
 // Constructor lookup depends on the call, not the candidate. Resolve it
 // once when scanning all functions in a full-core snapshot.
 func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declaration, owner TypeID) (int, bool) {
+	if call.Receiver != "" {
+		if declaration.OwnerType.Valid() || len(call.Arguments) == 0 {
+			return 0, false
+		}
+		typ, ok := p.findType(call.Arguments[0].Type)
+		if !ok {
+			return 0, false
+		}
+		return p.operationProviderDistance(call, typ.HomeModule, declaration)
+	}
 	if call.Constructed.Valid() {
 		v, ok := p.findType(call.Constructed)
 		return 0, ok && v.Application != nil && v.Application.Base == owner && v.DefaultConstructor == declaration.ID

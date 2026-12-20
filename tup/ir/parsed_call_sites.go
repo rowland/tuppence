@@ -492,7 +492,7 @@ type parsedCallSite struct {
 
 // Assignment locals without a lowered binding must not silently resolve
 // to the prolog. Leave modeled array operands to array call lowering.
-func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite, qualifier, name string, args *ast.FunctionArguments) string {
+func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite, qualifier, name string, args *ast.FunctionArguments, ufcs bool) string {
 	caller, _ := p.findScope(scope)
 	module, _ := p.findScope(ScopeID(caller.Module))
 	hidden := func(n string) bool {
@@ -513,6 +513,11 @@ func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite,
 	var shadow string
 	lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
 		if n := parsedBareName(e); hidden(n) && site.locals.source(e) == nil {
+			// A modeled local operand is read through the template environment,
+			// not through the prolog. Check the selector after matching arguments.
+			if local := site.templates[n]; ufcs && n == name && (local.Name != nil || local.computed.Valid()) {
+				return CallArgument{}, true
+			}
 			shadow = n
 			return CallArgument{}, false
 		}
@@ -582,6 +587,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				"overload-bracket call has unsupported callee expression"))
 			return
 		}
+		// Only a named, already typed Int parameter supplies an implicit
+		// first argument. Module aliases and type heads stay qualified.
+		args := node.Arguments
+		var receiver string
+		if qualifier != "" && !genericBody && !site.bracketOverload && node.FunctionBlock == nil && args != nil && !args.PartialApplication {
+			if typ, found := p.parameterTypeOfEnclosingFunction(enclosing, qualifier); found && p.typedReceiver(scope, typ) {
+				receiver = qualifier
+			}
+		}
 		if (len(site.locals) > 0 || len(site.shadows) > 0) && p.Prolog.Enabled {
 			// Nested calls are visited first. Do not reconstruct a rejected
 			// child through module lookup when lowering its parent.
@@ -590,7 +604,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 					return
 				}
 			}
-			if local := p.unindexedPrologLocal(scope, site, qualifier, name, node.Arguments); local != "" {
+			if local := p.unindexedPrologLocal(scope, site, qualifier, name, args, receiver != ""); local != "" {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", fmt.Sprintf("local %q shadows a prolog binding; local call lowering is unsupported", local)))
 				return
 			}
@@ -612,11 +626,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		// Determine lexical shadowing before argument adaptation. The body
 		// checker still owns diagnostics outside the local-read path.
-		shadowedHead := p.parameterShadowsHead(scope, enclosing, localHead)
+		shadowedHead := receiver == "" && p.parameterShadowsHead(scope, enclosing, localHead)
+		if receiver != "" {
+			qualifier = ""
+			args = receiverArguments(node)
+		}
 		var diagnosedLocal, readsComputed bool
 		var uses []LocalTemplateUse
 		index := -1
-		arguments, curry, argsOK := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
+		arguments, curry, argsOK := lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
 			index++
 			if computed, ok := site.operands[expr]; ok {
 				readsComputed = true
@@ -710,8 +728,16 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		id := p.nextCallExprID()
 		call := CallExpr{
-			ID: id, Scope: scope, Qualifier: qualifier, Name: name, Origin: origin,
+			ID: id, Scope: scope, Qualifier: qualifier, Receiver: receiver, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry, LocalTemplates: uses,
+		}
+		if receiver != "" {
+			_, local := site.locals[name]
+			_, inherited := site.shadows[name]
+			if (local || inherited || p.parameterShadowsHead(scope, enclosing, name)) && !p.hasHomeCandidate(call) {
+				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows lexical fallback "+name))
+				return
+			}
 		}
 		readsComputed = readsComputed || call.readsTemplate()
 		if shadowedHead && readsComputed {
@@ -769,6 +795,19 @@ func parsedCallLabel(qualifier, name string) string {
 		return qualifier + "." + name
 	}
 	return name
+}
+
+// Share the original operand nodes with checked-body collection. Do not
+// mutate the parsed call, reorder its labels or synthesize source spans.
+func receiverArguments(node *ast.FunctionCall) *ast.FunctionArguments {
+	args := *node.Arguments
+	object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)
+	pos := []*ast.Argument{ast.NewArgument(object, false)}
+	if args.Args != nil {
+		pos = append(pos, args.Args.Args...)
+	}
+	args.Args = ast.NewArguments(pos)
+	return &args
 }
 
 func parsedCallExpressionHead(expr ast.Expression) (qualifier, name string, ok bool) {

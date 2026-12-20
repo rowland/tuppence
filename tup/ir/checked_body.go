@@ -75,6 +75,10 @@ func (b *CheckedBody) shadowsHead(fn Function, before int, qualifier, name strin
 	return def != 0 && def <= before || namedParameterIndex(fn.Parameters, name) >= 0
 }
 
+func (b *CheckedBody) shadowsCall(p *IndexedProgram, fn Function, before int, call CallExpr) bool {
+	return b.shadowsHead(fn, before, call.Qualifier, call.Name) && !p.hasHomeCandidate(call)
+}
+
 func (b *CheckedBody) reference(fn Function, name string, span Span) (BodyUse, bool) {
 	u := BodyUse{Origin: span, Name: name, Definition: b.definition(name)}
 	if u.Definition == 0 {
@@ -163,7 +167,13 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 	} else {
 		n, _ := node.(*ast.FunctionCall)
 		op.Call = id
-		if !call || n != nil && n.FunctionBlock != nil || b.shadowsHead(fn, len(b.Operations), head.Qualifier, head.Name) {
+		if n != nil && head.Qualifier != "" {
+			if recorded, ok := p.findCall(id); ok && recorded.Receiver == head.Qualifier {
+				args = receiverArguments(n)
+				head = recorded
+			}
+		}
+		if !call || n != nil && n.FunctionBlock != nil || b.shadowsCall(p, fn, len(b.Operations), head) {
 			b.Unsupported = span
 			b.Operations = append(b.Operations, op)
 			return

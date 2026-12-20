@@ -185,10 +185,13 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		if op.Integer != nil || !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Callee != 0 || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
 			return false
 		}
-		if b.shadowsHead(fn, i, call.Qualifier, call.Name) || i+1 == b.Result && fn.Result.Valid() && fn.Result != op.Result {
+		if b.shadowsCall(&p, fn, i, call) || i+1 == b.Result && fn.Result.Valid() && fn.Result != op.Result {
 			return false
 		}
 		prev := op.Origin.Start
+		if call.Receiver != "" && (len(op.Uses) == 0 || op.Uses[0].Name != call.Receiver || op.Uses[0].Parameter == 0 || op.Uses[0].Origin.Start != prev) {
+			return false
+		}
 		for j, use := range op.Uses {
 			if !op.Origin.contains(use.Origin) || use.Origin.Start < prev || use.Origin.End <= use.Origin.Start || use.Name != "" && use.Origin.End-use.Origin.Start != uint32(len(use.Name)) {
 				return false

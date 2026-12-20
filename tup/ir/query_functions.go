@@ -17,12 +17,13 @@ type memberName struct {
 type castPair struct{ source, target TypeID }
 
 type functionNames struct {
-	casts         map[castPair][]int
-	aliasesByDecl map[DeclID][]int
-	owned         map[memberName][]int
-	exports       map[moduleSpelling][]int
-	direct        map[scopedFunctionName][]int
-	canonical     map[scopedFunctionName][]ImportAlias
+	casts            map[castPair][]int
+	aliasesByDecl    map[DeclID][]int
+	selectiveByScope map[ScopeID][]ImportAlias
+	owned            map[memberName][]int
+	exports          map[moduleSpelling][]int
+	direct           map[scopedFunctionName][]int
+	canonical        map[scopedFunctionName][]ImportAlias
 }
 
 func (x *functionNames) buildFunctions(p IndexedProgram) {
@@ -32,6 +33,7 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 	x.canonical = make(map[scopedFunctionName][]ImportAlias)
 	x.casts = make(map[castPair][]int)
 	x.aliasesByDecl = make(map[DeclID][]int)
+	x.selectiveByScope = make(map[ScopeID][]ImportAlias)
 	for i, a := range p.ImportAliases {
 		if a.Declaration.Valid() {
 			x.aliasesByDecl[a.Declaration] = append(x.aliasesByDecl[a.Declaration], i)
@@ -40,6 +42,9 @@ func (x *functionNames) buildFunctions(p IndexedProgram) {
 			x.aliasesByDecl[id] = append(x.aliasesByDecl[id], i)
 		}
 		if a.Source == ImportAliasSourceSelective {
+			if a.Declaration.Valid() {
+				x.selectiveByScope[a.Scope] = append(x.selectiveByScope[a.Scope], a)
+			}
 			continue
 		}
 		d, ok := p.findDeclaration(a.Declaration)
@@ -156,6 +161,18 @@ func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 			}
 			return
 		}
+		if c.Receiver != "" {
+			if len(c.Arguments) == 0 {
+				return
+			}
+			typ, ok := p.findType(c.Arguments[0].Type)
+			caller, known := p.findScope(c.Scope)
+			// Same-module providers may also be private.
+			if !ok || !known || caller.Module == typ.HomeModule {
+				p.scanVisible(c, yield)
+				return
+			}
+		}
 		for _, r := range p.lexicalRoutes(c) {
 			if !yield(r.position, r.distance) {
 				return
@@ -238,8 +255,17 @@ func (p IndexedProgram) lexicalRoutes(c CallExpr) []functionRoute {
 			break
 		}
 	}
-	// Routes arrive nearest first. Keep the first distance per function,
-	// then restore function table order, never declaration or alias order.
+	// A home export may also have a lexical route. Keep its best distance.
+	if c.Receiver != "" && len(c.Arguments) > 0 {
+		typ, _ := p.findType(c.Arguments[0].Type)
+		for _, i := range p.index.exports[moduleSpelling{typ.HomeModule, c.Name}] {
+			d, ok := p.findDeclaration(p.Functions[i].Declaration)
+			if ok && p.receiverModuleProviderVisible(c, typ.HomeModule, d) {
+				routes = append(routes, functionRoute{i, -1})
+			}
+		}
+	}
+	// Restore function table order, never declaration or alias order.
 	slices.SortFunc(routes, func(a, b functionRoute) int {
 		if a.position == b.position {
 			return a.distance - b.distance

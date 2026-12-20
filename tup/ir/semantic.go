@@ -737,7 +737,7 @@ func (p IndexedProgram) Valid() bool {
 	availableResults := map[ExprID]int{}
 	for index, call := range p.Calls {
 		availableResults[call.ID] = index
-		if len(call.LocalTemplates) > 0 {
+		if len(call.LocalTemplates) > 0 || call.Receiver != "" {
 			fn, found := p.findFunction(p.templateFunction(call.Origin.Primary))
 			if !found || !fn.Origin.Primary.contains(call.Origin.Primary) {
 				return false
@@ -749,6 +749,12 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if scope != call.Scope {
 				return false
+			}
+			if call.Receiver != "" {
+				id, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver)
+				if !ok || fn.Generic || id != call.Arguments[0].Type || !p.typedReceiver(scope, id) {
+					return false
+				}
 			}
 			for _, u := range call.LocalTemplates {
 				if !p.validTemplateOwner(fn, u) {
@@ -766,6 +772,7 @@ func (p IndexedProgram) Valid() bool {
 		if !ok || !owns(scope.Module, call.Origin) {
 			return false
 		}
+
 		if call.Shorthand {
 			if _, ok := p.constructorTarget(call); !ok {
 				return false

@@ -137,6 +137,7 @@ type CallExpr struct {
 	Scope          ScopeID
 	Callee         ExprID
 	Qualifier      string
+	Receiver       string // UFCS parameter spelling; its value occupies argument zero.
 	Name           string
 	SelectorTypes  []TypeID // Optional call-site overload prefix; return type first.
 	SelectorRest   int      // One-based rest position in SelectorTypes (result is 1); zero if absent.
@@ -152,6 +153,11 @@ func (c CallExpr) Valid() bool {
 		return false
 	}
 	if strings.TrimSpace(c.Qualifier) == "" && c.Qualifier != "" {
+		return false
+	}
+	if c.Receiver != "" && (strings.TrimSpace(c.Receiver) != c.Receiver || c.Qualifier != "" || c.Callee.Valid() ||
+		c.Indirect != nil || c.Indexed != nil || c.Constructed.Valid() || c.DeferredOwner.Valid() || c.Curry || len(c.SelectorTypes) != 0 ||
+		len(c.Arguments) == 0 || !c.Arguments[0].Type.Valid() || c.Arguments[0] != (CallArgument{Type: c.Arguments[0].Type})) {
 		return false
 	}
 	if strings.TrimSpace(c.Name) == "" && !c.Callee.Valid() {
