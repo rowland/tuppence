@@ -7,3 +7,8 @@ shl[a]: fn(xs: []a, x: a) []a {
 shl[[]Byte]: fn(xs: []Byte, x: Byte) []Byte {
     internal.append(xs, x)
 }
+
+# Prepend one element to a dynamic array.
+shr[a]: fn(xs: []a, x: a) []a {
+    internal.prepend(xs, x)
+}

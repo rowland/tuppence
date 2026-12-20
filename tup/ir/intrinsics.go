@@ -17,7 +17,7 @@ type IntrinsicSignature struct {
 }
 
 // IntrinsicCall is a direct function body. Operands are zero-based formal
-// indices. Append takes whole parameters; storage operations project .0.
+// indices. Append and prepend take whole parameters; storage operations project .0.
 type IntrinsicCall struct {
 	Owner     FunctionID
 	Signature IntrinsicSignature
@@ -29,10 +29,19 @@ var signatures = coreIntrinsics()
 
 const printI64LineName = "print_i64_line"
 
-// IsAppend identifies the whole-value operation. The owner supplies the
-// array and element types, not scalar storage descriptors.
+// IsAppend identifies insertion at the end of the array.
 func (s IntrinsicSignature) IsAppend() bool {
 	return s == (IntrinsicSignature{Name: "append"})
+}
+
+// IsPrepend identifies insertion at the start of the array.
+func (s IntrinsicSignature) IsPrepend() bool {
+	return s == (IntrinsicSignature{Name: "prepend"})
+}
+
+// The owner supplies the array and element types, not storage descriptors.
+func (s IntrinsicSignature) isArrayInsertion() bool {
+	return s.IsAppend() || s.IsPrepend()
 }
 
 // IsPrintI64Line identifies the effect-only signature. Unlike scalar
@@ -194,7 +203,7 @@ func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 	if !ok || fn.BodyCall.Valid() || fn.BodyReference.Valid() || fn.BodyTuple != nil || !call.Origin.Valid() || !fn.Origin.Primary.contains(call.Origin.Primary) {
 		return false
 	}
-	if call.Signature.IsAppend() {
+	if call.Signature.isArrayInsertion() {
 		if fn.Effect != EffectPure || fn.ResultPending || len(fn.Parameters) != 2 || call.Operands != [3]int{0, 1} {
 			return false
 		}
@@ -258,7 +267,7 @@ func (p *IndexedProgram) lowerIntrinsic(fn Function, node *ast.FunctionCall, nam
 	}
 	call := IntrinsicCall{Owner: fn.ID, Origin: origin}
 	sig := IntrinsicSignature{Name: name}
-	if sig.IsAppend() {
+	if sig.isArrayInsertion() {
 		if node.ParameterTypes != nil || len(args.Args.Args) != 2 {
 			fail("expected two whole parameters and no selectors")
 			return
