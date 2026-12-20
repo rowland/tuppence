@@ -11,17 +11,20 @@ import (
 func (p IndexedProgram) IntegerCallee(op BodyOperation, integer TypeID) (Function, bool) {
 	f, ok := p.findFunction(op.Plan.Function)
 	call, found := p.findCall(op.Call)
-	if !ok || !found || call.Origin.Primary != op.Origin || !f.Generic || op.Result != integer || !p.validBodyCall(op) {
+	if !ok || !found || call.Origin.Primary != op.Origin || !f.Generic || !p.validBodyCall(op) {
 		return Function{}, false
 	}
 	if f.loop != nil {
 		// validBodyCall already checked the open terms and concrete loop.
-		if integer != f.Result {
+		if integer != f.loop.Integer {
 			return Function{}, false
 		}
-		f = loopFrame(f)
+		f = loopFrame(f, integer)
 		f.loop = nil // LoopBody supplies a detached plan by declaration ID.
 		return f, true
+	}
+	if op.Result != integer {
+		return Function{}, false
 	}
 	if f.selection != nil {
 		f.Parameters = slices.Clone(f.Parameters)

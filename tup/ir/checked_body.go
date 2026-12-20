@@ -358,7 +358,7 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 		return f, integer == f.Result && p.switchSignature(f)
 	}
 	if f.loop != nil {
-		return f, integer == f.Result && p.validateLoop(f, r.OperationEvidence, nil)
+		return f, integer == f.loop.Integer && p.validateLoop(f, r.OperationEvidence, nil)
 	}
 	if f.Conditional != nil {
 		concrete, ok := p.integerConditional(f, r.OperationEvidence)

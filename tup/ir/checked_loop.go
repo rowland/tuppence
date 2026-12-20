@@ -248,14 +248,14 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	}
 	formalCount := len(fn.Parameters)
 	result := fn.Result
-	fn.Result = integer // scalar regions, not the enclosing return
-	allowIndex := !fn.Generic && len(fn.Parameters) > 0 && p.indexResult(fn)
 	if fn.Generic {
-		if l.Next != nil || !p.validLoopTerms(fn, evidence) {
+		if l.continues() || len(l.Guards) != 0 || !p.validLoopTerms(fn, evidence) {
 			return false
 		}
-		fn = loopFrame(fn)
+		fn = loopFrame(fn, integer)
 	}
+	fn.Result = integer // scalar regions, not the enclosing return
+	allowIndex := len(fn.Parameters) > 0 && p.indexResult(fn)
 	for _, in := range p.Intrinsics {
 		if in.Owner == fn.ID {
 			return false

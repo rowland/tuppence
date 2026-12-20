@@ -15,7 +15,7 @@ func (p IndexedProgram) StringForward(id FunctionID) bool {
 	}
 	op := b.Operations[b.Result-1]
 	target, ok := p.findFunction(op.Plan.Function)
-	return op.Call.Valid() && ok && !target.Generic && target.Result == fn.Result &&
+	return op.Call.Valid() && ok && (!target.Generic || target.loop != nil) && target.Result == fn.Result &&
 		len(op.Plan.Defaults) == 0 && op.Plan.Rest == nil &&
 		len(op.Plan.Arguments) == len(target.Parameters) && p.validCheckedBody(fn)
 }

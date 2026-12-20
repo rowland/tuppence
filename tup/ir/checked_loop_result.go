@@ -35,7 +35,7 @@ func (p IndexedProgram) loopInteger(fn Function, scope ScopeID) (integer TypeID,
 		return 0, false, false
 	}
 	if fn.Result != integer {
-		if fn.Generic || len(fn.Parameters) == 0 || !p.checkedString(scope, fn.Result) {
+		if len(fn.Parameters) == 0 || !p.checkedString(scope, fn.Result) {
 			return 0, false, false
 		}
 		fn.Result = integer
