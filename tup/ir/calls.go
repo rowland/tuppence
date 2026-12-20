@@ -167,8 +167,32 @@ type CallExpr struct {
 type receiverToken struct {
 	producer     ExprID // named local initializer, not an inline FromCall operand
 	producerSpan Span
+	literal      *LocalTemplateUse // survives rejection of the enclosing body
 	name         string
 	span         Span
+}
+
+// A local string template retains its use-site adaptation. Its lexical
+// default supplies the home module, not a preselected overload.
+func (c CallExpr) stringReceiver() bool {
+	if c.Receiver == "" || c.CallReceiver || len(c.Arguments) == 0 || c.receiverToken == nil || c.receiverToken.producer.Valid() {
+		return false
+	}
+	a := c.Arguments[0]
+	u := a.localSource
+	return u != nil && c.receiverToken.literal != nil && *c.receiverToken.literal == u.LocalTemplateUse &&
+		u.Name == c.Receiver && u.Use == c.receiverSpan && u.Argument == 0 && a == (CallArgument{Literal: LiteralString, LiteralTemplate: true, localSource: u})
+}
+
+func (p IndexedProgram) receiverTypeID(c CallExpr) TypeID {
+	if len(c.Arguments) == 0 {
+		return 0
+	}
+	if c.stringReceiver() {
+		id, _ := p.defaultLiteralType(c.Scope, c.Arguments[0])
+		return id
+	}
+	return c.Arguments[0].Type
 }
 
 func (c CallExpr) hasReceiver() bool { return c.Receiver != "" || c.CallReceiver }
@@ -177,6 +201,9 @@ func (c CallExpr) validReceiverSource() bool {
 	s := c.receiverSpan
 	if c.Receiver != "" {
 		if c.receiverToken == nil || c.receiverToken.name != c.Receiver || c.receiverToken.span != s {
+			return false
+		}
+		if c.receiverToken.literal != nil && !c.stringReceiver() {
 			return false
 		}
 		if c.receiverToken.producer.Valid() != (c.receiverToken.producerSpan != (Span{})) {
@@ -205,8 +232,8 @@ func (c CallExpr) Valid() bool {
 	}
 	if c.hasReceiver() && (strings.TrimSpace(c.Receiver) != c.Receiver || c.Qualifier != "" || c.Callee.Valid() ||
 		c.Indirect != nil || c.Indexed != nil || c.Constructed.Valid() || c.DeferredOwner.Valid() || c.Curry || len(c.SelectorTypes) != 0 ||
-		len(c.Arguments) == 0 || !c.Arguments[0].Type.Valid() || c.CallReceiver && c.Receiver != "" ||
-		c.CallReceiver != c.Arguments[0].FromCall.Valid() || c.Arguments[0] != (CallArgument{Type: c.Arguments[0].Type, FromCall: c.Arguments[0].FromCall})) {
+		len(c.Arguments) == 0 || !c.stringReceiver() && (!c.Arguments[0].Type.Valid() || c.CallReceiver && c.Receiver != "" ||
+		c.CallReceiver != c.Arguments[0].FromCall.Valid() || c.Arguments[0] != (CallArgument{Type: c.Arguments[0].Type, FromCall: c.Arguments[0].FromCall}))) {
 		return false
 	}
 	if strings.TrimSpace(c.Name) == "" && !c.Callee.Valid() {

@@ -160,7 +160,13 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 	op.Origin = span
 	expr, _ := node.(ast.Expression)
 	head, args, call := p.concreteCallHead(b.Scope, expr)
-	if computed, ok := operands[node]; ok && terminal {
+	if text, literal := expr.(*ast.StringLiteral); literal && op.Name != "" {
+		op.Effect = EffectPure
+		if !p.bindStringLiteral(b.Scope, fn, text, &op) {
+			b.Unsupported = span
+			return
+		}
+	} else if computed, ok := operands[node]; ok && terminal {
 		op = computed
 	} else if _, written := node.(*ast.FunctionCall); !written && !call {
 		// Inferred reads acquire their type after producer plans are selected.
@@ -525,6 +531,10 @@ func (plan ResolvedCallPlan) detachBodySources() {
 }
 
 func (src CallArgument) cloneBodySource() CallArgument {
+	if src.localSource != nil {
+		source := *src.localSource
+		src.localSource = &source
+	}
 	if src.StringLiteral != nil {
 		literal := *src.StringLiteral
 		src.StringLiteral = &literal

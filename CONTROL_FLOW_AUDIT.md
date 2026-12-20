@@ -137,6 +137,13 @@ local reads its existing initializer result, so repeated calls can reuse
 it. The receiver occupies slot zero; `x.max_digits(1: 16)` returns 17.
 This does not cover mutable receivers or untyped literal templates.
 
+For immutable String operands, `add(a, b)`, `a + b` and `a.add(b)`
+execute with the core concatenation provider. Only UFCS gives the receiver’s
+home module priority. Straight-line locals may hold packed call results or
+literal templates. The latter retain use-site constructor selection; the
+checked byte constants are emitted once and reused. This does not establish
+mutable String bindings or arbitrary byte-backed wrapper support.
+
 ### Intended forms and values
 
 - `SPECIFICATION.md` § For Loops describes conditional loops carrying values

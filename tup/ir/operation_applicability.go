@@ -301,7 +301,7 @@ func (p IndexedProgram) receiverModuleProviderVisible(call CallExpr, receiverMod
 		return true
 	}
 	if len(call.Arguments) > 0 {
-		typ, _ := p.findType(call.Arguments[0].Type)
+		typ, _ := p.findType(p.receiverTypeID(call))
 		if p.selectiveReceiverVisible(scope, typ, "") {
 			return true
 		}

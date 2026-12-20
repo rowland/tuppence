@@ -2,6 +2,59 @@ package ir
 
 import "testing"
 
+func TestConcatBytesRejectedReceiver(t *testing.T) {
+	const src = indexProvider + `add = fn(a: String, b: String) String { b }
+run = fn() String {
+ x = "A"
+ y = "B"
+ x.add(y).missing(1/0)
+}`
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+	f, _ := functionByName(p, "run")
+	if !p.Valid() || len(d.Diagnostics) != 1 || f.StraightLine != nil {
+		t.Fatal(d.Formatted, f.StraightLine)
+	}
+	for _, c := range p.Calls {
+		if c.Receiver == "x" {
+			other := c.LocalTemplates[1]
+			u := &c.LocalTemplates[0]
+			u.Initializer, u.Definition, u.Text = other.Initializer, other.Definition, other.Text
+			c.Arguments[0].localSource.LocalTemplateUse = *u
+			if p.Valid() {
+				t.Fatal("accepted substituted string receiver after body rejection")
+			}
+			return
+		}
+	}
+	t.Fatal("lost receiver")
+}
+
+func TestConcatBytesLocalReceiver(t *testing.T) {
+	const src = indexProvider + `add = fn(a: String, b: String) String { b }
+run = fn() String {
+ x = "A"
+ y = "B"
+ x.add(y)
+}`
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+	f, _ := functionByName(p, "run")
+	if !p.Valid() || len(d.Diagnostics) != 0 || !p.StringForward(f.ID) {
+		t.Fatal(d.Formatted, f.StraightLine)
+	}
+	ops := f.StraightLine.Operations
+	op := ops[2]
+	c, _ := p.findCall(op.Call)
+	if !c.stringReceiver() || len(c.LocalTemplates) != 2 || c.LocalTemplates[0].Initializer != ops[0].Origin || op.Plan.Arguments[0].Source.localSource == c.Arguments[0].localSource {
+		t.Fatal("missing detached literal receiver evidence")
+	}
+	c.LocalTemplates[0].Initializer = ops[1].Origin
+	c.Arguments[0].localSource.Initializer = ops[1].Origin
+	op.Plan.Arguments[0].Source.localSource.Initializer = ops[1].Origin
+	if p.Valid() || p.StringForward(f.ID) {
+		t.Fatal("accepted another binding's initializer")
+	}
+}
+
 func TestConcatBytesOperatorReceiver(t *testing.T) {
 	const prefix = indexProvider + `add[Int] = fn(a: Int, b: Int) Int { a }
 add[String] = fn(a: String, b: String) String { b }

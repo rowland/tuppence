@@ -13,6 +13,63 @@ const byteArgumentReader = `probe = fn(data: String, n: Int) Int {
 }
 `
 
+func TestConcatBytesLocalEvidence(t *testing.T) {
+	p, g := executableFixture(t, map[string]string{"app.tup": byteArgumentReader + `main = fx() _ {
+ a = "A\0"
+ b = "é"
+ debug(probe(add(a,b),0))
+ debug(probe(a+b,1))
+ debug(probe(a.add(b),2))
+}`})
+	program, err := LowerExecutable(p, g)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ids []ir.SSAValueID
+	joins := 0
+	for _, fn := range program.Functions {
+		if fn.ID == program.Entry {
+			for _, ins := range fn.Blocks[0].Instructions {
+				switch ins.Op {
+				case ir.SSAConstBytes:
+					ids = append(ids, ins.Result.ID)
+				case ir.SSAConcatBytes:
+					if len(ids) != 2 || len(ins.Args) != 2 || ins.Args[0] != ids[0] || ins.Args[1] != ids[1] {
+						t.Fatal(program.Dump())
+					}
+					joins++
+				}
+			}
+		}
+	}
+	if joins != 3 || len(ids) != 2 {
+		t.Fatal(program.Dump())
+	}
+	ops := entryBody(t, p).Operations
+	ops[0].StringLiteral.Value = "B\x00"
+	if p.Valid() {
+		t.Fatal("accepted changed literal bytes")
+	}
+	ops[0].StringLiteral.Value = "A\x00"
+	if !p.Valid() {
+		t.Fatal("not restored")
+	}
+	var receiver *ir.BodyOperation
+	for i := range ops {
+		if call, ok := p.Calls.Find(ops[i].Call); ok && call.Receiver == "a" {
+			receiver = &ops[i]
+		}
+	}
+	if receiver == nil || receiver.Uses[0].Definition != 1 {
+		t.Fatal("missing first local receiver")
+	}
+	receiver.Uses[0].Definition = 2
+	receiver.Uses[0].Name = "b"
+	if p.Valid() {
+		t.Fatal("accepted retargeted receiver")
+	}
+}
+
 func TestStringIndexCallEvidence(t *testing.T) {
 	p, g := executableFixture(t, map[string]string{"app.tup": byteArgumentReader + `main = fx() _ { debug(probe(n: 1, data: "X\0")) }`})
 	program, err := LowerExecutable(p, g)

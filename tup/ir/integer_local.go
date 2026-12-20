@@ -17,6 +17,11 @@ type localTemplate struct {
 	diagnosed    bool
 }
 
+func (l localTemplate) stringTemplate(owner FunctionID) bool {
+	text, _ := l.Initializer.(*ast.StringLiteral)
+	return text != nil && l.Name != nil && l.owner == owner
+}
+
 func immutableBinding(stmt ast.Statement) (*ast.Identifier, ast.Expression) {
 	bind, _ := singleAssignment(stmt)
 	if bind == nil || bind.Mut {

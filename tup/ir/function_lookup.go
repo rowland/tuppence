@@ -450,7 +450,7 @@ func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declar
 		if declaration.OwnerType.Valid() || len(call.Arguments) == 0 {
 			return 0, false
 		}
-		typ, ok := p.findType(call.Arguments[0].Type)
+		typ, ok := p.findType(p.receiverTypeID(call))
 		if !ok {
 			return 0, false
 		}

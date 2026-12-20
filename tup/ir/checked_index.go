@@ -121,20 +121,9 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 	}
 	switch expr := rhs.(type) {
 	case *ast.StringLiteral:
-		if keySlot == 0 || len(b.Operations) != 0 || expr.Source == nil || !fn.Origin.Primary.contains(op.Origin) ||
-			op.Origin.Start >= op.Origin.End || int(op.Origin.End) > len(expr.Source.Contents) ||
-			string(expr.Source.Contents[op.Origin.Start:op.Origin.End]) != expr.Value {
+		if keySlot == 0 || len(b.Operations) != 0 || !p.bindStringLiteral(b.Scope, fn, expr, &op) {
 			return false
 		}
-		arg, text, ok := fieldDefaultLiteral(expr)
-		if !ok {
-			return false
-		}
-		op.Result, ok = p.defaultLiteralType(b.Scope, arg)
-		if !ok || p.IntrinsicStorage(op.Result) != StorageBytes {
-			return false
-		}
-		op.StringLiteral = &StringLiteralTemplate{Text: text, Value: expr.StringValue, Origin: Origin{Primary: op.Origin}}
 	case *ast.LogicalOrExpression:
 		if len(expr.Operands) != 2 {
 			return false
@@ -223,6 +212,24 @@ func (p IndexedProgram) StringOperand(call ExprID, id TypeID) bool {
 	return ok && p.checkedString(c.Scope, id)
 }
 
+func (p IndexedProgram) bindStringLiteral(scope ScopeID, fn Function, expr *ast.StringLiteral, op *BodyOperation) bool {
+	if expr.Source == nil || !fn.Origin.Primary.contains(op.Origin) ||
+		op.Origin.Start >= op.Origin.End || int(op.Origin.End) > len(expr.Source.Contents) ||
+		string(expr.Source.Contents[op.Origin.Start:op.Origin.End]) != expr.Value {
+		return false
+	}
+	arg, text, ok := fieldDefaultLiteral(expr)
+	if !ok {
+		return false
+	}
+	op.Result, ok = p.defaultLiteralType(scope, arg)
+	if !ok || p.IntrinsicStorage(op.Result) != StorageBytes {
+		return false
+	}
+	op.StringLiteral = &StringLiteralTemplate{Text: text, Value: expr.StringValue, Origin: Origin{Primary: op.Origin}}
+	return true
+}
+
 func (p IndexedProgram) stringReturn(s *ast.StringLiteral, result TypeID) BodyOperation {
 	at := parsedFunctionOriginNode(s, p.SourceFiles).Primary
 	return BodyOperation{Origin: at, Result: result, Effect: EffectPure, StringLiteral: &StringLiteralTemplate{Text: s.Value, Value: s.StringValue, Origin: Origin{Primary: at}}}
@@ -290,9 +297,6 @@ func (p IndexedProgram) validIndexBinding(fn Function, b *CheckedBody, i int) bo
 			return false
 		}
 		source := b.Operations[0]
-		if i == 0 {
-			return b.Operations[1].Index != nil && p.validIndexSource(b.Scope, source)
-		}
 		if i != 1 || source.StringLiteral == nil || len(op.Uses) != 2 || op.Uses[0].Definition != 1 || op.Uses[1].Parameter != 1 {
 			return false
 		}

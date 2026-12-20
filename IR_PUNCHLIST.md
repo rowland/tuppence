@@ -688,6 +688,9 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Execute `max_digits` through inline `Int` constructors and immutable
       straight-line call-result receivers with omitted and labeled bases
       (`TestMaxDigitsConstructorReceiver`, `TestMaxDigitsLocalReceiver`).
+- [x] Compare direct, infix and UFCS String concatenation for immutable
+      packed and literal locals (`TestConcatBytesTypedReceiver`,
+      `TestConcatBytesLiteralLocals`, `TestConcatBytesLocalEvidence`).
 - [ ] Extend switch specialization to other layouts separately from `Int`.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.
       Reuse the computed values in either comparison, in the explicit return,

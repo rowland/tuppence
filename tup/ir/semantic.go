@@ -748,11 +748,15 @@ func (p IndexedProgram) Valid() bool {
 				return false
 			}
 			if call.Receiver != "" {
-				id := call.Arguments[0].Type
+				id := p.receiverTypeID(call)
 				if !p.typedReceiver(scope, id) {
 					return false
 				}
-				if producer := call.receiverToken.producer; producer.Valid() {
+				if call.stringReceiver() {
+					if fn.loop != nil || call.Arguments[0].localSource.Owner != fn.ID || !p.checkedString(scope, id) {
+						return false
+					}
+				} else if producer := call.receiverToken.producer; producer.Valid() {
 					init, found := p.findCall(producer)
 					if !found || fn.loop != nil || init.Scope != scope || init.Origin.Primary != call.receiverToken.producerSpan ||
 						p.templateFunction(init.Origin.Primary) != fn.ID || init.Origin.Primary.End > call.receiverSpan.Start {

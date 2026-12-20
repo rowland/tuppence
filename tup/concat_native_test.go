@@ -18,6 +18,18 @@ main = fx() _ {
 }`, "0\n65\n169\n195\n0\n65\n-1\n")
 }
 
+func TestConcatBytesLiteralLocals(t *testing.T) {
+	checkEmbedded(t, stringLoopReader+`main = fx() _ {
+ a = "A\0"
+ b = "é"
+ debug(read(add(a,b), 0))
+ debug((a+b).read(1))
+ debug(a.add(b).read(2))
+ debug(a.add(b: b).read(3))
+ debug(a.add(a).read(4))
+}`, "65\n0\n195\n169\n-1\n")
+}
+
 func TestConcatBytesOperatorNative(t *testing.T) {
 	checkEmbedded(t, stringLoopReader+`main = fx() _ {
     debug(read("-" + "123", 0))

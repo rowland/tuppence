@@ -163,7 +163,15 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		if !owner.contains(op.Origin) || op.Origin.Start < end || op.Origin.Start >= op.Origin.End {
 			return false
 		}
-		if op.StringLiteral != nil || op.Index != nil {
+		if op.StringLiteral != nil {
+			value := op
+			value.Name, value.Definition = "", Span{}
+			if region || start != 0 || owner != fn.Origin.Primary || op.Name == "" || op.Index != nil || !value.indexValueOnly() || !p.validIndexSource(b.Scope, op) {
+				return false
+			}
+			continue
+		}
+		if op.Index != nil {
 			if region || start != 0 || owner != fn.Origin.Primary || !p.validIndexBinding(fn, b, i) {
 				return false
 			}
@@ -242,7 +250,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 				if use.Definition <= 0 || use.Definition > i || b.Operations[use.Definition-1].Call != producer {
 					return false
 				}
-			} else if use.Parameter == 0 {
+			} else if use.Parameter == 0 && !call.stringReceiver() {
 				return false
 			}
 		}
@@ -290,6 +298,12 @@ func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, a
 	if def.Name == "" {
 		return (def.Call.Valid() || def.Choice != nil || def.Sizeof != 0) && def.Result.Valid() && def.Origin == use.Origin && def.Origin != b.Operations[before].Origin &&
 			arg == (CallArgument{Type: def.Result, FromCall: def.Call})
+	}
+	if text := def.StringLiteral; text != nil && b.Operations[before].Index == nil {
+		src := arg.localSource
+		return src != nil && src.Owner == fn.ID && src.Name == use.Name && src.Use == use.Origin &&
+			src.Definition == def.Definition && src.Initializer == def.Origin && src.Text == text.Text &&
+			arg == (CallArgument{Literal: LiteralString, LiteralTemplate: true, localSource: src})
 	}
 	if def.Integer != nil {
 		if before+1 == b.Result && b.Operations[before].Call == 0 {

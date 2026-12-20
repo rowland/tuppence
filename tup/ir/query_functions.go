@@ -165,7 +165,7 @@ func (p IndexedProgram) visibleFunctions(c CallExpr) iter.Seq2[int, int] {
 			if len(c.Arguments) == 0 {
 				return
 			}
-			typ, ok := p.findType(c.Arguments[0].Type)
+			typ, ok := p.findType(p.receiverTypeID(c))
 			caller, known := p.findScope(c.Scope)
 			// Same-module providers may also be private.
 			if !ok || !known || caller.Module == p.receiverHome(typ) {
@@ -257,7 +257,7 @@ func (p IndexedProgram) lexicalRoutes(c CallExpr) []functionRoute {
 	}
 	// A home export may also have a lexical route. Keep its best distance.
 	if c.hasReceiver() && len(c.Arguments) > 0 {
-		typ, _ := p.findType(c.Arguments[0].Type)
+		typ, _ := p.findType(p.receiverTypeID(c))
 		home := p.receiverHome(typ)
 		for _, i := range p.index.exports[moduleSpelling{home, c.Name}] {
 			d, ok := p.findDeclaration(p.Functions[i].Declaration)

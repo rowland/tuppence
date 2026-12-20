@@ -218,16 +218,22 @@ func (l *executableLowerer) arguments(b *executableBlock, target ir.Function, op
 	args := make([]ir.SSAValueID, len(target.Parameters))
 	for i, arg := range op.Plan.Arguments {
 		use := op.Uses[i]
-		if literal := arg.Source.StringLiteral; literal != nil {
-			// The checked callee's index provider establishes the one byte
-			// collection identity. Only its generated packaging is free.
+		if arg.Source.Literal == ir.LiteralString {
+			// Both spellings require the selected generated packaging. A local
+			// already has a constant at its definition; do not emit it per read.
 			typ := target.Parameters[arg.Parameter].Type
 			ctor, ok := l.p.Functions.Find(arg.Constructor)
 			if target.Generic || !typ.Valid() || typ != l.program.Bytes || !ok || !ctor.GeneratedConstructor || ctor.Result != typ ||
-				arg.Adaptation != ir.AdaptLiteral || arg.Cast != 0 || use.Definition != 0 || use.Parameter != 0 || literal.Origin.Primary != use.Origin {
+				arg.Adaptation != ir.AdaptLiteral || arg.Cast != 0 || use.Parameter != 0 {
 				return nil, unsupportedAt(b.source, use.Origin, "unsupported byte string adaptation")
 			}
-			args[arg.Parameter] = b.bytesConstant(typ, literal)
+			if literal := arg.Source.StringLiteral; literal != nil && use.Definition == 0 && literal.Origin.Primary == use.Origin {
+				args[arg.Parameter] = b.bytesConstant(typ, literal)
+			} else if literal == nil && use.Definition > 0 && l.p.StringOperand(op.Call, typ) {
+				args[arg.Parameter] = b.reference(use)
+			} else {
+				return nil, unsupportedAt(b.source, use.Origin, "expected checked string literal or binding")
+			}
 			continue
 		}
 		// A checked producer or outer-frame slot already holds the wrapper.

@@ -672,7 +672,8 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			qualifier = ""
 			args = receiverArguments(node)
 		}
-		if _, shadowed := site.templates[localHead]; shadowed && !chained && (receiver == "" || site.frame == nil && !producer.Valid()) {
+		local, shadowed := site.templates[localHead]
+		if shadowed && !chained && (receiver == "" || site.frame == nil && !producer.Valid() && !local.stringTemplate(enclosing)) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
 		}
@@ -784,6 +785,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				call.receiverToken = &receiverToken{name: parsedBareName(object), span: call.receiverSpan, producer: producer}
 				if producer.Valid() {
 					call.receiverToken.producerSpan = site.templates[receiver].producerSpan
+				} else if len(uses) > 0 && uses[0].Argument == 0 && arguments[0].Literal == LiteralString {
+					literal := uses[0]
+					call.receiverToken.literal = &literal
 				}
 			}
 			_, local := site.locals[name]
@@ -916,6 +920,10 @@ func callResultHead(node *ast.FunctionCall) (ast.Expression, string) {
 func (p IndexedProgram) receiverSource(scope ScopeID, owner FunctionID, frame *Function, env templateEnvironment, name string) (ExprID, bool) {
 	if name == "" {
 		return 0, false
+	}
+	if env[name].stringTemplate(owner) {
+		id, ok := p.defaultLiteralType(scope, CallArgument{Literal: LiteralString})
+		return 0, ok && p.checkedString(scope, id)
 	}
 	if local, ok := env[name]; ok && local.owner == owner && local.producer.Valid() {
 		return local.producer, p.typedReceiver(scope, local.computed)
