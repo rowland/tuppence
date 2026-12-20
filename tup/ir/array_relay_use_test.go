@@ -26,6 +26,52 @@ g[t] = fn(xs: []t, x: t) []t { xs.f(x) }
 		}
 	}
 }
+
+func TestArrayRelayBoundReceiver(t *testing.T) {
+	const providers = `String = type(internal.U8)
+Int = type(internal.I64)
+put = fn(xs: []String, x: String) []String { xs }
+f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
+`
+	const use = `use = fn(xs: []T, x: T) []T {
+ ys = xs.f(x)
+ ys
+}
+`
+	for _, elem := range []string{"Int", "String"} {
+		t.Run(elem, func(t *testing.T) {
+			text := providers + strings.ReplaceAll(use, "T", elem)
+			p, d := buildSelectiveFunctions(t, "lib", "", text)
+			if !p.Valid() || elem == "String" && len(d.Diagnostics) != 0 || elem == "Int" && (len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_TYPE_MISMATCH") {
+				t.Fatalf("valid=%t diagnostics=%v", p.Valid(), d.Formatted)
+			}
+			fn, _ := functionByName(p, "use")
+			f, _ := functionByName(p, "f")
+			for i, c := range p.Calls {
+				if c.Name != "f" {
+					continue
+				}
+				if got := p.FindCallCandidates(c); c.Qualifier != "" || c.Receiver != "xs" || len(c.Arguments) != 2 ||
+					c.Arguments[0].Type != fn.Parameters[0].Type || c.Arguments[1].Type != fn.Parameters[1].Type || len(got) != 1 || got[0] != f.ID {
+					t.Fatalf("qualifier=%q receiver=%q arguments=%d candidates=%v", c.Qualifier, c.Receiver, len(c.Arguments), got)
+				}
+				if elem == "Int" {
+					if d.Diagnostics[0].Origin.Primary != c.Origin.Primary {
+						t.Fatal("mismatch not at receiver call")
+					}
+					put, _ := functionByName(p, "put")
+					p.Calls[i].Arguments[0].Type = put.Parameters[0].Type
+					if p.Valid() {
+						t.Fatal("accepted a different array type for xs")
+					}
+				}
+				return
+			}
+			t.Fatal("missing call to f")
+		})
+	}
+}
+
 func TestArrayRelayLoopUse(t *testing.T) {
 	const providers = `put = fn(xs: []Int, x: Int) []Int { xs }
 f[a] = fn(xs: []a, x: a) []a { put(xs,x) }

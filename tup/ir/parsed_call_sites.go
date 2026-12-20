@@ -995,7 +995,7 @@ func (p IndexedProgram) receiverSource(scope ScopeID, owner FunctionID, frame *F
 	} else {
 		typ, _ = p.parameterTypeOfEnclosingFunction(owner, name)
 	}
-	return 0, typ.Valid() && p.typedReceiver(scope, typ)
+	return 0, typ.Valid() && p.namedReceiverType(scope, typ, frame == nil)
 }
 
 // Share the original operand nodes with checked-body collection. Do not

@@ -758,7 +758,8 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if call.Receiver != "" {
 				id := p.receiverTypeID(call)
-				if !p.typedReceiver(scope, id) && call.arrayShift == nil {
+				formal := fn.loop == nil && !call.receiverToken.producer.Valid() && !call.stringReceiver()
+				if !p.namedReceiverType(scope, id, formal) && call.arrayShift == nil {
 					return false
 				}
 				if call.stringReceiver() {

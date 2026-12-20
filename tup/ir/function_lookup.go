@@ -415,7 +415,18 @@ func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
 	return types[0]
 }
 
-// Named and nested receivers require the same lexical type identity.
+// Array formals supply argument zero directly. This does not establish
+// receiver support for computed locals, nested calls or loop slots.
+func (p IndexedProgram) namedReceiverType(scope ScopeID, id TypeID, formal bool) bool {
+	if formal {
+		if typ, ok := p.findType(id); ok && typ.Kind == TypeArray {
+			return true
+		}
+	}
+	return p.typedReceiver(scope, id)
+}
+
+// Named and nested scalar receivers require the same lexical type identity.
 func (p IndexedProgram) typedReceiver(scope ScopeID, id TypeID) bool {
 	if !p.checkedScalar(id) {
 		return p.checkedString(scope, id)
