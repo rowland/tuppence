@@ -167,7 +167,7 @@ func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function,
 		}
 		return nil
 	}
-	if target.Result != b.integer && !statusOnly(target) {
+	if target.Result != b.integer && !statusOnly(target) && !l.p.StringForward(target.ID) {
 		return fail("expected a checked integer helper")
 	}
 	if target.StraightLine == nil && target.Conditional == nil {

@@ -2,6 +2,24 @@ package ir
 
 import "reflect"
 
+// StringForward reports whether an ordinary concrete body returns a call
+// producing its lexical String. The callee's own body is checked separately
+// when scheduled; a matching signature alone does not make it executable.
+func (p IndexedProgram) StringForward(id FunctionID) bool {
+	fn, ok := p.findFunction(id)
+	b := fn.StraightLine
+	if !ok || fn.Generic || fn.ResultPending || fn.Conditional != nil || b == nil ||
+		b.Unsupported.Valid() || b.Result <= 0 || b.Result != len(b.Operations) ||
+		!p.checkedString(b.Scope, fn.Result) {
+		return false
+	}
+	op := b.Operations[b.Result-1]
+	target, ok := p.findFunction(op.Plan.Function)
+	return op.Call.Valid() && ok && !target.Generic && target.Result == fn.Result &&
+		len(op.Plan.Defaults) == 0 && op.Plan.Rest == nil &&
+		len(op.Plan.Arguments) == len(target.Parameters) && p.validCheckedBody(fn)
+}
+
 // Recheck the stored links against the completed snapshot. Syntax and the
 // original bytes are not available here; those belong to the source boundary.
 func (p IndexedProgram) validCheckedBody(fn Function) bool {
