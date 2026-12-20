@@ -292,7 +292,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	failedPrefix := false
-	indexCandidate := pending != nil && indexConsumer(block)
+	indexCandidate := pending != nil && indexConsumer(block) && indexBlockMatches(declaration)
 	for index, stmt := range block.Statements {
 		if pending != nil && !failedPrefix && !pending.Unsupported.Valid() {
 			if guard, ok := stmt.(*ast.IfExpression); ok && !outer.partial &&

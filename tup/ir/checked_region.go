@@ -304,6 +304,16 @@ func (r CheckedRegion) clone() CheckedRegion {
 	for i := range r.Operations {
 		op := &r.Operations[i]
 		op.Uses = slices.Clone(op.Uses)
+		if op.StringLiteral != nil {
+			s := *op.StringLiteral
+			op.StringLiteral = &s
+		}
+		if op.Index != nil {
+			x := *op.Index
+			a := x.Fallback.Integer.cloneBodySource()
+			x.Fallback.Integer = &a
+			op.Index = &x
+		}
 		op.Plan.Arguments = slices.Clone(op.Plan.Arguments)
 		op.Plan.Defaults = slices.Clone(op.Plan.Defaults)
 		op.Plan.detachBodySources()

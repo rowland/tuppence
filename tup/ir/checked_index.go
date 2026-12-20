@@ -4,6 +4,8 @@ import (
 	"reflect"
 
 	"github.com/rowland/tuppence/tup/ast"
+	"github.com/rowland/tuppence/tup/parse"
+	"github.com/rowland/tuppence/tup/tok"
 )
 
 // CheckedIndex calls Function with the collection and key in Uses order.
@@ -17,6 +19,40 @@ type CheckedIndex struct {
 
 func (p IndexedProgram) indexBodySignature(fn Function) bool {
 	return fn.Effect == EffectPure && !fn.ResultPending && p.checkedScalar(fn.Result) && len(fn.Parameters) == 1 && fn.Parameters[0].Type == fn.Result
+}
+
+// The guard has no parser span, and the consumer can be nested in a loop
+// step. Replay only the candidate's block, retaining original file offsets
+// so equality checks both syntax and every source link, not just leaf text.
+func indexBlockMatches(decl *ast.FunctionDeclaration) bool {
+	b, src := decl.Body, decl.Source
+	start, end := b.StartOffset, b.StartOffset+b.Length
+	if src == nil || start < 0 || end <= start || int(end) > len(src.Contents) {
+		return false
+	}
+	tokens, err := tok.Tokenize(src.Contents[start:end], src.Filename)
+	if err != nil {
+		return false
+	}
+	for i := range tokens {
+		if tokens[i].Invalid {
+			return false
+		}
+		tokens[i].File = src
+		tokens[i].Offset += start
+	}
+	replayed, rest, err := parse.Block(tokens)
+	return err == nil && len(rest) == 1 && rest[0].Type == tok.TokEOF && reflect.DeepEqual(replayed, b)
+}
+
+func loopIndexSourceMatches(decl *ast.FunctionDeclaration) bool {
+	loop, _ := loopExpression(decl)
+	if loop == nil || len(decl.Body.Body.Statements) == 0 {
+		return true
+	}
+	_, rhs := immutableBinding(decl.Body.Body.Statements[0])
+	_, literal := rhs.(*ast.StringLiteral)
+	return !literal || indexBlockMatches(decl)
 }
 
 // Limit the new path to an immutable literal and guarded read feeding one
@@ -48,12 +84,26 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 		return false
 	}
 
+	return r.appendIndexBinding(stmt, 0, 1)
+}
+
+// A straight-line read uses the first definition and the formal. Loop
+// bindings instead refer to slots in the preceding lexical frame.
+func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot int) bool {
+	b, p, fn := r.prefix, r.p, *r.fn
 	name, rhs := immutableBinding(stmt)
 	if name == nil || nilBodyNode(rhs) || namedParameterIndex(fn.Parameters, name.Name) >= 0 || b.definition(name.Name) != 0 {
 		return false
 	}
 	at := func(n ast.Node) Span { return parsedFunctionOriginNode(n, p.SourceFiles).Primary }
 	op := BodyOperation{Name: name.Name, Definition: at(name), Origin: at(rhs), Effect: EffectPure}
+	spelled := func(s Span, text string) bool {
+		return name.Source != nil && fn.Origin.Primary.contains(s) && s.Start < s.End &&
+			int(s.End) <= len(name.Source.Contents) && string(name.Source.Contents[s.Start:s.End]) == text
+	}
+	if !spelled(op.Definition, op.Name) {
+		return false
+	}
 	switch expr := rhs.(type) {
 	case *ast.StringLiteral:
 		if len(b.Operations) != 0 || expr.Source == nil || !fn.Origin.Primary.contains(op.Origin) ||
@@ -71,8 +121,7 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 		}
 		op.StringLiteral = &StringLiteralTemplate{Text: text, Value: expr.StringValue, Origin: Origin{Primary: op.Origin}}
 	case *ast.LogicalOrExpression:
-
-		if len(b.Operations) != 1 || b.Operations[0].StringLiteral == nil || len(expr.Operands) != 2 {
+		if sourceSlot == 0 && (len(b.Operations) != 1 || b.Operations[0].StringLiteral == nil) || len(expr.Operands) != 2 {
 			return false
 		}
 		access, _ := expr.Operands[0].(*ast.IndexedAccess)
@@ -85,13 +134,23 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 			return false
 		}
 		object, ok := b.reference(fn, parsedCallArgumentValueName(access.Object), at(access.Object))
-		local := r.env[object.Name]
-		if !ok || object.Definition != 1 || local.owner != fn.ID || local.Name == nil ||
-			at(local.Name) != b.Operations[0].Definition || nilBodyNode(local.Initializer) || at(local.Initializer) != b.Operations[0].Origin {
+		if !ok || object.Parameter != sourceSlot || keySlot < 1 || keySlot > len(fn.Parameters) || fn.Parameters[keySlot-1].Type != fn.Result {
 			return false
 		}
+		var collection TypeID
+		if sourceSlot == 0 {
+			local := r.env[object.Name]
+			if object.Definition != 1 || local.owner != fn.ID || local.Name == nil ||
+				at(local.Name) != b.Operations[0].Definition || nilBodyNode(local.Initializer) || at(local.Initializer) != b.Operations[0].Origin {
+				return false
+			}
+			collection = b.Operations[0].Result
+		} else {
+			collection = fn.Parameters[sourceSlot-1].Type
+		}
 		key, ok := b.reference(fn, parsedCallArgumentValueName(access.Index), at(access.Index))
-		if _, hidden := r.env["index"]; hidden || !ok || key.Parameter != 1 {
+		if _, hidden := r.env["index"]; hidden || !ok || key.Parameter != keySlot ||
+			!spelled(object.Origin, object.Name) || !spelled(key.Origin, key.Name) {
 			return false
 		}
 		arg, ok := p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, ret.Expression, fn.ID)
@@ -110,7 +169,7 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 			return false
 		}
 		op.Uses = []BodyUse{object, key}
-		callee, payload := p.indexTarget(fn, b, at(access))
+		callee, payload := p.indexTarget(fn, b, collection, at(access))
 		if !callee.Valid() {
 			return false
 		}
@@ -126,11 +185,11 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 	return true
 }
 
-func (p IndexedProgram) indexTarget(fn Function, b *CheckedBody, access Span) (FunctionID, TypeID) {
+func (p IndexedProgram) indexTarget(fn Function, b *CheckedBody, collection TypeID, access Span) (FunctionID, TypeID) {
 	if b.shadowsHead(fn, 1, "", "index") {
 		return 0, 0
 	}
-	collection, key := b.Operations[0].Result, fn.Parameters[0].Type
+	key := fn.Result
 	callee, payload := p.resolveConcreteFallibleIndex(b.Scope, collection, key, Origin{Primary: access})
 	f, ok := p.findFunction(callee)
 	if !ok || len(f.Parameters) != 2 || f.Parameters[0].Type != collection || f.Parameters[1].Type != key || f.Parameters[1].Rest {
@@ -158,7 +217,7 @@ func (p IndexedProgram) validIndexFallback(scope ScopeID, fn Function, op BodyOp
 	if a.LiteralNegated {
 		start++
 	}
-	if lit.Sign != IntegerLiteralSignPositive || lit.Origin.Primary.Start != start || lit.Origin.Primary.End != op.Origin.End {
+	if lit.Sign != IntegerLiteralSignPositive || len(lit.Origin.DerivedFrom) != 0 || lit.Origin.Primary.Start != start || lit.Origin.Primary.End != op.Origin.End {
 		return false
 	}
 	id, ok := p.defaultLiteralType(scope, *a)
@@ -175,37 +234,49 @@ func (p IndexedProgram) validIndexBinding(fn Function, b *CheckedBody, i int) bo
 	}
 	source, index, consumer := b.Operations[0], b.Operations[1], b.Operations[2]
 	if i == 0 {
-		s := source.StringLiteral
-		if s == nil || source.Index != nil || index.Index == nil || len(source.Uses) != 0 || source.Origin.End-source.Origin.Start != uint32(len(s.Text)) {
-			return false
-		}
-		decoded, valid := decodeStringLiteral(s.Text)
-		typ, ok := p.defaultLiteralType(b.Scope, CallArgument{Literal: LiteralString, LiteralTemplate: true})
-		return valid && decoded == s.Value && s.Origin.Primary == source.Origin && len(s.Origin.DerivedFrom) == 0 && ok && typ == source.Result && p.IntrinsicStorage(typ) == StorageBytes
+		return index.Index != nil && p.validIndexSource(b.Scope, source)
 	}
+	if i != 1 || source.StringLiteral == nil || !p.validIndexRead(fn, b, i, index, source.Result) || index.Uses[0].Definition != 1 || index.Uses[1].Parameter != 1 {
+		return false
+	}
+	plan := consumer.Plan
+	f, ok := p.findFunction(plan.Function)
+	return ok && indexConsumerPlan(f, plan, index.Result) && f.Effect == EffectPure && f.Result == fn.Result &&
+		consumer.Call.Valid() && consumer.Effect == EffectPure && len(consumer.Uses) == 1 && consumer.Uses[0].Definition == 2
+}
+
+func (op BodyOperation) indexValueOnly() bool {
+	return reflect.DeepEqual(op, BodyOperation{Origin: op.Origin, Result: op.Result, Effect: EffectPure, StringLiteral: op.StringLiteral, Index: op.Index, Uses: op.Uses})
+}
+
+func (p IndexedProgram) validIndexSource(scope ScopeID, source BodyOperation) bool {
+	s := source.StringLiteral
+	if s == nil || source.Index != nil || len(source.Uses) != 0 || source.Origin.End-source.Origin.Start != uint32(len(s.Text)) {
+		return false
+	}
+	decoded, valid := decodeStringLiteral(s.Text)
+	typ, ok := p.defaultLiteralType(scope, CallArgument{Literal: LiteralString, LiteralTemplate: true})
+	return valid && decoded == s.Value && s.Origin.Primary == source.Origin && len(s.Origin.DerivedFrom) == 0 && ok && typ == source.Result && p.IntrinsicStorage(typ) == StorageBytes
+}
+
+func (p IndexedProgram) validIndexRead(fn Function, b *CheckedBody, i int, index BodyOperation, collection TypeID) bool {
 	x := index.Index
-	if i != 1 || x == nil || source.StringLiteral == nil || index.StringLiteral != nil || len(index.Uses) != 2 ||
+	if x == nil || index.StringLiteral != nil || len(index.Uses) != 2 ||
 		!index.Origin.contains(x.Access) || x.Access.Start != index.Origin.Start || !index.Origin.contains(x.Fallback.Origin) ||
 		x.Access.End >= x.Fallback.Origin.Start || !p.validIndexFallback(b.Scope, fn, x.Fallback) {
 		return false
 	}
-	for j, typ := range []TypeID{source.Result, fn.Result} {
+	for j, typ := range []TypeID{collection, fn.Result} {
 		u := index.Uses[j]
 		if u.Name == "" || !x.Access.contains(u.Origin) || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !b.validBodyReference(fn, i, u, CallArgument{Type: typ}) {
 			return false
 		}
 	}
-	if index.Uses[0].Definition != 1 || index.Uses[1].Parameter != 1 || index.Uses[0].Origin.Start != x.Access.Start || index.Uses[0].Origin.End >= index.Uses[1].Origin.Start || index.Uses[1].Origin.End >= x.Access.End {
+	if index.Uses[0].Origin.Start != x.Access.Start || index.Uses[0].Origin.End >= index.Uses[1].Origin.Start || index.Uses[1].Origin.End >= x.Access.End {
 		return false
 	}
-	callee, payload := p.indexTarget(fn, b, x.Access)
-	if !callee.Valid() || callee != x.Function || payload != index.Result {
-		return false
-	}
-	plan := consumer.Plan
-	f, ok := p.findFunction(plan.Function)
-	return ok && indexConsumerPlan(f, plan, payload) && f.Effect == EffectPure && f.Result == fn.Result &&
-		consumer.Call.Valid() && consumer.Effect == EffectPure && len(consumer.Uses) == 1 && consumer.Uses[0].Definition == 2
+	callee, payload := p.indexTarget(fn, b, collection, x.Access)
+	return callee.Valid() && callee == x.Function && payload == index.Result
 }
 
 func indexConsumerPlan(f Function, plan ResolvedCallPlan, payload TypeID) bool {
