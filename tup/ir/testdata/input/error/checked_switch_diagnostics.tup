@@ -1,0 +1,18 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+trace = fx(n: Int) Int { n }
+choose = fn(x: Int) Int {
+    switch absent {
+        1, 9223372036854775808 { missing }
+        2 {
+            switch x {
+                3 { 1 / 0 }
+                else { trace(x) }
+            }
+        }
+        else { unknown(x) }
+    }
+}

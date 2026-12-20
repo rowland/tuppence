@@ -25,7 +25,7 @@ func choiceCondition(n *ast.IfExpression) ast.Expression {
 }
 
 // Per-body postorder results, shared by argument and operation lowering.
-type choiceResults map[*ast.IfExpression]BodyOperation
+type operandResults map[ast.Node]BodyOperation
 
 // Return diagnosed failure, not merely lack of an executable choice.
 func (r bodyReads) checkChoice(n *ast.IfExpression, expr ast.Expression) bool {
@@ -83,7 +83,7 @@ func (r bodyReads) checkChoice(n *ast.IfExpression, expr ast.Expression) bool {
 	if invalid || !context || !ready || !p.validConditionalArms(fn, &c) {
 		return invalid
 	}
-	r.choices[n] = BodyOperation{
+	r.operands[n] = BodyOperation{
 		Origin: c.Origin, Result: integer, Effect: EffectPure, Uses: []BodyUse{use},
 		Choice: &CheckedChoice{Truth: c.Truth, True: c.True, False: c.False},
 	}

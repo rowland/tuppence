@@ -679,6 +679,11 @@ language decision; resolve it explicitly before relying on it for lowering.
       continuation in loops without carried values.
 - [ ] Implement and test `continue` step bypass and next-iterable-value handling,
       including header and body steps, effects, and exhausted iterables.
+- [x] Share expression operations between ordinary and specialized terminal
+      `Int` switches. Test a call subject, nested selections, multiple integer
+      keys entering one arm, and a common typed join (`TestSwitchRegionEdges`,
+      `TestSwitchRegionsNative`, `TestMaxDigitsSSA`). See IR_DESIGN.md,
+      “Switch expressions and checked regions”.
 - [ ] Inventory `switch` patterns, case bindings, case ordering, result types,
       and exhaustiveness, including open error-placeholder unions.
 - [ ] Specify and test `return` and `try` targets, propagated values, nesting,

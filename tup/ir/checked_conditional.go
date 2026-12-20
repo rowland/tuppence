@@ -279,12 +279,14 @@ func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.
 
 // Keep the complete call table available for FromCall lookups. Only the new
 // sites need diagnostics; the enclosing trial decides whether to publish them.
-func (p *IndexedProgram) diagnoseCallSuffix(fn Function, first int, reads map[ExprID]bool) {
+func (p *IndexedProgram) diagnoseCallSuffix(fn Function, first int, reads map[ExprID]bool) map[ExprID]CallCandidateResult {
 	if first != len(p.Calls) {
 		before := len(p.Diagnostics)
 		selected, _ := p.appendCallDiagnostics(p.Calls[first:], reads)
 		p.checkSelectedEffects(fn, p.Calls[first:], selected, before)
+		return selected
 	}
+	return nil
 }
 
 func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, write localWrite, deps bodyReads, block *ast.BlockBody, index int) bool {

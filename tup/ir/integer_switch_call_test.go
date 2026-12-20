@@ -125,3 +125,38 @@ func checkNoSwitchCall(t *testing.T, p ir.IndexedProgram, names ...string) {
 		}
 	}
 }
+
+func TestEmbeddedOrdinarySwitch(t *testing.T) {
+	p := switchConsumer(t, `choose = fn(x: Int, base: Int) Int {
+    switch base {
+        2, 8 { x + 1 }
+        10 { switch x { 0 { 4 } else { x } } }
+        else { x - 1 }
+    }
+}
+called = fn(x: Int, base: Int) Int { switch (bump(base)) { 2 { bump(x) } else { x } } }
+bump = fn(n: Int) Int { n + 1 }
+caller = fn(x: Int, base: Int) Int { choose(x, base) + called(x, base) }
+`)
+	functions := map[string]ir.Function{}
+	for _, fn := range p.Functions {
+		d, _ := p.Declarations.Find(fn.Declaration)
+		if d.Scope == ir.ScopeID(p.PrimaryModule) {
+			functions[d.Name] = fn
+		}
+	}
+	caller := functions["caller"].StraightLine
+	if caller == nil || caller.Result != 3 {
+		t.Fatal("missing caller", caller)
+	}
+	for i, name := range []string{"choose", "called"} {
+		fn := functions[name]
+		sw, ok := p.SwitchBody(fn.ID, fn.Result)
+		if !ok || sw.Truth.Mode != ir.TruthPredicate || caller.Operations[i].Plan.Function != fn.ID {
+			t.Fatal(name, sw)
+		}
+		if name == "called" && sw.Subject.Operations[0].Plan.Function != functions["bump"].ID {
+			t.Fatal("wrong subject callee")
+		}
+	}
+}

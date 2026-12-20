@@ -1,0 +1,30 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+# => internal.eq?(a: I64, b: I64) -> BOOL
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+# => internal.add(a: I64, b: I64) -> I64
+choose = fn(x: Int, base: Int) Int {
+    switch bump(base) + 1 {
+        # => switch via eq?, cases: 2, else -> Int
+        # => step 1: bump(Int) -> Int
+        # => add(step 1, literal) -> Int
+        2, 8 { bump(x) }
+        # => case 2, 8 -> Int
+        # => bump(Int) -> Int
+        10 {
+            # => case 10 -> Int
+            switch x {
+                # => switch via eq?, cases: 1, else -> Int
+                0 { 2 * 2 }
+                # => case 0 -> Int
+                else { x }
+            }
+        }
+        else { x + 1 }
+        # => add(Int, literal) -> Int
+    }
+}
+bump = fn(n: Int) Int { n }

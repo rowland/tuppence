@@ -926,6 +926,34 @@ It translates the checked calls to `MainStep`s; the AST is not the schedule.
 Array locals, guards, `ScalarStatement` and cleanup retain their own planning.
 See the [stage matrix](BODY_FOUNDATION.md#milestone-4--switch-the-backend-boundary-and-prove-composition).
 
+### Switch expressions and checked regions
+
+The switch owns dispatch, not a second expression language. `CheckedSwitch`
+records a subject, ordered cases, an optional fallback and the result type.
+`CheckedRegion` holds ordinary body operations or a nested selection. In
+`switch bump(base) { 2, 8 { bump(x) } else { x - 1 } }` both calls and the
+subtraction use the same result collection and operation lowering as an
+ordinary function body. Definition numbers are local to a region. A rejected
+selection must not publish a prefix of the calls or a partial executable body.
+
+For the current integer subset, lower the subject once, compare its value to
+each reached key using the selected equality and truth operations, and route
+all matches in a list to one body. Only the selected body runs. Its value
+flows to the same kind of typed join used by a value-producing `if`. A generic
+instance supplies concrete formal types, not a different dispatch algorithm.
+Optimizations must preserve the selected operations, their observable effects
+and the order of overlapping matches.
+
+`tup.ebnf` permits more than this executable subset. `match_condition` also
+admits non-integer constants, ranges, type and structured matches; a case
+uses a function block, not just a value. Extend pattern checks with their
+binding environments before checking those bodies, including the switch's
+shadowable `it`. Keep exhaustiveness separate from dispatch: `else` is
+optional syntax, but this path requires it for `Int`. Open error placeholders
+cannot be covered by enumerating known members. Mixed result types, case
+parameters, statements and nonlocal transfers still need shared block support.
+Only normally completing paths should supply a value to a join.
+
 ## 7. Call resolution and generic elaboration
 
 ```go

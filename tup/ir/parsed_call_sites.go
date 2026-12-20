@@ -111,7 +111,35 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 	// rather than replaying assignments (and their diagnostics) for each child.
 	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
 	computedReads := make(map[ExprID]bool)
+	// Ordinary calls can use a signature alone; a specialized call also
+	// needs the checked generic body. Install bounded providers before any
+	// ordinary consumers, including calls inside other selections.
+	for _, generic := range []bool{true, false} {
+		for _, body := range bodies {
+			if p.Functions[body.index].Generic != generic {
+				continue
+			}
+			expr, _, _ := statementFreeBodyExpression(body.declaration)
+			sw, ok := expr.(*ast.SwitchExpression)
+			if !ok {
+				continue
+			}
+			fn := p.Functions[body.index]
+			scope, _ := p.findScope(body.declScope)
+			if !scope.Initial || fn.Generic && len(fn.Requirements) == 0 {
+				continue
+			}
+			first := len(p.Calls)
+			if root := p.checkSwitchBody(fn, body.callScope, sw, &body); root != nil {
+				p.Functions[body.index].selection = root
+				pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+			}
+		}
+	}
 	for _, body := range bodies {
+		if p.Functions[body.index].selection != nil {
+			continue
+		}
 		first := len(p.Calls)
 		checked := p.collectBodyCalls(body, &returns, prefixes, computedReads)
 		pending[body.index] = pendingCallBody{checked, first, len(p.Calls)}
@@ -186,10 +214,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	block := declaration.Body.Body
 
-	choices := make(choiceResults)
+	operands := make(operandResults)
 	reads := func() bodyReads {
 		return bodyReads{
-			prefix: pending, choices: choices,
+			prefix: pending, operands: operands,
 			p: p, fn: &irFn, scope: callScope, locals: locals, env: templates,
 			computed: computedReads, moduleNames: body.moduleNames,
 			complete: prefixes != nil && templates != nil && !outer.partial,
@@ -200,15 +228,17 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		site.prefix = prefix
 		site.shadows = outer.bindings
 		if call, ok := site.expr.(*ast.FunctionCall); ok {
-			if call == current {
-				site.recorded = &recorded
+			if call == current || site.recorded != nil {
+				if site.recorded == nil {
+					site.recorded = &recorded
+				}
 				if call.FunctionBlock == nil {
 					site.templates = templates
 					site.moduleValues = prefixes != nil && templates != nil && !outer.partial
 				}
 			}
 			if head, ok := call.Function.(*ast.FunctionIdentifier); ok && head != nil && head.Source == nil && pending != nil && !pending.Unsupported.Valid() {
-				site.choices = choices
+				site.operands = operands
 			}
 			site.computedReads = computedReads
 		}
@@ -227,7 +257,6 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				}
 			}
 		}
-		site.direct = site.expr == direct
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	failedPrefix := false
@@ -294,12 +323,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		if reads().failedWrite(write, invalid) {
 			// The failed binding blocks reads but does not erase earlier
-			// definitions needed to check independent choices. Guard publication
+			// definitions needed to check independent operands. Guard publication
 			// cannot rely on a diagnostic that may await overload resolution.
 			failedPrefix = true
 			continue
 		}
-		pending.observeExpression(p, irFn, stmt, recorded, false, templates, choices)
+		pending.observeExpression(p, irFn, stmt, recorded, false, templates, operands)
 		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
 			if prefixes != nil {
 				prefixes[child] = outer.child(templates, locals)
@@ -335,7 +364,6 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	current = tail
-	recorded = 0
 	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
 		tail = ret.Expression
 		if tail == nil && pending.allowsBareReturn(irFn) {
@@ -346,26 +374,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			current = tail
 		}
 	}
-	if tail != nil && pending != nil {
-		original := tail
-		tail = (runtimeOperators{p, &irFn, templates}).expression(tail)
-		if direct == original {
-			direct = tail
-		}
-		if current == original {
-			current = tail
-		}
-	}
 	first := len(p.Calls)
 	beforeTail := len(p.Diagnostics)
-	reads().walk(tail, func(site parsedCallSite) {
-		site.result = site.expr == tail
-		visit(site)
-	}, nil)
-	p.diagnoseFold(tail, templates)
-	if pending != nil && !pending.BareReturn {
-		pending.observeExpression(p, irFn, current, recorded, true, templates, choices)
-	}
+	tail, _ = reads().collectResult(tail, current, direct == tail, visit)
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
 		parameter = guardTailParameter(irFn, prefix, tail)
@@ -442,7 +453,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 
 type parsedCallSite struct {
 	comparison      *ast.RelationalComparison // original saved comparison, before operator lowering
-	choices         choiceResults             // checked operands of synthetic operators
+	operands        operandResults            // checked operands of synthetic operators
 	computedReads   map[ExprID]bool           // transient provenance for overload diagnostics
 	recorded        *ExprID                   // only the ordinary direct call for this operation
 	templates       templateEnvironment
@@ -586,10 +597,12 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		index := -1
 		arguments, curry, argsOK := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
 			index++
-			if branch, ok := expr.(*ast.IfExpression); ok && site.choices != nil {
-				choice, ok := site.choices[branch]
+			if computed, ok := site.operands[expr]; ok {
 				readsComputed = true
-				return CallArgument{Type: choice.Result}, ok
+				return CallArgument{Type: computed.Result}, true
+			}
+			if _, branch := expr.(*ast.IfExpression); branch && site.operands != nil {
+				return CallArgument{}, false
 			}
 			// Instantiate at the use scope, retaining the initializer span.
 			if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
@@ -903,6 +916,10 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 	if expr == nil {
 		return false
 	}
+	if r.regionOK != nil && !r.switchOperand(expr) {
+		*r.regionOK = false
+		return true
+	}
 	invalid := false
 	operand := r
 	operand.consumed = true
@@ -916,9 +933,9 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		// blocked by an invalid operand, check the other reads ourselves.
 		var names []ast.Expression
 		pending := &names
-		if operator {
-			// A synthesized call has no standalone argument diagnostic.
-			// Check its operands before attempting operator resolution.
+		if operator || r.regionOK != nil {
+			// Neither synthesized operators nor private switch regions
+			// retain standalone argument diagnostics. Check reads now.
 			pending = nil
 		}
 		visitArgumentExpressions(a, func(e ast.Expression) {

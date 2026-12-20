@@ -91,7 +91,7 @@ func (r FieldProjectionRequirement) Valid() bool {
 // Function records source-level callable metadata. Parameter schemas and
 // specialization keys are added separately.
 type Function struct {
-	integerSwitch        *checkedIntegerSwitch
+	selection            *CheckedSwitch
 	Conditional          *CheckedConditional
 	StraightLine         *CheckedBody // nil outside the checked straight-line subset
 	OpenCalls            []OpenCall   // Definition-site calls with symbolic arguments, not concrete call sites.
@@ -149,14 +149,14 @@ type TupleBody struct {
 
 // Valid reports whether the function and its requirements are locally valid.
 func (f Function) Valid() bool {
-	if b := f.integerSwitch; b != nil && (b.owner != f.ID || !f.Generic || f.Effect != EffectPure || f.Result != b.integer ||
-		len(f.GenericParameters) != 1 || len(f.Requirements) == 0 || len(f.FieldRequirements)+len(f.OpenCalls) != 0 || f.Cast || f.Conditional != nil) {
+	if b := f.selection; b != nil && (b.owner != f.ID || f.Effect != EffectPure || f.Result != b.Result ||
+		f.Generic && (len(f.GenericParameters) != 1 || len(f.Requirements) == 0) || len(f.FieldRequirements)+len(f.OpenCalls) != 0 || f.Cast || f.Conditional != nil) {
 		return false
 	}
 	if f.Conditional != nil && (f.Conditional.Owner != f.ID || f.Generic) {
 		return false
 	}
-	if (f.Conditional != nil || f.integerSwitch != nil) && (!f.Result.Valid() || f.Any ||
+	if (f.Conditional != nil || f.selection != nil) && (!f.Result.Valid() || f.Any ||
 		f.GeneratedConstructor || f.Storage != 0 || f.StraightLine != nil || f.BodyReference != 0 ||
 		f.BodyCall != 0 || f.BodyConstructor != 0 || f.BodyTuple != nil || f.BodyArray != nil ||
 		f.ArrayReturn != nil || f.ArrayTail != 0 || f.ArrayTailParameter != "" || f.ReturnedArray != 0 ||

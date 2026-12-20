@@ -1,0 +1,16 @@
+Int = type(internal.I64)
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+add = fn(a: Int, b: Int) Int { internal.add(a.0, b.0) }
+Add[a] = contract(
+    add[a] = fn(a, a) a
+)
+choose[t: Add] = fn(x: t, n: Int) Int {
+    # => main.tup:9:1: error[GENERIC_CONTRACT_BODY_UNSUPPORTED]: expected an exhaustive Int switch with checked integer operands and results
+    switch n {
+        1, 2 { n + 1 }
+        3, 4 { x }
+        else { n }
+    }
+}

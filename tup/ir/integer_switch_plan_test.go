@@ -36,30 +36,29 @@ func TestIntegerSwitchPlan(t *testing.T) {
 		ids[d.Name] = f.ID
 	}
 	f, _ := p.Functions.Find(ids["width"])
-	if !f.Generic || !p.Valid() || !strings.Contains(p.Dump(), "integer_switch owner=") {
+	if !f.Generic || !p.Valid() || !strings.Contains(p.Dump(), "switch owner=") {
 		t.Fatal("missing checked switch")
 	}
-	e, ok := p.IntegerSwitchPlan(f.ID, f.Result)
+	e, ok := p.SwitchBody(f.ID, f.Result)
 	if !ok || e == nil {
 		t.Fatal("no Int plan", p.Dump())
 	}
-	if e.Equal != ids["eq?"] || e.Truth != (TruthPlan{Mode: TruthPredicate, Predicate: ids["true?"]}) || len(e.Cases) != 4 || e.Subject.Operator != ids["mul"] || e.Subject.Left.Sizeof != 1 || e.Subject.Right.Literal.IntegerLiteral.Text != "8" || e.Else.Literal.IntegerLiteral.Text != "64" {
+	if e.Equal != ids["eq?"] || e.Truth != (TruthPlan{Mode: TruthPredicate, Predicate: ids["true?"]}) || len(e.Cases) != 4 || e.Subject.Operations[1].Plan.Function != ids["mul"] || e.Subject.Operations[0].Sizeof != 1 || e.Subject.Operations[1].Plan.Arguments[1].Source.IntegerLiteral.Text != "8" || e.Else.Operations[0].Integer.IntegerLiteral.Text != "64" {
 		t.Fatal(e)
 	}
-	inner := e.Cases[3].Value
-	if inner.Subject.Parameter != 2 || inner.Equal != e.Equal || inner.Truth != e.Truth || inner.Cases[3].Key.Literal.IntegerLiteral.Text != "16" || inner.Cases[3].Value.Literal.IntegerLiteral.Text != "17" {
+	inner := e.Cases[3].Body.Switch
+	if inner.Subject.Operations[0].Uses[0].Parameter != 2 || inner.Equal != e.Equal || inner.Truth != e.Truth || inner.Cases[3].Keys[0].Operations[0].Integer.IntegerLiteral.Text != "16" || inner.Cases[3].Body.Operations[0].Integer.IntegerLiteral.Text != "17" {
 		t.Fatal(inner)
 	}
-	for node, want := range map[*IntegerSwitchExpr]string{e: strings.TrimSpace(body), e.Subject: "sizeof(x) * 8", e.Subject.Left: "sizeof(x)", inner.Subject: "base", inner.Cases[3].Key: "16", inner.Cases[3].Value: "17"} {
-		s := node.Origin
+	for s, want := range map[Span]string{e.Origin: strings.TrimSpace(body), e.Subject.Origin: "sizeof(x) * 8", e.Subject.Operations[0].Origin: "sizeof(x)", inner.Subject.Origin: "base", inner.Cases[3].Keys[0].Origin: "16", inner.Cases[3].Body.Origin: "17"} {
 		if s.File != f.Origin.Primary.File || src[s.Start:s.End] != want {
 			t.Errorf("%v %q want %q", s, src[s.Start:s.End], want)
 		}
 	}
-	if _, ok := p.IntegerSwitchPlan(f.ID, f.Parameters[0].Type); ok {
+	if _, ok := p.SwitchBody(f.ID, f.Parameters[0].Type); ok {
 		t.Fatal("symbolic specialization")
 	}
-	if _, ok := p.IntegerSwitchPlan(e.Subject.Operator, f.Result); ok {
+	if _, ok := p.SwitchBody(e.Subject.Operations[1].Plan.Function, f.Result); ok {
 		t.Fatal("ordinary operator")
 	}
 
@@ -86,23 +85,23 @@ func switchFunction(t *testing.T, src string) (IndexedProgram, *Function) {
 
 func TestIntegerSwitchPlanScope(t *testing.T) {
 	p, f := switchFunction(t, switchSource)
-	e, ok := p.IntegerSwitchPlan(f.ID, f.Result)
-	if !ok || e.Subject.Left.Sizeof != 2 || e.Subject.Operator != e.Cases[0].Value.Operator {
+	e, ok := p.SwitchBody(f.ID, f.Result)
+	if !ok || e.Subject.Operations[0].Sizeof != 2 || e.Subject.Operations[1].Plan.Function != e.Cases[0].Body.Operations[0].Plan.Function {
 		t.Fatal(e)
 	}
-	for id, name := range map[FunctionID]string{e.Subject.Operator: "add", e.Else.Operator: "sub"} {
+	for id, name := range map[FunctionID]string{e.Subject.Operations[1].Plan.Function: "add", e.Else.Operations[0].Plan.Function: "sub"} {
 		op, _ := p.Functions.Find(id)
 		d, _ := p.Declarations.Find(op.Declaration)
 		if d.Name != name {
 			t.Fatal(d)
 		}
 	}
-	key := e.Cases[0].Key.Literal.IntegerLiteral
+	key := e.Cases[0].Keys[0].Operations[0].Integer.IntegerLiteral
 	if key.Base != 16 || key.Text != "0xA" || string(key.Magnitude) != "\x0a" || !key.Valid() {
 		t.Fatal(key)
 	}
 	key.Magnitude[0]++
-	e.Subject.Operator = 0
+	e.Subject.Operations[1].Plan.Function = 0
 	if !p.Valid() {
 		t.Fatal("plan aliases checked data")
 	}
@@ -111,40 +110,48 @@ func TestIntegerSwitchPlanScope(t *testing.T) {
 		strings.Replace(switchSource, "x: t, n:", "x: t, flag: Bool, n:", 1),
 	} {
 		p, f := switchFunction(t, src)
-		if _, ok := p.IntegerSwitchPlan(f.ID, f.Result); ok {
+		if _, ok := p.SwitchBody(f.ID, f.Result); ok {
 			t.Fatal(src)
 		}
 	}
 }
 
 func TestIntegerSwitchPlanInvalid(t *testing.T) {
-	for name, mutate := range map[string]func(*Function, *switchOperand){
-		"owner":            func(f *Function, _ *switchOperand) { f.integerSwitch.owner++ },
-		"scope":            func(f *Function, _ *switchOperand) { f.integerSwitch.scope++ },
-		"truth":            func(f *Function, _ *switchOperand) { f.integerSwitch.truth.Predicate++ },
-		"other body":       func(f *Function, _ *switchOperand) { f.BodyReference = 1 },
-		"missing contract": func(f *Function, _ *switchOperand) { f.Requirements = nil },
-		"eq":               func(_ *Function, n *switchOperand) { n.target = n.inputs[0].target },
-		"operation":        func(_ *Function, n *switchOperand) { n.inputs[0].target = n.inputs[3].target },
-		"sizeof":           func(_ *Function, n *switchOperand) { n.inputs[0].inputs[0].slot = 1 },
-		"parameter":        func(_ *Function, n *switchOperand) { n.inputs[3].inputs[0].name = "x" },
-		"case order":       func(_ *Function, n *switchOperand) { n.inputs[2], n.inputs[3] = n.inputs[3], n.inputs[2] },
-		"origin":           func(_ *Function, n *switchOperand) { n.at.File++ },
-		"short sizeof":     func(_ *Function, n *switchOperand) { v := n.inputs[0].inputs[0]; v.at.End = v.at.Start + 1 },
-		"literal":          func(_ *Function, n *switchOperand) { n.inputs[1].literal.IntegerLiteral.Magnitude[0]++ },
-		"constructor":      func(_ *Function, n *switchOperand) { n.inputs[1].target++ },
-		"cycle":            func(_ *Function, n *switchOperand) { n.inputs[3] = n },
-		"binary start":     func(_ *Function, n *switchOperand) { n.inputs[0].at.Start-- },
-		"switch start":     func(_ *Function, n *switchOperand) { n.at.Start = n.inputs[0].at.Start },
-		"missing fallback": func(_ *Function, n *switchOperand) { n.inputs = n.inputs[:3] },
+	for name, mutate := range map[string]func(*Function, *CheckedSwitch){
+		"owner":            func(f *Function, n *CheckedSwitch) { n.owner++ },
+		"scope":            func(f *Function, n *CheckedSwitch) { n.scope++ },
+		"truth":            func(f *Function, n *CheckedSwitch) { n.Truth.Predicate++ },
+		"other body":       func(f *Function, _ *CheckedSwitch) { f.BodyReference = 1 },
+		"missing contract": func(f *Function, _ *CheckedSwitch) { f.Requirements = nil },
+		"eq":               func(_ *Function, n *CheckedSwitch) { n.Equal = n.Subject.Operations[1].Plan.Function },
+		"operation": func(_ *Function, n *CheckedSwitch) {
+			n.Subject.Operations[1].Plan.Function = n.Else.Operations[0].Plan.Function
+		},
+		"sizeof":       func(_ *Function, n *CheckedSwitch) { n.Subject.Operations[0].Sizeof = 1 },
+		"parameter":    func(_ *Function, n *CheckedSwitch) { n.Else.Operations[0].Uses[0].Name = "x" },
+		"case order":   func(_ *Function, n *CheckedSwitch) { n.Cases[0].Body, *n.Else = *n.Else, n.Cases[0].Body },
+		"origin":       func(_ *Function, n *CheckedSwitch) { n.Origin.File++ },
+		"short sizeof": func(_ *Function, n *CheckedSwitch) { v := &n.Subject.Operations[0]; v.Origin.End = v.Origin.Start + 1 },
+		"literal": func(_ *Function, n *CheckedSwitch) {
+			n.Cases[0].Keys[0].Operations[0].Integer.IntegerLiteral.Magnitude[0]++
+		},
+		"constructor":        func(_ *Function, n *CheckedSwitch) { n.Cases[0].Keys[0].constructor++ },
+		"cycle":              func(_ *Function, n *CheckedSwitch) { n.Else = &CheckedRegion{Origin: n.Origin, Switch: n} },
+		"binary start":       func(_ *Function, n *CheckedSwitch) { n.Subject.Origin.Start-- },
+		"switch start":       func(_ *Function, n *CheckedSwitch) { n.Origin.Start = n.Subject.Origin.Start },
+		"missing fallback":   func(_ *Function, n *CheckedSwitch) { n.Else = nil },
+		"empty alternatives": func(_ *Function, n *CheckedSwitch) { n.Cases[0].Keys = nil },
+		"stale local":        func(_ *Function, n *CheckedSwitch) { n.Subject.Operations[1].Uses[0].Definition = 2 },
+		"mixed region":       func(_ *Function, n *CheckedSwitch) { n.Subject.Switch = n },
+		"wrong result":       func(_ *Function, n *CheckedSwitch) { n.Result++ },
 	} {
 		t.Run(name, func(t *testing.T) {
 			p, f := switchFunction(t, switchSource)
-			if f.integerSwitch == nil {
+			if f.selection == nil {
 				t.Fatal("no checked body")
 			}
-			mutate(f, f.integerSwitch.root)
-			if _, ok := p.IntegerSwitchPlan(f.ID, f.Result); ok || p.Valid() {
+			mutate(f, f.selection)
+			if _, ok := p.SwitchBody(f.ID, f.Result); ok || p.Valid() {
 				t.Fatalf("accepted mutation: plan=%t valid=%t", ok, p.Valid())
 			}
 		})

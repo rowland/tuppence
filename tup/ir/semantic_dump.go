@@ -147,7 +147,7 @@ func (p IndexedProgram) Dump() string {
 
 	out.WriteString("functions:\n")
 	for _, function := range p.Functions {
-		if sw := function.integerSwitch; sw != nil {
+		if sw := function.selection; sw != nil {
 			sw.dump(&out)
 		}
 		for c := function.Conditional; c != nil; c = c.Next {

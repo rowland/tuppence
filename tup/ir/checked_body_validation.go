@@ -86,6 +86,10 @@ func (p IndexedProgram) validBodyOperations(fn Function, b *CheckedBody, owner S
 // A checked prefix contributes visible definitions, not nested argument
 // roots or source spans inside the following comparison or return.
 func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span, start int) bool {
+	return p.validOperationSequence(fn, b, owner, start, false)
+}
+
+func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owner Span, start int, region bool) bool {
 	// Postorder leaves each nested argument's subtree on top of the
 	// stack. Consume those roots right-to-left before checking siblings.
 	var roots []int
@@ -116,6 +120,12 @@ func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span,
 		}
 		if !owner.contains(op.Origin) || op.Origin.Start < end || op.Origin.Start >= op.Origin.End {
 			return false
+		}
+		if op.Sizeof != 0 {
+			if !region || !p.validSizeof(fn, b.Scope, op) {
+				return false
+			}
+			continue
 		}
 		if op.Choice != nil {
 			if !p.validChoice(fn, b, i) {
@@ -185,7 +195,7 @@ func (p IndexedProgram) validBodySuffix(fn Function, b *CheckedBody, owner Span,
 			}
 		}
 	}
-	return true
+	return !region || len(roots) == 1
 }
 
 func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, arg CallArgument) bool {
@@ -200,7 +210,7 @@ func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, a
 		return false
 	}
 	if def.Name == "" {
-		return (def.Call.Valid() || def.Choice != nil) && def.Result.Valid() && def.Origin == use.Origin && def.Origin != b.Operations[before].Origin &&
+		return (def.Call.Valid() || def.Choice != nil || def.Sizeof != 0) && def.Result.Valid() && def.Origin == use.Origin && def.Origin != b.Operations[before].Origin &&
 			arg == (CallArgument{Type: def.Result, FromCall: def.Call})
 	}
 	if def.Integer != nil {

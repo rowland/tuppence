@@ -336,6 +336,35 @@ func (r reviewFile) requirement(at Span, req OperationRequirement) {
 	r.note(at, "requires "+req.Name+"("+r.types(req.Parameters)+") "+result)
 }
 
+func (r reviewFile) reviewSwitch(s *CheckedSwitch) {
+	target, _ := r.Functions.Find(s.Equal)
+	d, _ := r.Declarations.Find(target.Declaration)
+	r.note(s.Origin, fmt.Sprintf("switch via %s, cases: %d, else -> %s", d.Name, len(s.Cases), r.typ(s.Result)))
+	region := func(v CheckedRegion) {
+		if v.Switch != nil {
+			r.reviewSwitch(v.Switch)
+			return
+		}
+		for _, op := range v.Operations {
+			if op.Sizeof != 0 {
+				r.note(op.Origin, "layout of parameter "+op.Uses[0].Name)
+			}
+		}
+	}
+	region(s.Subject)
+	for _, arm := range s.Cases {
+		var keys []string
+		for _, key := range arm.Keys {
+			keys = append(keys, key.Operations[0].Integer.IntegerLiteral.Text)
+		}
+		r.note(arm.Keys[0].Origin, "case "+strings.Join(keys, ", ")+" -> "+r.typ(s.Result))
+		region(arm.Body)
+	}
+	if s.Else != nil {
+		region(*s.Else)
+	}
+}
+
 func (r reviewFile) annotate() {
 	r.reviewTruth()
 	r.reviewIntrinsics()
@@ -420,6 +449,9 @@ func (r reviewFile) annotate() {
 		at := fn.Origin.Primary
 		if at.File != r.file || fn.Storage.Valid() || fn.GeneratedConstructor {
 			continue
+		}
+		if fn.selection != nil {
+			r.reviewSwitch(fn.selection)
 		}
 		if b := fn.StraightLine; b != nil {
 			for _, op := range b.Operations {

@@ -29,6 +29,7 @@ func (b *CheckedBody) allowsBareReturn(fn Function) bool {
 }
 
 type BodyOperation struct {
+	Sizeof     int // one-based formal for a checked layout query; Uses retains its spelling
 	Origin     Span
 	Name       string
 	Definition Span
@@ -87,7 +88,7 @@ func (b *CheckedBody) observe(p *IndexedProgram, fn Function, node ast.Node, id 
 	b.observeExpression(p, fn, node, id, terminal, env, nil)
 }
 
-func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool, env templateEnvironment, choices choiceResults) {
+func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast.Node, id ExprID, terminal bool, env templateEnvironment, operands operandResults) {
 	if b == nil || b.Unsupported.Valid() {
 		return
 	}
@@ -122,13 +123,8 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 		return
 	}
 	op.Origin = span
-	if n, ok := node.(*ast.IfExpression); ok && terminal {
-		var valid bool
-		op, valid = choices[n]
-		if !valid {
-			b.Unsupported = span
-			return
-		}
+	if computed, ok := operands[node]; ok && terminal {
+		op = computed
 	} else if n, call := node.(*ast.FunctionCall); !call {
 		expr, _ := node.(ast.Expression)
 		// Inferred reads acquire their type after producer plans are selected.
@@ -173,19 +169,15 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 				return CallArgument{}, false
 			}
 			use := BodyUse{Origin: parsedFunctionOriginNode(e, p.SourceFiles).Primary}
-			if branch, ok := e.(*ast.IfExpression); ok {
-				choice, ok := choices[branch]
-				if !ok {
-					return CallArgument{}, false
-				}
-				b.Operations = append(b.Operations, choice)
+			if computed, ok := operands[e]; ok {
+				b.Operations = append(b.Operations, computed)
 				use.Definition = len(b.Operations)
 			} else if child, nested := e.(*ast.FunctionCall); nested {
 				arg, ok := p.nestedCallArgument(b.Scope, child, true)
 				if !ok || !arg.FromCall.Valid() || !p.checkedScalar(arg.Type) {
 					return CallArgument{}, false
 				}
-				b.observeExpression(p, fn, child, arg.FromCall, false, env, choices)
+				b.observeExpression(p, fn, child, arg.FromCall, false, env, operands)
 				if b.Unsupported.Valid() {
 					return CallArgument{}, false
 				}
@@ -262,8 +254,10 @@ func (p IndexedProgram) checkedIntegerSwitchCall(f Function, r CallCandidateResu
 			return false
 		}
 	}
-	_, ok := p.IntegerSwitchPlan(f.ID, f.Result)
-	return ok
+	// Validate the selected signature, not a recursive expansion of callees.
+	// The snapshot validates each body at its owner; SwitchBody rechecks it
+	// before exposing a detached tree.
+	return f.selection != nil && p.switchSignature(f)
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {
@@ -344,24 +338,28 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 // Keep plan evidence independent of mutable CallTable payloads.
 func (plan ResolvedCallPlan) detachBodySources() {
 	for k := range plan.Arguments {
-		src := &plan.Arguments[k].Source
-		if src.fold != nil {
-			*src = src.cloneFold()
-		} else if src.IntegerLiteral != nil {
-			literal := *src.IntegerLiteral
-			literal.Magnitude = slices.Clone(literal.Magnitude)
-			src.IntegerLiteral = &literal
-		}
-		if src.Ordinal != nil {
-			ordinal := *src.Ordinal
-			src.Ordinal = &ordinal
-		}
+		plan.Arguments[k].Source = plan.Arguments[k].Source.cloneBodySource()
 	}
 }
 
+func (src CallArgument) cloneBodySource() CallArgument {
+	if src.fold != nil {
+		src = src.cloneFold()
+	} else if src.IntegerLiteral != nil {
+		literal := *src.IntegerLiteral
+		literal.Magnitude = slices.Clone(literal.Magnitude)
+		src.IntegerLiteral = &literal
+	}
+	if src.Ordinal != nil {
+		ordinal := *src.Ordinal
+		src.Ordinal = &ordinal
+	}
+	return src
+}
+
 func (b *CheckedBody) scalarSource(fn Function, op BodyOperation) (*CallArgument, TypeID) {
-	if op.Choice != nil {
-		// The use is the Boolean test, not the value of the join.
+	if op.Choice != nil || op.Sizeof != 0 {
+		// The input is a test or layout operand, not the returned value.
 		return nil, op.Result
 	}
 	if len(op.Uses) == 1 {
@@ -502,6 +500,10 @@ func dumpBodyOperations(out *strings.Builder, ops []BodyOperation) {
 
 func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	fmt.Fprintf(out, " at=%v", op.Origin)
+	if op.Sizeof != 0 {
+		fmt.Fprintf(out, " sizeof=%d use=%q@%v result=%d effect=%d\n", op.Sizeof, op.Uses[0].Name, op.Uses[0].Origin, op.Result, op.Effect)
+		return
+	}
 	if op.Name != "" {
 		fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
 	}

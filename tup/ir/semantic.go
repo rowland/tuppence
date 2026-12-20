@@ -909,7 +909,7 @@ func (p IndexedProgram) Valid() bool {
 		if fn.StraightLine != nil && !p.validCheckedBody(fn) {
 			return false
 		}
-		if fn.integerSwitch != nil && p.integerSwitchBody(fn) == nil {
+		if fn.selection != nil && !p.validSwitchBody(fn) {
 			return false
 		}
 		if fn.Conditional != nil && !p.validConditional(fn) {

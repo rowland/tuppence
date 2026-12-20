@@ -1,0 +1,100 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Bool declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=true? storage=BOOL
+type_references:
+  1610612736 scope=1 name=Bool type=3 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Bool type=3 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Bool type=3 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612746 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612747 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612748 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Bool:3,true?:4,eq?:5,add:6,choose:7,bump:8,new:9]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=31 declaration_origin_end=57 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=true? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=58 declaration_origin_end=88 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=eq? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=89 declaration_origin_end=145 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=add owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=146 declaration_origin_end=201 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=choose owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=202 declaration_origin_end=437 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=bump owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=438 declaration_origin_end=465 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+bindings:
+functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 85 86} return="b" definition=0 parameter=1 result=3 effect=1
+  1 declaration=4 parameters=[{"b" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=5 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2 2] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=6 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  switch owner=4 scope=1 at={1 243 435} result=2 equal=2 truth=3 predicate=1
+    subject at={1 250 264} constructor=0
+    1 at={1 250 260} call=1 function=5 result=2 effect=1 defaults=[] rest=<nil>
+      use="base"@{1 255 259} definition=0 parameter=2 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+    2 at={1 250 264} call=2 function=3 result=2 effect=1 defaults=[] rest=<nil>
+      use=""@{1 250 260} definition=1 parameter=0 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use=""@{1 263 264} definition=0 parameter=0 slot=1 adaptation=3 cast=0 constructor=6 storage=4 type=0 negated=false
+    key at={1 275 276} constructor=6
+    1 at={1 275 276} result=2 effect=1 integer="2" sign=1 negated=false base=10 magnitude=02 at={1 275 276}
+    key at={1 278 279} constructor=6
+    1 at={1 278 279} result=2 effect=1 integer="8" sign=1 negated=false base=10 magnitude=08 at={1 278 279}
+    body at={1 282 289} constructor=0
+    1 at={1 282 289} call=3 function=5 result=2 effect=1 defaults=[] rest=<nil>
+      use="x"@{1 287 288} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+    key at={1 300 302} constructor=6
+    1 at={1 300 302} result=2 effect=1 integer="10" sign=1 negated=false base=10 magnitude=0a at={1 300 302}
+    body at={1 317 396} constructor=0
+  switch owner=4 scope=1 at={1 317 396} result=2 equal=2 truth=3 predicate=1
+    subject at={1 324 325} constructor=0
+    1 at={1 324 325} return="x" definition=0 parameter=1 result=2 effect=1
+    key at={1 344 345} constructor=6
+    1 at={1 344 345} result=2 effect=1 integer="0" sign=1 negated=false base=10 magnitude=00 at={1 344 345}
+    body at={1 348 353} constructor=6
+    1 at={1 348 353} result=2 effect=1 folded="2 * 2" integer="4" sign=1 negated=false base=10 magnitude=04 at={1 348 353}
+    else at={1 379 380} constructor=0
+    1 at={1 379 380} return="x" definition=0 parameter=1 result=2 effect=1
+  end switch
+    else at={1 422 427} constructor=0
+    1 at={1 422 427} call=4 function=3 result=2 effect=1 defaults=[] rest=<nil>
+      use="x"@{1 422 423} definition=0 parameter=1 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use=""@{1 426 427} definition=0 parameter=0 slot=1 adaptation=3 cast=0 constructor=6 storage=4 type=0 negated=false
+  end switch
+  4 declaration=7 parameters=[{"x" 2 storage=0 default=0} {"base" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=5 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 462 463} return="n" definition=0 parameter=1 result=2 effect=1
+  5 declaration=8 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=9 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+aliases:
+expressions:
+defaults:
+intrinsic owner=2 internal.eq? inputs=I64,I64, operands=[0 1 0] result=BOOL checked=false file=1 start=121
+intrinsic owner=3 internal.add inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=177
+calls:
+  1 scope=1 callee=0 qualifier= name=bump curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=add curry=false overload_selectors=[] arguments=[:2:literal=0:template=false:from_call=1,:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=263:literal_origin_end=264]
+  3 scope=1 callee=0 qualifier= name=bump curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  4 scope=1 callee=0 qualifier= name=add curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="1":sign=1:base=10:magnitude=01:literal_origin_file=1:literal_origin_start=426:literal_origin_end=427]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

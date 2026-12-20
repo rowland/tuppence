@@ -199,6 +199,11 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 		var value ir.SSAValueID
 		var err error
 		switch {
+		case op.Sizeof != 0:
+			if op.Sizeof < 1 || op.Sizeof > len(b.formals) || b.formals[op.Sizeof-1].Type != b.integer || l.p.IntrinsicStorage(b.integer) != ir.StorageI64 {
+				return unsupportedAt(b.source, op.Origin, "expected sizeof an I64 formal")
+			}
+			value = b.integerConstant(8, op.Origin)
 		case op.Choice != nil:
 			if blocks == nil || op.Result != b.integer || len(op.Uses) != 1 {
 				return unsupportedAt(b.source, op.Origin, "expected an integer choice")
@@ -214,6 +219,19 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 		}
 		b.definitions = append(b.definitions, value)
 	}
+	return nil
+}
+
+func (l *executableLowerer) switchFunction(fn ir.Function, node *ast.FunctionDeclaration, sw *ir.CheckedSwitch) error {
+	l.active[fn.ID] = true
+	b := l.block(fn, node)
+	var blocks []ir.SSABlock
+	value, err := l.selection(b, &blocks, sw)
+	if err != nil {
+		return err
+	}
+	b.Return = ir.SSAReturn{Value: value, Origin: sw.Origin}
+	l.finish(fn, node, append(blocks, b.SSABlock))
 	return nil
 }
 

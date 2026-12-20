@@ -1,0 +1,67 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=1 name=Bool declaration=3 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=true? storage=BOOL
+type_references:
+  1610612736 scope=1 name=Bool type=3 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Bool type=3 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Bool type=3 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Bool:3,true?:4,eq?:5,trace:6,choose:7]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=31 declaration_origin_end=57 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=true? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=58 declaration_origin_end=88 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=eq? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=89 declaration_origin_end=145 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=trace owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=146 declaration_origin_end=174 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=choose owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=175 declaration_origin_end=420 declaration_origin_derived_from=[]
+bindings:
+functions:
+  checked_body owner=1 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 85 86} return="b" definition=0 parameter=1 result=3 effect=1
+  1 declaration=4 parameters=[{"b" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=5 parameters=[{"a" 2 storage=0 default=0} {"b" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 171 172} return="n" definition=0 parameter=1 result=2 effect=1
+  3 declaration=6 parameters=[{"n" 2 storage=0 default=0}] result=2 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=7 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+aliases:
+expressions:
+defaults:
+intrinsic owner=2 internal.eq? inputs=I64,I64, operands=[0 1 0] result=BOOL checked=false file=1 start=121
+calls:
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=BODY_UNDEFINED_IDENTIFIER message=undefined identifier absent origin_file=1 origin_path=main.tup origin_start=212 origin_end=218 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_INTEGER_RANGE message=returned integer is outside the signed 64-bit range origin_file=1 origin_path=main.tup origin_start=232 origin_end=251 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_UNDEFINED_IDENTIFIER message=undefined identifier missing origin_file=1 origin_path=main.tup origin_start=254 origin_end=261 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=INTEGER_DIVISION_BY_ZERO message=division or remainder by zero in untyped integer constant origin_file=1 origin_path=main.tup origin_start=323 origin_end=324 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_EFFECT message=a pure function cannot call an effectful function origin_file=1 origin_path=main.tup origin_start=350 origin_end=358 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_CALL_UNRESOLVED message=no applicable overload of "unknown" accepts these arguments origin_file=1 origin_path=main.tup origin_start=400 origin_end=410 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:8:12: error[BODY_UNDEFINED_IDENTIFIER]: undefined identifier absent
+main.tup:9:12: error[BODY_INTEGER_RANGE]: returned integer is outside the signed 64-bit range
+main.tup:9:34: error[BODY_UNDEFINED_IDENTIFIER]: undefined identifier missing
+main.tup:12:25: error[INTEGER_DIVISION_BY_ZERO]: division or remainder by zero in untyped integer constant
+main.tup:13:24: error[BODY_EFFECT]: a pure function cannot call an effectful function
+main.tup:16:16: error[BODY_CALL_UNRESOLVED]: no applicable overload of "unknown" accepts these arguments

@@ -1,6 +1,8 @@
 package compiler
 
 import (
+	"slices"
+
 	"github.com/rowland/tuppence/tup/ast"
 	"github.com/rowland/tuppence/tup/ir"
 )
@@ -25,6 +27,15 @@ func (l *executableLowerer) declaration(fn ir.Function) *ast.FunctionDeclaration
 		}
 	}
 	return nil
+}
+
+func (b *executableBlock) integerParameters(fn ir.Function) bool {
+	for _, param := range fn.Parameters {
+		if param.Type != b.integer || param.Default != 0 || param.Rest {
+			return false
+		}
+	}
+	return true
 }
 
 func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
@@ -75,8 +86,19 @@ func (l *executableLowerer) ensureCallee(b *executableBlock, target ir.Function,
 	if node == nil || node.Type == nil || node.Type.InferredReturn || target.Cast || target.GeneratedConstructor {
 		return fail("expected a checked integer helper")
 	}
+	if sw, ok := l.p.SwitchBody(target.ID, b.integer); ok {
+		if target.Generic {
+			// Only the checked Int substitution is executable. Leave the
+			// declaration and its parameter slice unchanged.
+			target.Parameters = slices.Clone(target.Parameters)
+			for i := range target.Parameters {
+				target.Parameters[i].Type = b.integer
+			}
+		}
+		return l.switchFunction(target, node, sw)
+	}
 	if target.Generic {
-		return l.integerSwitch(target, node)
+		return fail("expected a checked Int specialization")
 	}
 	if target.Result == l.program.Bool && target.Result.Valid() {
 		if !l.binaryIntrinsic(target, node) {

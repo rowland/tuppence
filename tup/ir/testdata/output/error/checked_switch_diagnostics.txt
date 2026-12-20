@@ -1,0 +1,24 @@
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+trace = fx(n: Int) Int { n }
+choose = fn(x: Int) Int {
+    switch absent {
+        # => main.tup:8:12: error[BODY_UNDEFINED_IDENTIFIER]: undefined identifier absent
+        1, 9223372036854775808 { missing }
+        # => main.tup:9:12: error[BODY_INTEGER_RANGE]: returned integer is outside the signed 64-bit range
+        # => main.tup:9:34: error[BODY_UNDEFINED_IDENTIFIER]: undefined identifier missing
+        2 {
+            switch x {
+                3 { 1 / 0 }
+                # => main.tup:12:25: error[INTEGER_DIVISION_BY_ZERO]: division or remainder by zero in untyped integer constant
+                else { trace(x) }
+                # => main.tup:13:24: error[BODY_EFFECT]: a pure function cannot call an effectful function
+            }
+        }
+        else { unknown(x) }
+        # => main.tup:16:16: error[BODY_CALL_UNRESOLVED]: no applicable overload of "unknown" accepts these arguments
+    }
+}

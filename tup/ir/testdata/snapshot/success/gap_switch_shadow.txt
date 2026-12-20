@@ -27,7 +27,7 @@ type_references:
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Flag:2,Int:3,Bool:4,choose:5,sizeof:6,add:7,sub:8,eq?:9,new:10]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Flag:2,Int:3,Bool:4,choose:5,sizeof:6,add:7,sub:8,eq?:9]
 declarations:
   2 scope=1 kind=3 name=Flag owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=26 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=27 declaration_origin_end=51 declaration_origin_derived_from=[]
@@ -37,7 +37,6 @@ declarations:
   7 scope=1 kind=2 name=add owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=245 declaration_origin_end=300 declaration_origin_derived_from=[]
   8 scope=1 kind=2 name=sub owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=301 declaration_origin_end=356 declaration_origin_derived_from=[]
   9 scope=1 kind=2 name=eq? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=357 declaration_origin_end=413 declaration_origin_derived_from=[]
-  10 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=27 declaration_origin_end=51 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=5 parameters=[{"x" 1929379840 storage=0 default=0} {"n" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
@@ -48,7 +47,6 @@ functions:
   3 declaration=7 parameters=[{"x" 3 storage=0 default=0} {"y" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 3] generic_parameters=[] any=false cast=false storage=0
   4 declaration=8 parameters=[{"x" 3 storage=0 default=0} {"y" 3 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 3] generic_parameters=[] any=false cast=false storage=0
   5 declaration=9 parameters=[{"x" 3 storage=0 default=0} {"y" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 3 3] generic_parameters=[] any=false cast=false storage=0
-  6 declaration=10 parameters=[{"" 0 storage=4 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
 aliases:
   declaration=4 target=2
 expressions:

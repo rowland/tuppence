@@ -32,21 +32,21 @@ sizeof = fn(x: Int) Int { x }
 		if d.Name != "max_digits" {
 			continue
 		}
-		e, ok := p.IntegerSwitchPlan(f.ID, f.Result)
+		e, ok := p.SwitchBody(f.ID, f.Result)
 		if !ok {
 			t.Fatal("no embedded plan")
 		}
-		for id, name := range map[ir.FunctionID]string{e.Subject.Operator: "mul", e.Equal: "eq?", e.Truth.Predicate: "true?"} {
+		for id, name := range map[ir.FunctionID]string{e.Subject.Operations[1].Plan.Function: "mul", e.Equal: "eq?", e.Truth.Predicate: "true?"} {
 			target, _ := p.Functions.Find(id)
 			decl, _ := p.Declarations.Find(target.Declaration)
 			if decl.Scope != d.Scope || decl.Name != name {
 				t.Fatal(decl)
 			}
 		}
-		if len(e.Cases) != 4 || e.Subject.Left.Sizeof != 1 || e.Cases[3].Value.Cases[3].Value.Literal.IntegerLiteral.Text != "17" {
+		if len(e.Cases) != 4 || e.Subject.Operations[0].Sizeof != 1 || e.Cases[3].Body.Switch.Cases[3].Body.Operations[0].Integer.IntegerLiteral.Text != "17" {
 			t.Fatal(e)
 		}
-		t.Logf("embedded max_digits=%d Int=%d mul=%d eq?=%d true?=%d", f.ID, f.Result, e.Subject.Operator, e.Equal, e.Truth.Predicate)
+		t.Logf("embedded max_digits=%d Int=%d mul=%d eq?=%d true?=%d", f.ID, f.Result, e.Subject.Operations[1].Plan.Function, e.Equal, e.Truth.Predicate)
 		return
 	}
 	t.Fatal("missing max_digits")

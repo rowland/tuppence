@@ -6,7 +6,14 @@ Add[a] = contract(
 width[t: Add] = fn(x: t, base: 10) Int {
     # => requires add(t, t) t
     switch sizeof(x) * 8 {
+        # => switch via eq?, cases: 1, else -> Int
+        # => layout of parameter x
+        # => mul(Int, literal) -> Int
         8 { switch base { 2 {8} 10 {3} else {8} } }
+        # => case 8 -> Int
+        # => switch via eq?, cases: 2, else -> Int
+        # => case 2 -> Int
+        # => case 10 -> Int
         else { 64 }
     }
 }

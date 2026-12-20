@@ -6,7 +6,7 @@ import "github.com/rowland/tuppence/tup/ast"
 // or an incomplete lexical path is not evidence of an undefined name.
 type bodyReads struct {
 	prefix      *CheckedBody
-	choices     choiceResults
+	operands    operandResults
 	computed    map[ExprID]bool
 	moduleNames map[string]int
 	p           *IndexedProgram
@@ -15,7 +15,8 @@ type bodyReads struct {
 	locals      localBindings
 	env         templateEnvironment
 	complete    bool
-	consumed    bool // a parent expression or binding needs this result
+	consumed    bool  // a parent expression or binding needs this result
+	regionOK    *bool // shared by the operand walk of a single switch region
 }
 
 // Keep the first definition as a blocker, but never replace a previous

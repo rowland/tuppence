@@ -1015,7 +1015,11 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			union := !c.function.ResultPending && signatureReader.isArrayUnion(c.function.Result)
 			d = staged.checkArrayReturn(c, bodyType, union)
 		} else if c.integerSwitch != nil {
-			d = staged.checkIntegerSwitch(c)
+			// Reject invalid bounded bodies atomically. Call IDs are assigned
+			// only in the ordinary body phase, after all defaults and expressions.
+			if staged.checkSwitchBody(c.function, c.declaration.Scope, c.integerSwitch, nil) == nil {
+				d = &Diagnostic{Severity: SeverityError, Code: "GENERIC_CONTRACT_BODY_UNSUPPORTED", Message: "expected an exhaustive Int switch with checked integer operands and results", Origin: c.function.Origin}
+			}
 		} else if c.guardedTerm.Valid() {
 			d = staged.checkGuardedBody(c, bodyType)
 			guardFailed = guardFailed || d != nil

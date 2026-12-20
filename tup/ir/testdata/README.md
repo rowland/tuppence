@@ -78,6 +78,7 @@ the original 291. Start with these comparisons in `output/` or `multi/`:
 | `gap_tuple_` | Recursive applications, bounds, constructor inference, omitted defaults, ordinal and named results in logical order | `compiler/generic_tuple`, `ir/nested_literal_tuple_body`, `ir/numeric_tuple_body` |
 | `gap_bound_` | Field chains, composition, open helpers, method providers, guards, loop-carried types, fallibility and index fallback | `compiler/contracts`, `bounded_calls`, `bounded_method`, `carried_loop`, `bounded_index` |
 | `gap_call_`, `gap_signature_`, `gap_selector_`, `gap_index_` | Actual argument slots, currying, overload tiers, deferred bracket interpretation and private/local duplicate formals | `ir/omitted_default_call`, `bounded_selector`, `compiler/indexed_call` |
+| `checked_switch` | Ordered integer alternatives, checked regions and rejection | `ir/checked_switch`, `compiler/switch_regions` |
 | `gap_truth_`, `gap_storage_`, `gap_switch_`, `gap_export_` | Truth dispatch, intrinsic operand and result types, shadowing and exported constructors | `compiler/truth`, `intrinsics`, `numeric_switch`, `empty_export` |
 | `gap_literal_` | Signed and unsigned limits, union element choices, row lengths, capacity and generator scope | `compiler/array_context`, `array_init` |
 | `gap_module_`, `gap_origin_` | Relative imports, visibility, alias collisions, rollback, diagnostic order and source positions in interpolations and processor headers | `ir/parsed_selective_*`, `parsed_module_inline_import`, `*_provenance` |

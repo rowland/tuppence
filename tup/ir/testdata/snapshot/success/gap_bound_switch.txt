@@ -30,20 +30,32 @@ declarations:
   7 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
 bindings:
 functions:
-  integer_switch owner=1 scope=1 int=2 bool=3 truth=1 predicate=0
-    at={1 142 242} op="eq?" name="" slot=0 target=3 inputs=4
-    at={1 149 162} op="mul" name="" slot=0 target=2 inputs=2
-    at={1 149 158} op="sizeof" name="x" slot=1 target=0 inputs=0
-    at={1 161 162} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
-    at={1 173 174} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
-    at={1 177 214} op="eq?" name="" slot=0 target=3 inputs=6
-    at={1 184 188} op="" name="base" slot=2 target=0 inputs=0
-    at={1 191 192} op="" name="" slot=0 target=4 inputs=0 integer="2" base=10 sign=1 magnitude=02
-    at={1 194 195} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
-    at={1 197 199} op="" name="" slot=0 target=4 inputs=0 integer="10" base=10 sign=1 magnitude=0a
-    at={1 201 202} op="" name="" slot=0 target=4 inputs=0 integer="3" base=10 sign=1 magnitude=03
-    at={1 210 211} op="" name="" slot=0 target=4 inputs=0 integer="8" base=10 sign=1 magnitude=08
-    at={1 232 234} op="" name="" slot=0 target=4 inputs=0 integer="64" base=10 sign=1 magnitude=40
+  switch owner=1 scope=1 at={1 142 242} result=2 equal=3 truth=1 predicate=0
+    subject at={1 149 162} constructor=0
+    1 at={1 149 158} sizeof=1 use="x"@{1 156 157} result=2 effect=1
+    2 at={1 149 162} call=2 function=2 result=2 effect=1 defaults=[] rest=<nil>
+      use=""@{1 149 158} definition=1 parameter=0 slot=0 adaptation=1 cast=0 constructor=0 storage=0 type=0 negated=false
+      use=""@{1 161 162} definition=0 parameter=0 slot=1 adaptation=3 cast=0 constructor=4 storage=4 type=0 negated=false
+    key at={1 173 174} constructor=4
+    1 at={1 173 174} result=2 effect=1 integer="8" sign=1 negated=false base=10 magnitude=08 at={1 173 174}
+    body at={1 177 214} constructor=0
+  switch owner=1 scope=1 at={1 177 214} result=2 equal=3 truth=1 predicate=0
+    subject at={1 184 188} constructor=0
+    1 at={1 184 188} return="base" definition=0 parameter=2 result=2 effect=1
+    key at={1 191 192} constructor=4
+    1 at={1 191 192} result=2 effect=1 integer="2" sign=1 negated=false base=10 magnitude=02 at={1 191 192}
+    body at={1 194 195} constructor=4
+    1 at={1 194 195} result=2 effect=1 integer="8" sign=1 negated=false base=10 magnitude=08 at={1 194 195}
+    key at={1 197 199} constructor=4
+    1 at={1 197 199} result=2 effect=1 integer="10" sign=1 negated=false base=10 magnitude=0a at={1 197 199}
+    body at={1 201 202} constructor=4
+    1 at={1 201 202} result=2 effect=1 integer="3" sign=1 negated=false base=10 magnitude=03 at={1 201 202}
+    else at={1 210 211} constructor=4
+    1 at={1 210 211} result=2 effect=1 integer="8" sign=1 negated=false base=10 magnitude=08 at={1 210 211}
+  end switch
+    else at={1 232 234} constructor=4
+    1 at={1 232 234} result=2 effect=1 integer="64" sign=1 negated=false base=10 magnitude=40 at={1 232 234}
+  end switch
   1 declaration=4 parameters=[{"x" 1929379840 storage=0 default=0} {"base" 2 storage=0 default=1}] result=2 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
     requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=75 origin_end=78
   2 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
@@ -58,6 +70,7 @@ defaults:
 intrinsic owner=2 internal.mul inputs=I64,I64, operands=[0 1 0] result=I64 checked=false file=1 start=276
 intrinsic owner=3 internal.eq? inputs=I64,I64, operands=[0 1 0] result=BOOL checked=false file=1 start=333
 calls:
+  2 scope=1 callee=0 qualifier= name=mul curry=false overload_selectors=[] arguments=[:2:literal=0:template=false,:0:literal=1:template=true:integer="8":sign=1:base=10:magnitude=08:literal_origin_file=1:literal_origin_start=161:literal_origin_end=162]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

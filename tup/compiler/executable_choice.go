@@ -45,20 +45,15 @@ func (l *executableLowerer) joinChoice(b *executableBlock, blocks *[]ir.SSABlock
 	if err := l.ensureTruth(b, truth, use.Origin); err != nil {
 		return 0, err
 	}
-	origin := b.Origin
-	join := b.ID + 3
+	join := valueJoin{owner: b.Origin, at: at, typ: choice.Result}
 	b.branch(truth, l.program.Bool, b.reference(use), use.Origin, at, ir.SSAEdge{Target: b.ID + 1, Origin: yes.Origin}, ir.SSAEdge{Target: b.ID + 2, Origin: no.Origin})
-	*blocks = append(*blocks, b.SSABlock)
 	for _, op := range []ir.BodyOperation{yes, no} {
-		b.SSABlock = ir.SSABlock{ID: b.ID + 1, Origin: op.Origin}
+		b.advance(blocks, op.Origin)
 		value, err := b.scalar(op)
 		if err != nil {
 			return 0, err
 		}
-		b.Jump = &ir.SSAEdge{Target: join, Args: []ir.SSAValueID{value}, Origin: op.Origin}
-		*blocks = append(*blocks, b.SSABlock)
+		join.yield(b, value, op.Origin)
 	}
-	result := b.value(b.integer, at)
-	b.SSABlock = ir.SSABlock{ID: join, Origin: origin, Parameters: []ir.SSAValue{result}}
-	return result.ID, nil
+	return join.close(b, blocks), nil
 }

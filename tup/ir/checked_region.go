@@ -1,0 +1,242 @@
+package ir
+
+import (
+	"cmp"
+	"reflect"
+	"slices"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
+
+// CheckedRegion contains either a nested selection or one ordinary expression.
+// Definitions are one-based and local to Operations. The final operation is
+// the result. A literal result retains its selected constructor for validation.
+type CheckedRegion struct {
+	Origin      Span
+	Operations  []BodyOperation
+	Switch      *CheckedSwitch
+	constructor FunctionID
+}
+
+// collectResult lowers a terminal expression for a function or region. The
+// observed node may instead be the enclosing return in a non-entry function.
+func (r bodyReads) collectResult(expr ast.Expression, observed ast.Node, direct bool, visit func(parsedCallSite)) (ast.Expression, bool) {
+	if expr != nil && r.prefix != nil {
+		original := expr
+		expr = (runtimeOperators{r.p, r.fn, r.env}).expression(expr)
+		if observed == original {
+			observed = expr
+		}
+	}
+	var recorded ExprID
+	invalid := r.walk(expr, func(site parsedCallSite) {
+		site.result = site.expr == expr
+		site.direct = direct && site.result
+		if site.expr == observed {
+			site.recorded = &recorded
+		}
+		visit(site)
+	}, nil)
+	r.p.diagnoseFold(expr, r.env)
+	if r.prefix != nil && !r.prefix.BareReturn {
+		r.prefix.observeExpression(r.p, *r.fn, observed, recorded, true, r.env, r.operands)
+	}
+	return expr, invalid
+}
+
+// Gate diagnostics during the ordinary operand walk. In particular, it and
+// block arguments need bindings this switch subset does not provide.
+func (r bodyReads) switchOperand(expr ast.Expression) bool {
+	switch n := expr.(type) {
+	case *ast.IntegerLiteral, *ast.AddSubExpression, *ast.MulDivExpression, *ast.UnaryExpression:
+		return true
+	case *ast.Identifier, *ast.FunctionIdentifier:
+		name := parsedBareName(expr)
+		return name != "it" && (r.moduleNames[name] == 0 || namedParameterIndex(r.fn.Parameters, name) >= 0)
+	case *ast.FunctionCall:
+		qualifier, name, ok := parsedCallExpressionHead(n.Function)
+		if !ok || r.prefix.shadowsHead(*r.fn, 0, qualifier, name) || n.FunctionBlock != nil || n.Arguments == nil || n.Arguments.PartialApplication {
+			return false
+		}
+		if qualifier == "" && name == "sizeof" && r.p.builtinVisible(*r.fn, r.scope, name) {
+			_, ok = r.layoutQuery(n)
+			return ok
+		}
+		return true
+	}
+	return false
+}
+
+// Each region has a fresh definition space; no arm's results are visible in
+// a sibling. Resolve calls now so the entire tree can succeed or fail together.
+func (r bodyReads) region(expr ast.Expression) (CheckedRegion, bool) {
+	if nilBodyNode(expr) {
+		return CheckedRegion{}, false
+	}
+	p, fn := r.p, *r.fn
+	region := CheckedRegion{Origin: parsedFunctionOriginNode(expr, p.SourceFiles).Primary}
+	if n, ok := expr.(*ast.SwitchExpression); ok {
+		region.Switch = r.selection(n)
+		return region, region.Switch != nil
+	}
+	b := CheckedBody{Owner: fn.ID, Scope: r.scope}
+	r.prefix = &b
+	supported := true
+	if r.complete {
+		r.regionOK = &supported
+		r.computed = make(map[ExprID]bool)
+	}
+	first, before := len(p.Calls), len(p.Diagnostics)
+	_, invalid := r.collectResult(expr, expr, false, func(site parsedCallSite) {
+		if call, ok := site.expr.(*ast.FunctionCall); ok {
+			if op, ok := r.layoutQuery(call); ok {
+				r.operands[call] = op
+				return
+			}
+		}
+		site.operands = r.operands
+		start := len(p.Calls)
+		p.recordParsedCallSiteExpression(r.scope, site, fn.Origin, fn.ID, fn.Generic)
+		// All recorded integer operands here are known, even a plain
+		// parameter. Block consumers of failed calls during the walk.
+		if r.complete && len(p.Calls) > start {
+			r.computed[p.Calls[start].ID] = true
+		}
+	})
+	if !supported {
+		return region, false
+	}
+	if r.complete {
+		for _, selected := range p.diagnoseCallSuffix(fn, first, r.computed) {
+			target, ok := p.checkedTarget(selected)
+			if !ok || target.Result != fn.Result {
+				return region, false
+			}
+		}
+	}
+	// Check range before constructor selection can reject the literal.
+	if d := b.scalarResultError(fn); d != nil {
+		p.Diagnostics = append(p.Diagnostics, *d)
+	}
+	// A diagnosed operand is not an unsupported switch shape. Keep visiting
+	// siblings; checkSwitchBody discards the entire plan on any diagnostic.
+	if r.complete && len(p.Diagnostics) > before {
+		ds := p.Diagnostics[before:]
+		for _, d := range ds {
+			if d.Code == "PARSED_CALL_ARGS_UNSUPPORTED" || d.Code == "OVERLOAD_CALL_ARGS_UNSUPPORTED" {
+				return region, false
+			}
+		}
+		// Merge read, fold and call errors in child-first source order.
+		slices.SortStableFunc(ds, func(a, b Diagnostic) int {
+			return cmp.Compare(a.Origin.Primary.End, b.Origin.Primary.End)
+		})
+		return region, true
+	}
+	if invalid {
+		return region, false
+	}
+	if b.Unsupported.Valid() || b.Result == 0 {
+		return region, false
+	}
+	for i := range b.Operations {
+		op := &b.Operations[i]
+		if op.Call.Valid() {
+			if first >= len(p.Calls) || p.Calls[first].ID != op.Call || !p.resolveBodyCall(op) {
+				return region, false
+			}
+			op.Plan.detachBodySources()
+			first++
+		}
+		if op.Integer != nil {
+			var ok bool
+			region.constructor, _, ok = p.literalConstructor(r.scope, fn.Result, *op.Integer)
+			if !ok {
+				return region, false
+			}
+		}
+	}
+	region.Operations = b.Operations
+	return region, first == len(p.Calls) && b.effectError(fn.Effect) == nil
+}
+
+func (p IndexedProgram) builtinVisible(fn Function, scope ScopeID, name string) bool {
+	if namedParameterIndex(fn.Parameters, name) >= 0 {
+		return false
+	}
+	for s := range p.lexicalScopes(scope) {
+		if count, _, _ := p.lexicalNameBindings(s, name); count != 0 {
+			return false
+		}
+		if !s.Parent.Valid() {
+			return true
+		}
+	}
+	return false
+}
+
+// sizeof is an unevaluated formal, not a call with a generic argument.
+func (r bodyReads) layoutQuery(call *ast.FunctionCall) (BodyOperation, bool) {
+	args := call.Arguments
+	if parsedBareName(call.Function) != "sizeof" || call.ParameterTypes != nil || call.FunctionBlock != nil || args == nil || args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 1 || !r.p.builtinVisible(*r.fn, r.scope, "sizeof") {
+		return BodyOperation{}, false
+	}
+	arg := args.Args.Args[0]
+	if arg == nil || arg.Spread || nilBodyNode(arg.Expr) {
+		return BodyOperation{}, false
+	}
+	name := parsedBareName(arg.Expr)
+	slot := namedParameterIndex(r.fn.Parameters, name) + 1
+	if name == "" || slot == 0 {
+		return BodyOperation{}, false
+	}
+	use := BodyUse{Name: name, Parameter: slot, Origin: parsedFunctionOriginNode(arg.Expr, r.p.SourceFiles).Primary}
+	return BodyOperation{Origin: parsedFunctionOriginNode(call, r.p.SourceFiles).Primary, Sizeof: slot, Uses: []BodyUse{use}, Result: r.fn.Result, Effect: EffectPure}, true
+}
+
+func (p IndexedProgram) validSizeof(fn Function, scope ScopeID, op BodyOperation) bool {
+	if op.Sizeof < 1 || op.Sizeof > len(fn.Parameters) || op.Name != "" || op.Integer != nil || op.Call != 0 || op.Choice != nil || !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) || len(op.Uses) != 1 || op.Result != fn.Result || op.Effect != EffectPure || !p.builtinVisible(fn, scope, "sizeof") {
+		return false
+	}
+	u := op.Uses[0]
+	return u.Name != "" && u.Parameter == op.Sizeof && namedParameterIndex(fn.Parameters, u.Name)+1 == u.Parameter && u.Definition == 0 && op.Origin.contains(u.Origin) && u.Origin.End-u.Origin.Start == uint32(len(u.Name)) && u.Origin.Start-op.Origin.Start >= uint32(len("sizeof(")) && u.Origin.End < op.Origin.End
+}
+
+func (p IndexedProgram) validRegion(fn Function, scope ScopeID, r CheckedRegion) bool {
+	b := CheckedBody{Owner: fn.ID, Scope: scope, Operations: r.Operations, Result: len(r.Operations)}
+	if b.Result == 0 || b.Operations[b.Result-1].Origin != r.Origin || !p.validOperationSequence(fn, &b, r.Origin, 0, true) {
+		return false
+	}
+	for _, op := range b.Operations {
+		if op.Name != "" || op.Choice != nil || op.Effect != EffectPure || op.Result != fn.Result {
+			return false
+		}
+		if op.Call.Valid() {
+			if !p.validBodyCall(op) || op.Plan.Rest != nil {
+				return false
+			}
+		}
+	}
+	if a := b.Operations[b.Result-1].Integer; a != nil {
+		id, _, ok := p.literalConstructor(scope, fn.Result, *a)
+		return ok && id == r.constructor && len(a.IntegerLiteral.Origin.DerivedFrom) == 0
+	}
+	return r.constructor == 0
+}
+
+func (r CheckedRegion) clone() CheckedRegion {
+	r.Switch = r.Switch.clone()
+	r.Operations = slices.Clone(r.Operations)
+	for i := range r.Operations {
+		op := &r.Operations[i]
+		op.Uses = slices.Clone(op.Uses)
+		op.Plan.Arguments = slices.Clone(op.Plan.Arguments)
+		op.Plan.Defaults = slices.Clone(op.Plan.Defaults)
+		op.Plan.detachBodySources()
+		if op.Integer != nil {
+			a := op.Integer.cloneBodySource()
+			op.Integer = &a
+		}
+	}
+	return r
+}
