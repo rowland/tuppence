@@ -31,9 +31,10 @@ func (b *executableBlock) integerParameters(fn ir.Function) bool {
 	return b.fixedParameters(fn, 0)
 }
 
+// Check the fixed ABI here. The call plan determines whether a default is used.
 func (b *executableBlock) fixedParameters(fn ir.Function, bytes ir.TypeID) bool {
 	for _, param := range fn.Parameters {
-		if !param.Type.Valid() || param.Type != b.integer && param.Type != bytes || param.Default != 0 || param.Rest {
+		if !param.Type.Valid() || param.Type != b.integer && param.Type != bytes || param.Rest {
 			return false
 		}
 	}
@@ -102,7 +103,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	if !target.Generic && !b.integerParameters(target) {
 		bytes := l.indexedParameterType(target)
 		if l.p.IntrinsicStorage(bytes) != ir.StorageBytes || !b.fixedParameters(target, bytes) {
-			return fail("expected integer or indexed byte string parameters without defaults")
+			return fail("expected fixed integer or indexed byte string parameters")
 		}
 	}
 	ins := ir.SSAInstruction{Origin: op.Origin}
