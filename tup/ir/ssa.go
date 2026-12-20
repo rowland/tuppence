@@ -34,6 +34,7 @@ const (
 	SSAWidenU8I64
 	SSAReserveBytes // I64 capacity -> empty dynamic byte array.
 	SSAAppendByte   // ByteArray, U8 -> new ByteArray; the input remains valid.
+	SSAPackBytes    // ByteArray -> immutable Bytes snapshot, independent of later growth.
 )
 
 // These are unchecked storage operations, not source-level function names.
@@ -326,6 +327,11 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 				return fmt.Errorf("instruction %d: invalid byte array append", i)
 			}
 			result = p.ByteArray
+		case SSAPackBytes:
+			if p.ByteArray == 0 || p.Bytes == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 1 || seen[op.Args[0]] != p.ByteArray {
+				return fmt.Errorf("instruction %d: invalid byte array pack", i)
+			}
+			result = p.Bytes
 		case SSAConstBytes:
 			if p.Bytes == 0 || op.Bytes == nil || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 0 {
 				return fmt.Errorf("instruction %d: invalid byte constant", i)
