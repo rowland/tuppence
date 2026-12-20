@@ -6,6 +6,7 @@ import "slices"
 // collected into validated lexical tables, with limited direct reference lowering.
 type IndexedProgram struct {
 	operationStack   []FunctionID      // query-local cycle guard for required calls
+	loopStack        []FunctionID      // query-local cycle guard for loop validation
 	builderRows      *builderPositions // private signature and value readers only
 	delta            *constructorDelta // speculative suffix, never published
 	index            *queryIndex       // private phase copies only; never published
@@ -778,15 +779,19 @@ func (p IndexedProgram) Valid() bool {
 			if scope != call.Scope {
 				return false
 			}
-			if call.CallReceiver && (fn.Generic || !p.typedReceiver(scope, call.Arguments[0].Type)) {
+			loopCall := loopCalls[call.ID] == fn.ID
+			if call.hasReceiver() && fn.Generic && !loopCall {
+				return false
+			}
+			if call.CallReceiver && !p.typedReceiver(scope, call.Arguments[0].Type) {
 				return false
 			}
 			if call.Receiver != "" {
 				id, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver)
-				if loopCalls[call.ID] == fn.ID {
+				if loopCall {
 					id, ok = fn.Result, true
 				}
-				if !ok || fn.Generic || id != call.Arguments[0].Type || !p.typedReceiver(scope, id) {
+				if !ok || id != call.Arguments[0].Type || !p.typedReceiver(scope, id) {
 					return false
 				}
 			}

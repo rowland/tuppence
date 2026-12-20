@@ -16,6 +16,7 @@ func loopFrame(f Function) Function {
 	f.Generic = false
 	f.GenericParameters = nil
 	f.Requirements = nil
+	f.OpenCalls = nil
 	return f
 }
 
@@ -23,7 +24,7 @@ func (p *IndexedProgram) checkIntegerLoop(body parsedCallBody) bool {
 	n, projection := loopExpression(body.declaration)
 	f := p.Functions[body.index]
 	if n == nil || projection == nil || len(body.declaration.Body.Body.Statements) != 2 || !f.Generic || !p.switchSignature(f) ||
-		len(f.Requirements) == 0 || len(f.OpenCalls)+len(f.FieldRequirements) != 0 {
+		len(f.Requirements) == 0 || len(f.FieldRequirements) != 0 {
 		return false
 	}
 	// In this slice the sole prefix constructs the binder. Do not promote a
@@ -54,11 +55,20 @@ func (p *IndexedProgram) checkIntegerLoop(body parsedCallBody) bool {
 func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEvidence) bool {
 	l := f.loop
 	d, ok := p.findDeclaration(f.Declaration)
-	if !ok || len(l.Prefix) != 1 || len(l.Locals) != 0 || len(l.Prefix[0].Value.Operations) != 1 || len(l.Condition.Operations) != 1 {
+	if !ok || len(l.Prefix) != 1 || len(l.Prefix[0].Value.Operations) != 1 || len(l.Condition.Operations) != 1 {
 		return false
 	}
 	var binder TypeID
 	slots := []TypeID{0}
+	// Several open signatures can select the very same Int provider.
+	// Check the binding as well as the type before matching a requirement.
+	visible := make(map[string]int)
+	read := func(u BodyUse) TypeID {
+		if u.Name == "" || u.Definition != 0 || u.Parameter <= 0 || visible[u.Name] != u.Parameter {
+			return 0
+		}
+		return slots[u.Parameter]
+	}
 	for _, a := range f.Parameters {
 		if a.Default.Valid() || a.Name == f.GenericParameters[0] {
 			return false
@@ -66,6 +76,7 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		if a.Type != f.Result {
 			binder = a.Type
 		}
+		visible[a.Name] = len(slots)
 		slots = append(slots, a.Type)
 	}
 	m := genericArgumentMatch{TypeArguments: []TypeID{f.Result}}
@@ -87,6 +98,7 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		len(call.Arguments) != 1 || call.Arguments[0].IntegerLiteral == nil || !matches(integerConstructorRequirement(binder, call.Arguments[0], call.Origin), ctor) {
 		return false
 	}
+	visible[l.Prefix[0].Name] = len(slots)
 	slots = append(slots, binder)
 	base := len(slots)
 	for _, init := range l.Initial {
@@ -99,12 +111,18 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		}
 		term := f.Result
 		if op.Integer == nil {
-			if len(op.Uses) != 1 || op.Uses[0].Parameter <= 0 || op.Uses[0].Parameter >= base {
+			if len(op.Uses) != 1 {
 				return false
 			}
-			term = slots[op.Uses[0].Parameter]
+			term = read(op.Uses[0])
+			if !term.Valid() {
+				return false
+			}
 		}
 		slots = append(slots, term)
+	}
+	for i, name := range l.names {
+		visible[name] = base + i
 	}
 	binary := func(op BodyOperation, result TypeID) bool {
 		call, ok := p.findCall(op.Call)
@@ -114,7 +132,7 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 		}
 		needed := OperationRequirement{Name: call.Name, Result: result, Effect: EffectPure}
 		for i, u := range op.Uses {
-			if u.Parameter < 0 || u.Parameter >= len(slots) || u.Definition != 0 || call.Arguments[i].Name != "" || call.Arguments[i].Ordinal != nil {
+			if u.Definition != 0 || call.Arguments[i].Name != "" || call.Arguments[i].Ordinal != nil {
 				return false
 			}
 			if u.Parameter == 0 {
@@ -123,7 +141,11 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 				}
 				needed.appendArgument(call.Arguments[i])
 			} else {
-				needed.appendArgument(CallArgument{Type: slots[u.Parameter]})
+				term := read(u)
+				if !term.Valid() {
+					return false
+				}
+				needed.appendArgument(CallArgument{Type: term})
 			}
 		}
 		if !slices.Contains(needed.Parameters, binder) {
@@ -135,10 +157,68 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 	if slots[base+l.Result] != f.Result || !binary(cond, cond.Result) {
 		return false
 	}
+	// Regions number definitions independently. Only their final terms
+	// enter the frame seen by the next local and the loop step.
+	edges := f.OpenCalls
+	for _, local := range l.Locals {
+		ops := local.Value.Operations
+		if len(ops) == 0 || len(ops) > len(edges) {
+			return false
+		}
+		for i, op := range ops {
+			edge := edges[i]
+			if !p.validLoopReceiver(f, binder, ops, i, edge, read) {
+				return false
+			}
+			if i > 0 && edges[i-1].Result != edge.Arguments[0] {
+				return false
+			}
+			// Only deferred receiver operations consume outer evidence.
+			if !edge.Callee.Valid() && !matches(OperationRequirement{Name: edge.Name, UFCS: true, Parameters: edge.Arguments, Result: edge.Result, Effect: EffectPure}, op) {
+				return false
+			}
+		}
+		visible[local.Name] = len(slots)
+		slots = append(slots, edges[len(ops)-1].Result)
+		edges = edges[len(ops):]
+	}
+	if len(edges) != 0 {
+		return false
+	}
 	for i, r := range l.Step {
 		if len(r.Operations) != 1 || !binary(r.Operations[0], slots[base+i]) {
 			return false
 		}
 	}
 	return true
+}
+
+func (p IndexedProgram) validLoopReceiver(f Function, binder TypeID, ops []BodyOperation, i int, edge OpenCall, read func(BodyUse) TypeID) bool {
+	op := ops[i]
+	call, ok := p.findCall(op.Call)
+	if !ok || !call.hasReceiver() || call.Qualifier != "" || call.Shorthand || len(call.SelectorTypes) != 0 ||
+		!edge.UFCS || edge.TypeArgument != binder || edge.Name != call.Name || edge.Origin.Primary != op.Origin ||
+		call.Origin.Primary != op.Origin || len(edge.Origin.DerivedFrom) != 0 || !p.validOpenCall(f, edge) ||
+		len(op.Uses) != len(edge.Arguments) || len(call.Arguments) != len(op.Uses) {
+		return false
+	}
+	for j, u := range op.Uses {
+		a := call.Arguments[j]
+		if a.Name != "" || a.Ordinal != nil || a.Type != f.Result {
+			return false
+		}
+		if j == 0 && i > 0 {
+			if u.Definition != i || u.Parameter != 0 || a.FromCall != ops[i-1].Call {
+				return false
+			}
+		} else if read(u) != edge.Arguments[j] {
+			return false
+		}
+	}
+	if !edge.Callee.Valid() {
+		return true
+	}
+	provider, found := p.findFunction(edge.Callee)
+	// The ordinary region validator replays the helper's own evidence.
+	return found && provider.Valid() && provider.Conditional != nil && op.Plan.Function == edge.Callee
 }

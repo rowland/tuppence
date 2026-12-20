@@ -126,7 +126,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			expr, _, _ := statementFreeBodyExpression(body.declaration)
 			sw, ok := expr.(*ast.SwitchExpression)
 			if !ok {
-				if generic && (p.checkIntegerLoop(body) || p.checkIntegerBody(body, expr)) {
+				if generic && p.checkIntegerBody(body, expr) {
 					pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
 				}
 				continue
@@ -139,6 +139,15 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			if root := p.checkSwitchBody(fn, body.callScope, sw, &body); root != nil {
 				p.Functions[body.index].selection = root
 				pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+			}
+		}
+		// A loop local may call a generic conditional declared later.
+		if generic {
+			for _, body := range bodies {
+				first := len(p.Calls)
+				if p.Functions[body.index].Generic && p.checkIntegerLoop(body) {
+					pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+				}
 			}
 		}
 	}

@@ -90,6 +90,18 @@ func bindLoopName(frame *Function, base int, name string) bool {
 }
 
 func (p IndexedProgram) validLoopBody(fn Function) bool {
+	return p.validateLoop(fn, nil)
+}
+
+// Selection and snapshot validation share the concrete regions. Selection
+// additionally checks the caller's evidence against the open terms.
+func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvidence) bool {
+	// A corrupt call can resolve back to a loop already under validation.
+	// The stack travels with this value copy, so siblings are unaffected.
+	if slices.Contains(p.loopStack, fn.ID) {
+		return false
+	}
+	p.loopStack = append(slices.Clip(p.loopStack), fn.ID)
 	l := fn.loop
 	d, ok := p.findDeclaration(fn.Declaration)
 	if !ok || d.OwnerType.Valid() || l == nil || !p.switchSignature(fn) || !fn.Origin.Primary.contains(l.Origin) {
@@ -108,7 +120,7 @@ func (p IndexedProgram) validLoopBody(fn Function) bool {
 		return false
 	}
 	if fn.Generic {
-		if !p.validLoopTerms(fn, nil) {
+		if !p.validLoopTerms(fn, evidence) {
 			return false
 		}
 		fn = loopFrame(fn)

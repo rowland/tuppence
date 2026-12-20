@@ -15,7 +15,8 @@ func (p IndexedProgram) IntegerCallee(op BodyOperation, integer TypeID) (Functio
 		return Function{}, false
 	}
 	if f.loop != nil {
-		if integer != f.Result || !p.validLoopBody(f) {
+		// validBodyCall already checked the open terms and concrete loop.
+		if integer != f.Result {
 			return Function{}, false
 		}
 		f = loopFrame(f)

@@ -189,7 +189,7 @@ func (f Function) Valid() bool {
 		return false
 	}
 	if b := f.loop; b != nil && (b.owner != f.ID || f.Effect != EffectPure || f.Cast || f.Conditional != nil || f.selection != nil ||
-		f.Generic && (len(f.GenericParameters) != 1 || len(f.Requirements) == 0 || len(f.FieldRequirements)+len(f.OpenCalls) != 0) ||
+		f.Generic && (len(f.GenericParameters) != 1 || len(f.Requirements) == 0 || len(f.FieldRequirements) != 0) ||
 		len(b.Initial) == 0 || len(b.Initial) != len(b.Step) || len(b.names) != len(b.Initial) ||
 		b.Result < 0 || b.Result >= len(b.Initial)) {
 		return false
