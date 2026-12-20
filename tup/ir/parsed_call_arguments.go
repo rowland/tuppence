@@ -122,27 +122,13 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		if node == nil {
 			return CallArgument{}, false
 		}
-		sign, base, magnitude, factsOK := integerLiteralFacts(node.Value)
-		if !factsOK {
-			return CallArgument{}, false
-		}
 		start := int64(node.StartOffset)
 		end := start + int64(node.Length)
 		if !origin.Primary.Valid() || start < 0 || end <= start || end > int64(^uint32(0)) {
 			return CallArgument{}, false
 		}
 		literalOrigin := Origin{Primary: Span{File: origin.Primary.File, Start: uint32(start), End: uint32(end)}}
-		literalTemplate := &IntegerLiteralTemplate{Text: node.Value, Origin: literalOrigin, Sign: sign, Base: base, Magnitude: magnitude}
-		arg := CallArgument{
-			Literal:              LiteralInteger,
-			LiteralTemplate:      true,
-			LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(magnitude),
-			IntegerLiteral:       literalTemplate,
-		}
-		if sign == IntegerLiteralSignNegative {
-			arg.LiteralNegated = true
-		}
-		return arg, arg.Valid()
+		return integerArgumentAt(node.Value, literalOrigin)
 	case *ast.StringLiteral:
 		if node == nil {
 			return CallArgument{}, false

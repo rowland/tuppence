@@ -200,6 +200,10 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 		var value ir.SSAValueID
 		var err error
 		switch {
+		case op.Reserve != nil:
+			value, err = l.reserveBytes(b, op)
+		case op.Shift != nil:
+			value, err = l.appendByte(b, op)
 		case op.StringLiteral != nil:
 			literal := b.value(op.Result, op.Origin)
 			b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConstBytes, Bytes: []byte(op.StringLiteral.Value), Result: literal, Origin: op.Origin})

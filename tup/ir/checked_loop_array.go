@@ -16,6 +16,15 @@ type CheckedReservation struct {
 	call, site, capacity Span
 }
 
+// Argument exposes the checked capacity through ordinary integer lowering.
+func (a CheckedReservation) Argument() (CallArgument, bool) {
+	e := a.Capacity
+	if e.Literal != LiteralInteger || e.Text != a.literal || e.Origin.Primary != a.capacity || len(e.Origin.DerivedFrom) != 0 {
+		return CallArgument{}, false
+	}
+	return integerArgumentAt(e.Text, e.Origin)
+}
+
 // A failed initializer can leave a hole during diagnostic recovery only.
 func (l *CheckedLoop) slotType(i int, fallback TypeID) TypeID {
 	if i >= 0 && i < len(l.Initial) {

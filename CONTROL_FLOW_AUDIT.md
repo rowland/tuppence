@@ -64,8 +64,8 @@ index 16. A successful zero byte is not a failed read. The signed index
 must be in range before the load, and the byte is available only on the
 success edge. The selected index and conversion providers must prove the
 underlying index and widening operations; a matching signature alone is
-insufficient. This does not lower arbitrary fallback blocks, computed
-strings, or byte-array updates.
+insufficient. This does not lower arbitrary fallback blocks or computed
+strings.
 
 Inside an initialized integer loop, the literal can also be bound before
 the loop and indexed using the immediately preceding computed step local.
@@ -73,6 +73,19 @@ The success edge supplies a byte to a unary conversion in the step tuple.
 Failure exits the helper, not just the loop. `TestLoopIndexLateFailureNative`
 checks the distinction after four successful reads, including a zero byte:
 four iterations return the sum `429`, but a fifth read returns `-7`.
+
+An initialized loop can also carry a local dynamic byte array alongside
+an integer. `TestMixedLoopGuardedCountNative` starts with capacity one
+and length zero. Reading `"AB"` and stepping with `(j + 1, out << b)`
+returns `0` for no iterations, `2` after growth and `-7` on a third read.
+Only a successful read reaches the append. `TestMixedLoopSwapNative`
+steps two arrays with `(bb << item, aa, pos)` and also tests failure
+before the first append. These programs project the integer, not the array.
+`TestEmitSSAArray` checks the emitted array contents, aliases, simultaneous
+edge transfers and cleanup on failure. The backing may grow while earlier
+views retain their original length; extending a shorter prefix forks it.
+Arrays remain local to one invocation. Returning a string backed by the
+array requires a separate lifetime check and is not supported here.
 
 ### Intended forms and values
 

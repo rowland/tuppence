@@ -56,7 +56,11 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 	b.Jump = &ir.SSAEdge{Target: header, Args: initial, Origin: at}
 	b.advance(&blocks, at)
 	for _, r := range loop.Initial {
-		b.Parameters = append(b.Parameters, b.value(b.integer, r.Origin))
+		typ := b.integer
+		if n := len(r.Operations); n != 0 {
+			typ = r.Operations[n-1].Result
+		}
+		b.Parameters = append(b.Parameters, b.value(typ, r.Origin))
 	}
 	result := b.Parameters[loop.Result].ID
 	b.formals = append(b.formals, b.Parameters...)

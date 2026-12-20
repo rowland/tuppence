@@ -105,6 +105,16 @@ func (l IntegerLiteralTemplate) Applicability() IntegerLiteralApplicability {
 	return IntegerLiteralApplicabilityForMagnitude(l.Magnitude)
 }
 
+func integerArgumentAt(text string, origin Origin) (CallArgument, bool) {
+	sign, base, magnitude, ok := integerLiteralFacts(text)
+	if !ok {
+		return CallArgument{}, false
+	}
+	l := &IntegerLiteralTemplate{Text: text, Origin: origin, Sign: sign, Base: base, Magnitude: magnitude}
+	a := CallArgument{Literal: LiteralInteger, LiteralTemplate: true, IntegerLiteral: l, LiteralApplicability: l.Applicability(), LiteralNegated: sign == IntegerLiteralSignNegative}
+	return a, a.Valid()
+}
+
 // Valid reports whether the literal facts agree with the parser-accepted text.
 func (l IntegerLiteralTemplate) Valid() bool {
 	if !l.Origin.Valid() {
