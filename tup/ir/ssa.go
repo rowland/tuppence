@@ -32,6 +32,8 @@ const (
 	SSAConstBytes
 	SSAIndexBytesI64 // Final instruction: branch on Result (Bool); Payload (U8) exists only on true.
 	SSAWidenU8I64
+	SSAReserveBytes // I64 capacity -> empty dynamic byte array.
+	SSAAppendByte   // ByteArray, U8 -> new ByteArray; the input remains valid.
 )
 
 // These are unchecked storage operations, not source-level function names.
@@ -140,7 +142,7 @@ type SSAFunction struct {
 	Origin Span
 }
 
-// I64, Bool, Bytes and U8 are semantic identities selected by lowering, not storage kinds.
+// Types are semantic identities selected by lowering, not storage kinds.
 // Zero result means status only. Entry block parameters are function inputs.
 type SSAProgram struct {
 	Entry     FunctionID
@@ -148,6 +150,7 @@ type SSAProgram struct {
 	Bool      TypeID // May be zero only when no Bool values or operations are used.
 	Bytes     TypeID `json:",omitzero"`
 	U8        TypeID `json:",omitzero"`
+	ByteArray TypeID `json:",omitzero"` // Whole dynamic arrays of U8, local to one invocation.
 	Functions []SSAFunction
 }
 
@@ -164,7 +167,7 @@ func ssaInside(parent, child Span) bool {
 	return child.Valid() && child.Start < child.End && parent.contains(child)
 }
 
-func (p SSAProgram) valueType(t TypeID) bool {
+func (p SSAProgram) signatureType(t TypeID) bool {
 	return t != 0 && (t == p.I64 || t == p.Bool || t == p.Bytes || t == p.U8)
 }
 
@@ -172,17 +175,18 @@ func (p SSAProgram) valueType(t TypeID) bool {
 func VerifySSA(p SSAProgram) error {
 	if p.Entry == 0 || p.Bool != 0 && p.Bool == p.I64 ||
 		p.Bytes != 0 && (p.Bytes == p.Bool || p.Bytes == p.I64) ||
-		p.U8 != 0 && (p.U8 == p.Bool || p.U8 == p.I64 || p.U8 == p.Bytes) {
+		p.U8 != 0 && (p.U8 == p.Bool || p.U8 == p.I64 || p.U8 == p.Bytes) ||
+		p.ByteArray != 0 && (p.U8 == 0 || p.signatureType(p.ByteArray)) {
 		return fmt.Errorf("invalid SSA types or entry")
 	}
 	funcs := make(map[FunctionID]SSAFunction, len(p.Functions))
 	for _, f := range p.Functions {
-		if f.ID == 0 || funcs[f.ID].ID != 0 || !f.Effect.Valid() || (f.Result != 0 && !p.valueType(f.Result)) || !ssaInside(f.Origin, f.Origin) || len(f.Blocks) == 0 {
+		if f.ID == 0 || funcs[f.ID].ID != 0 || !f.Effect.Valid() || (f.Result != 0 && !p.signatureType(f.Result)) || !ssaInside(f.Origin, f.Origin) || len(f.Blocks) == 0 {
 			return fmt.Errorf("invalid SSA signature or block count for function %d", f.ID)
 		}
 		params := make(map[SSAValueID]bool)
 		for _, v := range f.Blocks[0].Parameters {
-			if v.ID == 0 || params[v.ID] || !p.valueType(v.Type) || !ssaInside(f.Blocks[0].Origin, v.Origin) {
+			if v.ID == 0 || params[v.ID] || !p.signatureType(v.Type) || !ssaInside(f.Blocks[0].Origin, v.Origin) {
 				return fmt.Errorf("invalid SSA parameter %d for function %d", v.ID, f.ID)
 			}
 			params[v.ID] = true
@@ -290,7 +294,8 @@ func (p SSAProgram) verifySSAFunction(f SSAFunction, funcs map[FunctionID]SSAFun
 
 func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFunction, b SSABlock, seen map[SSAValueID]TypeID, defined map[SSAValueID]bool) error {
 	define := func(v SSAValue, owner Span) bool {
-		if v.ID == 0 || defined[v.ID] || !p.valueType(v.Type) || !ssaInside(owner, v.Origin) {
+		localArray := p.ByteArray != 0 && v.Type == p.ByteArray
+		if v.ID == 0 || defined[v.ID] || (!localArray && !p.signatureType(v.Type)) || !ssaInside(owner, v.Origin) {
 			return false
 		}
 		defined[v.ID] = true
@@ -311,6 +316,16 @@ func (p SSAProgram) verifySSABlock(f SSAFunction, funcs map[FunctionID]SSAFuncti
 		}
 		var result TypeID
 		switch op.Op {
+		case SSAReserveBytes:
+			if p.ByteArray == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 1 || seen[op.Args[0]] != p.I64 {
+				return fmt.Errorf("instruction %d: invalid byte array reserve", i)
+			}
+			result = p.ByteArray
+		case SSAAppendByte:
+			if p.ByteArray == 0 || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 2 || seen[op.Args[0]] != p.ByteArray || seen[op.Args[1]] != p.U8 {
+				return fmt.Errorf("instruction %d: invalid byte array append", i)
+			}
+			result = p.ByteArray
 		case SSAConstBytes:
 			if p.Bytes == 0 || op.Bytes == nil || op.Callee != 0 || op.Integer != 0 || len(op.Args) != 0 {
 				return fmt.Errorf("instruction %d: invalid byte constant", i)
