@@ -40,7 +40,7 @@ complete operator support. `a` is the element type. See SPECIFICATION.md
 | --- | --- | --- |
 | `array(a, n)` | Reserve capacity, initially empty without a generator | The formatter uses `SSAReserveBytes`; capacity is not length. Construction is distinct from an ordinary call on an existing array. |
 | `len(xs)`, `cap(xs)` | Initialized length and capacity | Specified as built-ins. Public capacity policy remains open. Do not infer generic array coverage from String wrappers. |
-| `xs << item` / `shl(xs, item)` | `([]a, a) → []a`, append one element | `tup/ir/array_shift.go` tries overloads, then permits an exact-element dynamic-array fallback with no callee. `tup/compiler/executable_array.go` lowers the built-in byte loop case to `SSAAppendByte`. |
+| `xs << item` / `shl(xs, item)` | `([]a, a) → []a`, append one element | `lib/core-array.tup` declares the byte overload. `tup/ir/array_shift.go` retains an implicit operator fallback for dynamic arrays without an applicable declaration. Written calls require a declaration. |
 | `xs >> item` / `shr(xs, item)` | Same shape, prepend one element | Checked in array shift paths; the byte append instruction does not implement prepend. |
 | `xs[i]`, `with`, slicing, concatenation, reverse | Array access, update and composition | See D. A working String operation does not establish an operation on arbitrary `[]a`. |
 
@@ -57,18 +57,31 @@ expression alone with `shl(out, b)` gives `PARSED_CALL_ARGS_UNSUPPORTED`;
 `shl` that returns its input makes the operator type-check but fail with
 `CGEN_UNSUPPORTED`. Never silently append in place of that selected body.
 
-### Migration checks (proposal, no new syntax)
+### Checked byte append
 
-- [ ] Classify supported parameter and result types from the resolved signature,
+For a byte obtained by guarded indexing in an initialized loop, `out << b`,
+`shl(out, b)` and `out.shl(b)` can now select the same core declaration.
+`internal.append` takes the whole array and element in order. The checked
+loop retains the selected result ID; the backedge uses the initializer's
+array ID after checking shape and element identity. The compiler emits
+`SSAAppendByte` for the verified implementation, not for a function name.
+`TestArrayAppendNamedProvider` uses `push` and `TestMixedLoopRejectShiftOverload`
+checks that an unrelated body is not replaced with an append. No general
+array calling convention is implied. This loop path records two positional
+operands, not omitted defaults, rest packs or conversions.
+
+### Migration checks (no new syntax)
+
+- [x] Classify supported `Int` and `String` parameter and result types from the resolved signature,
   independently of the body. Remove the use of `indexedParameterType` and
   `StringForward` as permission to pass a String. Test an unused parameter,
   two forwarding layers and a real reader; reject unrelated byte wrappers.
   Keep checking every reachable body and the ownership of each call separately.
 - [ ] Give the core array operations discoverable declarations. Prefer generic
   Tuppence bodies over hidden fallbacks. Use a checked `internal` primitive
-  for storage work that cannot be expressed in the language. Model whole
-  arrays explicitly: the current `IntrinsicCall` projects field zero of
-  wrappers, not a raw array. Specify borrow, result ownership and failure.
+  for storage work that cannot be expressed in the language. Preserve the
+  distinction between whole operands and field-zero storage projections.
+  Specify borrow, result ownership and failure for each new operation.
 - [ ] Exercise `<<`, direct `shl` and UFCS on one fixture. With the same visible
   providers, require the same selected declaration and bytes. In one scope
   prefer an applicable concrete byte overload to a generic; preserve lexical

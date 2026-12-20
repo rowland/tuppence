@@ -5,6 +5,8 @@ import (
 	"path/filepath"
 	"strings"
 	"testing"
+
+	"github.com/rowland/tuppence/tup/ir"
 )
 
 func TestFallibleContractResult(t *testing.T) {
@@ -99,7 +101,17 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		for _, i := range []int{4, 7} {
 			read, appendByte, wrap := fn.OpenCalls[i], fn.OpenCalls[i+1], fn.OpenCalls[i+2]
 			a, found := p.Types.Find(appendByte.Result)
-			if !found || a.FixedLength || a.Element != idx.Result || read.Callee != idx.Callee || !read.IndexFallback || read.Result != a.Element || len(appendByte.Arguments) != 2 || appendByte.Arguments[0] != a.ID || appendByte.Arguments[1] != a.Element || wrap.Qualifier != "String" || !wrap.Callee.Valid() || wrap.Result != fn.Result || len(wrap.Arguments) != 1 || wrap.Arguments[0] != a.ID {
+			if !found || a.Kind != ir.TypeArray || a.FixedLength || a.Element != idx.Result || read.Callee != idx.Callee || !read.IndexFallback || read.Result != a.Element || len(appendByte.Arguments) != 2 || appendByte.Arguments[1] != a.Element {
+				t.Fatal(read, appendByte)
+			}
+			// The append result belongs to the provider; String packs the
+			// carried slot, which retains the reservation's array identity.
+			input, exists := p.Types.Find(appendByte.Arguments[0])
+			selected, resolved := p.Functions.Find(appendByte.Callee)
+			impl, checked := p.IntrinsicImplementation(appendByte.Callee)
+			if !resolved || selected.Generic || selected.Result != a.ID || !checked || !impl.Signature.IsAppend() ||
+				!exists || input.Kind != ir.TypeArray || input.FixedLength || input.Element != a.Element ||
+				wrap.Qualifier != "String" || !wrap.Callee.Valid() || wrap.Result != fn.Result || len(wrap.Arguments) != 1 || wrap.Arguments[0] != input.ID {
 				t.Fatal(read, appendByte, wrap)
 			}
 		}

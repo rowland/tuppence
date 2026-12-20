@@ -1,0 +1,4 @@
+# Append one byte to a dynamic array.
+shl[[]Byte]: fn(xs: []Byte, x: Byte) []Byte {
+    internal.append(xs, x)
+}
