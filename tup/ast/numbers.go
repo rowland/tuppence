@@ -32,7 +32,7 @@ type IntegerLiteral struct {
 	BaseNode
 	Value        string
 	IntegerValue int64
-	// Overflow marks out-of-range argument labels and negative integer annotations.
+	// Overflow marks out-of-range argument labels and signed metadata.
 	// Value remains authoritative; IntegerValue is invalid when Overflow is true.
 	Overflow bool
 	Base     int

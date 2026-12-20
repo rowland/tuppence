@@ -1044,6 +1044,21 @@ constrains a type parameter rather than introducing an existential runtime
 type. For `double`, the implicit addition requirement and the explicit
 `Addable` form both require `add(T, T) -> T` for the selected concrete `T`.
 
+Validate written member prefixes in their declaring scope before composing
+contracts. The enclosing binder is already in scope: its use occupies a
+selector slot just like any other type reference. Compare the result first,
+then inputs. Keep declaration identity separate from the full operation
+requirement and from its selected provider. Preserve both literal requirements
+when one provider satisfies them; do not reject an inherited diamond as a
+duplicate local declaration.
+
+Retain exact untyped integer inputs alongside type terms, with source evidence
+for diagnostics. Use the same requirement representation for inferred calls
+and declared members; compare integers by mathematical value, not spelling,
+storage choice or source span. Constructor requirements identify the type
+owner. Substitute that owner and use ordinary constructor applicability, not
+unqualified function lookup. A result can be the only use of the binder.
+
 Infer operation requirements from the function calls that overloadable
 operators lower to. For example, lower `v + v` to a call to `add` before
 inferring its required signature, and retain the original expression span.

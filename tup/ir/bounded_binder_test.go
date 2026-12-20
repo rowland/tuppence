@@ -78,6 +78,14 @@ func TestMixedBoundedDeclarationPreflightAtAnyDepth(t *testing.T) {
 			const path = "main-b.tup"
 			text := tc.text + "healthy = fn() _ { 1 }\n"
 			mod, err := parse.Module(source.NewSource([]byte(text), path), ast.NewModule("main"))
+			// Contract members reference enclosing binders; introducing one
+			// is now rejected before the semantic preflight.
+			if strings.Contains(tc.text, "contract(") {
+				if err == nil || !strings.Contains(err.Error(), `got ":"`) {
+					t.Fatalf("expected rejection at binder colon, got %v", err)
+				}
+				return
+			}
 			if err != nil {
 				t.Fatal(err)
 			}

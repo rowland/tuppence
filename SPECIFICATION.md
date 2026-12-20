@@ -766,6 +766,14 @@ representation. If multiple function candidates remain, the literal defaults to
 type `Int`, unless it is out of integer range, in which case it defaults to type
 `Float`, by inserting and resolving the corresponding construction above.
 
+When constructing a specific type from an untyped integer literal, an
+applicable direct storage input takes precedence over first constructing
+another nominal value for a conversion overload. Apply storage priority only
+among applicable constructors of that owner, after matching selectors and
+argument positions. This does not rank unrelated nominal types. The same
+rule applies to `T(0)`, `T.new(0)` and construction through a bound type
+parameter.
+
 The literal `-1` cannot use unsigned storage. The literal `1000` cannot use
 8-bit integer storage. Neither `0` nor `1` is a boolean literal.
 
@@ -1758,14 +1766,14 @@ analyzed separately and are not added to the conditional's result set.
 A `contract` declares a required interface for types that satisfy it:
 
     Stringer[a] = contract(
-        string[a] = fn(a) String
+        string = fn(a) String
     )
 
 Contracts may require functions:
 
     Numeric[a] = contract(
-        add[a] = fn(a, a) a
-        sub[a] = fn(a, a) a
+        add = fn(a, a) a
+        sub = fn(a, a) a
     )
 
 and fields:
@@ -1773,6 +1781,44 @@ and fields:
     HasIntID = contract(
         id: Int
     )
+
+### Contract operation selectors
+
+The contract declares its type parameters once. Inside a member signature,
+`a` refers to the enclosing parameter; it does not introduce a new generic
+function. As in a function declaration, only **introductions** of type
+parameters are excluded from selector positions. References count.
+
+    Ordered[a] = contract(
+        eq? = fn(a, a) Bool
+        lt? = fn(a, a) Bool
+    )
+
+Omit brackets when the name suffices. If written, selectors must agree with
+the signature, result first, then input positions in order. For example,
+`eq?[Bool, a]` is a valid prefix above; `eq?[a]` is not. Within one contract
+declaration, give each same-named member enough leading selectors to
+distinguish it from its peers. Distinct requirements need not select distinct
+implementations.
+
+    Constructible[a] = contract(
+        new[a, 0] = fn(0) a
+        new[a, 100_000] = fn(100_000) a
+    )
+
+An integer literal in a required input position asks whether the operation
+can be called with that exact untyped value. It is neither a parameter type
+nor a default. Compare integer selectors by value, not spelling: `100_000`,
+`100000` and `0x186A0` identify the same requirement in this example. This
+notation does not introduce value dispatch at ordinary call sites.
+
+For a type parameter `a`, `a(0)` requires the same type-owned `new` as
+construction of the substituted concrete type. A free function named `new`
+does not qualify. The relation to the contracted type can be through the
+result alone. Apply ordinary overload and literal representation rules at
+specialization, without first converting the literal to `Int`. For example,
+one constructor taking `internal.I32` can satisfy both requirements above;
+a constructor taking only `internal.I8` cannot accept the second literal.
 
 ### Contract aliases and composition
 
@@ -1784,7 +1830,7 @@ For contracts, `|` forms the union of the **requirements**. A concrete type
 must satisfy every requirement from both sides. For example:
 
     SignedInt[a] = Numeric[a] | contract(
-        neg[a] = fn(a) a
+        neg = fn(a) a
     )
 
 Here `SignedInt` requires `neg` in addition to everything required by `Numeric`.
@@ -1805,7 +1851,7 @@ function for `a`, with a result compatible with the declared return type:
 The same requirement can be named and used in the signature:
 
     Addable[a] = contract(
-      add[a] = fn(a, a) a
+      add = fn(a, a) a
     )
 
     double[t: Addable] = fn(v: t) t {
@@ -2168,7 +2214,7 @@ are not implicit casts. Type aliases use the same constructors as their targets.
   for every input, regardless of whether a particular value fits.
 
 A checked operation in `Numeric` returns `!a`, where `a` is the success
-value type. For example, `checked_add[a] = fn(a, a) !a` requires a provider
+value type. For example, `checked_add = fn(a, a) !a` requires a provider
 returning `!Int8` when `a` is `Int8`. A plain `Int8` result does not satisfy
 this requirement, nor does a fallible result satisfy a plain requirement.
 

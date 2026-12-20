@@ -866,27 +866,55 @@ func (ctx *parserContext) ContractMember(tokens []tok.Token) (ast.ContractMember
 	return nil, tokens, ErrNoMatch
 }
 
-// contract_function = function_declaration_lhs "=" function_type .
-
+// contract_function = function_identifier [ contract_selectors ] "=" contract_function_type .
 func (ctx *parserContext) ContractFunction(tokens []tok.Token) (*ast.ContractFunction, []tok.Token, error) {
-	lhs, remainder, err := ctx.FunctionDeclarationLHS(tokens)
+	name, rest, err := ctx.FunctionIdentifier(tokens)
 	if err != nil {
-		return nil, remainder, err
+		return nil, rest, err
 	}
-
-	var found bool
-	if remainder, found = AssignOp(remainder); !found {
+	// The enclosing contract owns the binder. Every bracket entry is a selector.
+	selectors, next, err := ctx.bracketParameters(rest, ctx.contractSelector)
+	if err == nil {
+		ctx.setTypeSpan(selectors, rest, next)
+		rest = next
+	} else if err != ErrNoMatch {
+		return nil, next, err
+	}
+	lhs := ast.NewFunctionDeclarationLHS(name, selectors)
+	ctx.setTypeSpan(lhs, tokens, rest)
+	rest, found := AssignOp(rest)
+	if !found {
 		return nil, tokens, ErrNoMatch
 	}
-
-	functionType, remainder, err := ctx.FunctionType(remainder)
+	signature, next, err := ctx.functionType(rest, ctx.contractParameterValue)
 	if err == ErrNoMatch {
-		return nil, remainder, ctx.errorExpecting("function type", remainder)
+		return nil, next, ctx.errorExpecting("function type", next)
 	} else if err != nil {
-		return nil, remainder, err
+		return nil, next, err
 	}
+	ctx.setTypeSpan(signature, rest, next)
+	op := ast.NewContractFunction(lhs, signature)
+	ctx.setTypeSpan(op, tokens, next)
+	return op, next, nil
+}
 
-	return ast.NewContractFunction(lhs, functionType), remainder, nil
+// contract_selector = function_parameter_type | contract_integer .
+func (ctx *parserContext) contractSelector(tokens []tok.Token) (ast.FunctionParameterType, []tok.Token, error) {
+	if lit, rest, err := ctx.contractInteger(tokens); err != ErrNoMatch {
+		return lit, rest, err
+	}
+	selector, rest, err := ctx.FunctionParameterType(tokens)
+	if err == nil {
+		ctx.setSelectorSpan(selector, tokens, rest)
+	}
+	return selector, rest, err
+}
+
+func (ctx *parserContext) contractParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterType, []tok.Token, error) {
+	if lit, rest, err := ctx.contractInteger(tokens); err != ErrNoMatch {
+		return lit, rest, err
+	}
+	return ctx.functionTypeParameterValue(tokens)
 }
 
 // contract_field = identifier [ "[" type_parameter "]" ] ":" ( nilable_type | type ) .

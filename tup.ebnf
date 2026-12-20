@@ -101,7 +101,23 @@ contract_declaration = "contract" "(" eol contract_members ")" .
 
 contract_field = identifier [ "[" type_parameter "]" ] ":" ( nilable_type | type ) .
 
-contract_function = function_declaration_lhs "=" function_type .
+contract_function = function_identifier [ contract_selectors ] "=" contract_function_type .
+
+contract_selectors = "[" contract_selector { "," contract_selector } "]" .
+
+contract_selector = function_parameter_type | contract_integer .
+
+contract_integer = [ "-" ] integer_literal .
+
+contract_function_type = ( "fn" | "fx" ) "(" [ contract_labeled_parameters | contract_parameters ] ")" return_type .
+
+contract_labeled_parameters = contract_labeled_parameter { "," contract_labeled_parameter } [ "," ] .
+
+contract_labeled_parameter = labeled_parameter | labeled_rest_parameter | annotations identifier ":" "-" integer_literal .
+
+contract_parameters = contract_parameter { "," contract_parameter } [ "," ] .
+
+contract_parameter = parameter | rest_parameter | annotations "-" integer_literal .
 
 contract_member = contract_function | contract_field .
 

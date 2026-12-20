@@ -511,6 +511,16 @@ linked design/audit before choosing an answer.
       structural adaptation, and explicit conversions.
 - [ ] Represent explicit contract members and operations inferred from generic bodies as
       compile-time requirements with definition-site origins.
+  - [ ] Parse exact integer selectors on contract members without admitting value
+        selectors on ordinary declarations, calls or parameterized type heads.
+  - [ ] Check optional return-first prefixes against member signatures, reject local
+        collisions and preserve distinct inherited requirements through composition.
+  - [ ] Compare explicit and inferred literal requirements by value. Preserve the
+        original source and validate evidence for ordinary and type-owned calls.
+  - [ ] Check construction parity across signed and unsigned storage widths,
+        aliases, overloads, shadowing and out-of-range values before specialization.
+  - [ ] Execute typed generic construction and replace the subtraction workaround
+        in `format_int`. Distinguish native coverage from checking all widths.
 - [ ] Lower typed overloadable operators to their corresponding function calls before inferring
       operation requirements; retain original spans and handle specified untyped constant operations separately.
 - [ ] Collect tuple-field projection requirements from fields accessed through generic

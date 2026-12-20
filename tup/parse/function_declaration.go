@@ -64,6 +64,15 @@ func (ctx *parserContext) FunctionDeclarationLHS(tokens []tok.Token) (*ast.Funct
 	return lhs, remainder, nil
 }
 
+// Composite selectors do not carry a span from their type parser.
+func (ctx *parserContext) setSelectorSpan(selector ast.FunctionParameterType, tokens, rest []tok.Token) {
+	if positioned, ok := selector.(interface {
+		SetPos(*source.Source, int32, int32)
+	}); ok && selector.Pos().Line == 0 {
+		ctx.setTypeSpan(positioned, tokens, rest)
+	}
+}
+
 // Keep the binder out of the positional selectors, wherever it was written.
 func (ctx *parserContext) declarationParameterTypes(tokens []tok.Token) (*ast.FunctionParameterTypes, *ast.BoundedTypeParameter, []tok.Token, error) {
 	rest, ok := OpenBracket(tokens)
@@ -94,15 +103,7 @@ func (ctx *parserContext) declarationParameterTypes(tokens []tok.Token) (*ast.Fu
 			if _, bare := selector.(*ast.Identifier); bare && bareBinderTokens == nil {
 				bareBinderTokens = entryTokens
 			}
-			// Composite selectors do not carry a span from their type parser.
-			// Record it here for declaration diagnostics without touching call syntax.
-			if positioned, ok := selector.(interface {
-				SetPos(*source.Source, int32, int32)
-			}); ok && selector.Pos().Line == 0 {
-				first := ctx.skipTrivia(rest)[0]
-				last := rest[len(rest)-len(next)-1]
-				positioned.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
-			}
+			ctx.setSelectorSpan(selector, rest, next)
 			selectors, rest = append(selectors, selector), next
 		default:
 			return nil, nil, next, err

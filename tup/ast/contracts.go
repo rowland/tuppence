@@ -27,7 +27,10 @@ func (n *TupleType) contractFieldTypeNode()          {}
 func (n *GenericType) contractFieldTypeNode()        {}
 func (n *InlineUnion) contractFieldTypeNode()        {}
 
-// contract_function = function_declaration_lhs "=" function_type .
+// Only contract operations admit integer selectors.
+func (*IntegerLiteral) functionParameterTypeNode() {}
+
+// contract_function = function_identifier [ contract_selectors ] "=" contract_function_type .
 
 type ContractFunction struct {
 	BaseNode

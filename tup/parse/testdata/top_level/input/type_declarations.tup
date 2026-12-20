@@ -43,7 +43,15 @@ Result[a] = union(
 
 # function-only contract rhs
 Stringer[a] = contract(
-    string[a] = fn(a) String
+    string = fn(a) String
+)
+
+# contract operation selectors and exact literal requirements
+Numbers[a] = contract(
+    eq?[Bool, a] = fn(a, a) Bool
+    new[a, 0] = fn(0) a
+    new[a, 100_000] = fn(100_000) a
+    new[a, -0x80] = fn(-0x80) a
 )
 
 # field-only contract rhs

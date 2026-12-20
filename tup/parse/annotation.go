@@ -1,7 +1,6 @@
 package parse
 
 import (
-	"strconv"
 	"strings"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -147,34 +146,15 @@ func (ctx *parserContext) AnnotationValue(tokens []tok.Token) (value ast.Annotat
 		return nil, remainder, err
 	}
 
-	// In metadata the sign is part of the value, not a unary expression.
-	numeric := ctx.skipTrivia(tokens)
-	sign := ctx.peek(numeric)
+	sign, numeric := ctx.metadataSign(tokens)
 	negative := sign.Type == tok.TokOpMinus
-	if negative {
-		numeric = numeric[1:]
-		if ctx.peek(numeric).Type == tok.TokEOL {
-			return nil, tokens, ErrNoMatch
-		}
-	}
-	var integerLiteral *ast.IntegerLiteral
-	if integerLiteral, remainder, err = ctx.IntegerLiteral(numeric); err == nil {
+	if integerLiteral, rest, err := ctx.IntegerLiteral(numeric); err == nil {
 		if negative {
-			// Parse with the sign: the magnitude of MinInt64 alone overflows int64.
-			base := 0 // Honor explicit 0b, 0o and 0x prefixes.
-			if integerLiteral.Base == 10 {
-				base = 10
-			} // Leading zeros are decimal.
-			n, parseErr := strconv.ParseInt("-"+strings.ReplaceAll(integerLiteral.Value, "_", ""), base, 64)
-			integerLiteral.IntegerValue = n
-			integerLiteral.Overflow = parseErr != nil
-			integerLiteral.Value = "-" + integerLiteral.Value
-			integerLiteral.Length += integerLiteral.StartOffset - sign.Offset
-			integerLiteral.StartOffset = sign.Offset
+			setMetadataIntegerValue(integerLiteral, sign)
 		}
-		return integerLiteral, remainder, nil
+		return integerLiteral, rest, nil
 	} else if err != ErrNoMatch {
-		return nil, remainder, err
+		return nil, rest, err
 	}
 
 	var floatLiteral *ast.FloatLiteral

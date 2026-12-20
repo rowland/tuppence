@@ -1,45 +1,45 @@
 Adder[a] = contract(
-    add[a] = fn(a, a) a
+    add = fn(a, a) a
 )
 
 Multiplier[a] = contract(
-    mul[a] = fn(a, a) a
+    mul = fn(a, a) a
 )
 
 Stringer[a] = contract(
-    string[a] = fn(a) String
+    string = fn(a) String
 )
 
 Numeric[a] = contract(
-    eq?[a] = fn(a, a) Bool
-    lt?[a] = fn(a, a) Bool
-    gt?[a] = fn(a, a) Bool
-    lte?[a] = fn(a, a) Bool
-    gte?[a] = fn(a, a) Bool
-    compare_to[a] = fn(a, a) Int
+    eq? = fn(a, a) Bool
+    lt? = fn(a, a) Bool
+    gt? = fn(a, a) Bool
+    lte? = fn(a, a) Bool
+    gte? = fn(a, a) Bool
+    compare_to = fn(a, a) Int
 
-    add[a] = fn(a, a) a
-    sub[a] = fn(a, a) a
-    mul[a] = fn(a, a) a
-    div[a] = fn(a, a) a
-    mod[a] = fn(a, a) a
-    pow[a] = fn(a, Int) a
+    add = fn(a, a) a
+    sub = fn(a, a) a
+    mul = fn(a, a) a
+    div = fn(a, a) a
+    mod = fn(a, a) a
+    pow = fn(a, Int) a
 
-    checked_add[a] = fn(a, a) a
-    checked_sub[a] = fn(a, a) a
-    checked_mul[a] = fn(a, a) a
-    checked_div[a] = fn(a, a) a
-    checked_mod[a] = fn(a, a) a
-    checked_pow[a] = fn(a, Int) a
+    checked_add = fn(a, a) a
+    checked_sub = fn(a, a) a
+    checked_mul = fn(a, a) a
+    checked_div = fn(a, a) a
+    checked_mod = fn(a, a) a
+    checked_pow = fn(a, Int) a
 )
 
 Ordered[a] = contract(
-    eq?[a] = fn(a, a) Bool
-    lt?[a] = fn(a, a) Bool
+    eq? = fn(a, a) Bool
+    lt? = fn(a, a) Bool
 )
 
 Printable[a] = contract(
-    string[a] = fn(a) String
+    string = fn(a) String
 )
 
 OrderedPrintable[a] = Ordered[a] | Printable[a]
@@ -59,6 +59,8 @@ HasNumericID = contract(
     id[a]: Numeric[a]
 )
 
-HasOptionalID = contract(
-    id[a]: ?Numeric[a]
-)
+# Pending: nilable_type currently admits a local type reference, not
+# a parameterized contract. Preserve the intended field example here.
+# HasOptionalID = contract(
+#     id[a]: ?Numeric[a]
+# )
