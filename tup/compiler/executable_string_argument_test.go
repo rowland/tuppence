@@ -115,7 +115,7 @@ func TestStringLoopRejectProviders(t *testing.T) {
 }
 main = fx() _ { debug(probe(build(2), 0)) }`
 	for stub, want := range map[string]string{
-		`shl = fn(xs: []Byte, b: Byte) []Byte { xs }`:      "expected a built-in byte array append",
+		`shl = fn(xs: []Byte, b: Byte) []Byte { xs }`:      "expected a byte array update provider",
 		`index = fn(xs: String, i: Int) !Byte { Byte(0) }`: "expected a byte indexing intrinsic provider",
 	} {
 		p, g := executableFixture(t, map[string]string{"app.tup": stub + "\n" + byteArgumentReader + body})

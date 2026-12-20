@@ -149,7 +149,7 @@ func (l *executableLowerer) checkedIntrinsic(fn ir.Function, node *ast.FunctionD
 		return ir.IntrinsicCall{}, false
 	}
 	arity, projection := 0, ".0"
-	if call.Signature.IsAppend() {
+	if call.Signature.IsAppend() || call.Signature.IsPrepend() {
 		arity, projection = 2, ""
 	} else {
 		for _, kind := range call.Signature.Inputs {

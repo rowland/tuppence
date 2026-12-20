@@ -42,29 +42,40 @@ func (l *executableLowerer) reserveBytes(b *executableBlock, op ir.BodyOperation
 	return v.ID, nil
 }
 
-func (l *executableLowerer) appendByte(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
+func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
 	s := op.Shift
 	// A user declaration never inherits the legacy operator fallback.
-	appendable := s.Operator == "shl"
+	var opcode ir.SSAOpcode
 	if s.Callee.Valid() {
 		fn, found := l.p.Functions.Find(s.Callee)
-		appendable = false
+
 		// Loop validation has resolved the exact array and element on this
 		// edge. Check the definition itself without rewriting generic formals.
 		if found && fn.Valid() && !fn.Any && !fn.Cast && !fn.GeneratedConstructor && fn.Storage == 0 {
 			provider := l.providerDeclaration(fn)
-			if body, ok := l.checkedIntrinsic(fn, provider); ok && body.Signature.IsAppend() {
+			if body, ok := l.checkedIntrinsic(fn, provider); ok {
+				switch {
+				case body.Signature.IsAppend():
+					opcode = ir.SSAAppendByte
+				case body.Signature.IsPrepend():
+					opcode = ir.SSAPrependByte
+				default:
+					return 0, unsupportedAt(b.source, op.Origin, "expected a byte array update provider")
+				}
 				l.emitted[provider] = true
-				appendable = true
 			}
 		}
+	} else if s.Operator == "shl" {
+		opcode = ir.SSAAppendByte
+	} else if s.Operator == "shr" {
+		opcode = ir.SSAPrependByte
 	}
 	// The declaration's result and the reservation have distinct array IDs.
 	// The checked loop proves the same shape; SSA carries the reservation ID.
-	if !appendable || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || s.Input != l.program.ByteArray || s.Element != l.program.U8 {
-		return 0, unsupportedAt(b.source, op.Origin, "expected a built-in byte array append")
+	if opcode == 0 || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || s.Input != l.program.ByteArray || s.Element != l.program.U8 {
+		return 0, unsupportedAt(b.source, op.Origin, "expected a byte array update provider")
 	}
 	v := b.value(s.Input, op.Origin)
-	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAAppendByte, Args: []ir.SSAValueID{b.reference(op.Uses[0]), b.reference(op.Uses[1])}, Result: v, Origin: op.Origin})
+	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: opcode, Args: []ir.SSAValueID{b.reference(op.Uses[0]), b.reference(op.Uses[1])}, Result: v, Origin: op.Origin})
 	return v.ID, nil
 }
