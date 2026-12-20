@@ -25,6 +25,51 @@ render[a: Digits] = fn(x: a, base: Int) String {
 relay = fn(x: Int, base: Int) String { render(x,base) }
 `
 
+func TestGenericStringLoopProvider(t *testing.T) {
+	const provider = `shl[[]Byte] = fn(xs: []Byte, x: Byte) []Byte { internal.append(xs, x) }
+`
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoop+provider)
+	f, _ := functionByName(p, "render")
+	relay, _ := functionByName(p, "relay")
+	fn, _ := functionByName(p, "shl")
+	if len(d.Diagnostics) != 0 || len(relay.Parameters) == 0 || !fn.ID.Valid() {
+		t.Fatal(d.Formatted)
+	}
+	integer := relay.Parameters[0].Type
+	l, ok := p.LoopBody(f.ID, integer)
+	if !ok || !p.Valid() || !p.StringForward(relay.ID) || len(f.OpenCalls) != 3 {
+		t.Fatal(d.Formatted, ok, p.Valid(), f.OpenCalls)
+	}
+	s := l.Step[1].Operations[0].Shift
+	edge := &f.OpenCalls[1]
+	decl, found := p.Declarations.Find(f.Declaration)
+	if s == nil || !found || s.Scope != decl.Scope || s.Callee != fn.ID || s.Result != fn.Result ||
+		edge.Callee != fn.ID || edge.Result != fn.Result || s.Input != l.slotType(1, 0) ||
+		s.Result == s.Input || !p.sameArrayShape(s.Input, s.Result) {
+		t.Fatalf("wrong provider or result: %+v", s)
+	}
+	// Even coordinated edits must agree with definition-site resolution.
+	op := &f.loop.Step[1].Operations[0]
+	edge.Result, op.Result, op.Shift.Result = s.Input, s.Input, s.Input
+	if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+		t.Fatal("accepted the slot ID as the provider result")
+	}
+	edge.Result, op.Result, op.Shift.Result = fn.Result, fn.Result, fn.Result
+	edge.Callee, op.Shift.Callee = 0, 0
+	if _, ok := p.LoopBody(f.ID, integer); ok || p.Valid() {
+		t.Fatal("accepted built-in in place of selected provider")
+	}
+}
+
+func TestGenericStringLoopProviderMismatch(t *testing.T) {
+	const provider = `shl = fn(xs: []Byte, x: Byte) []Int { array(Int, 1) }
+`
+	_, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", genericStringLoop+provider)
+	if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_CONTRACT_BODY_UNSUPPORTED" || d.Diagnostics[0].Message != "loop step must match initializer arity and types" {
+		t.Fatal(d.Formatted)
+	}
+}
+
 func TestGenericStringLoopStages(t *testing.T) {
 	// Both projected integers specialize to Int, but only the quotient
 	// can supply the binder argument to div in the second stage.

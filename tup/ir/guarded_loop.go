@@ -145,7 +145,11 @@ func (g *guardedBodyChecker) carriedLoop(loop *ast.ForExpression, at ast.Node) (
 	if header.StepExpr == nil {
 		next = g.values(loop.Block.Expression, false)
 	}
-	if !slices.Equal(types, next) {
+	// As in loopShift, a provider may return a separate array type ID.
+	// Keep its exact result on the call and the initializer ID on the slot.
+	if !slices.EqualFunc(types, next, func(initial, step CallArgument) bool {
+		return initial.Type == step.Type || g.p.sameArrayShape(initial.Type, step.Type)
+	}) {
 		return nil, g.fail(at, "loop step must match initializer arity and types")
 	}
 	return types, nil
