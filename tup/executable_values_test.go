@@ -6,6 +6,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 )
@@ -188,9 +189,24 @@ main = fx() _ {
 }`, "42\n21\n")
 }
 
+// Explicit output paths let embedded-core tests run concurrently. Tests of
+// default output placement still use newBodyApp and its private working dir.
+func embeddedFixture(t *testing.T, src string) bodyApp {
+	t.Helper()
+	a := bodyApp{app: filepath.Join(t.TempDir(), "app"), exe: filepath.Join(t.TempDir(), "app")}
+	if runtime.GOOS == "windows" {
+		a.exe += ".exe"
+	}
+	if err := os.WriteFile(a.app+".tup", []byte(src), 0600); err != nil {
+		t.Fatal(err)
+	}
+	return a
+}
+
 func checkEmbedded(t *testing.T, src, want string) {
 	t.Helper()
-	a := executableFixture(t, src, "")
+	t.Parallel()
+	a := embeddedFixture(t, src)
 	if _, err := exec.LookPath("cc"); err != nil {
 		t.Skip(err)
 	}

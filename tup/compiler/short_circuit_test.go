@@ -8,6 +8,7 @@ import (
 )
 
 func TestParameterComparisonSSA(t *testing.T) {
+	t.Parallel()
 	const src = `choose = fn(a: Int, b: Int) Int {if b<a||a==a{return a};b}
 main = fx() {debug(choose(1,2))}`
 	p, g := executableFixture(t, map[string]string{"app.tup": src})
@@ -46,6 +47,7 @@ main = fx() {debug(choose(1,2))}`
 }
 
 func TestShortCircuitSSA(t *testing.T) {
+	t.Parallel()
 	for _, op := range []string{"||", "&&"} {
 		t.Run(op, func(t *testing.T) {
 			p, g := executableFixture(t, map[string]string{"app.tup": `choose = fn(a: Int, b: Int) Int { if a < 2 ` + op + ` b == -1 { a } else { b } }

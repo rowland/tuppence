@@ -41,6 +41,7 @@ func checkPrologBody(t *testing.T, src string, excluded bool) ir.IndexedProgram 
 }
 
 func TestPrologValueBody(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, src string
 		excluded  bool
@@ -184,6 +185,7 @@ func TestMultipleIntegerBindings(t *testing.T) {
 }
 
 func TestInterleavedIntegerLocals(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, src    string
 		uses, values []string
@@ -234,6 +236,7 @@ func TestInterleavedIntegerLocals(t *testing.T) {
 }
 
 func TestIntegerLocalVisibility(t *testing.T) {
+	t.Parallel()
 	for _, body := range []string{
 		"debug(x)\n x = 42\n debug(x)",
 		"x = 42\n debug(x)\n x = 17\n debug(x)",
@@ -286,6 +289,7 @@ func TestIntegerLocalParameter(t *testing.T) {
 }
 
 func TestPrologUnindexedLocals(t *testing.T) {
+	t.Parallel()
 	const prefix = "take = fn(a: Nil) Nil { a }\nshow = fx(x: Int) Nil {\n "
 	for _, body := range []string{
 		bodyFixture(t, "shadow"), prefix + "nil = 7\n take(nil)\n}", prefix + "debug = 7\n take(debug(x))\n}",
@@ -309,6 +313,7 @@ func TestPrologUnindexedLocals(t *testing.T) {
 }
 
 func TestPrologFunctionShadow(t *testing.T) {
+	t.Parallel()
 	for _, src := range []string{
 		`debug = 7
 show = fx(x: Int) Nil { debug(x) }`,

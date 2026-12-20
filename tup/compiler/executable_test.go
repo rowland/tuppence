@@ -27,6 +27,7 @@ func executableFixture(t *testing.T, files map[string]string) (ir.IndexedProgram
 }
 
 func TestEntryReturnInfixPreservesAST(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `id = fn(x: Int) Int { x }
 main = fx() _ { return debug(id(6) * 7) }`})
 	if _, err := LowerExecutable(p, g); err != nil {
@@ -41,6 +42,7 @@ main = fx() _ { return debug(id(6) * 7) }`})
 }
 
 func TestLowerExecutableBareReturn(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		src string
 		ops int
@@ -69,6 +71,7 @@ func TestLowerExecutableBareReturn(t *testing.T) {
 }
 
 func TestLowerExecutableComputed(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `lib = import("provider")
 choose = fn(first: Int, second: Int) Int { first }
 main = fx() _ {
@@ -112,6 +115,7 @@ main = fx() _ {
 }
 
 func TestLowerExecutableArgumentOrder(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `left = fn(a: Int, b: Int) Int { a }
 tap = fx(x: Int) Int {
  debug(x)
@@ -152,6 +156,7 @@ main = fx() _ {
 }
 
 func TestLowerExecutableRejectsStaleInfixStatement(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `mul = fx(a: Int, b: Int) Int { a }
 div = fx(a: Int, b: Int) Int { b }
 f = fx(x: Int, y: Int) Int {
@@ -174,6 +179,7 @@ main = fx() _ { debug(f(6, 7)) }`})
 }
 
 func TestLowerExecutableRejectsStaleMain(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		mutate func(*ast.Module, *ast.FunctionDeclaration)
@@ -199,6 +205,7 @@ func TestLowerExecutableRejectsStaleMain(t *testing.T) {
 }
 
 func TestLowerExecutableRejectsStale(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `lib = import("provider")
 main = fx() _ {
  a = lib.value()
@@ -229,6 +236,7 @@ main = fx() _ {
 }
 
 func TestLowerExecutableRejectsUnemitted(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `helper = fn() _ { nil }
 main = fx() _ { debug(42) }`})
 	if got, err := LowerExecutable(p, g); err == nil || len(got.Functions) != 0 {
@@ -237,6 +245,7 @@ main = fx() _ { debug(42) }`})
 }
 
 func TestLowerExecutableOutput(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `main: fx() _ {
  x = -42
  debug(x)

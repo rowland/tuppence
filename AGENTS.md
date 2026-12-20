@@ -51,6 +51,22 @@ When changing language syntax or parser behavior:
 
 ## Testing and Regeneration
 
+During development, run the affected packages and cases with `-run` and
+`-count=1`. For switch changes, for example, run this from `tup/`:
+
+    go test ./ir ./compiler . -run 'Switch|MaxDigits' -count=1
+
+Include related callers and
+negative cases. Independent reviewers should use focused tests and their own
+probes, not repeat the full suite. Report the exact commands and scope.
+
+The primary runs `make test-final` once on the final reviewed tree. It runs
+all three Go modules' tests and vet, including the IR and parser goldens.
+Do not also run `make test`, the individual golden targets, or another full
+`go test ./...` for the same gate. Run race, scaling and native sanitizer
+checks separately where relevant. After a failure, rerun the affected checks
+first; repeat the final gate only when the candidate is ready again.
+
 From the repo root:
 
 - `make grammar`

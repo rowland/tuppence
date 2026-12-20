@@ -9,7 +9,13 @@ import (
 )
 
 func TestMultiFixtureDiscovery(t *testing.T) {
-	cmd := exec.Command("go", "test", ".", "-run", "^TestIRMultiFixtures$", "-v", "-count=1")
+	// Run discovery independently without rebuilding the package. Do not
+	// pass the parent's test filter or golden update mode to the child.
+	exe, err := os.Executable()
+	if err != nil {
+		t.Fatal(err)
+	}
+	cmd := exec.Command(exe, "-test.run=^TestIRMultiFixtures$", "-test.v")
 	for _, env := range os.Environ() {
 		if !strings.HasPrefix(env, "UPDATE_IR_GOLDEN=") {
 			cmd.Env = append(cmd.Env, env)

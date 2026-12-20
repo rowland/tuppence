@@ -11,6 +11,7 @@ import (
 // Each debug line names the expected RHS after #. A dash expects rejection.
 // Match by source offset, not table order: parents are visited before children.
 func TestLexicalIntegerReads(t *testing.T) {
+	t.Parallel()
 	var many strings.Builder
 	levels := []string{"module", "outer", "middle", "leaf"}
 	for depth, level := range levels {

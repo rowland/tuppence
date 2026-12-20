@@ -140,4 +140,11 @@ clean-vscode:
 test:
 	cd tup && go test ./...
 
+# One uncached pass per module, including all parser and IR goldens.
+.PHONY: test-final
+test-final:
+	@set -e; for module in tup lib tools/tupls; do \
+		(cd "$$module" && go test -count=1 ./... && go vet ./...); \
+	done
+
 .PHONY: all grammar goldens test-goldens error-goldens test-error-goldens clean clean-ls clean-vscode ls-build ls-kill ls-install vscode-build vscode-install cursor-install dev-setup test

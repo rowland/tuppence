@@ -54,7 +54,8 @@ main = fx() Code { 11 }`, "", 11},
 		{"inferred-call", `main = fn() _ { mul(6, 7) }`, "", 42},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a := executableFixture(t, tc.src, "")
+			t.Parallel()
+			a := embeddedFixture(t, tc.src)
 			var stderr bytes.Buffer
 			if code := run([]string{"-o", a.exe, a.app}, &stderr); code != 0 || stderr.Len() != 0 {
 				t.Fatalf("build: %d %s", code, stderr.String())
@@ -106,7 +107,8 @@ main = fx() { emit(7) }`, "CGEN_UNSUPPORTED"},
 		{"overflow", `main = fn() Int { 9223372036854775808 }`, "BODY_INTEGER_RANGE"},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			a := executableFixture(t, tc.src, "")
+			t.Parallel()
+			a := embeddedFixture(t, tc.src)
 			var stderr bytes.Buffer
 			if code := run([]string{"-c", a.app}, &stderr); code != 1 || !strings.Contains(stderr.String(), tc.diagnostic) {
 				t.Fatalf("build: %d %s", code, stderr.String())

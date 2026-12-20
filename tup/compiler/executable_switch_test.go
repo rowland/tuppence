@@ -7,6 +7,7 @@ import (
 )
 
 func TestMaxDigitsSSA(t *testing.T) {
+	t.Parallel()
 	p, g := executableFixture(t, map[string]string{"app.tup": `capacity = fn(x: Int, base: Int) Int {
  max_digits(x, base)
 }

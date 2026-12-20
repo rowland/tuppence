@@ -30,6 +30,7 @@ func TestInvalidBindingDriver(t *testing.T) {
 		{"long chain", chain.String(), ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
 			dir := t.TempDir()
 			app := filepath.Join(dir, "app")
 			src := "main = fn() Int {\n b = a\n " + tc.tail + "\n}\n"
