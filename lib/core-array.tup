@@ -1,4 +1,9 @@
-# Append one byte to a dynamic array.
+# Append one element to a dynamic array.
+shl[a]: fn(xs: []a, x: a) []a {
+    internal.append(xs, x)
+}
+
+# Concrete byte overload.
 shl[[]Byte]: fn(xs: []Byte, x: Byte) []Byte {
     internal.append(xs, x)
 }
