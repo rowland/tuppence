@@ -14,10 +14,15 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	}
 	var code strings.Builder
 	var helpers strings.Builder
-	if p.Bytes != 0 {
+	symbols := make(map[ir.SSAOpcode]string)
+	packed := usesPack(p)
+	if packed {
+		helpers.WriteString(byteArrayRuntime)
+		symbols[ir.SSAReserveBytes] = "tu_reserve_bytes"
+		helpers.WriteString(packedBytesRuntime)
+	} else if p.Bytes != 0 {
 		helpers.WriteString(bytesType)
 	}
-	symbols := make(map[ir.SSAOpcode]string)
 	prints, returnsInt := false, false
 	for _, f := range p.Functions {
 		if f.ID == p.Entry {
@@ -28,7 +33,7 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 	}
 	for _, f := range p.Functions {
 		fmt.Fprintf(&code, "%s {\n", ssaSignature(f, p))
-		slots := arraySlots(p, f)
+		slots := ownerSlots(p, f, packed)
 		status, failure, success := "tu_status status", "return status", "return TU_OK"
 		if len(slots) != 0 {
 			if symbols[ir.SSAReserveBytes] == "" {
@@ -37,8 +42,8 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 			}
 			code.WriteString("    tu_status status = TU_OK;\n")
 			status, failure, success = "status", "goto cleanup", "goto cleanup"
-			for _, id := range slots {
-				fmt.Fprintf(&code, "    tu_byte_array v%d = {0};\n", id)
+			for _, slot := range slots {
+				fmt.Fprintf(&code, "    %s v%d = {0};\n", ssaType(p, slot.Type), slot.ID)
 			}
 		}
 		values := make(map[ir.SSAValueID]string)
@@ -46,7 +51,7 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 		for _, block := range f.Blocks[1:] {
 			params[block.ID] = block.Parameters
 			for _, param := range block.Parameters {
-				if param.Type == p.ByteArray {
+				if param.Type == p.ByteArray || packed && param.Type == p.Bytes {
 					continue
 				}
 				fmt.Fprintf(&code, "    %s v%d;\n", ssaType(p, param.Type), param.ID)
@@ -54,18 +59,23 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 		}
 		edge := func(e ir.SSAEdge, indent string) {
 			dst := params[e.Target]
-			// Snapshot all backedge sources, retaining each array occurrence
+			// Snapshot all backedge sources, retaining each owner occurrence
 			// before dropping any destination, including swaps and duplicates.
 			source := func(i int) string {
 				s := values[e.Args[i]]
 				if dst[i].Type == p.ByteArray {
 					return "tu_share_bytes(" + s + ")"
 				}
+				if packed && dst[i].Type == p.Bytes {
+					return "tu_share_string(" + s + ")"
+				}
 				return s
 			}
 			assign := func(indent string, param ir.SSAValue, src string) {
 				if param.Type == p.ByteArray {
 					fmt.Fprintf(&code, "%stu_take_bytes(&v%d, %s);\n", indent, param.ID, src)
+				} else if packed && param.Type == p.Bytes {
+					fmt.Fprintf(&code, "%stu_take_string(&v%d, %s);\n", indent, param.ID, src)
 				} else {
 					fmt.Fprintf(&code, "%sv%d = %s;\n", indent, param.ID, src)
 				}
@@ -108,6 +118,8 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 						symbols[op.Op] = "tu_append_byte"
 					}
 					callee = symbols[op.Op]
+				case ir.SSAPackBytes:
+					callee = "tu_pack_bytes"
 				case ir.SSAConstBytes:
 					id := op.Result.ID
 					// Static backing survives returns. Empty spans need no array.
@@ -121,7 +133,11 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 						code.WriteString("};\n")
 					}
 					values[id] = fmt.Sprintf("v%d", id)
-					fmt.Fprintf(&code, "    const tu_bytes v%d = {%s, %d};\n    (void)v%d;\n", id, data, len(op.Bytes), id)
+					owner := ""
+					if packed {
+						owner = ", NULL"
+					}
+					fmt.Fprintf(&code, "    const tu_bytes v%d = {%s, %d%s};\n    (void)v%d;\n", id, data, len(op.Bytes), owner, id)
 					continue
 				case ir.SSAIndexBytesI64:
 					if symbols[op.Op] == "" {
@@ -162,7 +178,11 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				if id := op.Result.ID; id != 0 {
 					name := fmt.Sprintf("v%d", id)
 					values[id] = name
-					if op.Result.Type != p.ByteArray {
+					if packed && op.Result.Type == p.Bytes {
+						// A pack or call cannot read its own result slot. Clear the
+						// previous iteration's owner even if this operation fails.
+						fmt.Fprintf(&code, "    tu_take_string(&%s, (tu_bytes){0});\n", name)
+					} else if op.Result.Type != p.ByteArray {
 						fmt.Fprintf(&code, "    %s %s;\n", ssaType(p, op.Result.Type), name)
 					}
 					args = append(args, "&"+name)
@@ -181,15 +201,23 @@ func EmitSSA(p ir.SSAProgram) (string, error) {
 				edge(*block.Jump, "    ")
 			default:
 				if block.Return.Value != 0 {
-					fmt.Fprintf(&code, "    *out = %s;\n", values[block.Return.Value])
+					result := values[block.Return.Value]
+					if packed && f.Result == p.Bytes {
+						result = "tu_share_string(" + result + ")"
+					}
+					fmt.Fprintf(&code, "    *out = %s;\n", result)
 				}
 				fmt.Fprintf(&code, "    %s;\n", success)
 			}
 		}
 		if len(slots) != 0 {
 			code.WriteString("cleanup:\n")
-			for _, id := range slots {
-				fmt.Fprintf(&code, "    tu_drop_bytes(v%d);\n", id)
+			for _, slot := range slots {
+				if slot.Type == p.Bytes {
+					fmt.Fprintf(&code, "    tu_drop_string(v%d);\n", slot.ID)
+				} else {
+					fmt.Fprintf(&code, "    tu_drop_bytes(v%d);\n", slot.ID)
+				}
 			}
 			code.WriteString("    return status;\n")
 		}

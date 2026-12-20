@@ -2,24 +2,26 @@ package cgen
 
 import "github.com/rowland/tuppence/tup/ir"
 
-// Every array slot owns one prefix, from assignment until overwrite or
+// Every managed slot owns one value, from assignment until overwrite or
 // function exit. Declare all slots empty before the first possible failure,
 // including those reachable only on one branch. Loop storage is bounded by
 // the static slots, not the number of iterations.
-func arraySlots(p ir.SSAProgram, f ir.SSAFunction) []ir.SSAValueID {
+func ownerSlots(p ir.SSAProgram, f ir.SSAFunction, packed bool) []ir.SSAValue {
 	if p.ByteArray == 0 {
 		return nil
 	}
-	var slots []ir.SSAValueID
-	for _, b := range f.Blocks {
-		for _, v := range b.Parameters {
-			if v.Type == p.ByteArray {
-				slots = append(slots, v.ID)
+	var slots []ir.SSAValue
+	for i, b := range f.Blocks {
+		if i != 0 { // Entry parameters are borrowed.
+			for _, v := range b.Parameters {
+				if v.Type == p.ByteArray || packed && v.Type == p.Bytes {
+					slots = append(slots, v)
+				}
 			}
 		}
 		for _, op := range b.Instructions {
-			if op.Result.Type == p.ByteArray {
-				slots = append(slots, op.Result.ID)
+			if op.Result.Type == p.ByteArray || packed && op.Result.Type == p.Bytes && op.Op != ir.SSAConstBytes {
+				slots = append(slots, op.Result)
 			}
 		}
 	}
