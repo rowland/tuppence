@@ -30,6 +30,7 @@ func (b *CheckedBody) allowsBareReturn(fn Function) bool {
 
 type BodyOperation struct {
 	Reserve       *CheckedReservation
+	Shift         *ArrayShift // Loop operands are in Uses, not ArrayShift.Source.
 	StringLiteral *StringLiteralTemplate
 	Index         *CheckedIndex
 
@@ -605,6 +606,10 @@ func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	}
 	if a := op.Reserve; a != nil {
 		fmt.Fprintf(out, " reserve=%s@%v capacity=%q@%v constructor=%d result=%d effect=%d\n", a.Element, a.Site, a.Capacity.Text, a.Capacity.Origin.Primary, a.Capacity.Constructor, op.Result, op.Effect)
+		return
+	}
+	if s := op.Shift; s != nil {
+		fmt.Fprintf(out, " shift=%s callee=%d input=%d element=%d uses=%+v result=%d effect=%d\n", s.Operator, s.Callee, s.Input, s.Element, op.Uses, op.Result, op.Effect)
 		return
 	}
 	if s := op.StringLiteral; s != nil {

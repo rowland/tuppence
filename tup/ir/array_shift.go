@@ -24,6 +24,7 @@ type ArrayShift struct {
 	prefix, middle, suffix Span
 	producer               uint32
 	operator, parameter    string
+	leftName               string // A loop frame read has no ArrayLocal producer key.
 }
 
 func (s *ArrayShift) validSpans(at Span) bool {
@@ -90,6 +91,8 @@ func (s *ArrayShift) captureGrouping(n *ast.MulDivExpression, at Span) bool {
 		}
 	} else if tokens[0].Type != tok.TokID || tokens[0].Value() != parsedBareName(n.Left) {
 		return false
+	} else {
+		s.leftName = tokens[0].Value()
 	}
 	if len(tokens) == 0 || span(tokens[0]).End != s.Left.End {
 		return false

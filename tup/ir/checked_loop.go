@@ -133,8 +133,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	}
 	owner := fn.Origin.Primary
 	prev := owner.Start
-	// These two non-Int slots are private to the guarded read and its
-	// exact conversion. The ordinary region still proves all call edges.
+	// The guarded read must supply exactly one conversion or array shift.
 	var sourceSlot, payloadSlot, consumers int
 	var collection, payload TypeID
 	step := false
@@ -252,7 +251,15 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	step = true
 	for i, r := range l.Step {
 		if typ := l.slotType(i, 0); typ != fn.Result {
-			if !owner.contains(r.Origin) || r.Origin.Start <= prev || !validArrayCarry(frame, r, typ) {
+			if !owner.contains(r.Origin) || r.Origin.Start <= prev || len(r.Operations) != 1 {
+				return false
+			}
+			if r.Operations[0].Shift != nil {
+				if !p.validLoopShift(frame, scope, r, typ, payloadSlot, payload) {
+					return false
+				}
+				consumers++
+			} else if !validArrayCarry(frame, r, typ) {
 				return false
 			}
 			prev = r.Origin.End
@@ -759,6 +766,11 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 				return &d
 			}
 			if step != nil {
+				if n, ok := v.(*ast.MulDivExpression); ok && want != r.fn.Result && step.hasIndexSource() && n.Operator == ast.OpShiftLeft {
+					regions[i], ok = r.loopShift(n, at, want)
+					complete = complete && ok
+					continue
+				}
 				b := CheckedBody{}
 				u, bound := b.reference(*r.fn, parsedBareName(v), at.Primary)
 				if bound && u.Name != "" {

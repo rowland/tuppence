@@ -88,3 +88,56 @@ func validArrayCarry(frame Function, r CheckedRegion, typ TypeID) bool {
 	return u.Origin == r.Origin && u.Name != "" && u.Origin.End-u.Origin.Start == uint32(len(u.Name)) &&
 		b.validBodyReference(frame, 0, u, CallArgument{Type: typ})
 }
+
+// Use the same lexical selection and token provenance as ordinary array
+// shifts. Both inputs are old frame slots, never array-local evaluations.
+func (r bodyReads) loopShift(n *ast.MulDivExpression, at Origin, want TypeID) (CheckedRegion, bool) {
+	if nilBodyNode(n.Left) || nilBodyNode(n.Right) {
+		return CheckedRegion{}, false
+	}
+	b := CheckedBody{}
+	left, lok := b.reference(*r.fn, parsedBareName(n.Left), parsedFunctionOriginNode(n.Left, r.p.SourceFiles).Primary)
+	right, rok := b.reference(*r.fn, parsedBareName(n.Right), parsedFunctionOriginNode(n.Right, r.p.SourceFiles).Primary)
+	op := shiftName(n.Operator)
+	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
+	if !lok || !rok || left.Name == "" || right.Name == "" || builder.blockedOperator(op, arrayNames{outer: r.env, module: r.moduleNames}) {
+		return CheckedRegion{}, false
+	}
+	s := &ArrayShift{Owner: r.fn.ID, Scope: r.scope, Operator: op, Left: left.Origin, Right: right.Origin,
+		Input: r.fn.Parameters[left.Parameter-1].Type, Element: r.fn.Parameters[right.Parameter-1].Type,
+		Slot: right.Parameter - 1, Parameter: right.Name}
+	if !s.captureGrouping(n, at.Primary) {
+		return CheckedRegion{}, false
+	}
+	s.Callee, s.Result = r.p.shiftResult(*r.fn, s, at)
+	// The reservation and the selected signature can own distinct array
+	// IDs. Compare shapes at the loop boundary, retaining the exact result.
+	if !r.p.sameArrayShape(s.Result, want) {
+		return CheckedRegion{}, false
+	}
+	value := BodyOperation{Origin: at.Primary, Result: s.Result, Effect: EffectPure, Shift: s, Uses: []BodyUse{left, right}}
+	return CheckedRegion{Origin: at.Primary, Operations: []BodyOperation{value}}, true
+}
+
+func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedRegion, typ TypeID, payloadSlot int, payload TypeID) bool {
+	op := r.Operations[0]
+	s := op.Shift
+	if payloadSlot == 0 || r.Switch != nil || r.constructor != 0 || len(op.Uses) != 2 ||
+		!reflect.DeepEqual(op, BodyOperation{Origin: r.Origin, Result: s.Result, Effect: EffectPure, Shift: s, Uses: op.Uses}) {
+		return false
+	}
+	a, ok := p.findType(typ)
+	if !ok || a.Element != payload || s.Input != typ || !p.sameArrayShape(s.Result, typ) || s.Element != payload || s.Source != (ArrayOperand{}) ||
+		s.Owner != frame.ID || s.Scope != scope || s.Operator != "shl" || !s.validSpans(r.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 {
+		return false
+	}
+	left, right := op.Uses[0], op.Uses[1]
+	b := CheckedBody{}
+	if left.Name == "" || left.Name != s.leftName || left.Origin != s.Left || s.Left.End-s.Left.Start != uint32(len(left.Name)) ||
+		right.Name != s.Parameter || right.Origin != s.Right || right.Parameter != payloadSlot || s.Slot != payloadSlot-1 ||
+		!b.validBodyReference(frame, 0, left, CallArgument{Type: typ}) || !b.validBodyReference(frame, 0, right, CallArgument{Type: payload}) {
+		return false
+	}
+	callee, result := p.shiftResult(frame, s, Origin{Primary: r.Origin})
+	return callee == s.Callee && result == s.Result
+}

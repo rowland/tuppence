@@ -311,6 +311,10 @@ func (r CheckedRegion) clone() CheckedRegion {
 			a := *op.Reserve
 			op.Reserve = &a
 		}
+		if op.Shift != nil {
+			s := *op.Shift
+			op.Shift = &s
+		}
 		if op.StringLiteral != nil {
 			s := *op.StringLiteral
 			op.StringLiteral = &s

@@ -102,7 +102,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 	var roots []int
 	for i := start; i < len(b.Operations); i++ {
 		op := b.Operations[i]
-		if op.Reserve != nil { // Only a loop initializer may reserve a carried array.
+		if op.Reserve != nil || op.Shift != nil { // Only carried loop regions own these operations.
 			return false
 		}
 		if op.receiver.Valid() && (!op.Call.Valid() || op.Sizeof != 0 || op.Choice != nil) {
