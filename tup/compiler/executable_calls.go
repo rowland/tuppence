@@ -42,11 +42,22 @@ func (b *executableBlock) fixedParameters(fn ir.Function, bytes ir.TypeID) bool 
 
 // Use only this callee's checked collection operand, never a representation
 // established while emitting an unrelated function.
-func indexedParameterType(fn ir.Function) ir.TypeID {
-	if body := fn.StraightLine; body != nil {
-		for _, op := range body.Operations {
+func (l *executableLowerer) indexedParameterType(fn ir.Function) ir.TypeID {
+	collection := func(ops []ir.BodyOperation) ir.TypeID {
+		for _, op := range ops {
 			if op.Index != nil && len(op.Uses) == 2 && op.Uses[0].Parameter > 0 && op.Uses[0].Parameter <= len(fn.Parameters) {
 				return fn.Parameters[op.Uses[0].Parameter-1].Type
+			}
+		}
+		return 0
+	}
+	if body := fn.StraightLine; body != nil {
+		return collection(body.Operations)
+	}
+	if loop, ok := l.p.LoopBody(fn.ID, l.program.I64); ok {
+		for _, local := range loop.Locals {
+			if typ := collection(local.Value.Operations); typ.Valid() {
+				return typ
 			}
 		}
 	}
@@ -89,7 +100,7 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 		}
 	}
 	if !target.Generic && !b.integerParameters(target) {
-		bytes := indexedParameterType(target)
+		bytes := l.indexedParameterType(target)
 		if l.p.IntrinsicStorage(bytes) != ir.StorageBytes || !b.fixedParameters(target, bytes) {
 			return fail("expected integer or indexed byte string parameters without defaults")
 		}
