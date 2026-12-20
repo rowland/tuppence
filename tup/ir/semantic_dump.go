@@ -422,6 +422,9 @@ func (p IndexedProgram) Dump() string {
 			if literal := argument.IntegerLiteral; literal != nil {
 				dumpIntegerLiteral(&out, literal)
 			}
+			if s := argument.StringLiteral; s != nil {
+				fmt.Fprintf(&out, ":string=%q value=%q at=%v", s.Text, s.Value, s.Origin.Primary)
+			}
 			if argument.Callback != nil {
 				cb := argument.Callback
 				if e := cb.Expression; e != nil {

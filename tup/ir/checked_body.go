@@ -52,7 +52,7 @@ type BodyOperation struct {
 // InvertsEquality belongs to the written comparison, not its selected function.
 func (op BodyOperation) InvertsEquality() bool { return op.inverted != 0 }
 
-// Neither link is set for an inline integer.
+// Neither link is set for an inline literal.
 type BodyUse struct {
 	Origin                Span
 	Name                  string
@@ -225,6 +225,11 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 				var ok bool
 				use, ok = b.reference(fn, name, use.Origin)
 				if !ok {
+					return CallArgument{}, false
+				}
+			} else if _, literal := e.(*ast.StringLiteral); literal {
+				call, ok := p.findCall(id)
+				if !ok || len(op.Uses) >= len(call.Arguments) || call.Arguments[len(op.Uses)].StringLiteral == nil {
 					return CallArgument{}, false
 				}
 			} else if _, folded := p.foldInteger(e, env); !folded && !signedInteger(e) {
@@ -434,6 +439,10 @@ func (plan ResolvedCallPlan) detachBodySources() {
 }
 
 func (src CallArgument) cloneBodySource() CallArgument {
+	if src.StringLiteral != nil {
+		literal := *src.StringLiteral
+		src.StringLiteral = &literal
+	}
 	if src.fold != nil {
 		src = src.cloneFold()
 	} else if src.IntegerLiteral != nil {

@@ -23,6 +23,7 @@ type CallArgument struct {
 	// IntegerLiteral preserves the exact parsed integer argument for backends
 	// that need its value, beyond the storage-applicability summary.
 	IntegerLiteral *IntegerLiteralTemplate
+	StringLiteral  *StringLiteralTemplate
 	// FoldedSource retains the original expression when IntegerLiteral is the
 	// canonical unsigned decimal result rather than a source literal.
 	FoldedSource string
@@ -40,6 +41,16 @@ type templateSource struct {
 // Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if s := a.StringLiteral; s != nil {
+		span := s.Origin.Primary
+		if a.Literal != LiteralString || !a.LiteralTemplate || a.LiteralNegated || a.LiteralOutOfIntegerRange ||
+			!span.Valid() || len(s.Origin.DerivedFrom) != 0 || span.End-span.Start != uint32(len(s.Text)) {
+			return false
+		}
+		if decoded, ok := decodeStringLiteral(s.Text); !ok || decoded != s.Value {
+			return false
+		}
+	}
 	if source := a.localSource; source != nil {
 		if !a.LiteralTemplate || source.integerToken.Valid() != (a.IntegerLiteral != nil) ||
 			a.IntegerLiteral != nil && source.integerToken != a.IntegerLiteral.Origin.Primary {
@@ -222,6 +233,9 @@ func (c CallExpr) Valid() bool {
 			link++
 		}
 		if argument.fold != nil && !local && !c.Origin.Primary.contains(argument.fold.span) {
+			return false
+		}
+		if s := argument.StringLiteral; s != nil && (local || !c.Origin.Primary.contains(s.Origin.Primary)) {
 			return false
 		}
 		if !argument.Valid() {

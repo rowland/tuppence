@@ -130,13 +130,18 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 		literalOrigin := Origin{Primary: Span{File: origin.Primary.File, Start: uint32(start), End: uint32(end)}}
 		return integerArgumentAt(node.Value, literalOrigin)
 	case *ast.StringLiteral:
-		if node == nil {
+		arg, text, ok := fieldDefaultLiteral(node)
+		if !ok {
 			return CallArgument{}, false
 		}
-		if _, decodedOK := decodeStringLiteral(node.Value); !decodedOK {
-			return CallArgument{}, false
+		at := parsedFunctionOriginNode(node, p.SourceFiles)
+		s := at.Primary
+		// Only inline literals carry executable data. A local template's
+		// initializer is outside the call and has its own provenance.
+		if node.Source != nil && s.Valid() && origin.Primary.contains(s) && int(s.End) <= len(node.Source.Contents) && string(node.Source.Contents[s.Start:s.End]) == text {
+			arg.StringLiteral = &StringLiteralTemplate{Text: text, Value: node.StringValue, Origin: at}
 		}
-		return CallArgument{Literal: LiteralString, LiteralTemplate: true}, true
+		return arg, true
 	case *ast.FloatLiteral:
 		if node == nil {
 			return CallArgument{}, false

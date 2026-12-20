@@ -221,6 +221,10 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 				if !b.validBodyReference(fn, i, use, arg) {
 					return false
 				}
+			} else if s := arg.StringLiteral; s != nil {
+				if use.Name != "" || s.Origin.Primary != use.Origin || !arg.Valid() || arg != (CallArgument{Literal: LiteralString, LiteralTemplate: true, StringLiteral: s}) {
+					return false
+				}
 			} else if use.Name != "" || !validBodyInteger(arg, use.Origin) || !b.validFoldReads(arg, i) {
 				return false
 			}
