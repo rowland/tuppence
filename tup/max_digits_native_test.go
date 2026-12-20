@@ -2,6 +2,16 @@ package main
 
 import "testing"
 
+func TestMaxDigitsConstructorReceiver(t *testing.T) {
+	checkEmbedded(t, `main = fx() {
+ debug(Int(42).max_digits())
+ debug(Int.new(42).max_digits())
+ debug(Int(-123).max_digits(base: 2))
+ debug(Int(42).max_digits(1: 16))
+ debug(Int(42).add(1).max_digits())
+}`, "20\n20\n64\n17\n20\n")
+}
+
 func TestMaxDigitsLiteralBase(t *testing.T) {
 	checkEmbedded(t, `main = fx() {
  debug(max_digits(Int(-123), 10))

@@ -894,13 +894,13 @@ func parsedCallLabel(qualifier, name string) string {
 }
 
 // Recognize only the syntax. The collector must still link a typed child.
-func callResultHead(node *ast.FunctionCall) (*ast.FunctionCall, string) {
+func callResultHead(node *ast.FunctionCall) (ast.Expression, string) {
 	member, ok := node.Function.(*ast.MemberAccess)
 	if !ok || member == nil || node.ParameterTypes != nil || node.FunctionBlock != nil || node.Arguments == nil || node.Arguments.PartialApplication {
 		return nil, ""
 	}
-	child, _ := member.Object.(*ast.FunctionCall)
-	if name := parsedBareName(member.Member); child != nil && name != "" {
+	child, _ := member.Object.(ast.Expression)
+	if name := parsedBareName(member.Member); nestedBodyCall(child) && name != "" {
 		return child, name
 	}
 	return nil, ""
