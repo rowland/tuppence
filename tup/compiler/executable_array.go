@@ -76,11 +76,7 @@ func (l *executableLowerer) byteUpdateProvider(id ir.FunctionID) (ir.SSAOpcode, 
 			break
 		}
 		chain[node] = true
-		if fn.ArrayReturn != nil {
-			next, ok := l.p.ArrayForward(id)
-			if !ok {
-				break
-			}
+		if next, ok := l.p.ArrayForwardAt(id, l.program.ByteArray); ok {
 			id = next
 			continue
 		}

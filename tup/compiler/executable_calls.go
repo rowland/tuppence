@@ -8,19 +8,41 @@ import (
 // A declaration is executable only if its checked identity belongs to a
 // module-level definition. In particular, do not treat a capture as a formal.
 func (l *executableLowerer) declaration(fn ir.Function) *ast.FunctionDeclaration {
+	return l.moduleDeclaration(fn, false)
+}
+
+// Return the underlying definition and whether it belongs to a type.
+func moduleFunction(item ast.TopLevelItem) (*ast.FunctionDeclaration, bool) {
+	switch n := item.(type) {
+	case *ast.FunctionDeclaration:
+		return n, false
+	case *ast.ExportFunctionDeclaration:
+		if n != nil {
+			return n.Function, false
+		}
+	case *ast.TypeQualifiedFunctionDeclaration:
+		if n != nil {
+			return n.Function, true
+		}
+	case *ast.ExportTypeQualifiedFunctionDeclaration:
+		if n != nil && n.Declaration != nil {
+			return n.Declaration.Function, true
+		}
+	}
+	return nil, false
+}
+
+func (l *executableLowerer) moduleDeclaration(fn ir.Function, allowOwned bool) *ast.FunctionDeclaration {
 	d, _ := l.p.Declarations.Find(fn.Declaration)
 	scope, _ := l.p.Scopes.Find(d.Scope)
 	m, _ := l.p.Modules.Find(scope.Module)
 	mod := l.graph.Modules[m.Path]
-	if !scope.Initial || d.OwnerType != 0 || mod == nil {
+	if !scope.Initial || (!allowOwned && d.OwnerType != 0) || mod == nil {
 		return nil
 	}
 	for _, item := range mod.TopLevelItems {
-		node, _ := item.(*ast.FunctionDeclaration)
-		if e, ok := item.(*ast.ExportFunctionDeclaration); ok && e != nil {
-			node = e.Function
-		}
-		if node != nil && node.Source != nil && nodeOriginMatches(l.p, node, fn.Origin) {
+		node, owned := moduleFunction(item)
+		if owned == (d.OwnerType != 0) && node != nil && node.Source != nil && nodeOriginMatches(l.p, node, fn.Origin) {
 			return node
 		}
 	}

@@ -78,13 +78,25 @@ func (l *executableLowerer) coversPrimary(module *ast.Module) bool {
 				continue
 			}
 		}
-		node, _ := item.(*ast.FunctionDeclaration)
-		if exp, ok := item.(*ast.ExportFunctionDeclaration); ok {
-			node = exp.Function
-		}
-		if !l.emitted[node] {
+		node, _ := moduleFunction(item)
+		if !l.emitted[node] && !l.uninstantiatedTemplate(node) {
 			return false
 		}
 	}
 	return true
+}
+
+// A generic declaration has no runtime definition of its own. Every
+// reachable specialization must still lower successfully before coverage.
+func (l *executableLowerer) uninstantiatedTemplate(node *ast.FunctionDeclaration) bool {
+	if node == nil {
+		return false
+	}
+	for i := range l.p.Functions {
+		fn := &l.p.Functions[i]
+		if fn.Generic && nodeOriginMatches(l.p, node, fn.Origin) && l.providerDeclaration(*fn) == node {
+			return true
+		}
+	}
+	return false
 }

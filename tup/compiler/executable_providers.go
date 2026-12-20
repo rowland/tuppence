@@ -173,24 +173,5 @@ func (l *executableLowerer) checkedIntrinsic(fn ir.Function, node *ast.FunctionD
 // declaration deliberately excludes type-owned functions. Only look through
 // qualified wrappers for provider evidence, not ordinary execution.
 func (l *executableLowerer) providerDeclaration(fn ir.Function) *ast.FunctionDeclaration {
-	d, _ := l.p.Declarations.Find(fn.Declaration)
-	if d.OwnerType == 0 {
-		return l.declaration(fn)
-	}
-	scope, _ := l.p.Scopes.Find(d.Scope)
-	m, _ := l.p.Modules.Find(scope.Module)
-	mod := l.graph.Modules[m.Path]
-	if !scope.Initial || mod == nil {
-		return nil
-	}
-	for _, item := range mod.TopLevelItems {
-		qualified, _ := item.(*ast.TypeQualifiedFunctionDeclaration)
-		if e, ok := item.(*ast.ExportTypeQualifiedFunctionDeclaration); ok && e != nil {
-			qualified = e.Declaration
-		}
-		if qualified != nil && qualified.Function != nil && qualified.Function.Source != nil && nodeOriginMatches(l.p, qualified.Function, fn.Origin) {
-			return qualified.Function
-		}
-	}
-	return nil
+	return l.moduleDeclaration(fn, true)
 }
