@@ -369,9 +369,12 @@ func (p *IndexedProgram) checkImmediateApplication(prior, node *ast.FunctionCall
 		if !captured.Valid() {
 			return
 		}
-		result := view.FindCallCandidatesWithResolution(captured)
-		if len(result.Functions) == 1 && result.Functions[0] == fn.ID && view.selectedRelayMismatch(captured, fn.ID) {
-			d := relayMismatchDiagnostic(origin)
+		// Resolve the completed view through the ordinary diagnostic pass.
+		// Only diagnostics escape; the recorded call remains a capture.
+		check := *view
+		check.Diagnostics = nil
+		check.appendCallDiagnostics([]CallExpr{captured}, map[ExprID]bool{captured.ID: operands.readsComputed})
+		for _, d := range check.Diagnostics {
 			d.resolutionSlot = len(p.Calls) + 1
 			p.Diagnostics = append(p.Diagnostics, d)
 		}

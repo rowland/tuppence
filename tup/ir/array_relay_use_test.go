@@ -105,6 +105,26 @@ f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
 	}
 }
 
+func TestArrayRelayCompletedElement(t *testing.T) {
+	const prefix = `Int = type(internal.I64)
+String = type(internal.U8)
+put = fn(xs: []Int, x: Int) []Int { xs }
+f[a] = fn(xs: []a, x: a) []a { put(xs,x) }
+use = fn(xs: []Int, s: String, x: Int) []Int { `
+	for _, expr := range []string{"f(xs,s)", "f(xs,*)(s)", "xs.f(*)(s)", "f(*)(xs,s)", "f(xs,*)(x: s)", "f(x: s,*)(xs)"} {
+		text := prefix + expr + " }\n"
+		p, d := buildSelectiveFunctions(t, "lib", "", text)
+		if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "GENERIC_ARRAY_MISMATCH" {
+			t.Errorf("%s: %v", expr, d.Formatted)
+			continue
+		}
+		at := d.Diagnostics[0].Origin.Primary
+		if text[at.Start:at.End] != expr || len(p.Calls) != 1 || p.Calls[0].Curry != strings.Contains(expr, "*") {
+			t.Errorf("%s: span=%v calls=%v", expr, at, p.Calls)
+		}
+	}
+}
+
 func TestArrayRelayBoundReceiver(t *testing.T) {
 	const providers = `String = type(internal.U8)
 Int = type(internal.I64)
