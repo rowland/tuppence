@@ -415,6 +415,15 @@ func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
 	return types[0]
 }
 
+// Nested scalar results still need the narrower Int receiver identity.
+// Only call-result receivers also admit the lexical String type.
+func (p IndexedProgram) nestedReceiver(scope ScopeID, id TypeID) bool {
+	if p.checkedScalar(id) {
+		return p.typedReceiver(scope, id)
+	}
+	return p.checkedNestedResult(scope, id)
+}
+
 func (p IndexedProgram) typedReceiver(scope ScopeID, id TypeID) bool {
 	if !p.checkedScalar(id) {
 		return false
@@ -453,7 +462,7 @@ func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declar
 		if !ok {
 			return 0, false
 		}
-		return p.operationProviderDistance(call, typ.HomeModule, declaration)
+		return p.operationProviderDistance(call, p.receiverHome(typ), declaration)
 	}
 	if call.Constructed.Valid() {
 		v, ok := p.findType(call.Constructed)
@@ -471,6 +480,20 @@ func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declar
 		return 0, declaration.Name == call.Name && p.qualifiedFunctionVisible(call.Scope, call.Qualifier, declaration)
 	}
 	return p.functionVisibilityDistance(call.Scope, call.Name, declaration)
+}
+
+// Declared tuples (including byte-backed String) carry their owner through
+// the generated constructor, not through a nominal HomeModule field.
+func (p IndexedProgram) receiverHome(typ Type) ModuleID {
+	if typ.HomeModule.Valid() || !typ.DefaultConstructor.Valid() {
+		return typ.HomeModule
+	}
+	owner, ok := p.findDeclaration(p.memberOwner(typ.ID))
+	if !ok {
+		return 0
+	}
+	scope, _ := p.findScope(owner.Scope)
+	return scope.Module
 }
 
 func (p IndexedProgram) memberOwner(id TypeID) DeclID {

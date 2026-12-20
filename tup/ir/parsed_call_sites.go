@@ -674,7 +674,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
 		}
-		var diagnosedLocal, readsComputed bool
+		var diagnosedLocal, readsComputed, nestedResult bool
 		var uses []LocalTemplateUse
 		index := -1
 		arguments, curry, argsOK := lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
@@ -703,10 +703,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			// can return a constructor's type without its checked call edge.
 			if nestedBodyCall(expr) && site.templates != nil {
 				linked, ok := p.nestedCallArgument(scope, expr, true)
-				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.typedReceiver(scope, linked.Type)) {
+				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.nestedReceiver(scope, linked.Type)) {
 					return CallArgument{}, false
 				}
 				if ok {
+					nestedResult = nestedResult || linked.FromCall.Valid() && p.checkedNestedResult(scope, linked.Type)
 					readsComputed = readsComputed || site.computedReads[linked.FromCall]
 					return linked, true
 				}
@@ -800,6 +801,10 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				return
 			}
 		}
+		if nestedResult && !site.bracketOverload && !call.Curry && p.unsupportedNestedConsumer(call) {
+			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, callLabel(call), false))
+			return
+		}
 		if p.recordCallExprWithIndexPayload(call, node, nil, site.indexPayload) {
 			// A nested result is computed even when its only local input
 			// was a literal template. Keep the use link on this call alone.
@@ -834,6 +839,40 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 	}
+}
+
+// A linked argument does not prove the consumer accepts it. Reject silent
+// mismatches during the walk so parents see the failed dependency. Leave
+// ambiguity and specific resolution errors in their usual diagnostic phase.
+func (p IndexedProgram) unsupportedNestedConsumer(call CallExpr) bool {
+	if !p.consumesNestedString(call) {
+		return false
+	}
+	r := p.FindCallCandidatesWithResolution(call)
+	if r.OverloadAmbiguity != nil || len(r.Functions) != 0 {
+		return false
+	}
+	// A template read does not make an otherwise unsupported String
+	// consumer recordable. Let specific resolution failures take precedence.
+	ds, pending := p.callResolutionFailures(call, r, false)
+	return len(ds) == 0 && !pending
+}
+
+// Follow the recorded operands, including through an intermediate integer
+// result. Sibling calls outside this dependency tree do not participate.
+func (p IndexedProgram) consumesNestedString(call CallExpr) bool {
+	for _, arg := range call.Arguments {
+		if !arg.FromCall.Valid() {
+			continue
+		}
+		if p.checkedString(call.Scope, arg.Type) {
+			return true
+		}
+		if child, ok := p.findCall(arg.FromCall); ok && p.consumesNestedString(child) {
+			return true
+		}
+	}
+	return false
 }
 
 func unsupportedCallArguments(origin Origin, label string, bracket bool) Diagnostic {

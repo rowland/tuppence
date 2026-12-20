@@ -210,7 +210,7 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 				use.Definition = len(b.Operations)
 			} else if nestedBodyCall(e) {
 				arg, ok := p.nestedCallArgument(b.Scope, e, true)
-				if !ok || !arg.FromCall.Valid() || !p.checkedScalar(arg.Type) {
+				if !ok || !arg.FromCall.Valid() || !p.checkedNestedResult(b.Scope, arg.Type) {
 					return CallArgument{}, false
 				}
 				b.observeExpression(p, fn, e, arg.FromCall, false, env, operands)
@@ -255,8 +255,16 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 	}
 }
 
-// The new scalar body subset is limited to I64-backed nominal types.
-// References and overload matching still require semantic TypeID equality.
+// A nested call can supply a string without extending integer expressions
+// or treating another wrapper over the same byte storage as String.
+func (p IndexedProgram) checkedNestedResult(scope ScopeID, id TypeID) bool {
+	if p.checkedScalar(id) {
+		return true
+	}
+	return p.checkedString(scope, id)
+}
+
+// Scalar expressions require an I64-backed nominal type.
 func (p IndexedProgram) checkedScalar(id TypeID) bool {
 	typ, ok := p.findType(id)
 	return ok && typ.Kind == TypeNominal && typ.Representation == StorageI64

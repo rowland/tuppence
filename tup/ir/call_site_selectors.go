@@ -265,6 +265,10 @@ func (p *IndexedProgram) appendCallDiagnostics(calls []CallExpr, computedReads m
 // A lack of candidates is not itself an error. Keep the dependency walk
 // and final pass in agreement about which producers have a primary error.
 func (p IndexedProgram) unresolvedCallDiagnostics(call CallExpr, result CallCandidateResult, computed bool) ([]Diagnostic, bool) {
+	return p.callResolutionFailures(call, result, computed || call.readsTemplate())
+}
+
+func (p IndexedProgram) callResolutionFailures(call CallExpr, result CallCandidateResult, templateFallback bool) ([]Diagnostic, bool) {
 	var ds []Diagnostic
 	if len(result.RequirementFailures) > 0 && (len(call.SelectorTypes) == 0 || p.visibleArrayGeneric(call)) {
 		for _, failure := range result.RequirementFailures {
@@ -281,7 +285,7 @@ func (p IndexedProgram) unresolvedCallDiagnostics(call CallExpr, result CallCand
 			ds = append(ds, *d)
 		} else if p.visibleRest(call) {
 			ds = append(ds, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
-		} else if !call.Curry && (computed || call.readsTemplate()) {
+		} else if !call.Curry && templateFallback {
 			// Only body publication can identify the first failed entry call.
 			if p.possibleEntryRange(call) {
 				return nil, true

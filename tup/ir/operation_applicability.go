@@ -260,6 +260,7 @@ func (p IndexedProgram) operationProviderDistance(call CallExpr, receiver Module
 // A selective type import has no module qualifier. A prolog alias of the
 // same type does not grant access to the module's other exports.
 func (p IndexedProgram) selectiveReceiverVisible(scope ScopeID, typ Type, export string) bool {
+	home := p.receiverHome(typ)
 	for parent := range p.lexicalScopes(scope) {
 		if parent.Kind != ScopeModule || !parent.Initial {
 			continue
@@ -269,12 +270,13 @@ func (p IndexedProgram) selectiveReceiverVisible(scope ScopeID, typ Type, export
 			aliases = p.index.selectiveByScope[parent.ID]
 		}
 		for _, alias := range aliases {
-			if alias.Scope != parent.ID || alias.Source != ImportAliasSourceSelective || alias.Module != typ.HomeModule || export != "" && alias.ExportName != export {
+			if alias.Scope != parent.ID || alias.Source != ImportAliasSourceSelective || alias.Module != home || export != "" && alias.ExportName != export {
 				continue
 			}
 			// The selected declaration can itself be an alias. Compare its
 			// resolved identity, not its declaration or storage layout.
-			if id, ok := p.selectiveTypeAliasTarget(parent, alias); ok && id == typ.ID && len(p.namedAliases(parent.ID, alias.LocalName)) == 1 {
+			count, _, _ := p.lexicalNameBindings(parent, alias.LocalName)
+			if id, ok := p.selectiveTypeAliasTarget(parent, alias); ok && id == typ.ID && count == 1 {
 				return true
 			}
 		}

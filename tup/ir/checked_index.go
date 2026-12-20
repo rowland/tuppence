@@ -211,9 +211,13 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 	return true
 }
 
+func (p IndexedProgram) checkedString(scope ScopeID, id TypeID) bool {
+	text, ok := p.defaultLiteralType(scope, CallArgument{Literal: LiteralString})
+	return ok && id == text && p.IntrinsicStorage(id) == StorageBytes
+}
+
 func (p IndexedProgram) indexTarget(fn Function, b *CheckedBody, before int, collection TypeID, access Span) (FunctionID, TypeID) {
-	text, ok := p.defaultLiteralType(b.Scope, CallArgument{Literal: LiteralString})
-	if !ok || collection != text || b.shadowsHead(fn, before, "", "index") || p.IntrinsicStorage(collection) != StorageBytes {
+	if !p.checkedString(b.Scope, collection) || b.shadowsHead(fn, before, "", "index") {
 		return 0, 0
 	}
 	key := fn.Result

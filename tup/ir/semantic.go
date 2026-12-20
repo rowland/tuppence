@@ -762,7 +762,7 @@ func (p IndexedProgram) Valid() bool {
 			if call.hasReceiver() && fn.Generic && !loopCall {
 				return false
 			}
-			if call.CallReceiver && !p.typedReceiver(scope, call.Arguments[0].Type) {
+			if call.CallReceiver && !p.nestedReceiver(scope, call.Arguments[0].Type) {
 				return false
 			}
 			if call.Receiver != "" {

@@ -80,7 +80,7 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 		}
 		return result, 0
 	}
-	if scalar && p.straightLineSignature(fn) && p.checkedScalar(fn.Result) {
+	if scalar && p.straightLineSignature(fn) && p.checkedNestedResult(child.Scope, fn.Result) {
 		return fn.Result, 0
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {

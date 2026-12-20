@@ -114,7 +114,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		for j := len(op.Uses) - 1; j >= 0; j-- {
 			u := op.Uses[j]
 			if u.Name == "" && u.Definition != 0 {
-				if len(roots) == 0 || roots[len(roots)-1] != u.Definition || !p.checkedScalar(b.Operations[u.Definition-1].Result) {
+				if len(roots) == 0 || roots[len(roots)-1] != u.Definition || !p.checkedNestedResult(b.Scope, b.Operations[u.Definition-1].Result) {
 					return false
 				}
 				roots = roots[:len(roots)-1]
