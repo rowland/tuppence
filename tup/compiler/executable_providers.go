@@ -148,21 +148,26 @@ func (l *executableLowerer) checkedIntrinsic(fn ir.Function, node *ast.FunctionD
 	if args == nil || args.Args == nil || args.LabeledArgs != nil || args.PartialApplication || expr.FunctionBlock != nil {
 		return ir.IntrinsicCall{}, false
 	}
-	arity := 0
-	for i, kind := range call.Signature.Inputs {
-		if kind == 0 {
-			break
+	arity, projection := 0, ".0"
+	if call.Signature.IsAppend() {
+		arity, projection = 2, ""
+	} else {
+		for _, kind := range call.Signature.Inputs {
+			if kind == 0 {
+				break
+			}
+			arity++
 		}
-		arity++
-		if i >= len(args.Args.Args) {
-			return ir.IntrinsicCall{}, false
-		}
-		arg := args.Args.Args[i]
-		if arg == nil || arg.Spread || arg.Expr == nil || arg.Expr.String() != fn.Parameters[call.Operands[i]].Name+".0" {
+	}
+	if len(args.Args.Args) != arity {
+		return ir.IntrinsicCall{}, false
+	}
+	for i, arg := range args.Args.Args {
+		if arg == nil || arg.Spread || arg.Expr == nil || arg.Expr.String() != fn.Parameters[call.Operands[i]].Name+projection {
 			return ir.IntrinsicCall{}, false
 		}
 	}
-	return call, len(args.Args.Args) == arity
+	return call, true
 }
 
 // declaration deliberately excludes type-owned functions. Only look through

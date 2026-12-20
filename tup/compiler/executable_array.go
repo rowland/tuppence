@@ -44,10 +44,25 @@ func (l *executableLowerer) reserveBytes(b *executableBlock, op ir.BodyOperation
 
 func (l *executableLowerer) appendByte(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
 	s := op.Shift
-	if s.Callee != 0 || s.Operator != "shl" || len(op.Uses) != 2 || !op.Result.Valid() || s.Input != op.Result || op.Result != l.program.ByteArray || s.Element != l.program.U8 {
+	// A user declaration never inherits the legacy operator fallback.
+	appendable := s.Operator == "shl"
+	if s.Callee.Valid() {
+		fn, found := l.p.Functions.Find(s.Callee)
+		appendable = false
+		if found && len(fn.Parameters) == 2 && fn.Result == s.Result {
+			sig := ir.IntrinsicSignature{Name: "append"}
+			if provider := l.inlineProvider(fn, sig, [3]int{0, 1}, fn.Parameters[0].Type, s.Element); provider != nil {
+				l.emitted[provider] = true
+				appendable = true
+			}
+		}
+	}
+	// The declaration's result and the reservation have distinct array IDs.
+	// The checked loop proves the same shape; SSA carries the reservation ID.
+	if !appendable || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || s.Input != l.program.ByteArray || s.Element != l.program.U8 {
 		return 0, unsupportedAt(b.source, op.Origin, "expected a built-in byte array append")
 	}
-	v := b.value(op.Result, op.Origin)
+	v := b.value(s.Input, op.Origin)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAAppendByte, Args: []ir.SSAValueID{b.reference(op.Uses[0]), b.reference(op.Uses[1])}, Result: v, Origin: op.Origin})
 	return v.ID, nil
 }
