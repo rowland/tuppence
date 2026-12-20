@@ -18,6 +18,8 @@ type CheckedIndex struct {
 	// Keep the source-selected slots independent of mutable Uses. A
 	// same-typed sibling can otherwise replace both the name and slot.
 	parameters [2]int
+	// Operand spans alone cannot recover the closing bracket after trivia.
+	sourceAccess Span
 }
 
 func (p IndexedProgram) indexBodySignature(fn Function) bool {
@@ -92,14 +94,14 @@ func (r bodyReads) observeIndexBinding(stmt ast.Statement) bool {
 		return false
 	}
 	if len(fn.Parameters) > 1 {
-		return r.appendIndexBinding(stmt, 0, 0)
+		return r.appendIndexBinding(stmt, 0, 0, fn.Result)
 	}
-	return p.indexBodySignature(fn) && r.appendIndexBinding(stmt, 0, 1)
+	return p.indexBodySignature(fn) && r.appendIndexBinding(stmt, 0, 1, fn.Result)
 }
 
 // A zero key slot resolves both operands from the written parameter names.
 // Literal and loop reads have prescribed slots in the preceding frame.
-func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot int) bool {
+func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot int, result TypeID) bool {
 	b, p, fn := r.prefix, r.p, *r.fn
 	name, rhs := immutableBinding(stmt)
 	if name == nil || nilBodyNode(rhs) || namedParameterIndex(fn.Parameters, name.Name) >= 0 || b.definition(name.Name) != 0 {
@@ -140,7 +142,7 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 			return false
 		}
 		ret, _ := block.Body.Expression.(*ast.ReturnExpression)
-		if ret == nil || !signedInteger(ret.Expression) {
+		if ret == nil || nilBodyNode(ret.Expression) {
 			return false
 		}
 		object, ok := b.reference(fn, parsedCallArgumentValueName(access.Object), at(access.Object))
@@ -169,30 +171,38 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 			!spelled(object.Origin, object.Name) || !spelled(key.Origin, key.Name) {
 			return false
 		}
-		arg, ok := p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, ret.Expression, fn.ID)
-		if !ok {
-			return false
+		fallback := BodyOperation{Origin: at(ret.Expression), Result: result, Effect: EffectPure}
+		var text string
+		if s, literal := ret.Expression.(*ast.StringLiteral); literal {
+			text = s.Value
+			fallback.StringLiteral = &StringLiteralTemplate{Text: text, Value: s.StringValue, Origin: Origin{Primary: fallback.Origin}}
+		} else {
+			if !signedInteger(ret.Expression) {
+				return false
+			}
+			arg, ok := p.parsedCallArgumentFromExpression(b.Scope, fn.Origin, ret.Expression, fn.ID)
+			if !ok || arg.IntegerLiteral == nil {
+				return false
+			}
+			fallback.Integer = &arg
+			text = arg.IntegerLiteral.Text
+			if arg.LiteralNegated {
+				text = "-" + text
+			}
 		}
-		fallback := BodyOperation{Origin: at(ret.Expression), Integer: &arg, Result: fn.Result, Effect: EffectPure}
-		if !p.validIndexFallback(b.Scope, fn, fallback) || block.Source == nil || int(fallback.Origin.End) > len(block.Source.Contents) {
-			return false
-		}
-		text := arg.IntegerLiteral.Text
-		if arg.LiteralNegated {
-			text = "-" + text
-		}
-		if string(block.Source.Contents[fallback.Origin.Start:fallback.Origin.End]) != text {
+		if !p.validIndexFallback(b.Scope, result, fallback) || !spelled(fallback.Origin, text) {
 			return false
 		}
 		op.Uses = []BodyUse{object, key}
-		callee, payload := p.indexTarget(fn, b, len(b.Operations), collection, at(access))
+		span := at(access)
+		callee, payload := p.indexTarget(fn, b, len(b.Operations), collection, span)
 		if !callee.Valid() {
 			return false
 		}
 		op.Result = payload
-		op.Index = &CheckedIndex{Function: callee, Access: at(access), Fallback: fallback, parameters: [2]int{sourceSlot, keySlot}}
+		op.Index = &CheckedIndex{Function: callee, Access: span, sourceAccess: span, Fallback: fallback, parameters: [2]int{sourceSlot, keySlot}}
 		// LogicalOrExpression itself has no parser span.
-		op.Origin = at(access)
+		op.Origin = span
 		op.Origin.End = at(block).End
 	default:
 		return false
@@ -223,7 +233,10 @@ func (p IndexedProgram) indexTarget(fn Function, b *CheckedBody, before int, col
 	return callee, payload
 }
 
-func (p IndexedProgram) validIndexFallback(scope ScopeID, fn Function, op BodyOperation) bool {
+func (p IndexedProgram) validIndexFallback(scope ScopeID, result TypeID, op BodyOperation) bool {
+	if op.StringLiteral != nil {
+		return op.Result == result && op.indexValueOnly() && p.validIndexSource(scope, op)
+	}
 	a := op.Integer
 	if a == nil || !validBodyInteger(*a, op.Origin) || a.FoldedSource != "" || !a.LiteralApplicability.Allows(a.LiteralNegated, StorageI64) {
 		return false
@@ -238,7 +251,7 @@ func (p IndexedProgram) validIndexFallback(scope ScopeID, fn Function, op BodyOp
 		return false
 	}
 	id, ok := p.defaultLiteralType(scope, *a)
-	return ok && id == fn.Result && reflect.DeepEqual(op, BodyOperation{Origin: op.Origin, Integer: a, Result: id, Effect: EffectPure})
+	return ok && id == result && reflect.DeepEqual(op, BodyOperation{Origin: op.Origin, Integer: a, Result: id, Effect: EffectPure})
 }
 
 func (p IndexedProgram) validIndexBinding(fn Function, b *CheckedBody, i int) bool {
@@ -271,7 +284,7 @@ func (p IndexedProgram) validIndexBinding(fn Function, b *CheckedBody, i int) bo
 	default:
 		return false
 	}
-	if !p.validIndexRead(fn, b, i, op, collection) {
+	if !p.validIndexRead(fn, b, i, op, collection, fn.Result) {
 		return false
 	}
 	consumer := b.Operations[i+1]
@@ -295,11 +308,11 @@ func (p IndexedProgram) validIndexSource(scope ScopeID, source BodyOperation) bo
 	return valid && decoded == s.Value && s.Origin.Primary == source.Origin && len(s.Origin.DerivedFrom) == 0 && ok && typ == source.Result && p.IntrinsicStorage(typ) == StorageBytes
 }
 
-func (p IndexedProgram) validIndexRead(fn Function, b *CheckedBody, i int, index BodyOperation, collection TypeID) bool {
+func (p IndexedProgram) validIndexRead(fn Function, b *CheckedBody, i int, index BodyOperation, collection, result TypeID) bool {
 	x := index.Index
-	if x == nil || index.StringLiteral != nil || len(index.Uses) != 2 ||
+	if x == nil || x.Access != x.sourceAccess || index.StringLiteral != nil || len(index.Uses) != 2 ||
 		!index.Origin.contains(x.Access) || x.Access.Start != index.Origin.Start || !index.Origin.contains(x.Fallback.Origin) ||
-		x.Access.End >= x.Fallback.Origin.Start || !p.validIndexFallback(b.Scope, fn, x.Fallback) {
+		x.Access.End >= x.Fallback.Origin.Start || !p.validIndexFallback(b.Scope, result, x.Fallback) {
 		return false
 	}
 	for j, typ := range []TypeID{collection, fn.Result} {

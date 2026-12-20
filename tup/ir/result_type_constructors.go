@@ -242,6 +242,53 @@ func (p *IndexedProgram) attachReturnConstructor(fn *Function) {
 	fn.BodyConstructor = constructor.ID
 }
 
+func (p IndexedProgram) validGeneratedConstructor(typ Type) bool {
+	declaration, ok := p.findDeclaration(typ.DefaultConstructor)
+	typeDeclaration, typeOK := p.typeDeclaration(typ)
+	if !ok || !typeOK || declaration.Kind != DeclFunction || declaration.OwnerType != typeDeclaration.ID || !expectedGeneratedConstructorName(p, typ, declaration) {
+		return false
+	}
+	function, ok := p.functionByDeclaration(declaration.ID)
+	if !ok || !function.GeneratedConstructor || !function.Valid() || function.Result != typ.ID || function.Effect != EffectPure || function.Generic || function.ResultPending || !overloadSelectorsMatchCanonical(function) {
+		return false
+	}
+	// Both generated rows inherit the tuple's origin, not the (potentially
+	// wider) source declaration that owns it.
+	scope, ok := p.findScope(typeDeclaration.Scope)
+	if !ok || declaration.Scope != typeDeclaration.Scope || !typeDeclaration.Origin.Valid() ||
+		!p.moduleOwnsOrigin(scope.Module, typ.Origin) ||
+		declaration.Origin.Primary != typ.Origin.Primary || !slices.Equal(declaration.Origin.DerivedFrom, typ.Origin.DerivedFrom) ||
+		function.Origin.Primary != typ.Origin.Primary || !slices.Equal(function.Origin.DerivedFrom, typ.Origin.DerivedFrom) {
+		return false
+	}
+	if alias, named := p.findTypeAlias(typeDeclaration.ID); named {
+		if !alias.validStructuredOrigin(typeDeclaration, typ) {
+			return false
+		}
+	} else if !typeDeclaration.Origin.Primary.contains(typ.Origin.Primary) {
+		// Synthetic owners of anonymous tuples can share the tuple's span.
+		return false
+	}
+	if len(function.GenericParameters) != 0 || function.Any || function.Cast || function.Storage != 0 ||
+		function.StraightLine != nil || function.BodyReference != 0 || function.BodyTuple != nil ||
+		function.BodyCall != 0 || function.BodyConstructor != 0 || function.BodyArray != nil ||
+		function.ArrayReturn != nil || function.ArrayTail != 0 || function.ArrayTailParameter != "" || function.ReturnedArray != 0 ||
+		function.DeclaredArrayUnion || len(function.ArrayLocals)+len(function.ArrayTransfers)+len(function.ArrayGuards) != 0 {
+		return false
+	}
+	if typ.Kind != TypeTuple || !typ.Valid() || len(function.Parameters) != len(typ.Elements) {
+		return false
+	}
+	for i, parameter := range function.Parameters {
+		if !parameter.Valid() || parameter.Rest || parameter.Type != typ.Elements[i] ||
+			typ.ElementNames == nil && parameter.Name != "" || typ.ElementNames != nil && parameter.Name != typ.ElementNames[i] ||
+			typ.ElementDefaults == nil && parameter.Default != 0 || typ.ElementDefaults != nil && parameter.Default != typ.ElementDefaults[i] {
+			return false
+		}
+	}
+	return true
+}
+
 func expectedGeneratedConstructorName(_ IndexedProgram, typ Type, declaration Declaration) bool {
 	return typ.DefaultConstructor.Valid() && declaration.ID == typ.DefaultConstructor && declaration.Name == "new"
 }

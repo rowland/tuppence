@@ -14,33 +14,81 @@ import (
 // One-based slots: formals, prefix bindings, carried state, then step locals.
 // Initial sees only formals and the prefix. Shadowing never renumbers slots.
 type CheckedLoop struct {
-	Origin    Span
-	Prefix    []CheckedLoopLocal
-	Initial   []CheckedRegion
-	Condition CheckedRegion
-	Truth     TruthPlan
-	Locals    []CheckedLoopLocal
-	Step      []CheckedRegion
-	Result    int
-	owner     FunctionID
-	scope     ScopeID
-	names     []string
+	Origin              Span
+	Prefix              []CheckedLoopLocal
+	Initial             []CheckedRegion
+	Condition           CheckedRegion
+	Truth               TruthPlan
+	Locals              []CheckedLoopLocal
+	Step                []CheckedRegion
+	Result              int
+	Integer, ReturnType TypeID
+	Construction        *LoopConstruction
+	owner               FunctionID
+	scope               ScopeID
+	names               []string
+	parameters          []BodyUse // source-selected reads, independent of mutable operations
+}
+
+func (l *CheckedLoop) parameterReads() []BodyUse {
+	var reads []BodyUse
+	collect := func(r CheckedRegion) {
+		for _, op := range r.Operations {
+			for _, u := range op.Uses {
+				if u.Parameter != 0 {
+					reads = append(reads, u)
+				}
+			}
+		}
+	}
+	for _, v := range l.Prefix {
+		collect(v.Value)
+	}
+	for _, r := range l.Initial {
+		collect(r)
+	}
+	collect(l.Condition)
+	for _, v := range l.Locals {
+		collect(v.Value)
+	}
+	for _, r := range l.Step {
+		collect(r)
+	}
+	return reads
 }
 
 type CheckedLoopLocal struct {
 	Name       string
 	Definition Span
 	Value      CheckedRegion
+	// Independent spelling and location of the literal source or guarded exit.
+	literal     string
+	literalSite Span
+}
+
+func (op BodyOperation) loopLiteral() (string, Span) {
+	if op.Index != nil {
+		op = op.Index.Fallback
+	}
+	if s := op.StringLiteral; s != nil {
+		return s.Text, op.Origin
+	}
+	return "", Span{}
 }
 
 // LoopBody returns a detached checked loop for the lexical Int identity.
 func (p IndexedProgram) LoopBody(id FunctionID, integer TypeID) (*CheckedLoop, bool) {
 	fn, ok := p.findFunction(id)
-	if !ok || fn.loop == nil || integer != fn.Result || !p.validLoopBody(fn) {
+	if !ok || fn.loop == nil || integer != fn.loop.Integer || !p.validLoopBody(fn) {
 		return nil, false
 	}
 	out := *fn.loop
+	if out.Construction != nil {
+		c := *out.Construction
+		out.Construction = &c
+	}
 	out.names = slices.Clone(out.names)
+	out.parameters = slices.Clone(out.parameters)
 	out.Condition = out.Condition.clone()
 	out.Prefix = cloneLoopLocals(out.Prefix)
 	out.Locals = cloneLoopLocals(out.Locals)
@@ -104,7 +152,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	p.loopStack = append(slices.Clip(p.loopStack), fn.ID)
 	l := fn.loop
 	d, ok := p.findDeclaration(fn.Declaration)
-	if !ok || d.OwnerType.Valid() || l == nil || !p.switchSignature(fn) || !fn.Origin.Primary.contains(l.Origin) {
+	if !ok || d.OwnerType.Valid() || l == nil || !fn.Valid() || !fn.Origin.Primary.contains(l.Origin) {
 		return false
 	}
 	parent, ok := p.findScope(d.Scope)
@@ -115,10 +163,11 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	if !found {
 		scope = d.Scope
 	}
-	integer, ok := p.ResolveTypeName(scope, "Int")
-	if !ok || integer != fn.Result || l.scope != scope {
+	integer, ok := p.loopInteger(fn, scope)
+	if !ok || integer != l.Integer || l.ReturnType != fn.Result || l.scope != scope || !p.validLoopProjection(fn, l) {
 		return false
 	}
+	fn.Result = integer // scalar regions, not the enclosing return
 	allowIndex := !fn.Generic && p.indexBodySignature(fn)
 	if fn.Generic {
 		if !p.validLoopTerms(fn, evidence) {
@@ -178,6 +227,9 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 				return false
 			}
 			op := r.Operations[0]
+			if text, site := op.loopLiteral(); text != local.literal || site != local.literalSite {
+				return false
+			}
 			typ := fn.Result
 			if op.StringLiteral != nil || op.Index != nil {
 				if !allowIndex || len(r.Operations) != 1 || r.Switch != nil || !owner.contains(r.Origin) ||
@@ -197,7 +249,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 						return false
 					}
 					key := locals[i-1].Value.Operations
-					if !key[len(key)-1].Call.Valid() || !p.validIndexRead(*frame, &b, 0, op, collection) ||
+					if !key[len(key)-1].Call.Valid() || !p.validIndexRead(*frame, &b, 0, op, collection, l.ReturnType) ||
 						op.Uses[0].Parameter != sourceSlot || op.Uses[1].Parameter != len(frame.Parameters) {
 						return false
 					}
@@ -218,9 +270,6 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 		return false
 	}
 	owner, prev = l.Origin, l.Origin.Start
-	if l.slotType(l.Result, 0) != fn.Result {
-		return false
-	}
 	for i, r := range l.Initial {
 		if l.slotType(i, 0) != fn.Result {
 			if fn.Generic || !owner.contains(r.Origin) || r.Origin.Start <= prev || !p.validReservation(fn, scope, r) {
@@ -267,7 +316,7 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 			return false
 		}
 	}
-	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1)
+	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) && slices.Equal(l.parameters, l.parameterReads())
 }
 
 // A terminal loop returns a scalar. An ordinal assignment may instead
@@ -323,10 +372,10 @@ func loopProjection(fn Function, lhs *ast.OrdinalAssignmentLHS, expr ast.Express
 // Return true when this pass owns the body so the flat collector cannot
 // publish an unrelated prefix or diagnose the projection a second time.
 func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
-	return p.tryLoopBody(body, loopIndexSourceMatches(body.declaration))
+	return p.tryLoopBody(body, loopIndexSourceMatches(body.declaration), false)
 }
 
-func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool {
+func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex, checkedExit bool) bool {
 	n, projection := loopExpression(body.declaration)
 	if n == nil || n.Block == nil {
 		return false
@@ -347,8 +396,8 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 	}
 	fn := p.Functions[body.index]
 	parent, _ := p.findScope(body.declScope)
-	integer, visible := p.ResolveTypeName(body.callScope, "Int")
-	if !parent.Initial || !visible || integer != fn.Result || fn.Generic || fn.Cast || fn.Any || fn.Effect != EffectPure || !p.switchSignature(fn) {
+	integer, visible := p.loopInteger(fn, body.callScope)
+	if !parent.Initial || !visible || fn.Generic || fn.Cast || fn.Any || fn.Effect != EffectPure {
 		return false
 	}
 	a := h.Initializer.Assignment
@@ -360,7 +409,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 	if !ok {
 		return false
 	}
-	l := &CheckedLoop{owner: fn.ID, scope: body.callScope, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
+	l := &CheckedLoop{owner: fn.ID, scope: body.callScope, Integer: integer, ReturnType: fn.Result, Origin: parsedFunctionOriginNode(n, p.SourceFiles).Primary}
 	if n.Source == nil {
 		return false
 	}
@@ -377,7 +426,12 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 		// validates. Discard their diagnostics too: only the ordinary traversal
 		// can recover the original call sites and diagnostic order.
 		if allowIndex && l.hasIndexSource() {
-			return p.tryLoopBody(body, false)
+			// Recovery cannot lower a projected argument without the loop frame.
+			// Preserve the exit proof independently of diagnostic timing: call
+			// resolution is deferred and shift operands may fail only on replay.
+			known := l.Construction != nil && trial.validLoopProjection(fn, l) &&
+				slices.ContainsFunc(l.Locals, func(local CheckedLoopLocal) bool { return local.Value.Operations[0].Index != nil })
+			return p.tryLoopBody(body, false, known)
 		}
 		p.Diagnostics = append(trial.Diagnostics, tail...)
 		p.Diagnostics = append(p.Diagnostics, resolution...)
@@ -393,6 +447,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 		return reject()
 	}
 	outer := fn
+	outer.Result = integer
 	outer.Parameters = slices.Clone(fn.Parameters)
 	trial.ensureStorageConstructor(integer)
 	reads := bodyReads{p: &trial, fn: &outer, scope: l.scope, env: templateEnvironment{}, operands: operandResults{}, complete: true, moduleNames: body.moduleNames, resolution: &resolution}
@@ -406,6 +461,9 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 	// and they follow those of the loop in source order.
 	if projection != nil {
 		l.Result = loopProjection(fn, projection, block.Expression)
+		if integer != fn.Result && allowIndex && l.hasIndexSource() {
+			l.Construction, l.Result = trial.loopConstruction(fn, l.scope, projection, block.Expression)
+		}
 		bind := block.Statements[len(prefix)].(*ast.Assignment)
 		terminal := reads
 		terminal.env = maps.Clone(reads.env)
@@ -427,7 +485,9 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 			declared[id.Name] = localBinding{}
 			terminal.env[id.Name] = localTemplate{owner: fn.ID}
 		}
-		if l.Result < 0 || len(projection.Identifiers) < 2 {
+		if checkedExit {
+			ok = false // diagnostic replay only
+		} else if l.Result < 0 || len(projection.Identifiers) < 2 {
 			probe := trial.guardProbe()
 			terminal.p, terminal.operands = &probe, operandResults{}
 			terminal.resolution = &terminalResolution
@@ -498,6 +558,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, allowIndex bool) bool 
 	if !executable || !ok || len(trial.Diagnostics) != before || len(resolution) != 0 {
 		return reject()
 	}
+	l.parameters = l.parameterReads()
 	fn.loop = l
 	if !trial.validLoopBody(fn) {
 		return reject()
@@ -650,7 +711,8 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			continue
 		}
 		r.env[id.Name] = localTemplate{owner: r.fn.ID, computed: typ}
-		locals = append(locals, CheckedLoopLocal{Name: id.Name, Definition: parsedFunctionOriginNode(id, r.p.SourceFiles).Primary, Value: value})
+		text, site := op.loopLiteral()
+		locals = append(locals, CheckedLoopLocal{Name: id.Name, Definition: parsedFunctionOriginNode(id, r.p.SourceFiles).Primary, Value: value, literal: text, literalSite: site})
 	}
 	return locals, complete
 }
@@ -676,7 +738,11 @@ func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, count, 
 		slot = base - len(loop.names)
 	}
 	r.prefix = &CheckedBody{Owner: r.fn.ID, Scope: r.scope}
-	if !r.appendIndexBinding(stmt, slot, len(r.fn.Parameters)) {
+	result := r.fn.Result
+	if loop != nil {
+		result = loop.ReturnType
+	}
+	if !r.appendIndexBinding(stmt, slot, len(r.fn.Parameters), result) {
 		return BodyOperation{}, false
 	}
 	op := r.prefix.Operations[0]
@@ -820,6 +886,9 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 
 func (l *CheckedLoop) dump(out *strings.Builder) {
 	fmt.Fprintf(out, "  loop owner=%d scope=%d at=%v names=%v result=%d truth=%d predicate=%d\n", l.owner, l.scope, l.Origin, l.names, l.Result, l.Truth.Mode, l.Truth.Predicate)
+	if c := l.Construction; c != nil {
+		fmt.Fprintf(out, "    construct integer=%d return=%d constructor=%d type=%s at=%v projection=%s definition=%v use=%v\n", l.Integer, l.ReturnType, c.Function, c.TypeName, c.Origin, c.Name, c.Definition, c.Use)
+	}
 	region := func(role string, r CheckedRegion) {
 		fmt.Fprintf(out, "    %s at=%v constructor=%d\n", role, r.Origin, r.constructor)
 		dumpBodyOperations(out, r.Operations)

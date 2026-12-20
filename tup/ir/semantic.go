@@ -310,28 +310,8 @@ func (p IndexedProgram) Valid() bool {
 		if !typ.DefaultConstructor.Valid() {
 			continue
 		}
-		declaration, ok := p.findDeclaration(typ.DefaultConstructor)
-		typeDeclaration, typeOK := p.typeDeclaration(typ)
-		if !ok || !typeOK || declaration.Kind != DeclFunction || declaration.OwnerType != typeDeclaration.ID || !expectedGeneratedConstructorName(p, typ, declaration) {
+		if !p.validGeneratedConstructor(typ) {
 			return false
-		}
-		function, ok := p.functionByDeclaration(declaration.ID)
-		if !ok || !function.GeneratedConstructor || function.Result != typ.ID || function.Effect != EffectPure || function.Generic || function.ResultPending || !overloadSelectorsMatchCanonical(function) {
-			return false
-		}
-		if len(function.GenericParameters) != 0 || len(function.Requirements) != 0 || len(function.FieldRequirements) != 0 || function.Any || function.Cast || function.Storage != 0 || function.BodyReference.Valid() || function.BodyTuple != nil {
-			return false
-		}
-		if typ.Kind != TypeTuple {
-			return false
-		}
-		if len(function.Parameters) != len(typ.Elements) {
-			return false
-		}
-		for i, parameter := range function.Parameters {
-			if parameter.Type != typ.Elements[i] || typ.ElementNames == nil && parameter.Name != "" || typ.ElementNames != nil && parameter.Name != typ.ElementNames[i] || typ.ElementDefaults == nil && parameter.Default != 0 || typ.ElementDefaults != nil && parameter.Default != typ.ElementDefaults[i] {
-				return false
-			}
 		}
 	}
 	seenDefaults := make(map[TypeID]bool)
@@ -410,8 +390,7 @@ func (p IndexedProgram) Valid() bool {
 		// Structured declarations name their root with a declaration-derived
 		// TypeID, rather than storing a nominal owner on the shape itself.
 		if target.ID == TypeID(declaration.ID) && (target.Kind == TypeTuple || target.Kind == TypeArray || target.Kind == TypeUnion) {
-			span := target.Origin.Primary
-			if span.Start <= declaration.Origin.Primary.Start || span.End <= span.Start || span != alias.Origin.Primary || !declaration.Origin.Primary.contains(span) {
+			if !alias.validStructuredOrigin(declaration, target) {
 				return false
 			}
 			continue
@@ -1047,6 +1026,12 @@ func (p IndexedProgram) functionByDeclaration(id DeclID) (Function, bool) {
 		}
 	}
 	return Function{}, false
+}
+
+func (a TypeAlias) validStructuredOrigin(owner Declaration, target Type) bool {
+	span := target.Origin.Primary
+	return a.Target == target.ID && a.Origin.Primary == span && owner.Origin.Primary.contains(span) &&
+		owner.Origin.Primary.Start < span.Start && span.Start < span.End
 }
 
 func (p IndexedProgram) typeDeclaration(typ Type) (Declaration, bool) {

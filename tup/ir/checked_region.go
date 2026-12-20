@@ -321,8 +321,14 @@ func (r CheckedRegion) clone() CheckedRegion {
 		}
 		if op.Index != nil {
 			x := *op.Index
-			a := x.Fallback.Integer.cloneBodySource()
-			x.Fallback.Integer = &a
+			if x.Fallback.Integer != nil {
+				a := x.Fallback.Integer.cloneBodySource()
+				x.Fallback.Integer = &a
+			}
+			if x.Fallback.StringLiteral != nil {
+				s := *x.Fallback.StringLiteral
+				x.Fallback.StringLiteral = &s
+			}
 			op.Index = &x
 		}
 		op.Plan.Arguments = slices.Clone(op.Plan.Arguments)
