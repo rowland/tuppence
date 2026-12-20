@@ -1,0 +1,11 @@
+get = fn(i: Int) Int {
+    digits = "0123456789ABCDEF"
+    b = digits[i] || { return -1 }
+    int(b)
+}
+main = fx() _ {
+    a = get(10)
+    debug(a)
+    c = get(16)
+    debug(c)
+}

@@ -102,12 +102,20 @@ func applyASTTypeConstructorCallSiteSelectors(p IndexedProgram, scope ScopeID, c
 
 // recordCallExpr installs a call after optional AST overload brackets are resolved to TypeIDs.
 func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall) bool {
+	return p.recordCallExprWithIndexPayload(call, astCall, astCtor, 0)
+}
+
+func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, payload TypeID) bool {
 	if !call.Valid() {
 		return false
 	}
 	if astCall != nil {
 		if diagnostic := applyASTCallSiteSelectors(*p, call.Scope, astCall, p.SourceFiles, &call); diagnostic != nil {
 			p.Diagnostics = append(p.Diagnostics, *diagnostic)
+			return false
+		}
+		if payload.Valid() && !p.acceptsIndexConsumer(call, payload) {
+			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(call.Origin, callLabel(call), astCall.ParameterTypes != nil))
 			return false
 		}
 	}

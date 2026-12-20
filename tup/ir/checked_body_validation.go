@@ -134,6 +134,12 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		if !owner.contains(op.Origin) || op.Origin.Start < end || op.Origin.Start >= op.Origin.End {
 			return false
 		}
+		if op.StringLiteral != nil || op.Index != nil {
+			if region || start != 0 || owner != fn.Origin.Primary || !p.validIndexBinding(fn, b, i) {
+				return false
+			}
+			continue
+		}
 		if op.Sizeof != 0 {
 			if !region || !p.validSizeof(fn, b.Scope, op) {
 				return false

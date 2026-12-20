@@ -29,6 +29,9 @@ func (b *CheckedBody) allowsBareReturn(fn Function) bool {
 }
 
 type BodyOperation struct {
+	StringLiteral *StringLiteralTemplate
+	Index         *CheckedIndex
+
 	Sizeof     int // one-based formal for a checked layout query; Uses retains its spelling
 	Origin     Span
 	Name       string
@@ -349,6 +352,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 		if b == nil || !p.straightLineSignature(*fn) {
 			continue
 		}
+
 		// Effects have already been checked for every selected call.
 		attempted := b.isEntry()
 		for j := range b.Operations {
@@ -356,6 +360,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 			if !op.Call.Valid() {
 				continue
 			}
+			indexed := j > 0 && b.Operations[j-1].Index != nil
 			r, found := selected[op.Call]
 			f, eligible := p.checkedTarget(r)
 			// An unresolved direct call is a failed attempt. A selected
@@ -369,9 +374,12 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 			if eligible {
 				plan, ok = p.ResolveCallPlan(r.Call, f.ID)
 			}
+			if ok && indexed {
+				ok = indexConsumerPlan(f, plan, b.Operations[j-1].Result)
+			}
 			if ok && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
 				// Keep non-scalar conversions on their existing analysis path.
-				if p.checkedScalar(fn.Result) && p.checkedScalar(f.Result) {
+				if p.checkedScalar(fn.Result) && (p.checkedScalar(f.Result) || indexed) {
 					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_RESULT_MISMATCH", "returned call does not match the declared result type"))
 				}
 				ok = false
@@ -593,6 +601,15 @@ func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	}
 	if op.Name != "" {
 		fmt.Fprintf(out, " define=%s@%v", op.Name, op.Definition)
+	}
+	if s := op.StringLiteral; s != nil {
+		fmt.Fprintf(out, " string=%q bytes=%x result=%d effect=%d\n", s.Text, s.Value, op.Result, op.Effect)
+		return
+	}
+	if x := op.Index; x != nil {
+		fmt.Fprintf(out, " index=%d at=%v uses=%+v success=%d effect=%d\n      fallback", x.Function, x.Access, op.Uses, op.Result, op.Effect)
+		dumpBodyOperation(out, x.Fallback)
+		return
 	}
 	if op.Integer != nil {
 		if op.Result.Valid() {

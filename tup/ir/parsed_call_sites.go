@@ -245,6 +245,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var recorded ExprID
 	hasConstructor := genericBody && slices.ContainsFunc(irFn.Requirements, func(op OperationRequirement) bool { return op.Name == "new" })
 	visit := func(site parsedCallSite) {
+		if site.result && pending != nil && len(pending.Operations) == 2 && pending.Operations[1].Index != nil {
+			site.indexPayload = pending.Operations[1].Result
+		}
 		site.prefix = prefix
 		site.shadows = outer.bindings
 		site.integerBinder = body.integerBinder
@@ -287,6 +290,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		p.recordParsedCallSiteExpression(callScope, site, ownerOrigin, enclosing, genericBody)
 	}
 	failedPrefix := false
+	indexCandidate := pending != nil && indexConsumer(block)
 	for index, stmt := range block.Statements {
 		if pending != nil && !failedPrefix && !pending.Unsupported.Valid() {
 			if guard, ok := stmt.(*ast.IfExpression); ok && !outer.partial &&
@@ -355,7 +359,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			failedPrefix = true
 			continue
 		}
-		pending.observeExpression(p, irFn, stmt, recorded, false, templates, operands)
+		indexed := indexCandidate && !failedPrefix && len(pending.Operations) == index && reads().observeIndexBinding(stmt)
+		if !indexed {
+			pending.observeExpression(p, irFn, stmt, recorded, false, templates, operands)
+		}
 		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
 			if prefixes != nil {
 				prefixes[child] = outer.child(templates, locals)
@@ -369,6 +376,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				computed = templates
 			}
 			p.installLocal(write, block, index, irFn, callScope, locals, p.Diagnostics[before:], computed)
+			if indexed && index == 1 {
+				// Only the successful path reaches the next expression.
+				templates[write.name] = localTemplate{owner: irFn.ID, computed: pending.Operations[index].Result}
+			}
 			if computed != nil && !pending.Unsupported.Valid() {
 				// A choice checks its arms before final plan publication.
 				op := &pending.Operations[len(pending.Operations)-1]
@@ -482,6 +493,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	indexPayload    TypeID    // only the direct consumer of a guarded index
 	frame           *Function // Region view, including carried slots and prior step locals.
 	integerBinder   string
 	comparison      *ast.RelationalComparison // original saved comparison, before operator lowering
@@ -586,9 +598,9 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			}
 			return
 		}
-		headCode, argsCode := "PARSED_CALL_HEAD_UNSUPPORTED", "PARSED_CALL_ARGS_UNSUPPORTED"
+		headCode := "PARSED_CALL_HEAD_UNSUPPORTED"
 		if site.bracketOverload {
-			headCode, argsCode = "OVERLOAD_CALL_HEAD_UNSUPPORTED", "OVERLOAD_CALL_ARGS_UNSUPPORTED"
+			headCode = "OVERLOAD_CALL_HEAD_UNSUPPORTED"
 		}
 		child, method := callResultHead(node)
 		chained := child != nil && !genericBody && site.templates != nil
@@ -740,11 +752,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			if !site.bracketOverload && genericBody {
 				return
 			}
-			msg := fmt.Sprintf("call to %q has unsupported call arguments", parsedCallLabel(qualifier, name))
-			if site.bracketOverload {
-				msg = fmt.Sprintf("overload-bracket call to %q has unsupported call arguments", parsedCallLabel(qualifier, name))
-			}
-			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, argsCode, msg))
+			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, parsedCallLabel(qualifier, name), site.bracketOverload))
 			return
 		}
 		id := p.nextCallExprID()
@@ -778,7 +786,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				return
 			}
 		}
-		if p.recordCallExpr(call, node, nil) {
+		if p.recordCallExprWithIndexPayload(call, node, nil, site.indexPayload) {
 			// A nested result is computed even when its only local input
 			// was a literal template. Keep the use link on this call alone.
 			if readsComputed && site.computedReads != nil {
@@ -812,6 +820,13 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			return
 		}
 	}
+}
+
+func unsupportedCallArguments(origin Origin, label string, bracket bool) Diagnostic {
+	if bracket {
+		return parsedCallDiagnostic(origin, "OVERLOAD_CALL_ARGS_UNSUPPORTED", fmt.Sprintf("overload-bracket call to %q has unsupported call arguments", label))
+	}
+	return parsedCallDiagnostic(origin, "PARSED_CALL_ARGS_UNSUPPORTED", fmt.Sprintf("call to %q has unsupported call arguments", label))
 }
 
 func parsedCallDiagnostic(origin Origin, code, message string) Diagnostic {
