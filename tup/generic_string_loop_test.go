@@ -30,7 +30,7 @@ func TestGenericStringLoopChoiceNative(t *testing.T) {
 }
 
 func TestGenericStringLoopStagesNative(t *testing.T) {
-	checkEmbedded(t, `Digits[a] = contract(
+	src := `Digits[a] = contract(
  new = fn(0) a
  eq? = fn(a,a) Bool
  div = fn(a,Int) a
@@ -55,14 +55,21 @@ probe[a: Digits] = fn(x: a, base: Int) String {
  String(ordered)
 }
 relay = fn(x: Int, base: Int) String { probe(x,base) }
-`+stringLoopReader+`main = fx() _ {
+` + stringLoopReader + `main = fx() _ {
  debug(read(relay(Int(0), 1), 0))
  debug(read(relay(Int(0), 2), 0))
  debug(read(relay(Int(4), 2), 0))
  debug(read(relay(Int(4), 2), 1))
  debug(read(relay(Int(4), 2), 2))
  debug(read(relay(Int(16), 2), 0))
-}`, "105\n48\n67\n66\n65\n33\n")
+}`
+	const want = "105\n48\n67\n66\n65\n33\n"
+	checkEmbedded(t, src, want)
+	bound := strings.NewReplacer("String(ordered)", "packed = String(ordered)\n packed", "Int(4)", "Int(-4)").Replace(src)
+	t.Run("identity", func(t *testing.T) { checkEmbedded(t, bound, want) })
+	t.Run("add", func(t *testing.T) {
+		checkEmbedded(t, strings.Replace(bound, "\n packed\n", "\n \"-\" + packed\n", 1), "105\n48\n45\n67\n66\n33\n")
+	})
 }
 
 func TestGenericStringLoopRelayNative(t *testing.T) {

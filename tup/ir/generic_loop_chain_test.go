@@ -34,6 +34,31 @@ use = fn() Int { digits(Int(-123),Int(10)) }
 later = fn() Int { digits(-123,10) }`
 }
 
+func TestGenericLoopReceiverCallOrder(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, digitChainSource())
+	f, _ := functionByName(p, "digits")
+	if !p.Valid() || f.loop == nil || len(f.loop.Locals) != 1 {
+		t.Fatal("missing checked digit loop", p.Diagnostics)
+	}
+	ops := f.loop.Locals[0].Value.Operations
+	if len(ops) != 3 {
+		t.Fatal("missing mod/abs/int chain")
+	}
+	slices.Reverse(p.Calls)
+	outer, ok := p.findCall(ops[2].Call)
+	if !ok || !outer.CallReceiver || outer.Arguments[0].FromCall != ops[1].Call {
+		t.Fatal("missing abs receiver for int")
+	}
+	if !p.Valid() {
+		t.Fatal("reversing call rows invalidated receiver chain")
+	}
+	// Both producers specialize to Int, but mod already feeds abs.
+	outer.Arguments[0].FromCall = ops[0].Call
+	if p.Valid() {
+		t.Fatal("accepted reused receiver after reversal")
+	}
+}
+
 func TestGenericLoopChain(t *testing.T) {
 	src := digitChainSource()
 	p := buildParsedSignatureTestProgram(t, src)

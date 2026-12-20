@@ -267,9 +267,6 @@ func (p IndexedProgram) validateLoop(fn Function, evidence []GenericOperationEvi
 	prev := fn.Origin.Primary.Start
 	saved := loopComparisons{}
 	for ; l != nil; l = l.Next {
-		if declaration.Generic && (l.Terminal != nil || l.Branch != nil) {
-			return false
-		}
 		if l.Next != nil && (l.Terminal != nil || l.Branch != nil || l.nextOrigin != l.Next.Origin || l.Construction == nil) {
 			return false
 		}
@@ -538,6 +535,22 @@ func loopExpression(decl *ast.FunctionDeclaration) (*ast.ForExpression, *ast.Ord
 	return loopAssignment(block.Statements[len(block.Statements)-1])
 }
 
+// A named final construction has the same pair of statements as an
+// intermediate stage. Leave both for the shared stage scan.
+func namedLoopTerminal(decl *ast.FunctionDeclaration) bool {
+	if decl == nil || decl.Body == nil || decl.Body.Body == nil {
+		return false
+	}
+	block := decl.Body.Body
+	n := len(block.Statements)
+	if n < 2 || nilBodyNode(block.Expression) {
+		return false
+	}
+	_, rhs := immutableBinding(block.Statements[n-1])
+	_, ctor := rhs.(*ast.TypeConstructorCall)
+	return ctor
+}
+
 func loopAssignment(stmt ast.Statement) (*ast.ForExpression, *ast.OrdinalAssignmentLHS) {
 	bind, ok := stmt.(*ast.Assignment)
 	if !ok || bind == nil || bind.Mut {
@@ -651,16 +664,8 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	block := body.declaration.Body.Body
 	prefix := block.Statements
 	terminal := n == nil
-	if terminal {
-		// A named final construction has the same pair of statements as
-		// an intermediate stage. Let the shared scan below consume it.
-		if len(prefix) < 2 || nilBodyNode(block.Expression) {
-			return false
-		}
-		_, rhs := immutableBinding(prefix[len(prefix)-1])
-		if _, ctor := rhs.(*ast.TypeConstructorCall); !ctor {
-			return false
-		}
+	if terminal && !namedLoopTerminal(body.declaration) {
+		return false
 	}
 	fn := p.Functions[body.index]
 	parent, _ := p.findScope(body.declScope)

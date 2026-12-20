@@ -1,6 +1,9 @@
 package ir
 
-import "slices"
+import (
+	"maps"
+	"slices"
+)
 
 // IndexedProgram is the first semantic snapshot: source identities have been
 // collected into validated lexical tables, with limited direct reference lowering.
@@ -714,12 +717,14 @@ func (p IndexedProgram) Valid() bool {
 			}
 		}
 	}
-	availableResults := map[ExprID]int{}
+	// Table order is not evaluation order. Strict source containment in
+	// validNestedResult rules out cycles; consume each result at most once
+	// without removing producers from the query's lookup index.
+	availableResults := maps.Clone(p.index.calls)
 	// Only the owning loop's checked region can prove a receiver's binding
 	// and type. Require that proof below, including for dependent stages.
 	pendingReceivers := make(map[ExprID]FunctionID)
-	for index, call := range p.Calls {
-		availableResults[call.ID] = index
+	for _, call := range p.Calls {
 		if len(call.LocalTemplates) > 0 || call.hasReceiver() {
 			fn, found := p.findFunction(p.templateFunction(call.Origin.Primary))
 			if !found || !fn.Origin.Primary.contains(call.Origin.Primary) {
@@ -820,7 +825,7 @@ func (p IndexedProgram) Valid() bool {
 			}
 			if id := argument.FromCall; id.Valid() {
 				childIndex, ok := availableResults[id]
-				if !ok || childIndex >= index {
+				if !ok {
 					return false
 				}
 				child := p.Calls[childIndex]

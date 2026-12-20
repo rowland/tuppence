@@ -22,7 +22,8 @@ func loopFrame(f Function, integer TypeID) Function {
 func (p *IndexedProgram) checkIntegerLoop(body parsedCallBody) bool {
 	n, projection := loopExpression(body.declaration)
 	f := p.Functions[body.index]
-	if n == nil || projection == nil || !f.Generic ||
+	projected := n != nil && projection != nil || n == nil && namedLoopTerminal(body.declaration)
+	if !projected || !f.Generic ||
 		len(f.Requirements) == 0 || len(f.FieldRequirements) != 0 {
 		return false
 	}
@@ -339,10 +340,20 @@ func (p IndexedProgram) validLoopTerms(f Function, evidence []GenericOperationEv
 				return false
 			}
 		}
-		if l.Next != nil && !l.extendOuterWithTerms(&outer, terms) {
+		if l.continues() && !l.extendOuterWithTerms(&outer, terms) {
 			return false
 		}
 		frame = outer
+		// stageUses matched these reads to the checked terminal (including
+		// the test and both arms). Its lexical plans must apply without
+		// substituting Int for any open operand.
+		for _, u := range l.terminalReads {
+			if u.Parameter != 0 {
+				if term := read(u); !term.Valid() || term == binder {
+					return false
+				}
+			}
+		}
 	}
 	return len(edges) == 0
 }

@@ -39,6 +39,7 @@ func TestGenericStringLoopStages(t *testing.T) {
   (i, acc << next, j / base)
  }
  String(ordered)`).Replace(genericStringLoop)
+	t.Run("terminal", func(t *testing.T) { checkGenericTerminal(t, src) })
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
 	f, _ := functionByName(p, "render")
 	relay, _ := functionByName(p, "relay")
@@ -95,6 +96,73 @@ func TestGenericStringLoopStages(t *testing.T) {
 	g, _ := functionByName(q, "render")
 	if !q.Valid() || len(report.Diagnostics) != 0 || len(g.OpenCalls) != 6 || g.loop != nil || len(q.Calls) != 0 {
 		t.Fatal(report.Formatted, len(g.OpenCalls), len(q.Calls))
+	}
+}
+
+func checkGenericTerminal(t *testing.T, stages string) {
+	base := strings.Replace(stages, "add =", "add[Int] =", 1)
+	base = strings.Replace(base, "String(ordered)", "packed = String(ordered)\n TAIL", 1)
+	for _, expr := range []string{"packed", `"-" + packed`, "base + packed"} {
+		t.Run(expr, func(t *testing.T) {
+			left := "String"
+			if expr == "base + packed" {
+				left = "Int"
+			}
+			src := "add[String] = fn(a: " + left + ", b: String) String { b }\n" + strings.Replace(base, "TAIL", expr, 1)
+			p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
+			f, _ := functionByName(p, "render")
+			relay, _ := functionByName(p, "relay")
+			integer := relay.Parameters[0].Type
+			l, ok := p.LoopBody(f.ID, integer)
+			if !ok || !p.Valid() || len(d.Diagnostics) != 0 || !p.StringForward(relay.ID) || len(f.OpenCalls) != 6 || l.Next == nil || l.Next.Terminal == nil || len(l.Next.Terminal.Operations) != 1 {
+				t.Fatal(d.Formatted, ok, f.OpenCalls)
+			}
+			op := l.Next.Terminal.Operations[0]
+			u := &op.Uses[len(op.Uses)-1]
+			if u.Parameter != 10 || u.Name != "packed" || u.Origin != l.Next.Construction.Binding.Use || src[op.Origin.Start:op.Origin.End] != expr || op.Result != f.Result {
+				t.Fatal(op)
+			}
+			if expr == `"-" + packed` {
+				// Reject a late open-term mismatch after checking the terminal
+				// call. The independent declaration evidence must survive.
+				bad, _, _ := strings.Cut(src, "relay =")
+				bad = strings.Replace(bad, "remaining - 1", "remaining - 1 - 0", 1)
+				q, report := buildSelectiveFunctions(t, "lib", "answer: 1\n", bad)
+				g, _ := functionByName(q, "render")
+				if !q.Valid() || len(report.Diagnostics) != 0 || len(g.OpenCalls) != 6 || g.loop != nil || len(q.Calls) != 0 {
+					t.Fatal(report.Formatted, len(g.OpenCalls), len(q.Calls))
+				}
+			}
+			if expr != "packed" {
+				call, found := p.findCall(op.Call)
+				provider, _ := p.findFunction(op.Plan.Function)
+				if !found || call.Name != "add" || provider.Result != f.Result || call.Origin.Primary != op.Origin || left == "String" && call.Arguments[0].StringLiteral.Value != "-" {
+					t.Fatal(call)
+				}
+			}
+			u.Parameter = 4
+			if !p.Valid() {
+				t.Fatal("aliased query")
+			}
+			s := f.loop.Next
+			actual := &s.Terminal.Operations[0]
+			switch expr {
+			case "packed":
+				actual.Uses[0].Name, actual.Uses[0].Parameter = "source", 8
+			case "base + packed":
+				// Same width and specialized Int, but zero is open. Even
+				// replacing the independent read list must not authorize it.
+				actual.Uses[0].Name, actual.Uses[0].Parameter = "zero", 3
+				s.terminalReads = s.continuationReads()
+			default:
+				actual.Plan.Function = f.ID
+			}
+			_, loop := p.LoopBody(f.ID, integer)
+			_, callee := p.IntegerCallee(relay.StraightLine.Operations[0], integer)
+			if loop || callee || p.Valid() || p.StringForward(relay.ID) {
+				t.Fatal("accepted forged terminal")
+			}
+		})
 	}
 }
 

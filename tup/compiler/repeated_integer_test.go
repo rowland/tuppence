@@ -34,22 +34,25 @@ main = fx() {
 	}
 	// Corrupt only the last specialization. A prior successful call to the
 	// same target must not substitute for checking this operation's plan.
-	for _, fn := range p.Functions {
-		if fn.StraightLine == nil {
+	// The embedded prolog also contains generic calls unrelated to this entry.
+	ops := entryBody(t, p).Operations
+	last, count := -1, 0
+	for i, op := range ops {
+		callee, ok := p.Functions.Find(op.Plan.Function)
+		if !ok || !callee.Generic {
 			continue
 		}
-		ops := fn.StraightLine.Operations
-		for i := len(ops) - 1; i >= 0; i-- {
-			callee, ok := p.Functions.Find(ops[i].Plan.Function)
-			if !ok || !callee.Generic {
-				continue
-			}
-			ops[i].Plan.Arguments[0].Parameter = ops[i].Plan.Arguments[1].Parameter
-			if _, err := lowerExecutable(p, g, true); err == nil || !strings.Contains(err.Error(), "expected a checked Int specialization") {
-				t.Fatalf("late invalid plan: %v", err)
-			}
-			return
+		if last >= 0 && ops[last].Plan.Function != callee.ID {
+			t.Fatal("expected repeated calls to the same specialization")
 		}
+		last, count = i, count+1
 	}
-	t.Fatal("missing generic call")
+	if count != 4 {
+		t.Fatalf("got %d generic entry calls, want 4", count)
+	}
+	args := ops[last].Plan.Arguments
+	args[0].Parameter = args[1].Parameter
+	if _, err := lowerExecutable(p, g, true); err == nil || !strings.Contains(err.Error(), "expected a checked Int specialization") {
+		t.Fatalf("late invalid plan: %v", err)
+	}
 }
