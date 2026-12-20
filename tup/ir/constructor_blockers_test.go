@@ -21,6 +21,18 @@ func TestParsedAliasConstructorRanksOnlyMatchingLabels(t *testing.T) {
 	if _, ok := p.ResolveCallPlan(call, ids[0]); !ok {
 		t.Fatal("selected constructor plan failed")
 	}
+	// A wrapper with the same label must not disable storage priority or
+	// reintroduce the higher-priority storage with a different label.
+	p.Declarations = append(p.Declarations, Declaration{ID: 203, Scope: 1, Name: "new", Kind: DeclFunction, OwnerType: 100, Origin: call.Origin})
+	p.Functions = append(p.Functions, Function{ID: 203, Declaration: 203, Parameters: []FunctionParameter{{Name: "b", Type: 100}}, Result: 100, Effect: EffectPure, Origin: call.Origin})
+	r := p.FindCallCandidatesWithResolution(call)
+	if len(r.Functions) != 1 || r.Functions[0] != 201 {
+		t.Fatalf("mixed candidates = %v; want [201]", r.Functions)
+	}
+	plan, ok := p.ResolveCallPlan(r.Call, r.Functions[0])
+	if !ok || len(plan.Arguments) != 1 || plan.Arguments[0].Storage != StorageI16 || plan.Arguments[0].Constructor.Valid() {
+		t.Fatalf("mixed plan = %+v", plan)
+	}
 }
 
 func TestParsedEmptyTupleConstructorOwner(t *testing.T) {

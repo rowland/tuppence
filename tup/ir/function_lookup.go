@@ -292,27 +292,25 @@ candidates:
 	result.Functions = p.preferExactArrays(call, result.Functions)
 	if len(result.Functions) > 1 && len(call.Arguments) == 1 && call.Arguments[0].Literal.Valid() {
 		owner := p.callConstructorType(call)
-		allStorage := owner.Valid() && (call.Qualifier == "" || call.Name == "new")
-		for _, id := range result.Functions {
-			function, ordinary := p.ordinaryLiteralConstructor(id, owner)
-			allStorage = allStorage && ordinary && len(function.Parameters) == 1 && function.Parameters[0].Storage.Valid() && function.Storage == function.Parameters[0].Storage && literalStorageAllowed(call.Arguments[0], function.Storage)
-		}
-		if allStorage {
+		// Prefer direct storage to constructing a wrapper for another new.
+		// Rank only survivors: a selector or label can exclude a storage overload.
+		if owner.Valid() && (call.Qualifier == "" || call.Name == "new") {
 			byStorage := make(map[StorageKind][]FunctionID)
-			var storages []StorageKind
 			for _, id := range result.Functions {
-				function, _ := p.findFunction(id)
-				storage := function.Parameters[0].Storage
-				if len(byStorage[storage]) == 0 {
-					storages = append(storages, storage)
+				fn, ok := p.ordinaryLiteralConstructor(id, owner)
+				if ok && fn.Storage.Valid() && fn.Parameters[0].Storage == fn.Storage {
+					byStorage[fn.Storage] = append(byStorage[fn.Storage], id)
 				}
-				byStorage[storage] = append(byStorage[storage], id)
 			}
-			if storage, ok := SelectLiteralStorage(call.Arguments[0].Literal, storages); ok && len(byStorage[storage]) == 1 {
-				result.Functions = byStorage[storage]
+			for _, storage := range LiteralStoragePriority(call.Arguments[0].Literal) {
+				if matches := byStorage[storage]; len(matches) != 0 {
+					result.Functions = matches
+					break
+				}
 			}
 		}
 	}
+
 	if len(result.Functions) != 0 {
 		result.RequirementFailures = nil
 	}
