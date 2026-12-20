@@ -40,6 +40,16 @@ main = fx() _ { debug(read(collect(2, 0), 1)) }`
 				}
 				if op.Op == ir.SSAReserveBytes {
 					count++
+					header := fn.Blocks[1]
+					exit := fn.Blocks[len(fn.Blocks)-1]
+					if entry.Jump == nil || entry.Jump.Target != header.ID || entry.Jump.Args[1] != op.Result.ID ||
+						header.Branch == nil || header.Branch.False.Target != exit.ID || len(exit.Instructions) != 1 {
+						t.Fatalf("unexpected loop edges: %+v", fn.Blocks)
+					}
+					pack := exit.Instructions[0]
+					if pack.Op != ir.SSAPackBytes || pack.Args[0] != header.Parameters[1].ID || exit.Return.Value != pack.Result.ID {
+						t.Fatalf("normal exit must pack carried array %d: %+v", header.Parameters[1].ID, exit)
+					}
 					if block.ID != entry.ID || capacity == 0 || op.Args[0] != capacity {
 						t.Fatalf("reservation lost computed capacity: %+v", entry)
 					}
