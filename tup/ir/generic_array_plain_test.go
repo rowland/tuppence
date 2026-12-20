@@ -34,6 +34,10 @@ bytes = fn(xs: []Byte, x: Byte) []Byte { shl(xs,x) }`)
 				if len(result.Functions) != 1 || result.Functions[0] != p.Functions[j].ID || !ok || id != want || len(result.GenericBindings) != 1-j {
 					t.Fatalf("%+v id=%d want=%d", result, id, want)
 				}
+				array, _ := p.Types.Find(c.Arguments[0].Type)
+				if callee, got, mismatch := p.resolveArrayShift(c, array); mismatch || callee != result.Functions[0] || got != want {
+					t.Fatalf("shift disagrees with ordinary call: %d -> %d", callee, got)
+				}
 				plan, ok := p.ResolveCallPlan(c, result.Functions[0])
 				if !ok || len(plan.Arguments) != 2 || plan.Arguments[0].Adaptation != AdaptExact || plan.Arguments[1].Adaptation != AdaptExact {
 					t.Fatalf("plan: %+v", plan)
@@ -44,7 +48,57 @@ bytes = fn(xs: []Byte, x: Byte) []Byte { shl(xs,x) }`)
 			if len(p.FindCallCandidates(bad)) != 0 {
 				t.Fatal("accepted conflicting element")
 			}
+			array, _ := p.Types.Find(bad.Arguments[0].Type)
+			if callee, result, mismatch := p.resolveArrayShift(bad, array); !mismatch || callee != 0 || result != 0 {
+				t.Fatal("accepted conflicting shift element")
+			}
 		})
+	}
+}
+
+func TestGenericShiftSelection(t *testing.T) {
+	p, report := buildSelectiveFunctions(t, "lib", "", `Byte = type(internal.U8)
+Word = type(internal.I64)
+shl = fn(xs: []Byte, x: Byte) []Byte { xs }
+pick[a,b] = fn(xs: []a, ys: []b) []b { ys }
+words = fn(xs: []Byte, ys: []Word) []Word { pick(xs,ys) }
+sample = fn(xs: []Byte, x: Byte) []Byte {
+ shl[a] = fn(xs: []a, x: a) []a { xs }
+ shl(xs,x)
+}`)
+	if len(report.Diagnostics) != 0 || !p.Valid() || len(p.Calls) != 2 {
+		t.Fatalf("%v\n%s", report.Formatted, p.Dump())
+	}
+	pick, _ := functionByName(p, "pick")
+	words := p.Calls[0]
+	input, _ := p.Types.Find(words.Arguments[0].Type)
+	if id, got, mismatch := p.resolveArrayShift(words, input); mismatch || id != pick.ID || got != words.Arguments[1].Type {
+		t.Fatalf("lost distinct result: %d -> %d", id, got)
+	}
+	c := p.Calls[1]
+	array, _ := p.Types.Find(c.Arguments[0].Type)
+	callee, result, mismatch := p.resolveArrayShift(c, array)
+	inner, ok := p.Functions.Find(callee)
+	if !ok || !inner.Generic || mismatch || result != array.ID {
+		t.Fatalf("lost inner generic: %d -> %d", callee, result)
+	}
+	for i := range p.Functions {
+		if p.Functions[i].ID != inner.ID {
+			continue
+		}
+		check := func(reason string) {
+			t.Helper()
+			if id, got, _ := p.resolveArrayShift(c, array); id != 0 || got != 0 {
+				t.Fatalf("%s accepted or replaced by fallback: %d -> %d", reason, id, got)
+			}
+			p.Functions[i] = inner
+		}
+		p.Functions[i].GenericParameters = []string{"a", "b"}
+		check("unbound parameter")
+		p.Functions[i].Result = pick.Parameters[0].Type
+		check("foreign []a result")
+		p.Functions[i].Requirements = []OperationRequirement{{Name: "use", Result: inner.Result}}
+		check("deferred operation")
 	}
 }
 

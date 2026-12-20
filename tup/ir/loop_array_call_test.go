@@ -6,7 +6,15 @@ import (
 )
 
 func TestMixedLoopArrayCall(t *testing.T) {
-	const decl = "shl = fn(xs: []Byte, x: Byte) []Byte { xs }\n"
+	for name, decl := range map[string]string{
+		"concrete": "shl = fn(xs: []Byte, x: Byte) []Byte { xs }\n",
+		"generic":  "shl[a]: fn(xs: []a, x: a) []a { xs }\n",
+	} {
+		t.Run(name, func(t *testing.T) { checkLoopArrayCall(t, decl) })
+	}
+}
+
+func checkLoopArrayCall(t *testing.T, decl string) {
 	for _, expr := range []string{"out << b", "shl(out, b)", "out.shl(b)", "shl((out), (b))", "push(out, b)", "out.push(b)"} {
 		t.Run(expr, func(t *testing.T) {
 			name := "shl"
@@ -23,14 +31,20 @@ func TestMixedLoopArrayCall(t *testing.T) {
 			}
 			op := loop.Step[1].Operations[0]
 			shift := op.Shift
-			if shift == nil || shift.Callee != provider.ID || shift.Result != provider.Result ||
+			want := provider.Result
+			if provider.Generic {
+				want = loop.Initial[1].Operations[0].Result
+			}
+			if shift == nil || shift.Callee != provider.ID || shift.Result != want ||
 				src[op.Origin.Start:op.Origin.End] != expr || src[shift.Left.Start:shift.Left.End] != "out" ||
 				src[shift.Right.Start:shift.Right.End] != "b" || shift.receiver != strings.Contains(expr, ".") {
 				t.Fatal(op)
 			}
-			f.loop.Step[1].Operations[0].Shift.Callee = 0
-			if _, ok := p.LoopBody(f.ID, f.Result); ok || p.Valid() {
-				t.Fatal("lost selected provider")
+			for _, wrong := range []FunctionID{0, f.ID} {
+				f.loop.Step[1].Operations[0].Shift.Callee = wrong
+				if _, ok := p.LoopBody(f.ID, f.Result); ok || p.Valid() {
+					t.Fatal("lost selected provider")
+				}
 			}
 		})
 	}

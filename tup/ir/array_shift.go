@@ -158,7 +158,8 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 			return 0, 0, false
 		}
 	}
-	ids := p.FindCallCandidatesWithResolution(call).Functions
+	candidates := p.FindCallCandidatesWithResolution(call)
+	ids := candidates.Functions
 	if len(ids) == 0 {
 		// Built-in shifts grow dynamic arrays by one exact element.
 		if (call.Name == "shl" || call.Name == "shr") && !array.FixedLength && array.Element == call.Arguments[1].Type {
@@ -170,7 +171,14 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 		return 0, 0, false
 	}
 	fn, ok := p.findFunction(ids[0])
-	if !ok || fn.Generic || fn.Effect != EffectPure || fn.ResultPending || !p.concreteProjectionType(fn.Result, make(map[TypeID]bool)) {
+	if !ok || fn.Effect != EffectPure || fn.ResultPending {
+		return 0, 0, false
+	}
+	result = fn.Result
+	if fn.Generic {
+		result, ok = p.genericArrayResult(call, fn, candidates)
+	}
+	if !ok || !p.concreteProjectionType(result, make(map[TypeID]bool)) {
 		return 0, 0, false
 	}
 	// The binary update record carries no defaults, packs or conversions.
@@ -184,7 +192,7 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 			return 0, 0, true
 		}
 	}
-	return fn.ID, fn.Result, false
+	return fn.ID, result, false
 }
 
 func (p IndexedProgram) arrayShift(owner FunctionID, l localBindings, names arrayNames, e ast.Expression) *ast.MulDivExpression {
