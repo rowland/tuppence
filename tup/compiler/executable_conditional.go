@@ -13,9 +13,9 @@ func (l *executableLowerer) conditional(fn ir.Function, b *executableBlock) erro
 	return nil
 }
 
-// Each false edge reaches the next guard's bindings or the final fallthrough.
-// Keep the value counter and dominating bindings when switching blocks.
-func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedConditional, blocks *[]ir.SSABlock) error {
+// Leave the last comparison block open. Both ordinary conditionals and
+// loop-prefix guards place the selected successors immediately after it.
+func (l *executableLowerer) branchCondition(b *executableBlock, c *ir.CheckedConditional, blocks *[]ir.SSABlock) error {
 	at, boolean := c.Condition.Origin, c.Condition.Result
 	if l.program.Bool != 0 && l.program.Bool != boolean {
 		return unsupportedAt(b.source, at, "incompatible comparison result types")
@@ -45,30 +45,31 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 		yes.Origin, no.Origin = c.GuardReturn, c.Origin
 	}
 	b.branch(c.Truth, boolean, comparison, at, c.Origin, yes, no)
-	var rhs executableBlock
 	if op := c.Right; op != nil {
-		rhs = executableBlock{
-			SSABlock: ir.SSABlock{ID: b.ID + 1, Origin: c.Origin},
-			source:   b.source, integer: b.integer, next: b.next,
-			formals: b.formals, definitions: b.definitions,
-		}
-		edge := ir.SSAEdge{Target: rhs.ID, Origin: op.Origin}
+		edge := ir.SSAEdge{Target: b.ID + 1, Origin: op.Origin}
 		if c.Logical == "||" {
 			b.Branch.False = edge
 		} else {
 			b.Branch.True = edge
 		}
-		comparison, err := l.call(&rhs, *op)
+		b.advance(blocks, c.Origin)
+		comparison, err := l.call(b, *op)
 		if err != nil {
 			return err
 		}
-		rhs.branch(c.Truth, boolean, comparison, op.Origin, c.Origin, yes, no)
-		b.next = rhs.next
+		b.branch(c.Truth, boolean, comparison, op.Origin, c.Origin, yes, no)
 	}
+	return nil
+}
+
+// Each false edge reaches the next guard's bindings or the final fallthrough.
+func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedConditional, blocks *[]ir.SSABlock) error {
+	err := l.branchCondition(b, c, blocks)
+	if err != nil {
+		return err
+	}
+	first, no := b.Branch.True.Target, b.Branch.False
 	*blocks = append(*blocks, b.SSABlock)
-	if c.Right != nil {
-		*blocks = append(*blocks, rhs.SSABlock)
-	}
 	// Allocate literals only in the selected return blocks.
 	for i, op := range []ir.BodyOperation{c.True, c.False} {
 		if i == 1 && c.Next != nil {

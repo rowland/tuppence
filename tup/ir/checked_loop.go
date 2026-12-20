@@ -21,8 +21,8 @@ type CheckedLoop struct {
 	nextOrigin          Span
 	Origin              Span
 	Prefix              []CheckedLoopLocal
-	Guard               *CheckedLoopGuard
-	guardSite           Span
+	Guards              []CheckedLoopGuard // source order, interleaved with Prefix by After
+	guardSites          []Span
 	Initial             []CheckedRegion
 	Condition           CheckedRegion
 	Truth               TruthPlan
@@ -44,6 +44,9 @@ type CheckedLoopGuard struct {
 	After               int // number of prefix slots in scope
 	Origin, GuardReturn Span
 	Condition           CheckedRegion
+	Logical             string
+	Right               *CheckedRegion
+	logicalSource       string
 	Truth               TruthPlan
 	True                BodyOperation
 	literal             string
@@ -60,10 +63,18 @@ func (l *CheckedLoop) parameterReads() []BodyUse {
 			}
 		}
 	}
-	for i, v := range l.Prefix {
-		collect(v.Value)
-		if g := l.Guard; g != nil && g.After == i+1 {
+	guards := l.Guards
+	for i := 0; i <= len(l.Prefix); i++ {
+		for len(guards) > 0 && guards[0].After == i {
+			g := guards[0]
 			collect(g.Condition)
+			if g.Right != nil {
+				collect(*g.Right)
+			}
+			guards = guards[1:]
+		}
+		if i < len(l.Prefix) {
+			collect(l.Prefix[i].Value)
 		}
 	}
 	for _, r := range l.Initial {
@@ -122,12 +133,17 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	out.outputs = slices.Clone(out.outputs)
 	out.parameters = slices.Clone(out.parameters)
 	out.Condition = out.Condition.clone()
-	if l.Guard != nil {
-		g := *l.Guard
+	out.guardSites = slices.Clone(l.guardSites)
+	out.Guards = slices.Clone(l.Guards)
+	for i := range out.Guards {
+		g := &out.Guards[i]
 		g.Condition = g.Condition.clone()
+		if g.Right != nil {
+			right := g.Right.clone()
+			g.Right = &right
+		}
 		literal := *g.True.StringLiteral
 		g.True.StringLiteral = &literal
-		out.Guard = &g
 	}
 	out.Prefix = cloneLoopLocals(out.Prefix)
 	out.Locals = cloneLoopLocals(out.Locals)
@@ -322,13 +338,30 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		truth, ok := p.comparisonTruth(scope, op, nil)
 		return ok && truth == plan
 	}
-	g := l.Guard
-	if g == nil && l.guardSite != (Span{}) || g != nil && (!allowIndex || l != fn.loop || l.ReturnType == integer || g.After < 1 || g.After > len(l.Prefix) || g.Origin != l.guardSite) {
+	if len(l.Guards) != len(l.guardSites) || len(l.Guards) > 0 && (!allowIndex || l != fn.loop || l.ReturnType == integer) {
 		return false
 	}
+	guard := 0
 	bindings := func(frame *Function, locals []CheckedLoopLocal, prefix bool) bool {
 		base := len(frame.Parameters)
-		for i, local := range locals {
+		for i := 0; i <= len(locals); i++ {
+			for prefix && guard < len(l.Guards) && l.Guards[guard].After == i {
+				g := &l.Guards[guard]
+				ret := g.GuardReturn
+				if g.Origin != l.guardSites[guard] || g.Logical != g.logicalSource || (g.Logical != "") != (g.Right != nil) ||
+					!owner.contains(g.Origin) || g.Origin.Start <= prev || g.Condition.Origin.Start <= g.Origin.Start || !condition(*frame, g.Condition, g.Truth) ||
+					g.Right != nil && !condition(*frame, *g.Right, g.Truth) ||
+					!validGuardReturn(g.Origin, ret, prev, g.True) || !ret.contains(g.True.Origin) ||
+					g.True.StringLiteral == nil || g.True.StringLiteral.Text != g.literal || !p.validIndexFallback(scope, l.ReturnType, g.True) {
+					return false
+				}
+				prev = g.Origin.End
+				guard++
+			}
+			if i == len(locals) {
+				break
+			}
+			local := locals[i]
 			d := local.Definition
 			if !owner.contains(d) || d.Start <= prev || d.End <= d.Start || d.End-d.Start != uint32(len(local.Name)) {
 				return false
@@ -375,20 +408,11 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 			if !bindLoopName(frame, base, local.Name, typ) {
 				return false
 			}
-			if prefix && g != nil && g.After == i+1 {
-				ret := g.GuardReturn
-				if !owner.contains(g.Origin) || g.Origin.Start <= prev || g.Condition.Origin.Start <= g.Origin.Start || !condition(*frame, g.Condition, g.Truth) ||
-					!validGuardReturn(g.Origin, ret, prev, g.True) || !ret.contains(g.True.Origin) ||
-					g.True.StringLiteral == nil || g.True.StringLiteral.Text != g.literal || !p.validIndexFallback(scope, l.ReturnType, g.True) {
-					return false
-				}
-				prev = g.Origin.End
-			}
 		}
 		return true
 	}
 	fn.Parameters = slices.Clone(fn.Parameters)
-	if !bindings(&fn, l.Prefix, true) || prev >= l.Origin.Start {
+	if !bindings(&fn, l.Prefix, true) || guard != len(l.Guards) || prev >= l.Origin.Start {
 		return false
 	}
 	*outer = fn
@@ -1026,28 +1050,41 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 		// Leave if/else to loopBindingRegion: checkArms skips its condition.
 		if n, ok := stmt.(*ast.IfExpression); ok && prefix && stage.ReturnType != stage.Integer && scalarGuardSyntax(n) && !n.HasElse {
 			path, ret := arrayGuardReturn(n)
-			cmp, _ := n.Conditions[0].(*ast.RelationalComparison)
-			if cmp == nil || len(path) != 1 || ret == nil || len(n.Blocks[0].Body.Statements) != 0 {
+			logical, operands := comparisonOperands(n.Conditions[0])
+			comparisons := len(operands) > 0
+			for _, operand := range operands {
+				_, ok := operand.(*ast.RelationalComparison)
+				comparisons = comparisons && ok
+			}
+			if !comparisons || len(path) != 1 || ret == nil || len(n.Blocks[0].Body.Statements) != 0 {
 				r.checkArms(n, checkedPredicates{})
 				complete = false
 				continue
 			}
-			condition, truth, valid := r.loopCondition(cmp)
+			condition, truth, valid := r.loopCondition(operands[0])
+			var right *CheckedRegion
+			if len(operands) == 2 {
+				rhs, plan, ok := r.loopCondition(operands[1])
+				valid = valid && ok && plan == truth
+				right = &rhs
+			}
 			s, _ := ret.Expression.(*ast.StringLiteral)
 			if s == nil {
 				r.checkArm(n.Blocks[0].Body)
 				complete = false
 				continue
 			}
-			if !valid || !allowIndex || stage.Guard != nil || len(locals) == 0 {
+			if !valid || !allowIndex {
 				complete = false
 				continue
 			}
-			stage.guardSite = parsedFunctionOriginNode(n, r.p.SourceFiles).Primary
-			stage.Guard = &CheckedLoopGuard{
-				After: len(locals), Origin: stage.guardSite, GuardReturn: parsedFunctionOriginNode(ret, r.p.SourceFiles).Primary,
+			site := parsedFunctionOriginNode(n, r.p.SourceFiles).Primary
+			stage.guardSites = append(stage.guardSites, site)
+			stage.Guards = append(stage.Guards, CheckedLoopGuard{
+				After: len(locals), Origin: site, GuardReturn: parsedFunctionOriginNode(ret, r.p.SourceFiles).Primary,
+				Logical: logical, logicalSource: logical, Right: right,
 				Condition: condition, Truth: truth, True: r.p.stringReturn(s, stage.ReturnType), literal: s.Value,
-			}
+			})
 			continue
 		}
 		write := declared.planWrite(stmt, Function{})
@@ -1346,11 +1383,20 @@ func (l *CheckedLoop) dumpStage(out *strings.Builder) {
 		fmt.Fprintf(out, "    %s at=%v constructor=%d\n", role, r.Origin, r.constructor)
 		dumpBodyOperations(out, r.Operations)
 	}
-	for i, local := range l.Prefix {
-		region(fmt.Sprintf("prefix %s definition=%v", local.Name, local.Definition), local.Value)
-		if g := l.Guard; g != nil && i+1 == g.After {
+	guards := l.Guards
+	for i := 0; i <= len(l.Prefix); i++ {
+		for len(guards) > 0 && guards[0].After == i {
+			g := guards[0]
 			region(fmt.Sprintf("guard at=%v return=%v predicate=%d", g.Origin, g.GuardReturn, g.Truth.Predicate), g.Condition)
+			if g.Right != nil {
+				region("guard right "+g.Logical, *g.Right)
+			}
 			dumpBodyOperations(out, []BodyOperation{g.True})
+			guards = guards[1:]
+		}
+		if i < len(l.Prefix) {
+			local := l.Prefix[i]
+			region(fmt.Sprintf("prefix %s definition=%v", local.Name, local.Definition), local.Value)
 		}
 	}
 	for _, r := range l.Initial {

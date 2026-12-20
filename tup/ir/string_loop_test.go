@@ -39,32 +39,34 @@ func TestStringLoopGuard(t *testing.T) {
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", types+src)
 	f, _ := functionByName(p, "copy")
 	l, ok := p.LoopBody(f.ID, f.Parameters[0].Type)
-	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || l.Guard == nil {
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 || len(l.Guards) != 1 {
 		t.Fatal(d.Formatted, ok, p.Valid())
 	}
 	eq, _ := functionByName(p, "eq?")
-	op := l.Guard.Condition.Operations[0]
-	if l.Guard.After != 1 || op.Plan.Function != eq.ID || op.InvertsEquality() || op.Uses[0].Parameter != 1 || op.Uses[1].Parameter != 2 || l.Guard.True.StringLiteral.Value != "0" {
-		t.Fatal(l.Guard)
+	guard := l.Guards[0]
+	op := guard.Condition.Operations[0]
+	if guard.After != 1 || op.Plan.Function != eq.ID || op.InvertsEquality() || op.Uses[0].Parameter != 1 || op.Uses[1].Parameter != 2 || guard.True.StringLiteral.Value != "0" {
+		t.Fatal(guard)
 	}
 	op.Uses[1].Parameter = 1
-	l.Guard.True.StringLiteral.Value = "X"
+	guard.True.StringLiteral.Value = "X"
 	if !p.Valid() {
 		t.Fatal("aliased guard")
 	}
-	g := f.loop.Guard
+	guards := f.loop.Guards
+	g := &guards[0]
 	for _, corrupt := range []func(){
 		func() { g.After++ },
 		func() { g.GuardReturn.End-- },
 		func() { g.True.StringLiteral.Text = `"X"`; g.True.StringLiteral.Value = "X" },
-		func() { f.loop.Guard = nil },
+		func() { f.loop.Guards = nil },
 	} {
 		saved, literal := *g, *g.True.StringLiteral
 		corrupt()
 		if _, ok := p.LoopBody(f.ID, f.Parameters[0].Type); ok || p.Valid() {
 			t.Fatal("accepted corrupt guard")
 		}
-		f.loop.Guard = g
+		f.loop.Guards = guards
 		*g = saved
 		*g.True.StringLiteral = literal
 	}
@@ -90,6 +92,72 @@ func TestStringLoopGuard(t *testing.T) {
 		}
 		if !ok || f.loop != nil || !p.Valid() || len(p.Calls) != 0 || strings.Join(got, ";") != tc.want {
 			t.Errorf("%v: %v calls=%d", tc.replace, got, len(p.Calls))
+		}
+	}
+}
+
+func TestStringLoopCompoundGuard(t *testing.T) {
+	const types = loopIndexTypes + `eq? = fn(a: Int, b: Int) Bool { internal.eq?(a.0, b.0) }
+`
+	src := strings.Replace(reverseCopy, "source =", `if n < 3 || n > 9 { return "range" }
+    bound = Int(4)
+    if n == bound { return "equal" }
+    source =`, 1)
+	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", types+src)
+	f, _ := functionByName(p, "copy")
+	l, ok := p.LoopBody(f.ID, f.Parameters[0].Type)
+	if !ok || !p.Valid() || len(d.Diagnostics) != 0 {
+		t.Fatal("missing checked guards", d.Formatted)
+	}
+	if len(l.Prefix) != 2 || len(p.Calls) < 4 || len(l.Guards) != 2 || l.Guards[0].After != 0 || l.Guards[1].After != 1 || l.Guards[0].Logical != "||" || l.Guards[0].Right == nil {
+		t.Fatal(p.Dump())
+	}
+	for i, name := range []string{"lt?", "gt?", "new", "eq?"} {
+		if p.Calls[i].Name != name {
+			t.Fatal(p.Dump())
+		}
+	}
+	lt, _ := functionByName(p, "lt?")
+	gt, _ := functionByName(p, "gt?")
+	if l.Guards[0].Condition.Operations[0].Plan.Function != lt.ID || l.Guards[0].Right.Operations[0].Plan.Function != gt.ID || l.Guards[1].Condition.Operations[0].Uses[1].Parameter != 2 {
+		t.Fatal(p.Dump())
+	}
+	l.Guards[0].Right.Operations[0].Uses[0].Parameter = 2
+	if !p.Valid() {
+		t.Fatal("aliased rhs")
+	}
+	for _, corrupt := range []func(*CheckedLoop){
+		func(l *CheckedLoop) { l.Guards[0].Logical = "&&" },
+		func(l *CheckedLoop) { l.Guards[0].Right = nil },
+		func(l *CheckedLoop) { l.Guards[0].Right.Operations[0].Uses[0].Parameter = 2 },
+		func(l *CheckedLoop) { l.Guards[0].Right.Operations[0].Plan.Function = lt.ID },
+		func(l *CheckedLoop) { l.Guards[0].After = 1 },
+		func(l *CheckedLoop) { l.Guards = l.Guards[1:] },
+	} {
+		saved := f.loop.cloneStages()
+		corrupt(f.loop)
+		if _, ok := p.LoopBody(f.ID, f.Parameters[0].Type); ok || p.Valid() {
+			t.Fatal("accepted corrupt compound guard")
+		}
+		*f.loop = *saved
+	}
+}
+
+func TestStringLoopCompoundGuardRollback(t *testing.T) {
+	for _, tc := range []struct{ guard, want string }{
+		{`if n < bound || absent > 4 { return bad }`, "BODY_UNDEFINED_IDENTIFIER:bound;BODY_UNDEFINED_IDENTIFIER:absent;BODY_UNDEFINED_IDENTIFIER:bad;"},
+		{`if n < 3 || n > 4 { return "range" }`, ""},
+	} {
+		text := loopIndexTypes + strings.NewReplacer("source =", tc.guard+"\n    bound = Int(4)\n    if missing > bound { return other }\n    source =", "out << next", "out << n").Replace(reverseCopy)
+		p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", text)
+		f, ok := functionByName(p, "copy")
+		var got []string
+		for _, diag := range d.Diagnostics {
+			at := diag.Origin.Primary
+			got = append(got, diag.Code+":"+text[at.Start:at.End])
+		}
+		if !ok || !p.Valid() || f.loop != nil || len(p.Calls) != 0 || strings.Join(got, ";") != tc.want+"BODY_UNDEFINED_IDENTIFIER:missing;BODY_UNDEFINED_IDENTIFIER:other;ARRAY_SHIFT_MISMATCH:out << n" {
+			t.Errorf("%s: %v calls=%d", tc.guard, got, len(p.Calls))
 		}
 	}
 }

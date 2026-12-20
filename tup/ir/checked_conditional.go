@@ -367,20 +367,8 @@ func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.
 	}
 	c.Origin = parsedFunctionOriginNode(n, p.SourceFiles).Primary
 	var operands []ast.Expression
-	switch v := n.Conditions[0].(type) {
-	case *ast.LogicalOrExpression:
-		c.Logical, operands = "||", v.Operands
-	case *ast.LogicalAndExpression:
-		c.Logical, operands = "&&", v.Operands
-	case *ast.RelationalComparison:
-		operands = []ast.Expression{v}
-	default:
-		return false
-	}
-	if c.Logical != "" && len(operands) != 2 {
-		return false
-	}
-	if !p.validGuardPrefix(fn, c, start, after) {
+	c.Logical, operands = comparisonOperands(n.Conditions[0])
+	if len(operands) == 0 || !p.validGuardPrefix(fn, c, start, after) {
 		return false
 	}
 
@@ -404,6 +392,23 @@ func (p *IndexedProgram) checkBranch(fn Function, c *CheckedConditional, n *ast.
 		}
 	}
 	return valid && (tail != nil || len(c.Prefix) == 0) && p.conditionalArms(fn, n, c, tail)
+}
+
+// Scalar conditions admit one comparison or a short-circuit pair.
+func comparisonOperands(expr ast.Node) (string, []ast.Expression) {
+	switch v := expr.(type) {
+	case *ast.LogicalOrExpression:
+		if len(v.Operands) == 2 {
+			return "||", v.Operands
+		}
+	case *ast.LogicalAndExpression:
+		if len(v.Operands) == 2 {
+			return "&&", v.Operands
+		}
+	case *ast.RelationalComparison:
+		return "", []ast.Expression{v}
+	}
+	return "", nil
 }
 
 func (p *IndexedProgram) comparison(fn Function, c *CheckedConditional, expr ast.Expression, recovery templateEnvironment) *BodyOperation {

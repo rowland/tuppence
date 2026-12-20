@@ -83,25 +83,30 @@ func (l *executableLowerer) loopStage(b *executableBlock, blocks *[]ir.SSABlock,
 		}
 		return nil
 	}
-	prefix := loop.Prefix
-	if g := loop.Guard; g != nil {
-		if err := bindings(prefix[:g.After]); err != nil {
+	after := 0
+	for _, g := range loop.Guards {
+		if err := bindings(loop.Prefix[after:g.After]); err != nil {
 			return nil, err
 		}
-		prefix = prefix[g.After:]
-		if err := l.ensureTruth(b, g.Truth, g.Origin); err != nil {
+		after = g.After
+		owner := b.Origin
+		// Each validated predicate region contains exactly one comparison.
+		c := ir.CheckedConditional{
+			Origin: g.Origin, GuardReturn: g.GuardReturn, True: g.True,
+			Condition: g.Condition.Operations[0], Truth: g.Truth, Logical: g.Logical,
+		}
+		if g.Right != nil {
+			c.Right = &g.Right.Operations[0]
+		}
+		if err := l.branchCondition(b, &c, blocks); err != nil {
 			return nil, err
 		}
-		test, err := l.region(b, blocks, g.Condition)
-		if err != nil {
-			return nil, err
-		}
-		b.branch(g.Truth, l.program.Bool, test, g.Condition.Origin, g.Origin, ir.SSAEdge{Target: b.ID + 1, Origin: g.GuardReturn}, ir.SSAEdge{Target: b.ID + 2, Origin: g.Origin})
 		if err := b.earlyReturn(blocks, g.True); err != nil {
 			return nil, err
 		}
+		b.Origin = owner
 	}
-	if err := bindings(prefix); err != nil {
+	if err := bindings(loop.Prefix[after:]); err != nil {
 		return nil, err
 	}
 	outer := b.formals

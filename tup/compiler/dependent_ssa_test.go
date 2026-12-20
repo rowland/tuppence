@@ -1,13 +1,13 @@
 package compiler
 
 import (
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ir"
 )
 
-func TestStringLoopGuardSSA(t *testing.T) {
-	const src = `convert = fn(x: Int, base: Int) String {
+const guardedConversion = `convert = fn(x: Int, base: Int) String {
     zero = Int(0)
     if x == zero { return "0" }
     digits = "0123456789ABCDEF"
@@ -30,6 +30,54 @@ read = fn(text: String, i: Int) Int {
     int(b)
 }
 main = fx() _ { debug(read(convert(Int(-123), 10), 0)) }`
+
+func TestStringLoopCompoundGuardSSA(t *testing.T) {
+	for _, logical := range []string{"||", "&&"} {
+		src := strings.Replace(guardedConversion, "zero =", `if base < 2 `+logical+` base > 16 { return "invalid base" }
+    zero =`, 1)
+		p, g := executableFixture(t, map[string]string{"app.tup": src})
+		prog, err := LowerExecutable(p, g)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if err := ir.VerifySSA(prog); err != nil {
+			t.Fatal(err)
+		}
+		found := false
+		for _, fn := range prog.Functions {
+			if len(fn.Blocks) < 6 {
+				continue
+			}
+			left, right, bad, eq, zero, next := fn.Blocks[0], fn.Blocks[1], fn.Blocks[2], fn.Blocks[3], fn.Blocks[4], fn.Blocks[5]
+			if len(bad.Instructions) != 1 || string(bad.Instructions[0].Bytes) != "invalid base" {
+				continue
+			}
+			found = true
+			yes, no := bad.ID, right.ID
+			if logical == "&&" {
+				yes, no = right.ID, eq.ID
+			}
+			if left.Branch == nil || left.Branch.True.Target != yes || left.Branch.False.Target != no ||
+				right.Branch == nil || right.Branch.True.Target != bad.ID || right.Branch.False.Target != eq.ID ||
+				bad.Return.Value != bad.Instructions[0].Result.ID || eq.Branch == nil || eq.Branch.True.Target != zero.ID || eq.Branch.False.Target != next.ID ||
+				len(zero.Instructions) != 1 || string(zero.Instructions[0].Bytes) != "0" || next.Jump == nil {
+				t.Fatal(logical, fn.Blocks)
+			}
+			for i, block := range []ir.SSABlock{left, right, eq} {
+				at := block.Instructions[0].Origin
+				if got, want := src[at.Start:at.End], []string{"2", "16", "Int(0)"}[i]; got != want {
+					t.Errorf("%s: first instruction %q, want %q", logical, got, want)
+				}
+			}
+		}
+		if !found {
+			t.Fatal("missing short-circuit blocks")
+		}
+	}
+}
+
+func TestStringLoopGuardSSA(t *testing.T) {
+	const src = guardedConversion
 	p, g := executableFixture(t, map[string]string{"app.tup": src})
 	prog, err := LowerExecutable(p, g)
 	if err != nil {
