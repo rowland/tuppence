@@ -546,6 +546,14 @@ func (c CheckedConditional) effectError(fn Function) *Diagnostic {
 }
 
 func (p IndexedProgram) validConditional(fn Function) bool {
+	if fn.Generic {
+		_, ok := p.integerConditional(fn, nil)
+		return ok
+	}
+	return p.validConditionalPaths(fn, false)
+}
+
+func (p IndexedProgram) validConditionalPaths(fn Function, specialized bool) bool {
 	var defs []BodyOperation
 	after := fn.Origin.Primary.Start
 	for node := fn.Conditional; node != nil; node = node.Next {
@@ -572,7 +580,7 @@ func (p IndexedProgram) validConditional(fn Function) bool {
 			}
 		}
 		if !p.resolveCondition(fn, &c, &c.Condition) || node.effectError(fn) != nil ||
-			!p.validConditionalArms(fn, &c) || c.Truth != node.Truth ||
+			!p.validBranchResults(fn, &c, specialized) || c.Truth != node.Truth ||
 			!reflect.DeepEqual(c.Condition, node.Condition) {
 			return false
 		}
@@ -677,6 +685,10 @@ func (p IndexedProgram) comparisonTruth(scope ScopeID, op BodyOperation, body *C
 }
 
 func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional) bool {
+	return p.validBranchResults(fn, c, false)
+}
+
+func (p IndexedProgram) validBranchResults(fn Function, c *CheckedConditional, specialized bool) bool {
 	end := c.Condition.Origin.End
 	if c.Right != nil {
 		if (c.Logical != "||" && c.Logical != "&&") || uint64(end)+2 > uint64(c.Right.Origin.Start) {
@@ -711,8 +723,14 @@ func (p IndexedProgram) validConditionalArms(fn Function, c *CheckedConditional)
 		}
 		b := c.path(arm)
 		b.Result = len(b.Operations)
-		if arm.Choice != nil || arm.Call != 0 || !p.validBodySuffix(fn, &b, owners[i], len(c.Prefix)) {
+		if arm.Choice != nil || !p.validBodySuffix(fn, &b, owners[i], len(c.Prefix)) {
 			return false
+		}
+		if arm.Call != 0 {
+			if !specialized || !p.validBodyCall(arm) {
+				return false
+			}
+			continue
 		}
 		// Terminal branches default before joining. Guard results independently
 		// match the lexical Int; the if statement contributes no joined value.

@@ -8,13 +8,16 @@ func TestNestedCallResult(t *testing.T) {
 		unsupported bool
 		chain       []string
 	}{
-		{"int(abs(mod(n,base)))", true, []string{"mod", "abs"}},
-		{"int(abs(n))", true, []string{"abs"}},
+		{"int(abs(mod(n,base)))", false, []string{"mod", "abs", "int"}},
+		{"int(abs(n))", false, []string{"abs", "int"}},
+		{"int(stay(mod(n,base)))", true, []string{"mod", "stay"}},
+		{"int(stay(n))", true, []string{"stay"}},
 		{"int(int(mod(n,base)))", false, []string{"mod", "int", "int"}},
 		{"abs(mod(n,base))", false, []string{"mod", "abs"}},
 	} {
 		t.Run(tc.expr, func(t *testing.T) {
-			src := `digit = fn(n: Int, base: Int) Int { ` + tc.expr + ` }
+			src := `stay[a] = fn(x: a) a { x }
+digit = fn(n: Int, base: Int) Int { ` + tc.expr + ` }
 main = fx() { debug(digit(-123,10)) }`
 			target := fixture(t, map[string]string{"app.tup": src})
 			target.PrologPaths = []string{DefaultProlog}

@@ -81,7 +81,12 @@ func (l *executableLowerer) conditionalStep(b *executableBlock, c *ir.CheckedCon
 		}
 		arm := executableBlock{SSABlock: ir.SSABlock{ID: first + ir.SSABlockID(i), Origin: op.Origin}, source: b.source, integer: b.integer, next: b.next}
 		arm.formals, arm.definitions = b.formals, b.definitions
-		result, err := arm.scalar(op)
+		var result ir.SSAValueID
+		if op.Call.Valid() {
+			result, err = l.call(&arm, op)
+		} else {
+			result, err = arm.scalar(op)
+		}
 		if err != nil {
 			return err
 		}

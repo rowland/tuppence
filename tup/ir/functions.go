@@ -185,7 +185,7 @@ func (f Function) Valid() bool {
 		f.Generic && (len(f.GenericParameters) != 1 || len(f.Requirements) == 0) || len(f.FieldRequirements)+len(f.OpenCalls) != 0 || f.Cast || f.Conditional != nil) {
 		return false
 	}
-	if f.Conditional != nil && (f.Conditional.Owner != f.ID || f.Generic) {
+	if f.Conditional != nil && (f.Conditional.Owner != f.ID || f.Generic && (len(f.GenericParameters) != 1 || len(f.Requirements) == 0 || f.Effect != EffectPure || f.Cast)) {
 		return false
 	}
 	if b := f.loop; b != nil && (b.owner != f.ID || f.Effect != EffectPure || f.Generic || f.Cast || f.Conditional != nil || f.selection != nil ||

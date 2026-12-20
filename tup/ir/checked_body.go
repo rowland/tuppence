@@ -282,6 +282,10 @@ func (p IndexedProgram) checkedIntegerCall(f Function, r CallCandidateResult) (F
 	if len(r.OperationEvidence) != len(f.Requirements) {
 		return Function{}, false
 	}
+	if f.Conditional != nil {
+		concrete, ok := p.integerConditional(f, r.OperationEvidence)
+		return concrete, ok && concrete.Result == integer
+	}
 	concrete, ok := p.integerConstruction(f, r.OperationEvidence)
 	return concrete, ok && concrete.Result == integer
 }

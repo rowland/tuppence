@@ -21,6 +21,17 @@ func (p IndexedProgram) IntegerCallee(op BodyOperation, integer TypeID) (Functio
 		}
 		return f, true
 	}
+	if c := f.Conditional; c != nil {
+		concrete, ok := p.integerConditional(f, nil)
+		if !ok {
+			return Function{}, false
+		}
+		copy := *c
+		ops := CheckedRegion{Operations: []BodyOperation{c.Condition, c.True, c.False}}.clone().Operations
+		copy.Condition, copy.True, copy.False = ops[0], ops[1], ops[2]
+		concrete.Conditional = &copy
+		return concrete, true
+	}
 	if f.StraightLine == nil || !p.validCheckedBody(f) {
 		return Function{}, false
 	}
@@ -38,13 +49,11 @@ func (p IndexedProgram) IntegerCallee(op BodyOperation, integer TypeID) (Functio
 // treating a representation-compatible nominal type as Int.
 func (p IndexedProgram) integerBodySignature(f Function, scope ScopeID) (Function, bool) {
 	if !f.Generic || !f.Valid() || f.Any || f.Cast || f.Effect != EffectPure ||
-		len(f.GenericParameters) != 1 || len(f.Parameters) == 0 || f.selection != nil || f.Conditional != nil || len(f.OpenCalls) != 0 {
+		len(f.GenericParameters) != 1 || len(f.Parameters) == 0 || f.selection != nil || len(f.OpenCalls) != 0 {
 		return Function{}, false
 	}
 	d, ok := p.findDeclaration(f.Declaration)
-	if !ok || d.OwnerType != 0 || len(f.FieldRequirements) != 0 || !slices.ContainsFunc(f.Requirements, func(r OperationRequirement) bool {
-		return r.Name == "new" && r.Result == f.Result && len(r.Literals) == 1
-	}) {
+	if !ok || d.OwnerType != 0 || len(f.FieldRequirements) != 0 || len(f.Requirements) == 0 {
 		return Function{}, false
 	}
 	owner, ok := p.findScope(d.Scope)
@@ -76,10 +85,18 @@ func (p IndexedProgram) integerBodySignature(f Function, scope ScopeID) (Functio
 
 // Specialize the binder call head only. The written arguments, assignments,
 // reads and source positions still go through ordinary checked operations.
-func (p *IndexedProgram) checkIntegerConstruction(body parsedCallBody) bool {
+func (p *IndexedProgram) checkIntegerBody(body parsedCallBody, expr ast.Node) bool {
 	original := p.Functions[body.index]
 	fn, ok := p.integerBodySignature(original, body.callScope)
 	if !ok {
+		return false
+	}
+	if n, ok := expr.(*ast.IfExpression); ok {
+		return p.checkIntegerConditional(body, original, fn, n)
+	}
+	if !slices.ContainsFunc(original.Requirements, func(r OperationRequirement) bool {
+		return r.Name == "new" && r.Result == original.Result && len(r.Literals) == 1
+	}) {
 		return false
 	}
 	body.integerBinder = original.GenericParameters[0]
