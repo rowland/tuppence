@@ -161,29 +161,27 @@ func (l *executableLowerer) block(fn ir.Function, node *ast.FunctionDeclaration)
 // Keep the selected wrapper as a real callee. Its storage projections may
 // repeat a parameter or use a different order than the function signature.
 func (l *executableLowerer) binaryIntrinsic(fn ir.Function, node *ast.FunctionDeclaration) bool {
-	for _, call := range l.p.Intrinsics {
-		if call.Owner != fn.ID {
-			continue
-		}
-		var op ir.SSAOpcode
-		if fn.Result == l.program.Bool && fn.Result.Valid() {
-			op = call.Signature.ComparisonOpcode()
-		} else if fn.Result == l.program.I64 {
-			op = call.Signature.ArithmeticOpcode()
-		}
-		if op == 0 {
-			continue
-		}
-		b := l.block(fn, node)
-		at := call.Origin.Primary
-		result := b.value(fn.Result, at)
-		args := []ir.SSAValueID{b.Parameters[call.Operands[0]].ID, b.Parameters[call.Operands[1]].ID}
-		b.Instructions = []ir.SSAInstruction{{Op: op, Args: args, Result: result, Origin: at}}
-		b.Return = ir.SSAReturn{Value: result.ID, Origin: at}
-		l.finish(fn, b.source, []ir.SSABlock{b.SSABlock})
-		return true
+	call, ok := l.checkedIntrinsic(fn, node)
+	if !ok {
+		return false
 	}
-	return false
+	var op ir.SSAOpcode
+	if fn.Result == l.program.Bool && fn.Result.Valid() {
+		op = call.Signature.ComparisonOpcode()
+	} else if fn.Result == l.program.I64 {
+		op = call.Signature.ArithmeticOpcode()
+	}
+	if op == 0 {
+		return false
+	}
+	b := l.block(fn, node)
+	at := call.Origin.Primary
+	result := b.value(fn.Result, at)
+	args := []ir.SSAValueID{b.Parameters[call.Operands[0]].ID, b.Parameters[call.Operands[1]].ID}
+	b.Instructions = []ir.SSAInstruction{{Op: op, Args: args, Result: result, Origin: at}}
+	b.Return = ir.SSAReturn{Value: result.ID, Origin: at}
+	l.finish(fn, b.source, []ir.SSABlock{b.SSABlock})
+	return true
 }
 
 // Lower the ordered definitions once in their reached block. Guard successors

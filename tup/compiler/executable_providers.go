@@ -20,28 +20,28 @@ func (l *executableLowerer) indexProvider(index ir.FunctionID, collection, integ
 		return false
 	}
 	read := ir.IntrinsicSignature{Name: "index", Inputs: [3]ir.StorageKind{ir.StorageBytes, ir.StorageI64}, Result: ir.StorageU8, Checked: true}
-	return l.indexIntrinsic(ix, read, [3]int{0, 1}, collection, integer)
+	return l.inlineProvider(ix, read, [3]int{0, 1}, collection, integer) != nil
 }
 
 func (l *executableLowerer) wideningProvider(conversion ir.FunctionID, integer, payload ir.TypeID) bool {
 	p := l.p
 	cv, _ := p.Functions.Find(conversion)
-	if !indexSignature(cv, payload) || cv.Result != integer {
+	if !providerSignature(cv, payload) || cv.Result != integer {
 		return false
 	}
-	ctor, ok := l.indexConstructor(cv)
+	ctor, ok := l.forwardedConstructor(cv)
 	if !ok || ctor.Result != integer {
 		return false
 	}
 	decl, _ := p.Declarations.Find(ctor.Declaration)
 	dst, _ := p.Types.Find(integer)
 	widen := ir.IntrinsicSignature{Name: "widen", Inputs: [3]ir.StorageKind{ir.StorageU8}, Result: ir.StorageI64}
-	return decl.OwnerType == dst.Declaration && l.indexIntrinsic(ctor, widen, [3]int{}, payload)
+	return decl.OwnerType == dst.Declaration && l.inlineProvider(ctor, widen, [3]int{}, payload) != nil
 }
 
 // Follow the single checked T(x) operation into the selected type-owned
 // constructor. Neither a literal nor a call on some other value is forwarding.
-func (l *executableLowerer) indexConstructor(cv ir.Function) (ir.Function, bool) {
+func (l *executableLowerer) forwardedConstructor(cv ir.Function) (ir.Function, bool) {
 	b := cv.StraightLine
 	if b == nil || b.Owner != cv.ID || b.Unsupported != (ir.Span{}) || b.UnsupportedCall != 0 || b.BareReturn || b.Result != 1 || len(b.Operations) != 1 {
 		return ir.Function{}, false
@@ -100,7 +100,7 @@ func (l *executableLowerer) indexConstructor(cv ir.Function) (ir.Function, bool)
 	return l.p.Functions.Find(plan.Function)
 }
 
-func indexSignature(fn ir.Function, params ...ir.TypeID) bool {
+func providerSignature(fn ir.Function, params ...ir.TypeID) bool {
 	if !fn.Valid() || fn.Effect != ir.EffectPure || fn.Generic || fn.Any || fn.Cast || fn.GeneratedConstructor || fn.Storage != 0 || fn.ResultPending || len(fn.Parameters) != len(params) {
 		return false
 	}
@@ -113,48 +113,61 @@ func indexSignature(fn ir.Function, params ...ir.TypeID) bool {
 	return true
 }
 
-// IntrinsicCall records a complete, direct body, including projected formal
-// positions. Require exactly one such record at the selected expression.
-func (l *executableLowerer) indexIntrinsic(fn ir.Function, sig ir.IntrinsicSignature, operands [3]int, params ...ir.TypeID) bool {
-	if !indexSignature(fn, params...) || fn.StraightLine != nil {
-		return false
+// Inline providers require an exact pure wrapper, unlike an ordinary callee
+// whose body may use just one formal twice or project them in reverse order.
+func (l *executableLowerer) inlineProvider(fn ir.Function, sig ir.IntrinsicSignature, operands [3]int, params ...ir.TypeID) *ast.FunctionDeclaration {
+	if !providerSignature(fn, params...) {
+		return nil
 	}
-	var at ir.Span
-	for _, c := range l.p.Intrinsics {
-		if c.Owner != fn.ID {
-			continue
-		}
-		if at.Valid() || c.Signature != sig || c.Operands != operands || !c.Origin.Valid() || len(c.Origin.DerivedFrom) != 0 {
-			return false
-		}
-		at = c.Origin.Primary
+	node := l.providerDeclaration(fn)
+	call, ok := l.checkedIntrinsic(fn, node)
+	if !ok || call.Signature != sig || call.Operands != operands {
+		return nil
 	}
-	if !at.Valid() || at.File != fn.Origin.Primary.File {
-		return false
+	if _, direct := node.Body.Body.Expression.(*ast.FunctionCall); !direct {
+		return nil
 	}
-	node := l.indexDeclaration(fn)
-	if node == nil || node.Body == nil || node.Body.Body == nil || len(node.Body.Body.Statements) != 0 {
-		return false
+	return node
+}
+
+// Match the checked implementation to its source before choosing how to emit it.
+func (l *executableLowerer) checkedIntrinsic(fn ir.Function, node *ast.FunctionDeclaration) (ir.IntrinsicCall, bool) {
+	call, ok := l.p.IntrinsicImplementation(fn.ID)
+	if !ok || fn.StraightLine != nil || node == nil || node.Body == nil || node.Body.Body == nil || len(node.Body.Body.Statements) != 0 {
+		return ir.IntrinsicCall{}, false
 	}
-	expr, _ := node.Body.Body.Expression.(*ast.FunctionCall)
-	if expr == nil || !matchesSpan(node.Source, expr.BaseNode, at) || expr.Function == nil || expr.Function.String() != "internal."+sig.Name {
-		return false
+	body := node.Body.Body.Expression
+	if ret, ok := body.(*ast.ReturnExpression); ok && ret != nil {
+		body = ret.Expression
+	}
+	expr, _ := body.(*ast.FunctionCall)
+	if expr == nil || !matchesSpan(node.Source, expr.BaseNode, call.Origin.Primary) || expr.Function == nil || expr.Function.String() != "internal."+call.Signature.Name {
+		return ir.IntrinsicCall{}, false
 	}
 	args := expr.Arguments
-	if args == nil || args.Args == nil || len(args.Args.Args) != len(params) {
-		return false
+	if args == nil || args.Args == nil || args.LabeledArgs != nil || args.PartialApplication || expr.FunctionBlock != nil {
+		return ir.IntrinsicCall{}, false
 	}
-	for i, arg := range args.Args.Args {
-		if arg == nil || arg.Expr == nil || arg.Expr.String() != fn.Parameters[i].Name+".0" {
-			return false
+	arity := 0
+	for i, kind := range call.Signature.Inputs {
+		if kind == 0 {
+			break
+		}
+		arity++
+		if i >= len(args.Args.Args) {
+			return ir.IntrinsicCall{}, false
+		}
+		arg := args.Args.Args[i]
+		if arg == nil || arg.Spread || arg.Expr == nil || arg.Expr.String() != fn.Parameters[call.Operands[i]].Name+".0" {
+			return ir.IntrinsicCall{}, false
 		}
 	}
-	return true
+	return call, len(args.Args.Args) == arity
 }
 
 // declaration deliberately excludes type-owned functions. Only look through
-// the qualified declaration wrapper for the constructor, never for execution.
-func (l *executableLowerer) indexDeclaration(fn ir.Function) *ast.FunctionDeclaration {
+// qualified wrappers for provider evidence, not ordinary execution.
+func (l *executableLowerer) providerDeclaration(fn ir.Function) *ast.FunctionDeclaration {
 	d, _ := l.p.Declarations.Find(fn.Declaration)
 	if d.OwnerType == 0 {
 		return l.declaration(fn)

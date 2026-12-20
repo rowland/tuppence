@@ -99,12 +99,12 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	}
 	if typ := target.Result; typ == op.Result && len(target.Parameters) == 2 && l.p.IntrinsicStorage(typ) == ir.StorageBytes {
 		sig := ir.IntrinsicSignature{Name: "concat", Inputs: [3]ir.StorageKind{ir.StorageBytes, ir.StorageBytes}, Result: ir.StorageBytes}
-		if l.indexIntrinsic(target, sig, [3]int{0, 1}, typ, typ) {
+		if provider := l.inlineProvider(target, sig, [3]int{0, 1}, typ, typ); provider != nil {
 			if !l.p.StringOperand(op.Call, typ) || l.program.Bytes.Valid() && l.program.Bytes != typ {
 				return fail("incompatible string concatenation operands")
 			}
 			// The selected provider is emitted inline, not as a separate SSA function.
-			l.emitted[l.indexDeclaration(target)] = true
+			l.emitted[provider] = true
 			l.program.Bytes = typ
 			args, err := l.arguments(b, target, op)
 			if err != nil {

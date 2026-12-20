@@ -168,6 +168,22 @@ func (p IndexedProgram) intrinsicResult(fn Function) (StorageKind, bool) {
 	return p.IntrinsicStorage(fn.Result), false
 }
 
+// IntrinsicImplementation returns the unique checked body of the selected
+// declaration. It says nothing about the target's calling convention or opcodes.
+func (p IndexedProgram) IntrinsicImplementation(owner FunctionID) (IntrinsicCall, bool) {
+	var body IntrinsicCall
+	for _, call := range p.Intrinsics {
+		if call.Owner != owner {
+			continue
+		}
+		if body.Owner.Valid() || !p.validIntrinsic(call) || len(call.Origin.DerivedFrom) != 0 {
+			return IntrinsicCall{}, false
+		}
+		body = call
+	}
+	return body, body.Owner.Valid()
+}
+
 func (p IndexedProgram) validIntrinsic(call IntrinsicCall) bool {
 	fn, ok := p.Functions.Find(call.Owner)
 	if !ok || fn.BodyCall.Valid() || fn.BodyReference.Valid() || fn.BodyTuple != nil || !call.Origin.Valid() || !fn.Origin.Primary.contains(call.Origin.Primary) {

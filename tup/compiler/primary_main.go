@@ -191,9 +191,8 @@ func isOutputOwner(p ir.IndexedProgram, parent ir.ScopeID, name string, id ir.Fu
 		if alias.Declaration != fn.Declaration && !slices.Contains(alias.Overloads, fn.Declaration) {
 			return false
 		}
-		return slices.ContainsFunc(p.Intrinsics, func(body ir.IntrinsicCall) bool {
-			return body.Owner == id && body.Signature.IsPrintI64Line()
-		})
+		body, ok := p.IntrinsicImplementation(id)
+		return ok && body.Signature.IsPrintI64Line()
 	}
 	return false
 }
