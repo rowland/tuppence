@@ -1037,6 +1037,18 @@ open. Store expected-result information without making it a hidden ranking rule.
 
 ### Generic requirements and specialization
 
+In `m, q = (0, n)` with `n: Int`, `a(m)` requires `new = fn(0) a` and
+`a(q)` requires `new = fn(Int) a`. Neither bound covers the other. Preserve
+each immutable operand through aliases and destructuring before checking
+the consuming call. A loop initializer instead establishes the types that
+every iteration must reproduce; its starting literal is not a constant
+substitute for the loop variable. `TestConstructorBodyOrdinalBindings`
+checks both constructor spellings under inferred and explicit bounds.
+
+`TestGenericConstructionBound` executes two literal requirements under
+a composed bound for `Int`/I64. The checked `format_int` body now uses
+`a(0)`; that check does not execute the formatter's loops or produce a string.
+
 Represent each explicitly declared contract member and each operation required
 by a generic body (for example, `a + b`) as a compile-time requirement with type
 terms and a definition-site origin. An explicit contract in a signature

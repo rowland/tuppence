@@ -629,24 +629,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 					diagnosedLocal = local.diagnosed
 					return CallArgument{}, local.diagnosed
 				}
-				// A malformed legacy definition can still yield a diagnostic
-				// integer call, but never a checked body or a fabricated link.
-				def := parsedFunctionOriginNode(local.Name, p.SourceFiles).Primary
-				if def.End-def.Start == uint32(len(local.Name.Name)) {
-					uses = append(uses, LocalTemplateUse{
-						Owner: local.owner, Argument: index, Name: local.Name.Name, Text: local.Initializer.String(), Definition: def,
-						Initializer: parsedFunctionOriginNode(local.Initializer, p.SourceFiles).Primary,
-						Use:         parsedFunctionOriginNode(expr, p.SourceFiles).Primary,
-					})
-				}
-				if local.folded != nil {
-					if len(uses) == 0 || uses[len(uses)-1].Argument != index {
-						return CallArgument{}, false
-					}
-					uses[len(uses)-1].Text = local.folded.FoldedSource
-					return local.folded.cloneFold(), true
-				}
-				expr = local.Initializer
+				return p.localTemplateArgument(scope, origin, expr, enclosing, local, index, &uses)
 			}
 			// Resolve scalar and array children together. An array-only probe
 			// can return a constructor's type without its checked call edge.
@@ -994,7 +977,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			}
 			return true
 		}
-		return r.call(parsedCallSite{expr: node, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0}, visit)
+		return r.call(parsedCallSite{expr: node, templates: r.env, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0}, visit)
 	case *ast.IfExpression:
 		// Never publish arm calls as eager operands. A failed condition still
 		// leaves both arms available for independent diagnostics.

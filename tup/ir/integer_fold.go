@@ -154,6 +154,12 @@ func foldRoot(e ast.Expression) *ast.BaseNode {
 		return nil
 	}
 	switch n := e.(type) {
+	// An immutable alias is a one-read fold. Keep its own source span and
+	// the edge to its initializer rather than copying the original literal.
+	case *ast.Identifier:
+		return &n.BaseNode
+	case *ast.FunctionIdentifier:
+		return &n.BaseNode
 	case *ast.UnaryExpression:
 		if !signedInteger(e) {
 			return &n.BaseNode

@@ -75,8 +75,31 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 		}
 	}
 	call.ID = p.nextCallExprID()
-	call.Arguments, call.Curry, ok = p.parsedCallArgumentsFromAST(scope, call.Origin, args, enclosing)
+	ordinaryStorage := !genericBody && target.Representation.Valid()
+	index := -1
+	call.Arguments, call.Curry, ok = lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
+		index++
+		if ordinaryStorage {
+			if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
+				if local.Name == nil {
+					return CallArgument{Type: local.computed}, local.owner == enclosing && local.computed.Valid()
+				}
+				return p.localTemplateArgument(scope, call.Origin, expr, enclosing, local, index, &call.LocalTemplates)
+			}
+			if arg, folded := p.foldInteger(expr, site.templates); folded {
+				return arg, true
+			}
+		}
+		return p.parsedCallArgumentFromExpression(scope, call.Origin, expr, enclosing)
+	})
 	if !ok {
+		if ordinaryStorage {
+			before := len(p.Diagnostics)
+			visitArgumentExpressions(args, func(e ast.Expression) { p.diagnoseFold(e, site.templates) })
+			if len(p.Diagnostics) > before {
+				return true
+			}
+		}
 		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "expected complete constructor arguments"))
 		return true
 	}

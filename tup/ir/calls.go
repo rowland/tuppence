@@ -27,11 +27,25 @@ type CallArgument struct {
 	// canonical unsigned decimal result rather than a source literal.
 	FoldedSource string
 	fold         *foldEvidence
+	// Keep the source binding on the operand independently of the call's
+	// public links, including for types without an executable body.
+	localSource *templateSource
+}
+
+type templateSource struct {
+	LocalTemplateUse
+	integerToken Span // excludes the unary sign and intervening trivia
 }
 
 // Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if source := a.localSource; source != nil {
+		if !a.LiteralTemplate || source.integerToken.Valid() != (a.IntegerLiteral != nil) ||
+			a.IntegerLiteral != nil && source.integerToken != a.IntegerLiteral.Origin.Primary {
+			return false
+		}
+	}
 	if c := a.Callback; c != nil && (!a.Type.Valid() || a.Array != nil || a.FromCall.Valid() || !c.valid()) {
 		return false
 	}
@@ -163,6 +177,9 @@ func (c CallExpr) Valid() bool {
 	link := 0
 	for index, argument := range c.Arguments {
 		local := link < len(c.LocalTemplates) && c.LocalTemplates[link].Argument == index
+		if source := argument.localSource; source != nil && (!local || source.LocalTemplateUse != c.LocalTemplates[link]) {
+			return false
+		}
 		if local {
 			link++
 		}

@@ -29,7 +29,10 @@ main = fx() { debug(use(77)) }`, "100000\n")
 
 func TestGenericConstructionOperands(t *testing.T) {
 	for _, tc := range []struct{ body, want string }{
+		{"m = 42; t(m)", "42\n"},
+		{"m = -42; alias = m; t.new(alias)", "-42\n"},
 		{"t(1) + t(2)", "3\n"},
+		{"(t(1) + t(2)) * (t(3) + t(4))", "21\n"},
 		{"t.new(1) + t.new(2)", "3\n"},
 		{"x + t(1)", "8\n"},
 		{"t(1) + x", "8\n"},

@@ -224,6 +224,13 @@ func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, a
 		if before+1 == b.Result && b.Operations[before].Call == 0 {
 			return def.Integer.LiteralApplicability.Allows(def.Integer.LiteralNegated, StorageI64)
 		}
+		// A use has its own source token; the defining value does not.
+		if source := arg.localSource; source != nil {
+			if source.Name != use.Name || source.Use != use.Origin || source.Initializer != def.Origin {
+				return false
+			}
+			arg.localSource = nil
+		}
 		return reflect.DeepEqual(*def.Integer, arg)
 	}
 	return def.Result.Valid() && arg == (CallArgument{Type: def.Result})

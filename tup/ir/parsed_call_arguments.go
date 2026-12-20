@@ -12,6 +12,43 @@ func (p IndexedProgram) parsedCallArgumentsFromAST(scope ScopeID, origin Origin,
 	})
 }
 
+func (p IndexedProgram) localTemplateArgument(scope ScopeID, origin Origin, expr ast.Expression, enclosing FunctionID, local localTemplate, index int, uses *[]LocalTemplateUse) (CallArgument, bool) {
+	var arg CallArgument
+	if local.folded != nil {
+		arg = local.folded.cloneFold()
+	} else {
+		var ok bool
+		arg, ok = p.parsedCallArgumentFromExpression(scope, origin, local.Initializer, enclosing)
+		if !ok {
+			return CallArgument{}, false
+		}
+	}
+	// A malformed legacy definition can still yield a diagnostic integer
+	// call, but never a checked body or a fabricated link.
+	def := parsedFunctionOriginNode(local.Name, p.SourceFiles).Primary
+	if def.End-def.Start == uint32(len(local.Name.Name)) {
+		use := LocalTemplateUse{
+			Owner: local.owner, Argument: index, Name: local.Name.Name, Text: local.Initializer.String(), Definition: def,
+			Initializer: parsedFunctionOriginNode(local.Initializer, p.SourceFiles).Primary,
+			Use:         parsedFunctionOriginNode(expr, p.SourceFiles).Primary,
+		}
+		if local.folded != nil {
+			use.Text = local.folded.FoldedSource
+		}
+		if use.Name != parsedCallArgumentValueName(expr) {
+			return CallArgument{}, false
+		}
+		arg.localSource = &templateSource{LocalTemplateUse: use}
+		if arg.IntegerLiteral != nil {
+			arg.localSource.integerToken = arg.IntegerLiteral.Origin.Primary
+		}
+		*uses = append(*uses, use)
+	} else if local.folded != nil {
+		return CallArgument{}, false
+	}
+	return arg, true
+}
+
 func lowerArguments(args *ast.FunctionArguments, lower func(ast.Expression) (CallArgument, bool)) (arguments []CallArgument, curry, ok bool) {
 	if args == nil {
 		return nil, false, true

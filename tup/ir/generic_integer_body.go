@@ -127,6 +127,11 @@ func (p IndexedProgram) integerConstruction(f Function, evidence []GenericOperat
 	}
 	constructed := false
 	for i, op := range b.Operations {
+		// Immutable templates have no provider or runtime type. Ordinary
+		// body validation checks their definitions and use edges below.
+		if op.Integer != nil && op.Name != "" && op.Call == 0 && i+1 < b.Result && op.Choice == nil && op.Sizeof == 0 {
+			continue
+		}
 		if op.Choice != nil || op.Integer != nil || op.Sizeof != 0 || op.Result != concrete.Result {
 			return Function{}, false
 		}
