@@ -100,6 +100,24 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 			return fail("expected a checked Int specialization")
 		}
 	}
+	if typ := target.Result; typ == op.Result && len(target.Parameters) == 2 && l.p.IntrinsicStorage(typ) == ir.StorageBytes {
+		sig := ir.IntrinsicSignature{Name: "concat", Inputs: [3]ir.StorageKind{ir.StorageBytes, ir.StorageBytes}, Result: ir.StorageBytes}
+		if l.indexIntrinsic(target, sig, [3]int{0, 1}, typ, typ) {
+			if !l.p.StringOperand(op.Call, typ) || l.program.Bytes.Valid() && l.program.Bytes != typ {
+				return fail("incompatible string concatenation operands")
+			}
+			// The selected provider is emitted inline, not as a separate SSA function.
+			l.emitted[l.indexDeclaration(target)] = true
+			l.program.Bytes = typ
+			args, err := l.arguments(b, target, op)
+			if err != nil {
+				return 0, err
+			}
+			result := b.value(typ, op.Origin)
+			b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: ir.SSAConcatBytes, Args: args, Result: result, Origin: op.Origin})
+			return result.ID, nil
+		}
+	}
 	if !target.Generic && !b.integerParameters(target) {
 		bytes := l.indexedParameterType(target)
 		if l.p.IntrinsicStorage(bytes) != ir.StorageBytes || !b.fixedParameters(target, bytes) {

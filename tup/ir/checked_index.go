@@ -217,6 +217,12 @@ func (r bodyReads) appendIndexBinding(stmt ast.Statement, sourceSlot, keySlot in
 	return true
 }
 
+// StringOperand checks a call result against the lexical string default.
+func (p IndexedProgram) StringOperand(call ExprID, id TypeID) bool {
+	c, ok := p.Calls.Find(call)
+	return ok && p.checkedString(c.Scope, id)
+}
+
 func (p IndexedProgram) checkedString(scope ScopeID, id TypeID) bool {
 	text, ok := p.defaultLiteralType(scope, CallArgument{Literal: LiteralString})
 	return ok && id == text && p.IntrinsicStorage(id) == StorageBytes
