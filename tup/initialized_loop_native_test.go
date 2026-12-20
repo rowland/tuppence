@@ -2,6 +2,30 @@ package main
 
 import "testing"
 
+func TestInitializedLoopStepLocalsNative(t *testing.T) {
+	checkEmbedded(t, `sum_down = fn(x: Int) Int {
+ total, _ = for acc, remaining = (0, x); remaining > 0 {
+  i = remaining - 1
+  (acc + i, i)
+ }
+ total
+}
+shadow = fn(x: Int) Int {
+ total, _ = for acc, n = (0, x); n > 0 {
+  n = n - 1
+  x = x - n
+  (acc + x, n)
+ }
+ total
+}
+main = fx() {
+ debug(sum_down(0))
+ debug(sum_down(1))
+ debug(sum_down(5))
+ debug(shadow(5))
+}`, "0\n0\n10\n15\n")
+}
+
 func TestInitializedLoopNative(t *testing.T) {
 	checkEmbedded(t, `down = fn(x: Int) Int { for n = x; n > 0 { n - 1 } }
 rotate = fn(x: Int, y: Int, k: Int) Int {

@@ -682,7 +682,8 @@ language decision; resolve it explicitly before relying on it for lowering.
       carried results, multiple compatible breaks, and step-shape checks.
   - [x] Execute statement-free initialized `Int` loops with scalar results and
         an ordinal result projection, including zero iterations and swaps.
-  - [ ] Extend shared checked regions to step-local bindings and mixed state.
+  - [x] Execute immutable computed `Int` bindings in trailing steps.
+  - [ ] Extend step locals to untyped templates and support mixed state.
   - [ ] Route compatible breaks to the exit and continues to the header.
 - [ ] Implement and test iterable no-initializer normal completion, bare break,
       and multiple typed break results, including empty iteration.

@@ -88,6 +88,12 @@ func (p *IndexedProgram) rejectWrite(w localWrite, env templateEnvironment) bool
 		return false
 	}
 	p.diagnoseFold(w.bind.Right, env)
+	p.reportRejectedWrite(w)
+	return true
+}
+
+// Checked regions already diagnose folds while walking the entire RHS.
+func (p *IndexedProgram) reportRejectedWrite(w localWrite) {
 	at := bindingSite(w.bind, p.SourceFiles)
 	code, msg := "BODY_DUPLICATE_BINDING", "duplicate local binding "+w.name
 	if w.old.source != nil {
@@ -99,5 +105,4 @@ func (p *IndexedProgram) rejectWrite(w localWrite, env templateEnvironment) bool
 		msg = arrayBindingMessage(code)
 	}
 	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, code, msg))
-	return true
 }

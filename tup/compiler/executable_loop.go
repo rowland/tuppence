@@ -51,7 +51,16 @@ func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDecla
 	b.branch(loop.Truth, l.program.Bool, test, loop.Condition.Origin, at, ir.SSAEdge{Target: b.ID + 1, Origin: at}, ir.SSAEdge{Origin: at})
 	exit := &b.Branch.False
 	b.advance(&blocks, at)
+	headerFormals := b.formals
+	for _, local := range loop.Locals {
+		id, err := l.region(b, &blocks, local.Value)
+		if err != nil {
+			return err
+		}
+		b.formals = append(b.formals, ir.SSAValue{ID: id, Type: b.integer, Origin: local.Definition})
+	}
 	next, err := state(loop.Step)
+	b.formals = headerFormals
 	if err != nil {
 		return err
 	}

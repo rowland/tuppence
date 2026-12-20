@@ -21,7 +21,13 @@ accepted as backedges. The verifier still intersects definitions on forward
 paths. C emission saves the backedge sources before updating destinations,
 so `(b, a, n - 1)` swaps rather than duplicating `b`.
 
-This subset does not execute statement-bearing steps, explicit transfers,
+`TestInitializedLoopStepLocalsNative` computes `i = remaining - 1` once
+per iteration and uses it in both slots of `(acc + i, i)`. A trailing step
+can read preceding immutable computed `Int` bindings; shadowing does not
+change the header. The body cannot replace an immutable local. See
+`TestCheckedLoopLocalDeniedWrites` for rejected updates and RHS diagnostics.
+
+This subset does not execute mutable or untyped step locals, explicit transfers,
 generic loop helpers or mixed array/integer state. In particular the two
 loops in `format_int` remain checked library code, not a native formatter.
 

@@ -66,6 +66,115 @@ func TestCheckedLoopZeroAndShadow(t *testing.T) {
 	}
 }
 
+func TestCheckedLoopLocal(t *testing.T) {
+	src := strings.Replace(loopRotate, "{ (b, a, n - 1) }", "{ z = n - 1\n (b, a, z) }", 1)
+	p := buildParsedSignatureTestProgram(t, src)
+	fn, _ := functionByName(p, "rotate")
+	l, ok := p.LoopBody(fn.ID, fn.Result)
+	if !ok || !p.Valid() || len(p.Calls) != 2 || l.Step[2].Operations[0].Uses[0].Parameter != 7 {
+		t.Fatal(l)
+	}
+}
+
+func TestCheckedLoopLocalEvidence(t *testing.T) {
+	src := strings.Replace(loopRotate, "(b, a, n - 1)", "n = n - 1\n x = sub(x, n)\n (x, n, n)", 1)
+	p := buildParsedSignatureTestProgram(t, src)
+	fn, _ := functionByName(p, "rotate")
+	l, ok := p.LoopBody(fn.ID, fn.Result)
+	if !ok || !p.Valid() || len(l.Locals) != 2 || len(p.Calls) != 3 || !strings.Contains(p.Dump(), "local n definition=") {
+		t.Fatal(l)
+	}
+	for _, local := range l.Locals {
+		d := local.Definition
+		if src[d.Start:d.End] != local.Name {
+			t.Fatal(local)
+		}
+	}
+	first, second := l.Locals[0].Value.Operations[0], l.Locals[1].Value.Operations[0]
+	if first.Uses[0].Parameter != 6 || second.Uses[0].Parameter != 1 || second.Uses[1].Parameter != 7 || l.Step[0].Operations[0].Uses[0].Parameter != 8 || l.Step[1].Operations[0].Uses[0].Parameter != 7 || l.Step[2].Operations[0].Uses[0].Parameter != 7 {
+		t.Fatal(l)
+	}
+	first.Plan.Arguments[1].Source.IntegerLiteral.Magnitude[0]++
+	second.Uses[0].Parameter = 0
+	l.Locals[0].Name = "bad"
+	if !p.Valid() {
+		t.Fatal("aliased locals")
+	}
+	for name, corrupt := range map[string]func(*CheckedLoop){
+		"file":      func(l *CheckedLoop) { l.Locals[0].Definition.File++ },
+		"length":    func(l *CheckedLoop) { l.Locals[0].Definition.End++ },
+		"order":     func(l *CheckedLoop) { l.Locals[1].Definition = l.Locals[0].Definition },
+		"rhs":       func(l *CheckedLoop) { l.Locals[0].Definition = l.Locals[0].Value.Operations[0].Uses[0].Origin },
+		"forward":   func(l *CheckedLoop) { l.Locals[0].Value.Operations[0].Uses[0].Parameter = 7 },
+		"shadow":    func(l *CheckedLoop) { l.Step[1].Operations[0].Uses[0].Parameter = 6 },
+		"condition": func(l *CheckedLoop) { l.Condition.Operations[0].Uses[0].Parameter = 7 },
+		"plan":      func(l *CheckedLoop) { l.Locals[0].Value.Operations[0].Plan.Function = 0 },
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := buildParsedSignatureTestProgram(t, src)
+			fn, _ := functionByName(p, "rotate")
+			corrupt(fn.loop)
+			if _, ok := p.LoopBody(fn.ID, fn.Result); ok || p.Valid() {
+				t.Fatal("accepted forged local")
+			}
+		})
+	}
+}
+
+func TestCheckedLoopLocalDeniedWrites(t *testing.T) {
+	for _, name := range []string{"z", "n", "x"} {
+		for _, rhs := range []string{"n - 1", "sub(n, n)", "1", "missing", "1 / 0", "sub(n, missing)", "sub(sub(missing, n), n)", "sub(n, 1 / 0)", "missing > 0", "n > missing", "gt?(missing, 0)"} {
+			src := strings.Replace(loopDown, "{ n - 1 }", "{ "+name+" = n - 1\n "+name+" = "+rhs+"\n "+name+" }", 1)
+			p, r := buildSelectiveFunctions(t, "lib", "", src)
+			want := map[string]int{"BODY_DUPLICATE_BINDING": 1}
+			if strings.Contains(rhs, "missing") {
+				want["BODY_UNDEFINED_IDENTIFIER"] = 1
+			}
+			if strings.Contains(rhs, "1 / 0") {
+				want["INTEGER_DIVISION_BY_ZERO"] = 1
+			}
+			for _, d := range r.Diagnostics {
+				want[string(d.Code)]--
+			}
+			for _, n := range want {
+				if n != 0 {
+					t.Errorf("%s = %s: %v", name, rhs, r.Formatted)
+					break
+				}
+			}
+			fn, _ := functionByName(p, "down")
+			if fn.loop != nil || len(p.Calls) != 0 {
+				t.Fatal("published rejected write")
+			}
+		}
+	}
+}
+
+func TestCheckedLoopLocalErrors(t *testing.T) {
+	src := strings.Replace(loopRotate, "n > 0 { (b, a, n - 1) }", `later > 0 {
+  z = absent - 1
+  later = z - 1
+  k = other - 1
+  (later, missing, k)
+ }`, 1)
+	p, r := buildSelectiveFunctions(t, "lib", "", src)
+	fn, _ := functionByName(p, "rotate")
+	want := []string{"later", "absent", "other", "missing"}
+	if len(r.Diagnostics) != len(want) || fn.loop != nil || len(p.Calls) != 0 || !p.Valid() {
+		t.Fatal(r.Formatted)
+	}
+	for i, s := range want {
+		if r.Diagnostics[i].Code != "BODY_UNDEFINED_IDENTIFIER" || !strings.Contains(r.Formatted[i], s) {
+			t.Fatal(r.Formatted)
+		}
+	}
+	for _, f := range p.Functions {
+		if f.Storage.Valid() {
+			t.Fatal("leaked constructor")
+		}
+	}
+}
+
 func TestCheckedLoopIndependentErrors(t *testing.T) {
 	src := strings.Replace(loopDown, "n > 0 { n - 1 }", "absent > 0 { n - missing }", 1)
 	p, r := buildSelectiveFunctions(t, "lib", "", src)
@@ -85,6 +194,16 @@ triple = fn(a: Int,b: Int,n: Int) (Int, Int, Int) { (a,b,n) }`
 		{"n > 0", "1 / 0", "INTEGER_DIVISION_BY_ZERO"},
 		{"n > 0", "triple(a,b,n)", ""},
 		{"n > 0", "n > 1", "BODY_LOOP_SHAPE"},
+		{"n > 0", "z = n - 1\n z > 0", "BODY_LOOP_SHAPE"},
+		{"n > 0", "z = absent - 1\n z > 1", "BODY_UNDEFINED_IDENTIFIER"},
+		{"n > 0", "z = absent - 1\n gt?(z,0)", "BODY_UNDEFINED_IDENTIFIER"},
+		{"n > 0", "z = absent - 1\n z > missing", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"n > 0", "z = absent - 1\n n > z", "BODY_UNDEFINED_IDENTIFIER"},
+		{"n > 0", "z = absent - 1\n z > sub(missing,n)", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"n > 0", "z = absent - 1\n z > 1 / 0", "BODY_UNDEFINED_IDENTIFIER;INTEGER_DIVISION_BY_ZERO"},
+		{"n > 0", "z = absent - 1\n sub(missing,n) > z", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
+		{"n > 0", "z = n - 1\n z = missing > 0\n (b,a,z)", "BODY_UNDEFINED_IDENTIFIER;BODY_DUPLICATE_BINDING"},
+		{"n > 0", "z = absent - 1\n (z > 0,missing,1 / 0)", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER;INTEGER_DIVISION_BY_ZERO"},
 		{"n > 0", "gt?(n,0)", "BODY_LOOP_SHAPE"},
 		{"n > 0", "missing > 1", "BODY_UNDEFINED_IDENTIFIER"},
 		{"bad > 0", "missing > 1", "BODY_UNDEFINED_IDENTIFIER;BODY_UNDEFINED_IDENTIFIER"},
@@ -120,7 +239,14 @@ func TestCheckedLoopReject(t *testing.T) {
 		{loopRotate, "x, y, k);", "x, a, k);", "BODY_UNDEFINED_IDENTIFIER"},
 		{loopRotate, "a, b, n =", "a, a, n =", ""},
 		{loopRotate, "n > 0", "n", ""},
-		{loopRotate, "{ (b, a, n - 1) }", "{ z = n - 1\n (b, a, z) }", ""},
+		{loopRotate, "{ (b, a, n - 1) }", "{ z = mut n - 1\n (b, a, z) }", ""},
+		{loopDown, "{ n - 1 }", "; z { z = n - 1 }", ""},
+		{loopDown, "{ n - 1 }", "{ sub = n - 1\n sub - 1 }", ""},
+		{loopDown, "{ n - 1 }", "{ z = 1 + 2\n n - z }", ""},
+		{loopDown, "{ n - 1 }", "{ z = 9223372036854775808\n n - (z - 9223372036854775807) }", ""},
+		{loopDown, "{ n - 1 }", "{ z = n - 1\n missing - z }", "BODY_UNDEFINED_IDENTIFIER"},
+		{loopDown, "{ n - 1 }", "{ z = n - 1\n z > 0 }", "BODY_LOOP_SHAPE"},
+		{loopDown, "{ n - 1 }", "{ z = n - 1\n z = z - 1\n z }", "BODY_DUPLICATE_BINDING"},
 		{loopDown, "n - 1", "(n, n)", "BODY_LOOP_SHAPE"},
 		{loopDown, "n - 1", "n > 1", "BODY_LOOP_SHAPE"},
 		{loopDown, "sub = fn", "sub = fx", "BODY_EFFECT"},
@@ -147,6 +273,18 @@ func TestCheckedLoopReject(t *testing.T) {
 				t.Fatalf("want %s, got %v", tc.want, r.Formatted)
 			}
 		})
+	}
+}
+
+func TestCheckedLoopUnusedLocalName(t *testing.T) {
+	p := buildParsedSignatureTestProgram(t, strings.Replace(loopDown, "{ n - 1 }", "{ tmp = n - 1\n n - 1 }", 1))
+	fn, _ := functionByName(p, "down")
+	if fn.loop == nil || !p.Valid() {
+		t.Fatal("missing valid loop")
+	}
+	fn.loop.Locals[0].Name = "a b"
+	if _, ok := p.LoopBody(fn.ID, fn.Result); ok || p.Valid() {
+		t.Fatal("malformed local accepted")
 	}
 }
 
