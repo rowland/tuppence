@@ -2,6 +2,29 @@ package main
 
 import "testing"
 
+func TestEmbeddedChainedUFCSOperator(t *testing.T) {
+	checkEmbedded(t, `shift = fn(n: Int) Int { n.mod(n + 1).int() }
+main = fx() { debug(shift(9)) }`, "9\n")
+}
+
+func TestEmbeddedChainedUFCS(t *testing.T) {
+	checkEmbedded(t, `abs = fn(a: Int) Int { a }
+digit = fn(n: Int, base: Int) Int { n.mod(base).abs().int() }
+twice = fn(n: Int) Int { n.int().int() }
+tap = fx(x: Int) Int {
+ debug(x)
+ x
+}
+choose = fn(a: Int, b: Int, c: Int) Int { sub(a, sub(b,c)) }
+main = fx() {
+ debug(digit(-123,10))
+ debug(abs(-4))
+ debug(twice(-7))
+ debug(Int.new(-3).int())
+ debug(tap(10).choose(c: tap(2), b: tap(5)).int())
+}`, "3\n-4\n-7\n-3\n10\n2\n5\n7\n")
+}
+
 func TestEmbeddedTypedUFCS(t *testing.T) {
 	for _, expr := range []string{"n.mod(mod)", "n.mod(1: mod)"} {
 		t.Run(expr, func(t *testing.T) {

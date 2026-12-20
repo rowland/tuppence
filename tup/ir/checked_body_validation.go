@@ -102,6 +102,9 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 	var roots []int
 	for i := start; i < len(b.Operations); i++ {
 		op := b.Operations[i]
+		if op.receiver.Valid() && (!op.Call.Valid() || op.Sizeof != 0 || op.Choice != nil) {
+			return false
+		}
 		if op.InvertsEquality() && op.inverted != op.Call {
 			return false
 		}
@@ -189,7 +192,13 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 			return false
 		}
 		prev := op.Origin.Start
-		if call.Receiver != "" && (len(op.Uses) == 0 || op.Uses[0].Name != call.Receiver || op.Uses[0].Parameter == 0 || op.Uses[0].Origin.Start != prev) {
+		if !call.validReceiverSource() || call.hasReceiver() && (len(op.Uses) == 0 || op.Uses[0].Origin != call.receiverSpan) {
+			return false
+		}
+		if call.CallReceiver != op.receiver.Valid() || call.CallReceiver && op.receiver != call.Arguments[0].FromCall {
+			return false
+		}
+		if call.Receiver != "" && (op.Uses[0].Name != call.Receiver || op.Uses[0].Parameter == 0) {
 			return false
 		}
 		for j, use := range op.Uses {

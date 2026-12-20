@@ -35,6 +35,16 @@ counts division steps, including for the minimum signed integer, without
 negating the input. The same comparison works in guards, choices and saved
 bindings (`TestIntInequality`).
 
+`TestChainedCarriedReceiver` uses the core remainder, generic absolute
+value and conversion functions on each entered step. A method receiver
+occupies slot zero. For `n.mod(base)`, the slot reads the current `n`;
+for `.abs()` and `.int()` it reads the preceding call result once. A
+grouped receiver keeps its own span inside the enclosing call. Home
+overloads precede lexical lookup; a same-named local can block lexical
+fallback but not an applicable home function (`TestCarriedReceiverHomePrecedence`).
+The test sums digits rather than appending bytes. It does not execute
+the generic `format_int` loop or construct a string.
+
 This subset does not execute mutable or untyped step locals, explicit transfers,
 generic loop helpers or mixed array/integer state. In particular the two
 loops in `format_int` remain checked library code, not a native formatter.

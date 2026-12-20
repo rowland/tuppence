@@ -636,6 +636,9 @@ language decision; resolve it explicitly before relying on it for lowering.
 - [x] Count iterations of repeated `Int` division with `n != 0` and a
       projected counter (`TestIntInequalityDigits`). Zero takes no iterations;
       `format_int` handles zero before its loop. No bytes are produced here.
+- [x] Execute `n.mod(base).abs().int()` for `Int` and sum the extracted
+      digits in an initialized loop (`TestChainedCarriedReceiver`). This
+      proves the arithmetic, not generic formatting or string indexing.
 - [ ] Extend switch specialization beyond exact `Int` arguments. Test explicit
       literal adaptation and omitted defaults separately from other layouts.
 - [x] Execute immutable `Int` call bindings before a scalar return guard.

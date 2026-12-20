@@ -55,6 +55,12 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 		return name != "it" && (r.moduleNames[name] == 0 || namedParameterIndex(r.fn.Parameters, name) >= 0)
 	case *ast.FunctionCall:
 		qualifier, name, ok := parsedCallExpressionHead(n.Function)
+		// A lexical blocker matters only after home lookup, once argument
+		// types are known. The ordinary call collector checks that fallback.
+		child, _ := callResultHead(n)
+		if _, receiver := r.p.receiverType(r.scope, r.fn.ID, r.fn, qualifier); child != nil || receiver {
+			return n.FunctionBlock == nil && n.Arguments != nil && !n.Arguments.PartialApplication
+		}
 		if !ok || r.prefix.shadowsHead(*r.fn, 0, qualifier, name) || n.FunctionBlock != nil || n.Arguments == nil || n.Arguments.PartialApplication {
 			return false
 		}
@@ -101,6 +107,7 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 			}
 		}
 		site.operands = r.operands
+		site.frame = &fn
 		start := len(p.Calls)
 		p.recordParsedCallSiteExpression(r.scope, site, fn.Origin, fn.ID, fn.Generic)
 		// All recorded integer operands here are known, even a plain

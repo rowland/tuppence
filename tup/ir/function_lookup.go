@@ -401,7 +401,7 @@ func (s callScan) possible(d Declaration) bool {
 
 // callConstructorType resolves both T(...) and T.new(...) through the visible type binding.
 func (p IndexedProgram) callConstructorType(call CallExpr) TypeID {
-	if call.Receiver != "" {
+	if call.hasReceiver() {
 		return 0
 	}
 	name := call.Name
@@ -431,7 +431,7 @@ func (p IndexedProgram) typedReceiver(scope ScopeID, id TypeID) bool {
 // are not necessarily present in the scope graph. Only a winning home
 // route can ignore such a blocker.
 func (p IndexedProgram) hasHomeCandidate(call CallExpr) bool {
-	if call.Receiver == "" {
+	if !call.hasReceiver() {
 		return false
 	}
 	_, home := p.findCallCandidates(call)
@@ -445,7 +445,7 @@ func (p IndexedProgram) callVisibilityDistance(call CallExpr, declaration Declar
 // Constructor lookup depends on the call, not the candidate. Resolve it
 // once when scanning all functions in a full-core snapshot.
 func (p IndexedProgram) callVisibilityForOwner(call CallExpr, declaration Declaration, owner TypeID) (int, bool) {
-	if call.Receiver != "" {
+	if call.hasReceiver() {
 		if declaration.OwnerType.Valid() || len(call.Arguments) == 0 {
 			return 0, false
 		}

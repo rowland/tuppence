@@ -188,6 +188,9 @@ func TestCheckedLoopProjectedStep(t *testing.T) {
 triple = fn(a: Int,b: Int,n: Int) (Int, Int, Int) { (a,b,n) }`
 	for _, tc := range []struct{ condition, step, want string }{
 		{"n > 0", "a - 1", "BODY_LOOP_SHAPE"},
+		{"n > 0", "bad = n / (1 / 0)\n bad.abs(1)", "INTEGER_DIVISION_BY_ZERO"},
+		{"n > 0", "bad = n / (1 / 0)\n bad.abs().missing()", "INTEGER_DIVISION_BY_ZERO"},
+		{"n > 0", "bad = n / (1 / 0)\n bad.abs(missing)", "INTEGER_DIVISION_BY_ZERO;BODY_UNDEFINED_IDENTIFIER"},
 		{"n > 0", "sub(a,b)", "BODY_LOOP_SHAPE"},
 		{"bad > 0", "a - 1", "BODY_UNDEFINED_IDENTIFIER;BODY_LOOP_SHAPE"},
 		{"n > 0", "missing", "BODY_UNDEFINED_IDENTIFIER"},

@@ -153,6 +153,15 @@ func (r runtimeOperators) call(n *ast.FunctionCall) *ast.FunctionCall {
 		return n
 	}
 	args := *n.Arguments
+	if child, _ := callResultHead(n); child != nil {
+		if lowered := r.call(child); lowered != child {
+			member := *n.Function.(*ast.MemberAccess)
+			member.Object = lowered
+			copyCall := *n
+			copyCall.Function = &member
+			n = &copyCall
+		}
+	}
 	if a := args.Args; a != nil {
 		for i, arg := range a.Args {
 			if arg == nil {

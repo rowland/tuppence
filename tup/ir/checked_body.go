@@ -36,6 +36,7 @@ type BodyOperation struct {
 	Integer    *CallArgument
 	Choice     *CheckedChoice
 	Call       ExprID
+	receiver   ExprID // checked producer of a written call-result receiver, not an infix operand
 	inverted   ExprID // != only: the lexical equality call whose Bool result is inverted
 	Uses       []BodyUse
 	Plan       ResolvedCallPlan
@@ -167,10 +168,13 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 	} else {
 		n, _ := node.(*ast.FunctionCall)
 		op.Call = id
-		if n != nil && head.Qualifier != "" {
-			if recorded, ok := p.findCall(id); ok && recorded.Receiver == head.Qualifier {
+		if n != nil && (head.Qualifier != "" || !call) {
+			child, method := callResultHead(n)
+			if recorded, ok := p.findCall(id); ok &&
+				(head.Qualifier != "" && recorded.Receiver == head.Qualifier && recorded.Name == head.Name ||
+					child != nil && recorded.CallReceiver && recorded.Name == method) {
 				args = receiverArguments(n)
-				head = recorded
+				head, call = recorded, true
 			}
 		}
 		if !call || n != nil && n.FunctionBlock != nil || b.shadowsCall(p, fn, len(b.Operations), head) {
@@ -197,6 +201,9 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 					return CallArgument{}, false
 				}
 				use.Definition = len(b.Operations)
+				if head.CallReceiver && len(op.Uses) == 0 {
+					op.receiver = arg.FromCall
+				}
 			} else if name := parsedCallArgumentValueName(e); name != "" {
 				var ok bool
 				use, ok = b.reference(fn, name, use.Origin)
@@ -213,6 +220,7 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 			// A failed argument tree leaves only the direct diagnostic site.
 			b.Operations = b.Operations[:start]
 			op.Uses = nil
+			op.receiver = 0
 			b.Unsupported = span
 			// Keep the direct site pending for eligibility, never execution.
 			b.Operations = append(b.Operations, op)
@@ -530,6 +538,9 @@ func dumpBodyOperations(out *strings.Builder, ops []BodyOperation) {
 
 func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	fmt.Fprintf(out, " at=%v", op.Origin)
+	if op.receiver.Valid() {
+		fmt.Fprintf(out, " receiver=call%d", op.receiver)
+	}
 	if op.InvertsEquality() {
 		out.WriteString(" invert=true")
 	}

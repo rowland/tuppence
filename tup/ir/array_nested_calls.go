@@ -96,6 +96,9 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 
 func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgument, after uint32) bool {
 	span := child.Origin.Primary
+	if parent.CallReceiver && parent.Arguments[0].FromCall == child.ID && span != parent.receiverSpan {
+		return false
+	}
 	if span.Start < after || child.Scope != parent.Scope || span == parent.Origin.Primary || !parent.Origin.Primary.contains(span) {
 		return false
 	}

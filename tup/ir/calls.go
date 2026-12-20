@@ -138,6 +138,9 @@ type CallExpr struct {
 	Callee         ExprID
 	Qualifier      string
 	Receiver       string // UFCS parameter spelling; its value occupies argument zero.
+	CallReceiver   bool   // UFCS on the result linked by Arguments[0].FromCall.
+	receiverSpan   Span   // Written operand, retained even if the body is rejected.
+	receiverToken  *receiverToken
 	Name           string
 	SelectorTypes  []TypeID // Optional call-site overload prefix; return type first.
 	SelectorRest   int      // One-based rest position in SelectorTypes (result is 1); zero if absent.
@@ -145,6 +148,31 @@ type CallExpr struct {
 	LocalTemplates []LocalTemplateUse
 	Curry          bool
 	Origin         Origin
+}
+
+// Named receivers have no child call to witness their source after a
+// rejected body drops its operations. Keep the parsed identifier separately.
+type receiverToken struct {
+	name string
+	span Span
+}
+
+func (c CallExpr) hasReceiver() bool { return c.Receiver != "" || c.CallReceiver }
+
+func (c CallExpr) validReceiverSource() bool {
+	s := c.receiverSpan
+	if c.Receiver != "" {
+		if c.receiverToken == nil || c.receiverToken.name != c.Receiver || c.receiverToken.span != s {
+			return false
+		}
+	} else if c.receiverToken != nil {
+		return false
+	}
+	if !c.hasReceiver() {
+		return s == (Span{})
+	}
+	return c.Origin.Primary.contains(s) && s.End > s.Start && s.End < c.Origin.Primary.End &&
+		(c.CallReceiver || s.End-s.Start == uint32(len(c.Receiver)))
 }
 
 // Valid reports whether the call site has identity, scope, name, and provenance.
@@ -155,9 +183,13 @@ func (c CallExpr) Valid() bool {
 	if strings.TrimSpace(c.Qualifier) == "" && c.Qualifier != "" {
 		return false
 	}
-	if c.Receiver != "" && (strings.TrimSpace(c.Receiver) != c.Receiver || c.Qualifier != "" || c.Callee.Valid() ||
+	if !c.validReceiverSource() {
+		return false
+	}
+	if c.hasReceiver() && (strings.TrimSpace(c.Receiver) != c.Receiver || c.Qualifier != "" || c.Callee.Valid() ||
 		c.Indirect != nil || c.Indexed != nil || c.Constructed.Valid() || c.DeferredOwner.Valid() || c.Curry || len(c.SelectorTypes) != 0 ||
-		len(c.Arguments) == 0 || !c.Arguments[0].Type.Valid() || c.Arguments[0] != (CallArgument{Type: c.Arguments[0].Type})) {
+		len(c.Arguments) == 0 || !c.Arguments[0].Type.Valid() || c.CallReceiver && c.Receiver != "" ||
+		c.CallReceiver != c.Arguments[0].FromCall.Valid() || c.Arguments[0] != (CallArgument{Type: c.Arguments[0].Type, FromCall: c.Arguments[0].FromCall})) {
 		return false
 	}
 	if strings.TrimSpace(c.Name) == "" && !c.Callee.Valid() {

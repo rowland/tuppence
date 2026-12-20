@@ -2,6 +2,76 @@ package ir
 
 import "testing"
 
+func TestParsedCallResultUFCS(t *testing.T) {
+	const library = `Int: type(internal.I64)
+Other: type(internal.I64)
+keep: fn(a: Int) Int { a }
+other: fn(a: Other) Other { a }
+`
+	for _, tc := range []struct {
+		expr, code string
+		chain      bool
+	}{
+		{"lib.keep(n).take(1: lib.keep(n))", "", true},
+		{"lib.keep(n).hidden()", "PARSED_CALL_LOCAL_UNSUPPORTED", false},
+		{"lib.other(o).take(n)", "PARSED_CALL_ARGS_UNSUPPORTED", false},
+		{"lib.keep(n).take(lib.keep(n), 1 / 0)", "INTEGER_DIVISION_BY_ZERO", false},
+	} {
+		t.Run(tc.expr, func(t *testing.T) {
+			p, _ := buildSelectiveFunctions(t, "lib", library, `lib = import("lib")
+Int = lib.Int
+Other = lib.Other
+take = fn(a: Int,b: Int) Int { a }
+hidden = fn(a: Int) Int { a }
+digit = fn(n: Int, o: Other, hidden: Int) Int { `+tc.expr+` }
+`)
+			if !p.Valid() || tc.code == "" && len(p.Diagnostics) != 0 || tc.code != "" && (len(p.Diagnostics) != 1 || p.Diagnostics[0].Code != tc.code) {
+				t.Fatalf("diagnostics=%v calls=%v", p.Diagnostics, p.Calls)
+			}
+			if !tc.chain {
+				for _, fn := range p.Functions {
+					d, _ := p.findDeclaration(fn.Declaration)
+					if d.Name == "digit" && fn.StraightLine != nil {
+						t.Fatal("published partial receiver evaluation")
+					}
+				}
+				for _, c := range p.Calls {
+					if c.Qualifier != "lib" || c.hasReceiver() {
+						t.Fatalf("unexpected consumer: %+v", c)
+					}
+				}
+				return
+			}
+			if len(p.Calls) != 3 {
+				t.Fatalf("calls=%v", p.Calls)
+			}
+			first, second, outer := p.Calls[0], p.Calls[1], &p.Calls[2]
+			if first.Qualifier != "lib" || first.hasReceiver() || !outer.CallReceiver || len(outer.Arguments) != 2 || outer.Arguments[0].FromCall != first.ID || outer.Arguments[1].FromCall != second.ID {
+				t.Fatalf("calls=%v", p.Calls)
+			}
+			outer.Arguments[0].FromCall = second.ID
+			if p.Valid() {
+				t.Fatal("accepted wrong receiver")
+			}
+			outer.Arguments[0].FromCall = first.ID
+			outer.Qualifier = "lib"
+			if outer.Valid() {
+				t.Fatal("accepted qualified UFCS")
+			}
+			outer.Qualifier = ""
+			outer.Receiver = "n"
+			if outer.Valid() {
+				t.Fatal("accepted both receiver forms")
+			}
+			outer.Receiver = ""
+			outer.CallReceiver = false
+			if p.Valid() {
+				t.Fatal("accepted missing receiver marker")
+			}
+		})
+	}
+}
+
 func TestTypedUFCSHomeAmbiguity(t *testing.T) {
 	p, _ := buildSelectiveFunctions(t, "lib", `Int: type(internal.I64)
 Other: type(internal.I64)

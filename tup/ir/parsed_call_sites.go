@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"cmp"
 	"crypto/sha256"
 	"fmt"
 	"slices"
@@ -472,6 +473,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	frame           *Function // Region view, including carried slots and prior step locals.
 	integerBinder   string
 	comparison      *ast.RelationalComparison // original saved comparison, before operator lowering
 	operands        operandResults            // checked operands of synthetic operators
@@ -507,7 +509,7 @@ func (p IndexedProgram) unindexedPrologLocal(scope ScopeID, site parsedCallSite,
 		}
 		return false
 	}
-	if qualifier == "" && hidden(name) {
+	if !ufcs && qualifier == "" && hidden(name) {
 		return name
 	}
 	var shadow string
@@ -579,6 +581,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if site.bracketOverload {
 			headCode, argsCode = "OVERLOAD_CALL_HEAD_UNSUPPORTED", "OVERLOAD_CALL_ARGS_UNSUPPORTED"
 		}
+		child, method := callResultHead(node)
+		chained := child != nil && !genericBody && site.templates != nil
+		if chained {
+			name, ok = method, true
+		}
 		if !ok {
 			if !site.bracketOverload {
 				return
@@ -587,15 +594,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 				"overload-bracket call has unsupported callee expression"))
 			return
 		}
-		// Only a named, already typed Int parameter supplies an implicit
-		// first argument. Module aliases and type heads stay qualified.
+		// Resolve named receivers in the active frame, not just the signature.
 		args := node.Arguments
 		var receiver string
 		if qualifier != "" && !genericBody && !site.bracketOverload && node.FunctionBlock == nil && args != nil && !args.PartialApplication {
-			if typ, found := p.parameterTypeOfEnclosingFunction(enclosing, qualifier); found && p.typedReceiver(scope, typ) {
+			if _, found := p.receiverType(scope, enclosing, site.frame, qualifier); found {
 				receiver = qualifier
 			}
 		}
+		ufcs := chained || receiver != ""
 		if (len(site.locals) > 0 || len(site.shadows) > 0) && p.Prolog.Enabled {
 			// Nested calls are visited first. Do not reconstruct a rejected
 			// child through module lookup when lowering its parent.
@@ -604,32 +611,33 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 					return
 				}
 			}
-			if local := p.unindexedPrologLocal(scope, site, qualifier, name, args, receiver != ""); local != "" {
+			if local := p.unindexedPrologLocal(scope, site, qualifier, name, args, ufcs); local != "" {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", fmt.Sprintf("local %q shadows a prolog binding; local call lowering is unsupported", local)))
 				return
 			}
 		}
 		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
-		if !genericBody && p.recordCallableArguments(head, node, enclosing, site) {
+		if !genericBody && !chained && p.recordCallableArguments(head, node, enclosing, site) {
 			return
 		}
-		if !genericBody && p.recordArrayCall(head, site, enclosing) {
+		if !genericBody && !chained && p.recordArrayCall(head, site, enclosing) {
 			return
 		}
 		localHead := name
 		if qualifier != "" {
 			localHead = qualifier
 		}
-		if _, shadowed := site.templates[localHead]; shadowed {
-			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
-			return
-		}
+
 		// Determine lexical shadowing before argument adaptation. The body
 		// checker still owns diagnostics outside the local-read path.
-		shadowedHead := receiver == "" && p.parameterShadowsHead(scope, enclosing, localHead)
-		if receiver != "" {
+		shadowedHead := !ufcs && p.parameterShadowsHead(scope, enclosing, localHead)
+		if ufcs {
 			qualifier = ""
 			args = receiverArguments(node)
+		}
+		if _, shadowed := site.templates[localHead]; shadowed && !chained && (receiver == "" || site.frame == nil) {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
+			return
 		}
 		var diagnosedLocal, readsComputed bool
 		var uses []LocalTemplateUse
@@ -659,7 +667,11 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			// Resolve scalar and array children together. An array-only probe
 			// can return a constructor's type without its checked call edge.
 			if child, nested := expr.(*ast.FunctionCall); nested && child != nil && site.templates != nil {
-				if linked, ok := p.nestedCallArgument(scope, child, true); ok {
+				linked, ok := p.nestedCallArgument(scope, child, true)
+				if chained && index == 0 && (!ok || !linked.FromCall.Valid() || !p.typedReceiver(scope, linked.Type)) {
+					return CallArgument{}, false
+				}
+				if ok {
 					readsComputed = readsComputed || site.computedReads[linked.FromCall]
 					return linked, true
 				}
@@ -728,16 +740,23 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		}
 		id := p.nextCallExprID()
 		call := CallExpr{
-			ID: id, Scope: scope, Qualifier: qualifier, Receiver: receiver, Name: name, Origin: origin,
+			ID: id, Scope: scope, Qualifier: qualifier, Receiver: receiver, CallReceiver: chained, Name: name, Origin: origin,
 			Arguments: arguments, Curry: curry, LocalTemplates: uses,
 		}
-		if receiver != "" {
+		if call.hasReceiver() {
+			object := node.Function.(*ast.MemberAccess).Object.(ast.Expression)
+			call.receiverSpan = parsedFunctionOriginNode(object, p.SourceFiles).Primary
+			if receiver != "" {
+				call.receiverToken = &receiverToken{name: parsedBareName(object), span: call.receiverSpan}
+			}
 			_, local := site.locals[name]
 			_, inherited := site.shadows[name]
-			if (local || inherited || p.parameterShadowsHead(scope, enclosing, name)) && !p.hasHomeCandidate(call) {
+			inFrame := site.frame != nil && namedParameterIndex(site.frame.Parameters, name) >= 0
+			if (local || inherited || inFrame || p.parameterShadowsHead(scope, enclosing, name)) && !p.hasHomeCandidate(call) {
 				p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows lexical fallback "+name))
 				return
 			}
+
 		}
 		readsComputed = readsComputed || call.readsTemplate()
 		if shadowedHead && readsComputed {
@@ -795,6 +814,35 @@ func parsedCallLabel(qualifier, name string) string {
 		return qualifier + "." + name
 	}
 	return name
+}
+
+// Recognize only the syntax. The collector must still link a typed child.
+func callResultHead(node *ast.FunctionCall) (*ast.FunctionCall, string) {
+	member, ok := node.Function.(*ast.MemberAccess)
+	if !ok || member == nil || node.ParameterTypes != nil || node.FunctionBlock != nil || node.Arguments == nil || node.Arguments.PartialApplication {
+		return nil, ""
+	}
+	child, _ := member.Object.(*ast.FunctionCall)
+	if name := parsedBareName(member.Member); child != nil && name != "" {
+		return child, name
+	}
+	return nil, ""
+}
+
+func (p IndexedProgram) receiverType(scope ScopeID, owner FunctionID, frame *Function, name string) (TypeID, bool) {
+	if name == "" {
+		return 0, false
+	}
+	var typ TypeID
+	if frame != nil {
+		if i := namedParameterIndex(frame.Parameters, name); i >= 0 {
+			typ = frame.Parameters[i].bindingType()
+		}
+	} else {
+		typ, _ = p.parameterTypeOfEnclosingFunction(owner, name)
+	}
+	return typ, typ.Valid() && p.typedReceiver(scope, typ)
+
 }
 
 // Share the original operand nodes with checked-body collection. Do not
@@ -977,22 +1025,39 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			// retain standalone argument diagnostics. Check reads now.
 			pending = nil
 		}
+		start := 0
+		if r.p != nil {
+			start = len(r.p.Diagnostics)
+		}
 		visitArgumentExpressions(a, func(e ast.Expression) {
 			if operand.walk(e, visit, pending) {
 				invalid = true
 			}
+			// A failed constant expression blocks its consumer just like
+			// a failed binding. Still walk all siblings before returning.
+			if r.p != nil && r.complete && r.p.diagnoseFold(e, r.env) {
+				invalid = true
+			}
 		})
-		if invalid {
+		if invalid && r.p != nil {
 			for _, e := range names {
 				r.invalid(e, nil)
 			}
-			visitArgumentExpressions(a, func(e ast.Expression) { r.p.diagnoseFold(e, r.env) })
+			if !r.complete {
+				visitArgumentExpressions(a, func(e ast.Expression) { r.p.diagnoseFold(e, r.env) })
+			}
+			// Deferred names can precede the operand that blocked the call.
+			slices.SortStableFunc(r.p.Diagnostics[start:], func(a, b Diagnostic) int { return cmp.Compare(a.Origin.Primary.Start, b.Origin.Primary.Start) })
 		}
 	}
 	switch node := expr.(type) {
 	case *ast.FunctionCall:
 		if name := parsedBareName(node.Function); name != "" {
 			invalid = r.locals[name].failed || r.env[name].diagnosed
+		} else if receiver, _ := callResultHead(node); receiver != nil {
+			child(receiver)
+		} else if q, _, ok := parsedCallExpressionHead(node.Function); ok && q != "" && (r.locals[q].failed || r.env[q].diagnosed) {
+			invalid = true
 		} else {
 			walkParsedCallExpression(node.Function, visit)
 		}

@@ -385,7 +385,9 @@ func (p IndexedProgram) Dump() string {
 		if call.Constructed.Valid() {
 			fmt.Fprintf(&out, " constructed=%d", call.Constructed)
 		}
-		if call.Receiver != "" {
+		if call.CallReceiver {
+			fmt.Fprintln(&out, "  ufcs receiver=call-result")
+		} else if call.Receiver != "" {
 			fmt.Fprintf(&out, "  ufcs receiver=%s\n", call.Receiver)
 		}
 		if c := call.Indirect; c != nil {
