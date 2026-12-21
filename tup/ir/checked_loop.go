@@ -344,7 +344,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 	finished := false
 	shift := func(frame Function, r CheckedRegion) bool {
 		op := r.Operations[0]
-		if finished || shifted >= len(l.shifts) || len(op.Uses) != 2 {
+		if finished || len(r.Operations) > len(l.shifts)-shifted || len(op.Uses) != 2 {
 			return false
 		}
 		input := op.Uses[0].Parameter
@@ -352,7 +352,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 			input = op.Uses[1].Parameter
 		}
 		if input < 1 || input > len(frame.Parameters) ||
-			!p.validLoopShift(frame, scope, r, frame.Parameters[input-1].Type, payloadSlot, payload, l.shifts[shifted]) {
+			!p.validLoopShift(frame, scope, r, frame.Parameters[input-1].Type, payloadSlot, payload, l.shifts[shifted:]) {
 			return false
 		}
 		if shifted == 0 {
@@ -364,7 +364,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		} else if updates[input] != shifted {
 			return false // cannot branch from a stale result or restart at the reservation
 		}
-		shifted++
+		shifted += len(r.Operations)
 		return true
 	}
 	bindingsLeft := l.updateBindings
@@ -481,11 +481,11 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				bindingsLeft = bindingsLeft[1:]
 			}
 			if op.Shift != nil {
-				if prefix || len(r.Operations) != 1 || !owner.contains(r.Origin) || r.Origin.Start <= prev || !shift(*frame, r) {
+				if prefix || !owner.contains(r.Origin) || r.Origin.Start <= prev || !shift(*frame, r) {
 					return false
 				}
 				updates[len(frame.Parameters)+1] = shifted
-				typ = op.Result
+				typ = r.Operations[len(r.Operations)-1].Result
 				prev = r.Origin.End
 			} else if alias {
 				// Each alias reads an earlier proven slot, not the provider again.
@@ -567,11 +567,11 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 	step = true
 	for i, r := range l.Step {
 		if typ := l.slotType(i, 0); typ != fn.Result {
-			if !owner.contains(r.Origin) || r.Origin.Start <= prev || len(r.Operations) != 1 {
+			if !owner.contains(r.Origin) || r.Origin.Start <= prev || len(r.Operations) == 0 {
 				return false
 			}
 			if r.Operations[0].Shift != nil {
-				if !shift(frame, r) || !p.sameArrayShape(r.Operations[0].Result, typ) {
+				if !shift(frame, r) || !p.sameArrayShape(r.Operations[len(r.Operations)-1].Result, typ) {
 					return false
 				}
 				finished = true
@@ -684,9 +684,9 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 type loopReplay struct {
 	recording     bool
 	checkedExit   map[*ast.ForExpression]bool
-	shiftMismatch map[ast.Expression]bool   // false: already checked, no further RHS diagnostic
-	updateTypes   map[Span]TypeID           // proven local definitions, never speculative operations
-	stepTypes     map[ast.Expression]TypeID // checked inline updates, without their guarded frame
+	shiftMismatch map[ast.Expression]ast.Expression // failing subexpression; nil: already checked
+	updateTypes   map[Span]TypeID                   // proven local definitions, never speculative operations
+	stepTypes     map[ast.Expression]TypeID         // checked inline updates, without their guarded frame
 }
 
 type loopSyntax struct {
@@ -840,7 +840,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	l.Prefix, ok = prefixReads.loopBindings(prefix, before, declared, l, true, allowIndex, nil)
 	indexCandidate = allowIndex && (hasText || l.indexSource() >= 0)
 	if indexCandidate {
-		replay = &loopReplay{recording: true, shiftMismatch: make(map[ast.Expression]bool), checkedExit: make(map[*ast.ForExpression]bool), updateTypes: make(map[Span]TypeID)}
+		replay = &loopReplay{recording: true, shiftMismatch: make(map[ast.Expression]ast.Expression), checkedExit: make(map[*ast.ForExpression]bool), updateTypes: make(map[Span]TypeID)}
 	}
 	reads.integerBinder = ""
 	complete := ok
@@ -1288,8 +1288,8 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			rhs := write.bind.Right
 			if payloadSlot != 0 && len(stage.shifts) != 0 {
 				probe := CheckedLoop{names: stage.names}
-				if _, ok := r.localLoopShift(rhs, locals, base, payloadSlot, &probe, replay); ok {
-					replay.shiftMismatch[rhs] = false
+				if _, ok := r.localLoopShift(loopShiftChain(rhs), locals, base, payloadSlot, &probe, replay); ok {
+					replay.shiftMismatch[rhs] = nil
 				}
 			}
 			if replay != nil && r.replayLoopShift(rhs, replay) {
@@ -1345,10 +1345,10 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			} else if payloadSlot != 0 {
 				value, supported = r.loopUpdateAlias(rhs, locals, replay)
 				if !supported {
-					value, supported = r.localLoopShift(rhs, locals, base, payloadSlot, stage, replay)
+					value, supported = r.localLoopShift(loopShiftChain(rhs), locals, base, payloadSlot, stage, replay)
 				}
 				if supported {
-					typ = value.Operations[0].Result
+					typ = value.Operations[len(value.Operations)-1].Result
 					replay.updateTypes[site] = typ
 					binding := loopUpdateBinding{name: id.Name, definition: site}
 					if op := value.Operations[0]; op.Shift == nil {
@@ -1539,20 +1539,25 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 		want := r.fn.Result
 		if step != nil {
 			want = step.slotType(i, 0)
-			if n, ok := arrayFrameSyntax(v); ok && replay != nil {
+			if chain := loopShiftChain(v); len(chain) != 0 && replay != nil {
 				if r.replayLoopShift(v, replay) {
 					continue
 				}
 				_, binary := v.(*ast.MulDivExpression)
 				t, _ := r.p.findType(want)
 				inline = replay.stepTypes[v]
-				if replay.recording && (width == 0 || t.Kind != TypeArray) {
-					// A malformed tuple or scalar destination supplies no array
-					// context. Check the operands exactly as for a named update.
+				if replay.recording && (len(chain) > 1 || width == 0 || t.Kind != TypeArray) {
+					// A destination cannot prove a nested update. Require the
+					// same carried input and guarded byte as for a named RHS.
 					if read, j := step.indexLocal(); read != nil {
 						base := len(r.fn.Parameters) - len(step.Locals)
-						if value, found := r.localLoopShift(v, step.Locals, base, base+j+1, step, replay); found {
-							inline = value.Operations[0].Result
+						if value, found := r.localLoopShift(chain, step.Locals, base, base+j+1, step, replay); found {
+							inline = value.Operations[len(value.Operations)-1].Result
+							if width == 1 && r.p.sameArrayShape(inline, want) {
+								regions[i] = value
+								replay.shiftMismatch[v] = nil
+								continue
+							}
 							if replay.stepTypes == nil {
 								replay.stepTypes = make(map[ast.Expression]TypeID)
 							}
@@ -1565,11 +1570,12 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 					complete = false
 					continue
 				}
-				if !inline.Valid() && replay.recording && (t.Kind == TypeArray || binary && (width == 0 || want != r.fn.Result)) {
-					regions[i], ok = r.loopShift(v, n, parsedFunctionOriginNode(v, r.p.SourceFiles), want, replay, step)
+				if len(chain) == 1 && !inline.Valid() && replay.recording && (t.Kind == TypeArray || binary && (width == 0 || want != r.fn.Result)) {
+					var ok bool
+					regions[i], ok = r.loopShift(chain, want, replay, step)
 					if ok && len(step.shifts) > 1 {
 						// Replay has no guarded byte slot to recheck this call.
-						replay.shiftMismatch[v] = false
+						replay.shiftMismatch[v] = nil
 					}
 					complete = complete && ok && step.indexRead() != nil
 					continue

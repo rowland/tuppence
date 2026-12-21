@@ -30,7 +30,10 @@ type ArrayShift struct {
 }
 
 func (s *ArrayShift) validSpans(at Span) bool {
-	if !at.contains(s.Left) || !at.contains(s.Right) || s.Left.End <= s.Left.Start || s.Right.Start <= s.Left.End || s.Right.End <= s.Right.Start || int(s.Right.End-s.Right.Start) != len(s.Parameter) {
+	// A reordered label may put the preceding loop operation on the right.
+	// The loop validator checks its entire span against the definition.
+	nestedRight := s.written && s.Slot == -1 && s.Parameter == ""
+	if !at.contains(s.Left) || !at.contains(s.Right) || s.Left.End <= s.Left.Start || s.Right.Start <= s.Left.End || s.Right.End <= s.Right.Start || !nestedRight && int(s.Right.End-s.Right.Start) != len(s.Parameter) {
 		return false
 	}
 	var prefix, suffix Span
@@ -47,6 +50,10 @@ func (s *ArrayShift) validSpans(at Span) bool {
 // The binary node includes parentheses, while its operands do not. Check
 // the omitted tokens against the source before discarding the buffer.
 func (s *ArrayShift) captureGrouping(n *ast.MulDivExpression, at Span) bool {
+	return s.captureShiftGrouping(n, at, false)
+}
+
+func (s *ArrayShift) captureShiftGrouping(n *ast.MulDivExpression, at Span, nestedLeft bool) bool {
 	if !at.contains(s.Left) || !at.contains(s.Right) || s.Left.Start >= s.Left.End || s.Left.End >= s.Right.Start || s.Right.Start >= s.Right.End || n.Source == nil || int(at.End) > len(n.Source.Contents) {
 		return false
 	}
@@ -77,7 +84,13 @@ func (s *ArrayShift) captureGrouping(n *ast.MulDivExpression, at Span) bool {
 	if len(tokens) == 0 || span(tokens[0]).Start != s.Left.Start {
 		return false
 	}
-	if left, inline := n.Left.(*ast.ArrayFunctionCall); inline {
+	if nestedLeft {
+		// The preceding operation checked its own operands. Match its exact
+		// boundaries and check only the enclosing grouping and operator.
+		for len(tokens) > 0 && span(tokens[0]).End < s.Left.End {
+			tokens = tokens[1:]
+		}
+	} else if left, inline := n.Left.(*ast.ArrayFunctionCall); inline {
 		if left == nil || tokens[0].Type != tok.TokKwArray {
 			return false
 		}
@@ -262,14 +275,19 @@ func arrayShiftMismatch(at Origin) Diagnostic {
 	return parsedCallDiagnostic(at, "ARRAY_SHIFT_MISMATCH", "expected an applicable array shift with a typed parameter")
 }
 
-// Both loop slots and terminal parameters are reads of the current frame,
-// not newly evaluated array producers.
-func (b arrayBuilder) frameShift(expr ast.Expression, n shiftSyntax, at Span, left, right BodyUse) *ArrayShift {
+// A region-local definition consumes the preceding shift's semantic result.
+func (b arrayBuilder) frameShift(expr ast.Expression, n shiftSyntax, at Span, left, right BodyUse, previous TypeID) *ArrayShift {
+	typ := func(u BodyUse) TypeID {
+		if u.Definition != 0 {
+			return previous
+		}
+		return b.owner.Parameters[u.Parameter-1].Type
+	}
 	s := &ArrayShift{Owner: b.owner.ID, Scope: b.scope, Operator: n.name, Left: left.Origin, Right: right.Origin,
-		Input: b.owner.Parameters[left.Parameter-1].Type, Element: b.owner.Parameters[right.Parameter-1].Type,
+		Input: typ(left), Element: typ(right),
 		Slot: right.Parameter - 1, Parameter: right.Name}
 	if binary, ok := expr.(*ast.MulDivExpression); ok {
-		if !s.captureGrouping(binary, at) {
+		if !s.captureShiftGrouping(binary, at, left.Definition != 0) {
 			return nil
 		}
 	} else {
@@ -321,7 +339,7 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 			return nil, nil
 		}
 		site := parsedFunctionOriginNode(expr, b.p.SourceFiles).Primary
-		if s := b.frameShift(expr, n, site, l, r); s != nil {
+		if s := b.frameShift(expr, n, site, l, r, 0); s != nil {
 			array, _ := b.p.findType(b.owner.Parameters[0].Type)
 			s.Callee, s.Result = b.p.resolveRelayFrame(s, site, n.labels, array)
 			if s.Callee.Valid() {
@@ -372,7 +390,7 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 		return nil, &d
 	}
 	if l.Parameter != 0 && b.p.sameArrayShape(result, b.owner.Result) {
-		if s := b.frameShift(expr, n, at.Primary, l, r); s != nil {
+		if s := b.frameShift(expr, n, at.Primary, l, r, 0); s != nil {
 			s.Callee, s.Result = callee, result
 			return s, nil
 		}

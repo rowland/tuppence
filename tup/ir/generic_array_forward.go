@@ -91,7 +91,7 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 		return false
 	}
 	site := parsedFunctionOriginNode(expr, p.SourceFiles).Primary
-	shift := b.frameShift(expr, n, site, left, right)
+	shift := b.frameShift(expr, n, site, left, right, 0)
 	if shift == nil {
 		return false
 	}

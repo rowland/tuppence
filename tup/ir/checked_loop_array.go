@@ -137,8 +137,7 @@ func validArrayCarry(frame Function, r CheckedRegion, typ TypeID) bool {
 }
 
 // The reservation path replays the enclosing block before checking its
-// updates. Normalize only binary calls on named frame slots;
-// unsupported forms stay with ordinary diagnostic traversal.
+// updates. Only loop updates can consume an earlier anonymous shift.
 type shiftSyntax struct {
 	name        string
 	left, right ast.Expression
@@ -154,17 +153,28 @@ func (n shiftSyntax) source(site Span, left, right BodyUse, written bool) arrayR
 
 // Relays and loop updates retain both reads and labels in written order.
 func arrayFrameSyntax(expr ast.Expression) (shiftSyntax, bool) {
+	return frameSyntax(expr, false)
+}
+
+func frameSyntax(expr ast.Expression, nested bool) (shiftSyntax, bool) {
 	switch n := expr.(type) {
 	case *ast.MulDivExpression:
 		name := shiftName(n.Operator)
 		return shiftSyntax{name: name, left: n.Left, right: n.Right}, name != ""
 	case *ast.FunctionCall:
 		q, name, ok := parsedCallExpressionHead(n.Function)
-		if !ok || n.ParameterTypes != nil || n.FunctionBlock != nil || n.Arguments == nil {
+		if n.ParameterTypes != nil || n.FunctionBlock != nil || n.Arguments == nil {
 			return shiftSyntax{}, false
 		}
 		args := n.Arguments
-		if q != "" {
+		receiver := q != ""
+		if !ok {
+			child, head := callResultHead(n)
+			if !nested || child == nil {
+				return shiftSyntax{}, false
+			}
+			name, receiver, args = head, true, receiverArguments(n)
+		} else if receiver {
 			member, ok := n.Function.(*ast.MemberAccess)
 			if !ok {
 				return shiftSyntax{}, false
@@ -178,7 +188,7 @@ func arrayFrameSyntax(expr ast.Expression) (shiftSyntax, bool) {
 		var reads [2]ast.Expression
 		i := 0
 		actuals, curry, ok := lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
-			if i == len(reads) || nilBodyNode(e) || parsedBareName(e) == "" {
+			if i == len(reads) || nilBodyNode(e) || !nested && parsedBareName(e) == "" {
 				return CallArgument{}, false
 			}
 			reads[i] = e
@@ -188,7 +198,7 @@ func arrayFrameSyntax(expr ast.Expression) (shiftSyntax, bool) {
 		if !ok || curry || len(actuals) != 2 {
 			return shiftSyntax{}, false
 		}
-		return shiftSyntax{name, reads[0], reads[1], q != "", relayLabels(actuals)}, true
+		return shiftSyntax{name, reads[0], reads[1], receiver, relayLabels(actuals)}, true
 	}
 	return shiftSyntax{}, false
 }
@@ -203,10 +213,40 @@ func relayLabels(args []CallArgument) (labels [2]relayLabel) {
 	return labels
 }
 
+type loopShiftNode struct {
+	expr ast.Expression
+	shiftSyntax
+}
+
+// Peel a single nested operand. Both leaves and every other operand
+// must be frame reads; branching expressions stay with ordinary checking.
+func loopShiftChain(expr ast.Expression) []loopShiftNode {
+	var chain []loopShiftNode
+	for !nilBodyNode(expr) {
+		n, ok := frameSyntax(expr, true)
+		if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
+			return nil
+		}
+		chain = append(chain, loopShiftNode{expr, n})
+		switch {
+		case parsedBareName(n.left) == "":
+			if parsedBareName(n.right) == "" {
+				return nil
+			}
+			expr = n.left
+		case parsedBareName(n.right) == "":
+			expr = n.right
+		default:
+			return chain
+		}
+	}
+	return nil
+}
+
 func (r bodyReads) replayLoopShift(expr ast.Expression, replay *loopReplay) bool {
 	bad, checked := replay.shiftMismatch[expr]
-	if bad {
-		r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(parsedFunctionOriginNode(expr, r.p.SourceFiles)))
+	if bad != nil {
+		r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(parsedFunctionOriginNode(bad, r.p.SourceFiles)))
 	}
 	return checked
 }
@@ -240,11 +280,16 @@ func (r bodyReads) loopUpdateAlias(rhs ast.Expression, locals []CheckedLoopLocal
 
 // A local has no contextual result slot. Infer its array input from the
 // carried frame and the exact guarded payload, before binding the local.
-func (r bodyReads) localLoopShift(rhs ast.Expression, locals []CheckedLoopLocal, base, payloadSlot int, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
-	n, ok := arrayFrameSyntax(rhs)
-	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
+func (r bodyReads) localLoopShift(chain []loopShiftNode, locals []CheckedLoopLocal, base, payloadSlot int, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
+	if len(chain) == 0 {
 		return CheckedRegion{}, false
 	}
+	for _, outer := range chain[:len(chain)-1] {
+		if namedParameterIndex(r.fn.Parameters, parsedBareName(outer.left)) != payloadSlot-1 && namedParameterIndex(r.fn.Parameters, parsedBareName(outer.right)) != payloadSlot-1 {
+			return CheckedRegion{}, false
+		}
+	}
+	n := chain[len(chain)-1]
 	left := namedParameterIndex(r.fn.Parameters, parsedBareName(n.left))
 	right := namedParameterIndex(r.fn.Parameters, parsedBareName(n.right))
 	if left == payloadSlot-1 {
@@ -260,35 +305,63 @@ func (r bodyReads) localLoopShift(rhs ast.Expression, locals []CheckedLoopLocal,
 	if t, _ := r.p.findType(want); t.Kind != TypeArray {
 		return CheckedRegion{}, false
 	}
-	return r.loopShift(rhs, n, parsedFunctionOriginNode(rhs, r.p.SourceFiles), want, replay, stage)
+	return r.loopShift(chain, want, replay, stage)
 }
 
 // Use the same lexical selection and token provenance as ordinary array
-// shifts. Both inputs are old frame slots, never array-local evaluations.
-func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want TypeID, replay *loopReplay, step *CheckedLoop) (CheckedRegion, bool) {
-	if nilBodyNode(n.left) || nilBodyNode(n.right) {
-		return CheckedRegion{}, false
+// shifts. Publish source proofs only after the entire expression succeeds.
+func (r bodyReads) loopShift(chain []loopShiftNode, want TypeID, replay *loopReplay, step *CheckedLoop) (CheckedRegion, bool) {
+	var region CheckedRegion
+	proofs := step.shifts
+	for i := len(chain) - 1; i >= 0; i-- {
+		n := chain[i]
+		value, ok := r.loopShiftOperation(chain[0].expr, n, region, want, replay)
+		if !ok {
+			return CheckedRegion{}, false
+		}
+		region.Origin = value.Origin
+		region.Operations = append(region.Operations, value)
+		proofs = append(proofs, n.source(value.Origin, value.Uses[0], value.Uses[1], value.Shift.written))
 	}
-	b := CheckedBody{}
-	left, lok := b.reference(*r.fn, parsedBareName(n.left), parsedFunctionOriginNode(n.left, r.p.SourceFiles).Primary)
-	right, rok := b.reference(*r.fn, parsedBareName(n.right), parsedFunctionOriginNode(n.right, r.p.SourceFiles).Primary)
+	step.shifts = proofs
+	return region, true
+}
+
+func (r bodyReads) loopShiftOperation(root ast.Expression, node loopShiftNode, prior CheckedRegion, want TypeID, replay *loopReplay) (BodyOperation, bool) {
+	expr, n := node.expr, node.shiftSyntax
+	at := parsedFunctionOriginNode(expr, r.p.SourceFiles)
+	var previous TypeID
+	read := func(e ast.Expression) (BodyUse, bool) {
+		name := parsedBareName(e)
+		if i := len(prior.Operations); name == "" && i > 0 {
+			previous = prior.Operations[i-1].Result
+			return BodyUse{Origin: prior.Origin, Definition: i}, true
+		}
+		b := CheckedBody{}
+		return b.reference(*r.fn, name, parsedFunctionOriginNode(e, r.p.SourceFiles).Primary)
+	}
+	left, lok := read(n.left)
+	right, rok := read(n.right)
 	op := n.name
-	if !lok || !rok || left.Name == "" || right.Name == "" {
-		return CheckedRegion{}, false
+	if !lok || !rok {
+		return BodyOperation{}, false
 	}
 	builder := arrayBuilder{p: r.p, owner: *r.fn, scope: r.scope}
-	s := builder.frameShift(expr, n, at.Primary, left, right)
+	s := builder.frameShift(expr, n, at.Primary, left, right, previous)
 	if s == nil {
-		return CheckedRegion{}, false
+		return BodyOperation{}, false
 	}
 	// A failed or unsupported local can hide a frame parameter without
 	// installing a replacement slot. Its old type proves nothing.
 	current := func(u BodyUse, typ TypeID) bool {
+		if u.Definition != 0 {
+			return true
+		}
 		local, bound := r.env[u.Name]
 		return !bound || !local.diagnosed && local.computed == typ
 	}
 	if !current(left, s.Input) || !current(right, s.Element) {
-		return CheckedRegion{}, false
+		return BodyOperation{}, false
 	}
 	// Input and Element describe provider roles. Spans, Uses, the second
 	// read's frame slot and call arguments always describe written order.
@@ -302,43 +375,59 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	// to lexical lookup. Only concrete array operands prove a mismatch.
 	if builder.shiftHeadBlocked(op, arrayNames{outer: r.env, module: r.moduleNames}) {
 		if r.p.concreteShiftOperands(s.Input, s.Element) {
-			replay.shiftMismatch[expr] = !r.failedName(op)
+			replay.shiftMismatch[root] = nil
+			if !r.failedName(op) {
+				replay.shiftMismatch[root] = expr
+			}
 		}
-		return CheckedRegion{}, false
+		return BodyOperation{}, false
 	}
 	array, _ := r.p.findType(s.Input)
 	plan, result, mismatch := r.p.resolveArrayShiftAt(call, array, arrayIndex)
 	s.Callee, s.Result = plan.Function, result
 	if mismatch || r.p.relayMismatch(s.Callee, s.Input) {
-		replay.shiftMismatch[expr] = true
-		return CheckedRegion{}, false
+		replay.shiftMismatch[root] = expr
+		return BodyOperation{}, false
 	}
 	// The reservation and the selected signature can own distinct array
 	// IDs. Compare shapes at the loop boundary, retaining the exact result.
 	if !r.p.sameArrayShape(s.Result, want) {
-		return CheckedRegion{}, false
+		return BodyOperation{}, false
 	}
-	step.shifts = append(step.shifts, n.source(at.Primary, left, right, s.written))
 	value := BodyOperation{Origin: at.Primary, Result: s.Result, Effect: EffectPure, Shift: s, Uses: []BodyUse{left, right}, Plan: plan}
-	return CheckedRegion{Origin: at.Primary, Operations: []BodyOperation{value}}, true
+	return value, true
 }
 
-func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedRegion, typ TypeID, payloadSlot int, payload TypeID, src arrayRelaySource) bool {
-	op := r.Operations[0]
+func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedRegion, typ TypeID, payloadSlot int, payload TypeID, sources []arrayRelaySource) bool {
+	if payloadSlot == 0 || r.Switch != nil || r.constructor != 0 || r.carryName != "" || r.carrySite != (Span{}) {
+		return false
+	}
+	var previous BodyUse
+	for i, op := range r.Operations {
+		if !p.validLoopShiftOperation(frame, scope, op, typ, payloadSlot, payload, sources[i], previous) {
+			return false
+		}
+		typ = op.Result
+		previous = BodyUse{Origin: op.Origin, Definition: i + 1}
+	}
+	return previous.Origin == r.Origin
+}
+
+func (p IndexedProgram) validLoopShiftOperation(frame Function, scope ScopeID, op BodyOperation, typ TypeID, payloadSlot int, payload TypeID, src arrayRelaySource, previous BodyUse) bool {
 	s := op.Shift
-	if payloadSlot == 0 || r.Switch != nil || r.constructor != 0 || len(op.Uses) != 2 ||
-		src.site != r.Origin || src.left != s.Left || src.right != s.Right || src.head != s.Operator ||
+	if s == nil || len(op.Uses) != 2 ||
+		src.site != op.Origin || src.left != s.Left || src.right != s.Right || src.head != s.Operator ||
 		src.first != s.leftName || src.second != s.Parameter || src.slot != s.Slot || src.written != s.written || src.receiver != s.receiver {
 		return false
 	}
 	a, ok := p.findType(typ)
 	if !ok || a.Element != payload || s.Input != typ || !p.sameArrayShape(s.Result, typ) || s.Element != payload || s.Source != (ArrayOperand{}) ||
-		s.Owner != frame.ID || s.Scope != scope || !s.validSpans(r.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 || p.parameterShadowsHead(scope, frame.ID, s.Operator) {
+		s.Owner != frame.ID || s.Scope != scope || !s.validSpans(op.Origin) || namedParameterIndex(frame.Parameters, s.Operator) >= 0 || p.parameterShadowsHead(scope, frame.ID, s.Operator) {
 		return false
 	}
 	left, right := op.Uses[0], op.Uses[1]
 	b := CheckedBody{}
-	if left.Name == "" || left.Name != s.leftName || left.Origin != s.Left || s.Left.End-s.Left.Start != uint32(len(left.Name)) ||
+	if left.Name != s.leftName || left.Origin != s.Left || left.Definition == 0 && s.Left.End-s.Left.Start != uint32(len(left.Name)) ||
 		right.Name != s.Parameter || right.Origin != s.Right || s.Slot != right.Parameter-1 {
 		return false
 	}
@@ -348,11 +437,19 @@ func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedR
 		arrayIndex = 1
 		first, second = payload, typ
 	}
-	if op.Uses[1-arrayIndex].Parameter != payloadSlot || !b.validBodyReference(frame, 0, left, CallArgument{Type: first}) || !b.validBodyReference(frame, 0, right, CallArgument{Type: second}) {
+	input, item := op.Uses[arrayIndex], op.Uses[1-arrayIndex]
+	if item.Parameter != payloadSlot || !b.validBodyReference(frame, 0, item, CallArgument{Type: payload}) {
 		return false
 	}
-	call := s.labeledFrameCall(r.Origin, src.labels, first, second)
+	if previous.Definition != 0 {
+		if input != previous {
+			return false
+		}
+	} else if !b.validBodyReference(frame, 0, input, CallArgument{Type: typ}) {
+		return false
+	}
+	call := s.labeledFrameCall(op.Origin, src.labels, first, second)
 	plan, result, _ := p.resolveArrayShiftAt(call, a, arrayIndex)
 	return plan.Function == s.Callee && result == s.Result && !p.relayMismatch(s.Callee, typ) &&
-		reflect.DeepEqual(op, BodyOperation{Origin: r.Origin, Result: s.Result, Effect: EffectPure, Shift: s, Uses: op.Uses, Plan: plan})
+		reflect.DeepEqual(op, BodyOperation{Origin: src.site, Result: s.Result, Effect: EffectPure, Shift: s, Uses: op.Uses, Plan: plan})
 }

@@ -45,6 +45,20 @@ func (l *executableLowerer) reserveBytes(b *executableBlock, op ir.BodyOperation
 	return v.ID, nil
 }
 
+func (b *executableBlock) updateOperand(use ir.BodyUse, slot int, storage ir.TypeID) bool {
+	if use.Definition == 0 {
+		return use.Parameter > 0 && use.Parameter <= len(b.formals) && b.formals[use.Parameter-1].Type == storage
+	}
+	// Only the array can come from a nested update. Its region-local
+	// definition must be the value just emitted, not a prior frame slot.
+	if slot != 0 || use.Name != "" || use.Parameter != 0 || use.Definition < 1 || use.Definition != len(b.definitions)-1 || len(b.Instructions) == 0 {
+		return false
+	}
+	prev := b.Instructions[len(b.Instructions)-1]
+	return (prev.Op == ir.SSAAppendByte || prev.Op == ir.SSAPrependByte) && prev.Origin == use.Origin &&
+		prev.Result.Type == storage && prev.Result.ID != 0 && prev.Result.ID == b.reference(use)
+}
+
 func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation) (ir.SSAValueID, error) {
 	s := op.Shift
 	const missing = "expected a byte array update provider"
@@ -67,7 +81,7 @@ func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation)
 	for i, arg := range op.Plan.Arguments {
 		slot, use := arg.Parameter, op.Uses[i]
 		if slot < 0 || slot >= len(args) || args[slot] != 0 || arg.Adaptation != ir.AdaptExact || arg.Cast.Valid() || arg.Source.Type != types[slot] ||
-			use.Parameter <= 0 || use.Parameter > len(b.formals) || b.formals[use.Parameter-1].Type != storage[slot] || use.Definition != 0 {
+			!b.updateOperand(use, slot, storage[slot]) {
 			return 0, unsupportedAt(b.source, op.Origin, missing)
 		}
 		args[slot] = b.reference(use)

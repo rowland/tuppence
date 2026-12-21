@@ -98,6 +98,12 @@ carried. This lowering does not cover branching or discarded updates.
 The provider is selected using the semantic input type at each call;
 the SSA array type stays fixed across the chain.
 
+`twice = push(push(item: b, xs: out), b)` uses the same two updates as
+its named equivalent. The inner call runs once. The enclosing call reads
+that result directly, whether written as a receiver or a labeled argument.
+This also works in the final step without a `twice` binding. Only the
+array operand may be nested; the byte is still the guarded read.
+
 In a checked byte-array loop, a selected concrete module function can delegate
 through other functions without introducing an array calling convention:
 
