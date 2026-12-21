@@ -108,7 +108,7 @@ func (p IndexedProgram) planArguments(call CallExpr, function Function, generic 
 		if parameter.Storage.Valid() && argument.Literal.Valid() && literalStorageAllowed(argument, parameter.Storage) {
 			resolved.Adaptation = AdaptLiteral
 			resolved.Storage = parameter.Storage
-		} else if argument.Type.Valid() && (argument.Type == parameter.Type || p.sameArrayShape(argument.Type, parameter.Type)) {
+		} else if argument.Type.Valid() && p.exactArgumentType(argument.Type, parameter.Type) {
 			resolved.Adaptation = AdaptExact
 		} else if p.fixedToSlice(argument.Type, parameter.Type) {
 			resolved.Adaptation = AdaptFixedToSlice

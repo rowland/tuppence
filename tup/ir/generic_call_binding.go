@@ -95,8 +95,8 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 				return true
 			}
 			previous := bindings.TypeArguments[slot]
-			if previous.Valid() && previous != argument.Type {
-				return false
+			if previous.Valid() {
+				return p.exactValueType(previous, argument.Type)
 			}
 			bindings.TypeArguments[slot] = argument.Type
 			return true
@@ -105,7 +105,7 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 			bindings.ArgumentsDeferred = true
 			return true
 		}
-		return argument.Type == parameter.Type
+		return p.exactValueType(argument.Type, parameter.Type)
 	}) {
 		return genericArgumentMatch{}, false
 	}

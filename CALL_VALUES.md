@@ -221,3 +221,24 @@ byte-producing call on it is a result mismatch. `TestImportedStructuralReturn`
 and `TestNestedStructuralReturn` check module boundaries. Anonymous result
 constructors draw from one declaration sequence across modules so synthetic
 owner IDs do not collide with later constructors.
+
+## Argument and return identity audit
+
+At `414f281`, two modules could assign different IDs to the same anonymous
+signature tuple. Returning the other module's value worked, but passing it
+as an argument could fail lookup and planning, or select a generic fallback
+instead of an applicable concrete overload. `TestTupleBoundaryParity`,
+`TestTupleBoundaryGeneric` and `TestTupleBoundaryPrecedence` reproduce this
+in both import directions, inline and through immutable aliases.
+
+Ordinary argument matching and planning now share an exact-match predicate.
+For different concrete tuple IDs they consult the return checker's recursive
+comparison. An unclassified pair cannot establish an exact match. An exact
+argument retains its producer's type and needs no cast. Fixed tuple formals
+in generic functions and repeated direct binders follow the same rule;
+an established binder keeps its original ID. No new inference or global
+reassignment of type IDs is involved.
+
+This is not a claim of universal type equivalence: top-level array adaptation,
+explicit overload selectors, nested generic application patterns and contract
+provider evidence have separate rules. This audit did not change them.
