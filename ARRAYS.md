@@ -84,6 +84,14 @@ with repeated prepends under this storage strategy.
 
 ### Delegating byte updates
 
+After a guarded byte read, `next = push(item: b, xs: out)` followed by
+`(i + 1, next)` uses the same update as the inline step. The immutable
+local is evaluated once, in statement order. The checked result retains the
+provider's type; SSA carries the reservation's type. If a later check fails,
+only the local's type survives for diagnostics, not the speculative update.
+This covers a single update carried directly into the next iteration, not
+arbitrary chains of array-valued locals.
+
 In a checked byte-array loop, a selected concrete module function can delegate
 through other functions without introducing an array calling convention:
 

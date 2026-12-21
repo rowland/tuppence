@@ -203,6 +203,36 @@ func relayLabels(args []CallArgument) (labels [2]relayLabel) {
 	return labels
 }
 
+func (l *CheckedLoop) matchesUpdateSlot(p *IndexedProgram, size, slot int, actual, want TypeID, replay *loopReplay) bool {
+	i := slot - 1 - (size - len(l.Locals))
+	if i < 0 || i >= len(l.Locals) {
+		return false
+	}
+	return replay != nil && replay.updateTypes[l.Locals[i].Definition] == actual && p.sameArrayShape(actual, want)
+}
+
+// A local has no contextual result slot. Infer its array input from the
+// carried frame and the exact guarded payload, before binding the local.
+func (r bodyReads) localLoopShift(rhs ast.Expression, base, payloadSlot int, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
+	n, ok := arrayFrameSyntax(rhs)
+	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
+		return CheckedRegion{}, false
+	}
+	left := namedParameterIndex(r.fn.Parameters, parsedBareName(n.left))
+	right := namedParameterIndex(r.fn.Parameters, parsedBareName(n.right))
+	if left == payloadSlot-1 {
+		left, right = right, left
+	}
+	if right != payloadSlot-1 || left < base-len(stage.names) || left >= base {
+		return CheckedRegion{}, false
+	}
+	want := r.fn.Parameters[left].Type
+	if t, _ := r.p.findType(want); t.Kind != TypeArray {
+		return CheckedRegion{}, false
+	}
+	return r.loopShift(rhs, n, parsedFunctionOriginNode(rhs, r.p.SourceFiles), want, replay, stage)
+}
+
 // Use the same lexical selection and token provenance as ordinary array
 // shifts. Both inputs are old frame slots, never array-local evaluations.
 func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want TypeID, replay *loopReplay, step *CheckedLoop) (CheckedRegion, bool) {

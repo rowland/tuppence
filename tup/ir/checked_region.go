@@ -117,12 +117,12 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 // Each region has a fresh definition space; no arm's results are visible in
 // a sibling. Resolve calls now so the entire tree can succeed or fail together.
 func (r bodyReads) region(expr ast.Expression) (CheckedRegion, bool) {
-	return r.checkRegion(expr, nil)
+	return r.checkRegion(expr, nil, r.fn.Result)
 }
 
 // A consumer with a fixed shape can diagnose a known result mismatch.
 // Unsupported intermediate operations are not evidence of a mismatched result.
-func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagnostic) (CheckedRegion, bool) {
+func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagnostic, expected TypeID) (CheckedRegion, bool) {
 	if nilBodyNode(expr) {
 		return CheckedRegion{}, false
 	}
@@ -226,8 +226,20 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		}
 	}
 	// Check range before constructor selection can reject the literal.
-	if d := b.scalarResultError(fn); d != nil {
+	// Loop operands are not returns from the synthetic integer frame. A
+	// non-integer read can prove a shape error without being executable.
+	if d, actual := b.scalarValueError(fn, expected); d != nil {
 		p.Diagnostics = append(p.Diagnostics, *d)
+	} else if actual.Valid() && len(p.Diagnostics) == before {
+		if binding != nil {
+			binding.result = actual
+		}
+		if mismatch != nil {
+			if d := mismatch(actual); d != nil {
+				r.p.Diagnostics = append(r.p.Diagnostics, *d)
+			}
+		}
+		return region, false
 	}
 	// A diagnosed operand is not an unsupported switch shape. Keep visiting
 	// siblings; checkSwitchBody discards the entire plan on any diagnostic.

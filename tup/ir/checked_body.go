@@ -595,28 +595,41 @@ func (p IndexedProgram) inferredBodyResult(fn Function, b *CheckedBody, op BodyO
 // Report source errors before structural validation discards the body. A
 // returned template is contextual, but a call or parameter has a fixed type.
 func (b *CheckedBody) scalarResultError(fn Function) *Diagnostic {
+	expected := fn.Result
+	if !b.Unsupported.Valid() && b.Result != 0 {
+		if op := b.Operations[b.Result-1]; op.Choice == nil {
+			expected = op.Result
+		}
+	}
+	d, _ := b.scalarValueError(fn, expected)
+	return d
+}
+
+// Return a nonmatching source type even when the consumer, not the
+// enclosing function, owns the type constraint.
+func (b *CheckedBody) scalarValueError(fn Function, expected TypeID) (*Diagnostic, TypeID) {
 	if b.Unsupported.Valid() || b.Result == 0 {
-		return nil
+		return nil, 0
 	}
 	op := b.Operations[b.Result-1]
 	if op.Call.Valid() || !op.Result.Valid() {
-		return nil
+		return nil, 0
 	}
 	value, actual := b.scalarSource(fn, op)
-	expected := op.Result
-	if op.Choice != nil {
-		expected = fn.Result
-	}
+
 	at := Origin{Primary: op.Origin}
 	if value != nil && !value.LiteralApplicability.Allows(value.LiteralNegated, StorageI64) {
 		d := parsedCallDiagnostic(at, "BODY_INTEGER_RANGE", "returned integer is outside the signed 64-bit range")
-		return &d
+		return &d, 0
+	}
+	if !expected.Valid() && actual.Valid() && actual != op.Result {
+		return nil, actual
 	}
 	if expected.Valid() && actual.Valid() && actual != expected {
 		d := parsedCallDiagnostic(at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
-		return &d
+		return &d, actual
 	}
-	return nil
+	return nil, 0
 }
 
 func (b *CheckedBody) effectError(caller EffectKind) *Diagnostic {

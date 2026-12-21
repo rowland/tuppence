@@ -71,7 +71,7 @@ func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation)
 	if !ok {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
-	v := b.value(s.Input, op.Origin)
+	v := b.value(loopSSAType(op), op.Origin)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: opcode, Args: args, Result: v, Origin: op.Origin})
 	return v.ID, nil
 }

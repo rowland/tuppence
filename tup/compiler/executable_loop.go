@@ -5,6 +5,15 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
+// A checked provider owns its semantic result, but the SSA update carries
+// the reservation type across the backedge, including through a local.
+func loopSSAType(op ir.BodyOperation) ir.TypeID {
+	if op.Shift != nil {
+		return op.Shift.Input
+	}
+	return op.Result
+}
+
 func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDeclaration, loop *ir.CheckedLoop) error {
 	l.active[fn.ID] = true
 	b := l.block(fn, node)
@@ -112,7 +121,7 @@ func (l *executableLowerer) loopStage(b *executableBlock, blocks *[]ir.SSABlock,
 				return err
 			}
 			ops := local.Value.Operations
-			typ := ops[len(ops)-1].Result
+			typ := loopSSAType(ops[len(ops)-1])
 			b.formals = append(b.formals, ir.SSAValue{ID: id, Type: typ, Origin: local.Definition})
 		}
 		return nil
