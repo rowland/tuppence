@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+Compare [bound and inline call results](output/success/call_value.txt) with
+[incompatible nominal consumers](output/error/call_value.txt). Both wrappers
+use U8 storage; only the inline argument has a nested producer edge.
+
 For immutable integer operands, compare [direct and bound arithmetic](output/success/integer_template_operands.txt)
 with the [template zero divisor](output/error/integer_template_operands.txt).
 The success snapshot records direct reads in source order, not expanded initializers.

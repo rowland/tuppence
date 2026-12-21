@@ -36,7 +36,7 @@ defaults:
 intrinsic owner=1 internal.widen inputs=F32,, operands=[0 0 0] result=F64 checked=false file=1 start=100
 calls:
   1 scope=1 callee=0 qualifier=Wide name=new curry=false overload_selectors=[] arguments=[:3:literal=0:template=false] shorthand=true
-  2 scope=1 callee=0 qualifier= name=consume curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=consume curry=false overload_selectors=[] arguments=[:2:literal=0:template=false:from_call=1]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

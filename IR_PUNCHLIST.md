@@ -2,8 +2,8 @@
 
 - [x] [Trace call-result identity](CALL_VALUES.md) through checking and SSA;
   compare native repeated reads with separate calls and record the gaps.
-- [ ] Separate concrete call-result typing from execution eligibility. Check
-  inline and bound nominal matches and mismatches in the linked matrix.
+- [x] Separate ordinary concrete nominal call-result typing from execution
+  eligibility for inline and bound operands in the linked matrix.
 - [ ] Propagate typed definitions through immutable aliases without replay.
 - [ ] Consume established generic substitutions through the same result path.
 - [ ] Verify shared typed reads and diagnostic recovery across control flow.

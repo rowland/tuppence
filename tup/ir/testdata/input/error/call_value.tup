@@ -1,0 +1,9 @@
+Word = type(internal.U8)
+Other = type(internal.U8)
+run = fn(x: Word) Other {
+    a = makeword(x)
+    take(a)
+    take(makeword(x))
+}
+take = fn(x: Other) Other { x }
+makeword = fn(x: Word) Word { x }

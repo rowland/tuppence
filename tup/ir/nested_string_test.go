@@ -10,7 +10,8 @@ func TestCheckedNestedStringPreservesIntegerOperands(t *testing.T) {
 trace = fx(n: Int) Int { n }
 use = fn(x: Int) Int { `
 	for _, tc := range []struct{ expr, calls, diagnostic string }{
-		{"add(num(2))", "num add", ""},
+		// A nested producer is a computed operand even without a local.
+		{"add(num(2))", "num add", "BODY_CALL_UNRESOLVED:add(num(2))"},
 		{"trace(x) + 2", "trace add", "BODY_EFFECT:trace(x)"},
 	} {
 		t.Run(tc.expr, func(t *testing.T) {

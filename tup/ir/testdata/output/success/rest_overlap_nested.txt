@@ -2,5 +2,5 @@ Int = type(internal.I64)
 pick[Int, ...Int] = fn(items: ...Int) Int { 0 }
 consume = fn(item: Int) Int { item }
 use = fn(x: Int) Int { consume(pick[Int, ...Int](x, x)) }
-# => pick(Int, Int) -> Int; rest items: 2; slots: items, items; overload on line 2
-# => consume(Int) -> Int
+# => step 1: pick(Int, Int) -> Int; rest items: 2; slots: items, items; overload on line 2
+# => consume(step 1) -> Int

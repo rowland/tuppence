@@ -1,0 +1,11 @@
+Word = type(internal.U8)
+Other = type(internal.U8)
+run = fn(x: Word) Other {
+    a = makeword(x)
+    take(a)
+    # => main.tup:5:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+    take(makeword(x))
+    # => main.tup:6:5: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments
+}
+take = fn(x: Other) Other { x }
+makeword = fn(x: Word) Word { x }

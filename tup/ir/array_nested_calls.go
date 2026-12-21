@@ -50,6 +50,14 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending Fu
 	return p.resolvedCallResult(child, false)
 }
 
+// Named and inline call values share the same semantic type boundary.
+// Nominal identity needs no executable storage. Preserve the existing
+// structural String path until general aggregate values are supported.
+func (p IndexedProgram) ordinaryResult(scope ScopeID, id TypeID) bool {
+	t, ok := p.findType(id)
+	return ok && (t.Kind == TypeNominal || p.checkedString(scope, id))
+}
+
 func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending FunctionID) {
 	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
 		return 0, 0
@@ -80,7 +88,9 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 		}
 		return result, 0
 	}
-	if scalar && p.straightLineSignature(fn) && p.checkedNestedResult(child.Scope, fn.Result) {
+	// A selected concrete signature fixes its result even if the body or
+	// its representation cannot be lowered. Keep array-only probes narrow.
+	if scalar && p.ordinaryResult(child.Scope, fn.Result) {
 		return fn.Result, 0
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {

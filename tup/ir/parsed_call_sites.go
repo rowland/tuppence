@@ -386,7 +386,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		if write.name != "" {
 			var computed templateEnvironment
-			if recorded.Valid() && pending != nil && !write.bind.Mut && !write.seen {
+			// Even callers without an executable schedule need the selected
+			// initializer's type to check subsequent uses.
+			if recorded.Valid() && !write.bind.Mut && !write.seen {
 				computed = templates
 			}
 			p.installLocal(write, block, index, irFn, callScope, locals, p.Diagnostics[before:], computed)
@@ -394,7 +396,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				// Only the successful path reaches the next expression.
 				templates[write.name] = localTemplate{owner: irFn.ID, computed: pending.Operations[index].Result}
 			}
-			if computed != nil && !pending.Unsupported.Valid() {
+			if computed != nil && pending != nil && !pending.Unsupported.Valid() {
 				// A choice checks its arms before final plan publication.
 				op := &pending.Operations[len(pending.Operations)-1]
 				op.Result = computed[write.name].computed
@@ -680,7 +682,8 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 			}
 			if ok {
 				out.nestedResult = out.nestedResult || linked.FromCall.Valid() && p.checkedNestedResult(scope, linked.Type)
-				out.readsComputed = out.readsComputed || site.computedReads[linked.FromCall]
+				out.readsComputed = out.readsComputed || site.computedReads[linked.FromCall] ||
+					linked.FromCall.Valid() && p.ordinaryResult(scope, linked.Type)
 				return linked, true
 			}
 		}

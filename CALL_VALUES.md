@@ -68,6 +68,25 @@ calls fail, or that any of these wrappers have a native calling convention.
   already read a parameter or an earlier definition without replaying it.
   `CheckedBody.Unsupported` must still prevent partial execution.
 
+## Concrete nominal results: follow-up
+
+`TestConcreteCallValue` now verifies the inline and bound rows with forward
+declarations. In the CLI matrix all four matching calls passed `-t`; all four
+mismatches reported `BODY_CALL_UNRESOLVED` on `take`. The operand keeps its
+nominal type even when it cannot be scheduled. An inline argument refers to
+the recorded child; a named argument reads the binding. The rest-parameter
+caller in `TestConcreteCallValueWithoutSchedule` has no straight-line schedule
+and still reports both the producer effect and the consumer mismatch.
+
+The same result reaches existing receiver lookup. For an `Int` producer with
+a rest parameter, only the direct inline form passed the baseline check.
+`TestConcreteCallValueRestProducer` checks that direct and UFCS consumers now
+select their targets for both inline and bound results, without publishing an
+executable schedule. Receiver type eligibility and home precedence are unchanged.
+
+This step does not remove repeated compiler lookup, implement alias propagation
+or generic substitution, generalize aggregates, or extend native execution.
+
 ## Migration order and exit tests
 
 1. Establish the result at the call site. For a uniquely selected, completed
