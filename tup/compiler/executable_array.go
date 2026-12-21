@@ -50,7 +50,11 @@ func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation)
 	const missing = "expected a byte array update provider"
 	// The declaration's result and the reservation have distinct array IDs.
 	// The checked loop proves the same shape; SSA carries the reservation ID.
-	if s == nil || !s.Callee.Valid() || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || s.Input != l.program.ByteArray || s.Element != l.program.U8 {
+	if s == nil || !s.Callee.Valid() || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || !l.program.ByteArray.Valid() || s.Element != l.program.U8 {
+		return 0, unsupportedAt(b.source, op.Origin, missing)
+	}
+	input, found := l.p.Types.Find(s.Input)
+	if !found || input.Kind != ir.TypeArray || input.FixedLength || input.Element != s.Element {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
 	// Reads stay in source order. Only the SSA operands use formal order.
@@ -58,27 +62,28 @@ func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation)
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
 	types := [2]ir.TypeID{s.Input, s.Element}
+	storage := [2]ir.TypeID{l.program.ByteArray, l.program.U8}
 	args := make([]ir.SSAValueID, 2)
 	for i, arg := range op.Plan.Arguments {
 		slot, use := arg.Parameter, op.Uses[i]
 		if slot < 0 || slot >= len(args) || args[slot] != 0 || arg.Adaptation != ir.AdaptExact || arg.Cast.Valid() || arg.Source.Type != types[slot] ||
-			use.Parameter <= 0 || use.Parameter > len(b.formals) || b.formals[use.Parameter-1].Type != types[slot] || use.Definition != 0 {
+			use.Parameter <= 0 || use.Parameter > len(b.formals) || b.formals[use.Parameter-1].Type != storage[slot] || use.Definition != 0 {
 			return 0, unsupportedAt(b.source, op.Origin, missing)
 		}
 		args[slot] = b.reference(use)
 	}
-	opcode, ok := l.byteUpdateProvider(s.Callee)
+	opcode, ok := l.byteUpdateProvider(s.Callee, s.Input)
 	if !ok {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
-	v := b.value(loopSSAType(op), op.Origin)
+	v := b.value(loopSSAType(op, l.program.ByteArray), op.Origin)
 	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: opcode, Args: args, Result: v, Origin: op.Origin})
 	return v.ID, nil
 }
 
 // Inline only an unbroken chain of argument-preserving calls. Do not mark
 // any declaration covered until the selected implementation is proven.
-func (l *executableLowerer) byteUpdateProvider(id ir.FunctionID) (ir.SSAOpcode, bool) {
+func (l *executableLowerer) byteUpdateProvider(id ir.FunctionID, input ir.TypeID) (ir.SSAOpcode, bool) {
 	chain := make(map[*ast.FunctionDeclaration]bool)
 	for id.Valid() {
 		fn, found := l.p.Functions.Find(id)
@@ -90,7 +95,7 @@ func (l *executableLowerer) byteUpdateProvider(id ir.FunctionID) (ir.SSAOpcode, 
 			break
 		}
 		chain[node] = true
-		if next, ok := l.p.ArrayForwardAt(id, l.program.ByteArray); ok {
+		if next, ok := l.p.ArrayForwardAt(id, input); ok {
 			id = next
 			continue
 		}

@@ -44,7 +44,7 @@ func TestMixedLoopUpdateAliasOwner(t *testing.T) {
 }
 
 func TestMixedLoopUpdateAliasBoundary(t *testing.T) {
-	for _, rhs := range []string{"mut next", "shl(next,b)", "out"} {
+	for _, rhs := range []string{"mut next", "shl(out,b)", "out"} {
 		src := loopIndexTypes + strings.Replace(forwardCopy, "(j + 1, out << b)", "next = shl(out,b)\n        alias = "+rhs+"\n        (j + 1, alias)", 1)
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
 		f, ok := functionByName(p, "copy")

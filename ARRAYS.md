@@ -91,7 +91,12 @@ provider's type; SSA carries the reservation's type. If a later check fails,
 only the local's type survives for diagnostics, not the speculative update.
 An immutable alias such as `alias = next` can carry that same value into
 the next iteration, including through further aliases. Each alias reuses
-the original SSA value; this does not authorize a second update.
+the original SSA value. A later update may consume that value and the
+same guarded byte, for example `twice = push(alias, b)`. Each update
+uses the preceding result or an alias of it, and the final result must be
+carried. This lowering does not cover branching or discarded updates.
+The provider is selected using the semantic input type at each call;
+the SSA array type stays fixed across the chain.
 
 In a checked byte-array loop, a selected concrete module function can delegate
 through other functions without introducing an array calling convention:

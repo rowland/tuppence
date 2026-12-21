@@ -7,14 +7,14 @@ import (
 
 // A checked provider owns its semantic result, but the SSA update carries
 // the reservation type across the backedge, including through a local.
-func loopSSAType(op ir.BodyOperation) ir.TypeID {
+func loopSSAType(op ir.BodyOperation, reservation ir.TypeID) ir.TypeID {
 	if op.Shift != nil {
-		return op.Shift.Input
+		return reservation
 	}
 	return op.Result
 }
 
-func (b *executableBlock) loopLocalType(op ir.BodyOperation, id ir.SSAValueID) ir.TypeID {
+func (b *executableBlock) loopLocalType(op ir.BodyOperation, id ir.SSAValueID, reservation ir.TypeID) ir.TypeID {
 	// Only a reused value inherits its source's SSA type. A unary call
 	// can read the same slot while producing a different value.
 	if len(op.Uses) == 1 {
@@ -22,7 +22,7 @@ func (b *executableBlock) loopLocalType(op ir.BodyOperation, id ir.SSAValueID) i
 			return b.formals[slot-1].Type
 		}
 	}
-	return loopSSAType(op)
+	return loopSSAType(op, reservation)
 }
 
 func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDeclaration, loop *ir.CheckedLoop) error {
@@ -132,7 +132,7 @@ func (l *executableLowerer) loopStage(b *executableBlock, blocks *[]ir.SSABlock,
 				return err
 			}
 			ops := local.Value.Operations
-			typ := b.loopLocalType(ops[len(ops)-1], id)
+			typ := b.loopLocalType(ops[len(ops)-1], id, l.program.ByteArray)
 			b.formals = append(b.formals, ir.SSAValue{ID: id, Type: typ, Origin: local.Definition})
 		}
 		return nil

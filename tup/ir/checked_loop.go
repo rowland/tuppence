@@ -37,8 +37,8 @@ type CheckedLoop struct {
 	owner               FunctionID
 	scope               ScopeID
 	names               []string
-	outputs             []LoopOutput     // independent source evidence
-	update              arrayRelaySource // sole guarded payload consumer, independent of its plan
+	outputs             []LoopOutput       // independent source evidence
+	shifts              []arrayRelaySource // ordered source proof independent of selected plans
 	updateBindings      []loopUpdateBinding
 	updateCarry         BodyUse
 	operands            []BodyUse // all source-selected operands, independent of the parameter summary
@@ -103,7 +103,7 @@ func (l *CheckedLoop) parameterReads() []BodyUse {
 }
 
 // The stage owns the ordered definitions independently of replaceable
-// regions. The producer has no alias source; its operands belong to update.
+// regions. Producers have no alias source; their operands belong to shifts.
 type loopUpdateBinding struct {
 	name       string
 	definition Span
@@ -163,6 +163,7 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	out.outputs = slices.Clone(out.outputs)
 	out.operands = slices.Clone(out.operands)
 	out.parameters = slices.Clone(out.parameters)
+	out.shifts = slices.Clone(out.shifts)
 	out.updateBindings = slices.Clone(out.updateBindings)
 	out.terminalReads = slices.Clone(out.terminalReads)
 	out.Condition = out.Condition.clone()
@@ -335,12 +336,39 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 	fn := *outer
 	integer := fn.Result
 	owner := fn.Origin.Primary
-	// The guarded read must supply exactly one conversion or array shift.
+	// The guarded read supplies one conversion or one linear update chain.
 	var sourceSlot, payloadSlot, consumers int
-	var updates map[int]bool // frame slots proven to reference the sole shift
+	var collection, payload TypeID
+	updates := make(map[int]int) // slot -> shift number; aliases preserve it
+	var shifted int
+	finished := false
+	shift := func(frame Function, r CheckedRegion) bool {
+		op := r.Operations[0]
+		if finished || shifted >= len(l.shifts) || len(op.Uses) != 2 {
+			return false
+		}
+		input := op.Uses[0].Parameter
+		if input == payloadSlot {
+			input = op.Uses[1].Parameter
+		}
+		if input < 1 || input > len(frame.Parameters) ||
+			!p.validLoopShift(frame, scope, r, frame.Parameters[input-1].Type, payloadSlot, payload, l.shifts[shifted]) {
+			return false
+		}
+		if shifted == 0 {
+			// A simultaneous step may swap two carried reservations.
+			if input <= len(fn.Parameters) || input > len(fn.Parameters)+len(l.Initial) {
+				return false
+			}
+			consumers++
+		} else if updates[input] != shifted {
+			return false // cannot branch from a stale result or restart at the reservation
+		}
+		shifted++
+		return true
+	}
 	bindingsLeft := l.updateBindings
 	var carry BodyUse
-	var collection, payload TypeID
 	// Formals or a preceding construction supply a nonliteral collection. Resolve the
 	// saved slot before extending the frame; validIndexRead checks the use
 	// again after prefix, carried and local bindings have shadowed names.
@@ -376,7 +404,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				if u.Parameter == 0 {
 					continue
 				}
-				if updates[u.Parameter] || u.Parameter == sourceSlot || hasText && u.Parameter > 0 && u.Parameter <= len(formals) && formals[u.Parameter-1].Type != integer {
+				if updates[u.Parameter] != 0 || u.Parameter == sourceSlot || hasText && u.Parameter > 0 && u.Parameter <= len(formals) && formals[u.Parameter-1].Type != integer {
 					return false
 				}
 				if u.Parameter == payloadSlot {
@@ -441,7 +469,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				return false
 			}
 			typ := fn.Result
-			alias := len(op.Uses) == 1 && updates[op.Uses[0].Parameter]
+			alias := len(op.Uses) == 1 && updates[op.Uses[0].Parameter] != 0
 			if op.Shift != nil || alias {
 				binding := loopUpdateBinding{name: local.Name, definition: d}
 				if alias {
@@ -453,20 +481,18 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				bindingsLeft = bindingsLeft[1:]
 			}
 			if op.Shift != nil {
-				if prefix || updates != nil || len(r.Operations) != 1 || !owner.contains(r.Origin) || r.Origin.Start <= prev ||
-					!p.validLoopShift(*frame, scope, r, op.Shift.Input, payloadSlot, payload, l.update) {
+				if prefix || len(r.Operations) != 1 || !owner.contains(r.Origin) || r.Origin.Start <= prev || !shift(*frame, r) {
 					return false
 				}
-				updates = map[int]bool{len(frame.Parameters) + 1: true}
+				updates[len(frame.Parameters)+1] = shifted
 				typ = op.Result
-				consumers++
 				prev = r.Origin.End
 			} else if alias {
 				// Each alias reads an earlier proven slot, not the provider again.
 				if !owner.contains(r.Origin) || r.Origin.Start <= prev || !validArrayCarry(*frame, r, op.Result) {
 					return false
 				}
-				updates[len(frame.Parameters)+1] = true
+				updates[len(frame.Parameters)+1] = updates[op.Uses[0].Parameter]
 				typ = op.Result
 				prev = r.Origin.End
 			} else if op.StringLiteral != nil || op.Index != nil {
@@ -545,16 +571,17 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				return false
 			}
 			if r.Operations[0].Shift != nil {
-				if !p.validLoopShift(frame, scope, r, typ, payloadSlot, payload, l.update) {
+				if !shift(frame, r) || !p.sameArrayShape(r.Operations[0].Result, typ) {
 					return false
 				}
-				consumers++
+				finished = true
 			} else {
 				op := r.Operations[0]
-				if len(op.Uses) == 1 && updates[op.Uses[0].Parameter] {
-					if carry.Parameter != 0 || !p.sameArrayShape(op.Result, typ) {
+				if len(op.Uses) == 1 && updates[op.Uses[0].Parameter] != 0 {
+					if finished || updates[op.Uses[0].Parameter] != shifted || !p.sameArrayShape(op.Result, typ) {
 						return false
 					}
+					finished = true
 					typ = op.Result
 					carry = op.Uses[0]
 				}
@@ -568,7 +595,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		}
 	}
 	operands, parameters := l.stageReads()
-	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) && (updates == nil || carry.Parameter != 0) &&
+	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) && shifted == len(l.shifts) && (shifted == 0 || finished) &&
 		len(bindingsLeft) == 0 && carry == l.updateCarry &&
 		slices.Equal(l.operands, operands) && slices.Equal(l.parameters, parameters)
 }
@@ -657,8 +684,9 @@ func (p *IndexedProgram) checkLoopBody(body parsedCallBody) bool {
 type loopReplay struct {
 	recording     bool
 	checkedExit   map[*ast.ForExpression]bool
-	shiftMismatch map[ast.Expression]bool // false: head already diagnosed
-	updateTypes   map[Span]TypeID         // proven local definitions, never speculative operations
+	shiftMismatch map[ast.Expression]bool   // false: already checked, no further RHS diagnostic
+	updateTypes   map[Span]TypeID           // proven local definitions, never speculative operations
+	stepTypes     map[ast.Expression]TypeID // checked inline updates, without their guarded frame
 }
 
 type loopSyntax struct {
@@ -1255,6 +1283,19 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 		}
 		write := declared.planWrite(stmt, Function{})
 		if !write.allowed() {
+			// A duplicate update still checks its RHS against the old frame.
+			// Never install its result, even as a diagnostic binding.
+			rhs := write.bind.Right
+			if payloadSlot != 0 && len(stage.shifts) != 0 {
+				probe := CheckedLoop{names: stage.names}
+				if _, ok := r.localLoopShift(rhs, locals, base, payloadSlot, &probe, replay); ok {
+					replay.shiftMismatch[rhs] = false
+				}
+			}
+			if replay != nil && r.replayLoopShift(rhs, replay) {
+				r.p.reportRejectedWrite(write)
+				continue
+			}
 			r.checkLoopWrite(write)
 			continue
 		}
@@ -1299,15 +1340,12 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 				// Bind the proven type for subsequent reads, but no operation
 				// from the discarded frame may enter an executable loop.
 				typ, supported, complete = t, true, false
-			} else if bad, checked := replay.shiftMismatch[rhs]; checked {
-				if bad {
-					r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(parsedFunctionOriginNode(rhs, r.p.SourceFiles)))
-				}
+			} else if r.replayLoopShift(rhs, replay) {
 				failed = true
 			} else if payloadSlot != 0 {
 				value, supported = r.loopUpdateAlias(rhs, locals, replay)
 				if !supported {
-					value, supported = r.localLoopShift(rhs, base, payloadSlot, stage, replay)
+					value, supported = r.localLoopShift(rhs, locals, base, payloadSlot, stage, replay)
 				}
 				if supported {
 					typ = value.Operations[0].Result
@@ -1394,12 +1432,17 @@ func (l *CheckedLoop) indexSource() int {
 }
 
 func (l *CheckedLoop) indexRead() *CheckedIndex {
-	for _, local := range l.Locals {
+	read, _ := l.indexLocal()
+	return read
+}
+
+func (l *CheckedLoop) indexLocal() (*CheckedIndex, int) {
+	for i, local := range l.Locals {
 		if ops := local.Value.Operations; len(ops) == 1 && ops[0].Index != nil {
-			return ops[0].Index
+			return ops[0].Index, i
 		}
 	}
-	return nil
+	return nil, -1
 }
 
 // Without a literal prefix, resolve the
@@ -1492,21 +1535,37 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 			continue
 		}
 		var mismatch func(TypeID) *Diagnostic
+		var inline TypeID
 		want := r.fn.Result
 		if step != nil {
 			want = step.slotType(i, 0)
 			if n, ok := arrayFrameSyntax(v); ok && replay != nil {
-				at := parsedFunctionOriginNode(v, r.p.SourceFiles)
-				if bad, checked := replay.shiftMismatch[v]; checked {
-					if bad {
-						r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(at))
-					}
+				if r.replayLoopShift(v, replay) {
 					continue
 				}
 				_, binary := v.(*ast.MulDivExpression)
 				t, _ := r.p.findType(want)
-				if replay.recording && (t.Kind == TypeArray || binary && (width == 0 || want != r.fn.Result)) {
-					regions[i], ok = r.loopShift(v, n, at, want, replay, step)
+				inline = replay.stepTypes[v]
+				if replay.recording && t.Kind != TypeArray && width > 0 {
+					// Resolve from the actual operands, as for a named update.
+					// A scalar destination cannot supply the array input type.
+					if read, j := step.indexLocal(); read != nil {
+						base := len(r.fn.Parameters) - len(step.Locals)
+						if value, found := r.localLoopShift(v, step.Locals, base, base+j+1, step, replay); found {
+							inline = value.Operations[0].Result
+							if replay.stepTypes == nil {
+								replay.stepTypes = make(map[ast.Expression]TypeID)
+							}
+							replay.stepTypes[v] = inline
+						}
+					}
+				}
+				if !inline.Valid() && replay.recording && (t.Kind == TypeArray || binary && (width == 0 || want != r.fn.Result)) {
+					regions[i], ok = r.loopShift(v, n, parsedFunctionOriginNode(v, r.p.SourceFiles), want, replay, step)
+					if ok && len(step.shifts) > 1 {
+						// Replay has no guarded byte slot to recheck this call.
+						replay.shiftMismatch[v] = false
+					}
 					complete = complete && ok && step.indexRead() != nil
 					continue
 				}
@@ -1526,6 +1585,13 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 				}
 				d := parsedCallDiagnostic(at, "BODY_LOOP_SHAPE", "loop step must match the initializer type")
 				return &d
+			}
+			if inline.Valid() {
+				if d := mismatch(inline); d != nil {
+					r.p.Diagnostics = append(r.p.Diagnostics, *d)
+				}
+				complete = false
+				continue
 			}
 			if step != nil {
 				b := CheckedBody{}

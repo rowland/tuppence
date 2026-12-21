@@ -203,6 +203,14 @@ func relayLabels(args []CallArgument) (labels [2]relayLabel) {
 	return labels
 }
 
+func (r bodyReads) replayLoopShift(expr ast.Expression, replay *loopReplay) bool {
+	bad, checked := replay.shiftMismatch[expr]
+	if bad {
+		r.p.Diagnostics = append(r.p.Diagnostics, arrayShiftMismatch(parsedFunctionOriginNode(expr, r.p.SourceFiles)))
+	}
+	return checked
+}
+
 func (replay *loopReplay) updateSlot(locals []CheckedLoopLocal, size, slot int, actual TypeID) bool {
 	i := slot - 1 - (size - len(locals))
 	return replay != nil && i >= 0 && i < len(locals) && replay.updateTypes[locals[i].Definition] == actual
@@ -232,7 +240,7 @@ func (r bodyReads) loopUpdateAlias(rhs ast.Expression, locals []CheckedLoopLocal
 
 // A local has no contextual result slot. Infer its array input from the
 // carried frame and the exact guarded payload, before binding the local.
-func (r bodyReads) localLoopShift(rhs ast.Expression, base, payloadSlot int, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
+func (r bodyReads) localLoopShift(rhs ast.Expression, locals []CheckedLoopLocal, base, payloadSlot int, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
 	n, ok := arrayFrameSyntax(rhs)
 	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return CheckedRegion{}, false
@@ -242,10 +250,13 @@ func (r bodyReads) localLoopShift(rhs ast.Expression, base, payloadSlot int, sta
 	if left == payloadSlot-1 {
 		left, right = right, left
 	}
-	if right != payloadSlot-1 || left < base-len(stage.names) || left >= base {
+	if right != payloadSlot-1 || left < base-len(stage.names) {
 		return CheckedRegion{}, false
 	}
 	want := r.fn.Parameters[left].Type
+	if left >= base && !replay.updateSlot(locals, len(r.fn.Parameters), left+1, want) {
+		return CheckedRegion{}, false
+	}
 	if t, _ := r.p.findType(want); t.Kind != TypeArray {
 		return CheckedRegion{}, false
 	}
@@ -283,7 +294,7 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	// read's frame slot and call arguments always describe written order.
 	call := s.labeledFrameCall(at.Primary, n.labels, s.Input, s.Element)
 	arrayIndex := 0
-	if n.labels != ([2]relayLabel{}) && s.Element == want && s.Input != want {
+	if n.labels != ([2]relayLabel{}) && r.p.sameArrayShape(s.Element, want) && !r.p.sameArrayShape(s.Input, want) {
 		arrayIndex = 1
 		s.Input, s.Element = s.Element, s.Input
 	}
@@ -307,7 +318,7 @@ func (r bodyReads) loopShift(expr ast.Expression, n shiftSyntax, at Origin, want
 	if !r.p.sameArrayShape(s.Result, want) {
 		return CheckedRegion{}, false
 	}
-	step.update = n.source(at.Primary, left, right, s.written)
+	step.shifts = append(step.shifts, n.source(at.Primary, left, right, s.written))
 	value := BodyOperation{Origin: at.Primary, Result: s.Result, Effect: EffectPure, Shift: s, Uses: []BodyUse{left, right}, Plan: plan}
 	return CheckedRegion{Origin: at.Primary, Operations: []BodyOperation{value}}, true
 }
