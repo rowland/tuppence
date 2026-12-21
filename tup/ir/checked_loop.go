@@ -766,7 +766,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	// Check that exit privately without extending the executable loop ABI.
 	diagnosticOnly := false
 	if !visible && projection != nil && !fn.ResultPending {
-		if t, ok := p.findType(fn.Result); ok && t.Kind == TypeNominal {
+		if p.ordinaryResult(fn.Result) {
 			frame := fn
 			frame.Result, _ = p.ResolveTypeName(body.callScope, "Int")
 			integer, hasText, visible = p.loopInteger(frame, body.callScope)
@@ -911,14 +911,14 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 				}
 				projected[id.Name] = i + 1
 				value := localTemplate{owner: fn.ID, diagnosed: s.ordinal && i >= len(s.initial)}
-				if stageOK && s.exitBind == nil && (diagnosticOnly || fn.Result == integer) && l.slotType(i, 0) == integer {
+				if stageOK && s.exitBind == nil && l.slotType(i, 0) == integer {
 					value.computed = integer
 				}
 				terminal.env[id.Name] = value
 			}
 			if replay != nil && replay.checkedExit[n] {
 				ok = false // diagnostic replay only
-			} else if diagnosticOnly || l.Result < 0 || len(projection.Identifiers) < 2 {
+			} else if (integer != fn.Result && l.Construction == nil) || l.Result < 0 || len(projection.Identifiers) < 2 {
 				probe := trial.guardProbe()
 				terminal.p, terminal.operands = &probe, operandResults{}
 				terminal.resolution = &terminalResolution

@@ -26,7 +26,7 @@ type parsedCallBody struct {
 type pendingCallBody struct {
 	body       *CheckedBody
 	first, end int
-	terminal   nominalReturn
+	terminal   returnValue
 }
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module, declared map[ModuleID]map[string]int) ([]pendingCallBody, map[ExprID]bool) {
@@ -202,7 +202,7 @@ func controlPrefix(stmt ast.Statement) bool {
 	return false
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *nominalReturn) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *returnValue) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -366,8 +366,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		before := len(p.Diagnostics)
 		checkedReturn := false
 		if branch, ok := current.(*ast.IfExpression); ok && !genericBody {
-			t, _ := p.findType(irFn.Result)
-			terminal := !entry && !irFn.Any && !irFn.ResultPending && current == stmt && t.Kind == TypeNominal
+			terminal := !entry && !irFn.Any && !irFn.ResultPending && current == stmt && p.ordinaryResult(irFn.Result)
 			if terminal || p.checkedScalar(irFn.Result) {
 				checkedReturn = reads().checkGuardArms(branch, checkedPredicates{}, terminal, false)
 			}
@@ -404,7 +403,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			continue
 		}
 		indexed := indexCandidate && !failedPrefix && len(pending.Operations) == index && reads().observeIndexBinding(stmt)
-		alias := p.typedAlias(irFn, callScope, templates, write)
+		alias := p.typedAlias(irFn, templates, write)
 		if alias.computed.Valid() {
 			pending.observeAlias(p, irFn, write, alias.computed)
 		} else if !indexed {
@@ -495,9 +494,8 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	// The semantic return operand is the same with or without `return`.
 	// Keep the executable observer's entry-only rule separate.
-	expected, _ := p.findType(irFn.Result)
 	checkReturn := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
-		!entry && expected.Kind == TypeNominal && !slices.ContainsFunc(prefix, controlPrefix)
+		!entry && p.ordinaryResult(irFn.Result) && !slices.ContainsFunc(prefix, controlPrefix)
 	if branch, ok := tail.(*ast.IfExpression); ok && checkReturn && branch != nil && branch.HasElse {
 		// With a prefix or explicit return, diagnose the result arms without
 		// admitting a new executable conditional shape.
@@ -739,7 +737,7 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 			if ok {
 				out.nestedResult = out.nestedResult || linked.FromCall.Valid() && p.checkedNestedResult(scope, linked.Type)
 				out.readsComputed = out.readsComputed || site.computedReads[linked.FromCall] ||
-					linked.FromCall.Valid() && p.ordinaryResult(scope, linked.Type)
+					linked.FromCall.Valid() && p.ordinaryResult(linked.Type)
 				return linked, true
 			}
 		}

@@ -51,11 +51,14 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending Fu
 }
 
 // Named and inline call values share the same semantic type boundary.
-// Nominal identity needs no executable storage. Preserve the existing
-// structural String path until general aggregate values are supported.
-func (p IndexedProgram) ordinaryResult(scope ScopeID, id TypeID) bool {
+// Declared tuples retain their own identity. Anonymous tuples are interned
+// by logical member types and labels. Neither requires executable storage.
+func (p IndexedProgram) ordinaryResult(id TypeID) bool {
 	t, ok := p.findType(id)
-	return ok && (t.Kind == TypeNominal || p.checkedString(scope, id))
+	if !ok || t.ErrorPlaceholder || t.Template != nil {
+		return false
+	}
+	return t.Kind == TypeNominal || t.Kind == TypeTuple && p.concreteProjectionType(id, make(map[TypeID]bool))
 }
 
 func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending FunctionID) {
@@ -92,7 +95,7 @@ func (p IndexedProgram) selectedCallResult(child CallExpr, candidates CallCandid
 		if fn.Generic {
 			result = p.boundCallResult(fn, candidates)
 		}
-		if p.ordinaryResult(child.Scope, result) {
+		if p.ordinaryResult(result) {
 			return result, 0
 		}
 	}

@@ -36,7 +36,7 @@ expressions:
 defaults:
 calls:
   1 scope=2 callee=0 qualifier=api name=take curry=false overload_selectors=[2] arguments=[:2:literal=0:template=false]
-  2 scope=2 callee=0 qualifier= name=pick curry=false overload_selectors=[2] arguments=[:2:literal=0:template=false]
+  2 scope=2 callee=0 qualifier= name=pick curry=false overload_selectors=[2] arguments=[:2:literal=0:template=false:from_call=1]
 import_aliases:
   scope=2 name=Local module=1 declaration=2 source=2 import_path="lib" export="Unit" origin_file=2 origin_start=21 origin_end=32
   scope=2 name=pick module=1 declaration=0 source=2 overloads=[4] import_path="lib" export="take" origin_file=2 origin_start=51 origin_end=61

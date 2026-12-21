@@ -189,7 +189,7 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		// A projected loop exit is checked against the declaration, never the
 		// synthetic operand frame. Keep effects and mismatch in resolution order.
 		if exitMatch != nil && immediate == before && !invalid {
-			match, d := p.checkNominalReturn(expected, r.returnOperand(expr, root), selectedCalls)
+			match, d := p.checkReturnValue(expected, r.returnOperand(expr, root), selectedCalls)
 			*exitMatch = match
 			if d != nil {
 				p.Diagnostics = append(p.Diagnostics, *d)
@@ -205,7 +205,7 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 			if call := selected.Call; call.completeResultCall() && call.Indirect == nil {
 				// Keep the selected type for recovery even without an executable slot.
 				result, _ := p.selectedCallResult(call, selected, true)
-				if p.ordinaryResult(r.scope, result) {
+				if p.ordinaryResult(result) {
 					binding.result = result
 				} else if target, ok := p.checkedTarget(selected); ok {
 					binding.result = target.Result

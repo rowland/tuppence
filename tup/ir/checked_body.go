@@ -432,30 +432,83 @@ func (p IndexedProgram) integerProviders(f Function, integer, projected TypeID, 
 
 // Capture only the terminal operand, independently of executable operations.
 // Calls use the final selection; named reads use their lexical definition.
-type nominalReturn struct {
+type returnValue struct {
 	at   Origin
 	call ExprID
 	typ  TypeID
 }
 
-func (r bodyReads) returnOperand(expr ast.Expression, root ExprID) nominalReturn {
+func (r bodyReads) returnOperand(expr ast.Expression, root ExprID) returnValue {
 	if nilBodyNode(expr) {
-		return nominalReturn{}
+		return returnValue{}
 	}
-	value := nominalReturn{at: parsedFunctionOriginNode(expr, r.p.SourceFiles), call: root}
+	value := returnValue{at: parsedFunctionOriginNode(expr, r.p.SourceFiles), call: root}
 	if !root.Valid() {
-		value.typ = r.p.typedRead(*r.fn, r.scope, r.env, parsedBareName(expr)).computed
+		value.typ = r.p.typedRead(*r.fn, r.env, parsedBareName(expr)).computed
 	}
 	return value
 }
 
+func (p IndexedProgram) anonymousResultMember(t Type) bool {
+	if t.Application != nil || t.Declaration.Valid() {
+		return false
+	}
+	owner, declared := p.typeDeclaration(t)
+	return !declared || owner.Name == anonymousTypeOwnerName(t)
+}
+
+// Signature interning is module-local. Different anonymous IDs can still
+// denote the same ordered tuple, including nested anonymous members.
+// Unclassified members cannot prove a mismatch just because IDs differ.
+func (p IndexedProgram) compareResultTypes(a, b TypeID, seen map[[2]TypeID]bool) (equal, known bool) {
+	if a == b {
+		return true, true
+	}
+	pair := [2]TypeID{a, b}
+	if seen[pair] {
+		return true, true
+	}
+	x, ok := p.findType(a)
+	y, found := p.findType(b)
+	if !ok || !found {
+		return false, false
+	}
+	if x.Kind != y.Kind || !p.anonymousResultMember(x) || !p.anonymousResultMember(y) {
+		return false, true
+	}
+	seen[pair] = true
+	switch x.Kind {
+	case TypeArray, TypeNilable:
+		if x.FixedLength != y.FixedLength || x.Length != y.Length {
+			return false, true
+		}
+		return p.compareResultTypes(x.Element, y.Element, seen)
+	case TypeTuple:
+		if len(x.Elements) != len(y.Elements) || !slices.Equal(x.ElementNames, y.ElementNames) {
+			return false, true
+		}
+		complete := true
+		for i, id := range x.Elements {
+			same, classified := p.compareResultTypes(id, y.Elements[i], seen)
+			if classified && !same {
+				return false, true
+			}
+			complete = complete && classified
+		}
+		return complete, complete
+	case TypeNominal:
+		return false, true
+	}
+	return false, false
+}
+
 // A known match lets a private exit probe retain ownership even when no
 // executable plan exists. An unknown type proves neither match nor mismatch.
-func (p IndexedProgram) checkNominalReturn(expected TypeID, value nominalReturn, selected map[ExprID]CallCandidateResult) (bool, *Diagnostic) {
+func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, selected map[ExprID]CallCandidateResult) (bool, *Diagnostic) {
 	if !value.at.Valid() {
 		return false, nil
 	}
-	if t, ok := p.findType(expected); !ok || t.Kind != TypeNominal {
+	if !p.ordinaryResult(expected) {
 		return false, nil
 	}
 	actual := value.typ
@@ -466,11 +519,11 @@ func (p IndexedProgram) checkNominalReturn(expected TypeID, value nominalReturn,
 		}
 		actual, _ = p.selectedCallResult(r.Call, r, true)
 	}
-	if actual == expected {
-		return true, nil
-	}
-	if t, ok := p.findType(actual); !ok || t.Kind != TypeNominal {
+	if !p.ordinaryResult(actual) {
 		return false, nil
+	}
+	if equal, known := p.compareResultTypes(actual, expected, make(map[[2]TypeID]bool)); equal || !known {
+		return equal, nil
 	}
 	d := parsedCallDiagnostic(value.at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
 	return false, &d
@@ -480,7 +533,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 	for i, sites := range pending {
 		fn := &p.Functions[i]
 		p.checkSelectedEffects(*fn, p.Calls[sites.first:sites.end], selected, 0)
-		if _, d := p.checkNominalReturn(fn.Result, sites.terminal, selected); d != nil {
+		if _, d := p.checkReturnValue(fn.Result, sites.terminal, selected); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 			continue
 		}

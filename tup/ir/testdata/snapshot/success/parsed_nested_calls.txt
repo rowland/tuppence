@@ -40,8 +40,8 @@ expressions:
 defaults:
 calls:
   1 scope=1 callee=0 qualifier= name=inner curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  2 scope=1 callee=0 qualifier= name=middle curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
-  3 scope=1 callee=0 qualifier= name=outer curry=false overload_selectors=[] arguments=[:2:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=middle curry=false overload_selectors=[] arguments=[:2:literal=0:template=false:from_call=1]
+  3 scope=1 callee=0 qualifier= name=outer curry=false overload_selectors=[] arguments=[:2:literal=0:template=false:from_call=2]
 import_aliases:
 literal_defaults:
   int=0 int_constructor=0 float=0 float_constructor=0

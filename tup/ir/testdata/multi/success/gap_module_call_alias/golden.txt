@@ -9,5 +9,5 @@ api = import("lib")
 (pick: take) = import("lib")
 # => pick refers to lib.take
 use = fn(x: Local) Local { pick[Local](api.take[Local](x)) }
-# => api.take(lib.Unit) -> lib.Unit
-# => pick(lib.Unit) -> lib.Unit
+# => step 1: api.take(lib.Unit) -> lib.Unit
+# => pick(step 1) -> lib.Unit

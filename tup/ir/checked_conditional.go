@@ -60,8 +60,7 @@ func scalarGuardSyntax(n *ast.IfExpression) bool {
 func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression, rest []ast.Statement, reads bodyReads, returns *[]pendingArrayReturn) (*CheckedConditional, bool) {
 	env, locals := reads.env, reads.locals
 	executable := p.checkedScalar(fn.Result)
-	result, _ := p.findType(fn.Result)
-	if !scalarGuardSyntax(n) || !executable && (pending.isEntry() || result.Kind != TypeNominal || fn.ResultPending) {
+	if !scalarGuardSyntax(n) || !executable && (pending.isEntry() || !p.ordinaryResult(fn.Result) || fn.ResultPending) {
 		return nil, false
 	}
 	if len(rest) > 0 {
@@ -311,7 +310,7 @@ func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.
 	clean := len(p.Diagnostics) == before
 	selected := p.diagnoseCallSuffix(fn, first, reads)
 	if terminal && clean {
-		if _, d := p.checkNominalReturn(fn.Result, deps.returnOperand(tail, root), selected); d != nil {
+		if _, d := p.checkReturnValue(fn.Result, deps.returnOperand(tail, root), selected); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 		}
 	}
@@ -365,7 +364,7 @@ func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, write localWr
 		p.installLocal(write, block, index, fn, b.Scope, locals, p.Diagnostics[before:], nil)
 		return false
 	}
-	if alias := p.typedAlias(fn, b.Scope, env, write); alias.computed.Valid() {
+	if alias := p.typedAlias(fn, env, write); alias.computed.Valid() {
 		// Keep the type for recovery even when its producer has no executable slot.
 		env[write.name] = alias
 		locals[write.name] = localBinding{}

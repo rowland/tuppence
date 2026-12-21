@@ -40,21 +40,22 @@ omitted = fn() String { produce() }
 wrong = fn(n: Int) String { make_other(n) }
 `
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)
-	if !p.Valid() || len(d.Diagnostics) != 0 {
+	if !p.Valid() || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "BODY_RESULT_MISMATCH" {
 		t.Fatal(d.Formatted)
 	}
-	for _, name := range []string{"other", "omitted", "wrong"} {
+	at := d.Diagnostics[0].Origin.Primary
+	if src[at.Start:at.End] != "make_other(n)" {
+		t.Fatal(d.Formatted)
+	}
+	wrong, ok := functionByName(p, "wrong")
+	if !ok || wrong.StraightLine != nil || p.StringForward(wrong.ID) {
+		t.Fatal("published mismatched result")
+	}
+	for _, name := range []string{"other", "omitted"} {
 		f, ok := functionByName(p, name)
 		b := f.StraightLine
-		if !ok || b == nil || p.StringForward(f.ID) != (name == "omitted") {
+		if !ok || b == nil || p.StringForward(f.ID) != (name == "omitted") || b.Result != 1 || name == "omitted" && len(b.Operations[0].Plan.Defaults) != 1 {
 			t.Fatalf("%s: %+v", name, b)
-		}
-		if name == "wrong" {
-			if !b.Unsupported.Valid() || len(b.Operations) != 0 {
-				t.Fatal("published mismatched result")
-			}
-		} else if b.Result != 1 || name == "omitted" && len(b.Operations[0].Plan.Defaults) != 1 {
-			t.Fatal(b)
 		}
 	}
 }

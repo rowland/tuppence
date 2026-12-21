@@ -200,8 +200,24 @@ integer read. Loop updates and break/continue still use the carried shape.
 errors and private rollback. Previously collected prefix calls need not
 vanish, but a rejected function cannot publish a runnable prefix. This is
 not general control-flow inference, arbitrary post-loop bindings, new
-literal adaptation or new backend support. Both types must be `TypeNominal`.
-In particular, the `String = type([]Byte)` fixture has a structural result.
-Its pre-existing projected-loop gaps remain: returning an integer slot can
-pass silently and passing that slot to a call can report unsupported arguments.
-Do not use the integer frame as a substitute for structural result checking.
+literal adaptation or new backend support.
+
+## Known tuple results
+
+The same check now covers concrete tuple results. An alias keeps its target's
+identity. Two separately declared tuples are distinct even with identical
+fields. Anonymous signature tuples may have different IDs across modules:
+compare logical slots, ordered names and member identities recursively, not
+constructor IDs or storage layout. Anonymous array members include their
+extent and element type; nilable members include their underlying type.
+Unclassified anonymous members (such as callable or union terms with distinct
+IDs) alone prove neither compatibility nor a mismatch. This is not a change
+to literal contextualization, overload ranking or top-level array/union rules.
+
+`TestStructuralReturn` exercises both return spellings, calls, typed reads,
+aliases, guards and initialized loop projections. `String = type([]Byte)`
+uses this rule like any other declared tuple: an integer projection or a
+byte-producing call on it is a result mismatch. `TestImportedStructuralReturn`
+and `TestNestedStructuralReturn` check module boundaries. Anonymous result
+constructors draw from one declaration sequence across modules so synthetic
+owner IDs do not collide with later constructors.

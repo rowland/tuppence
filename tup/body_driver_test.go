@@ -80,7 +80,6 @@ func TestBodyDriverUnsupported(t *testing.T) {
 debug(2)
 debug(3)`, "2:1"},
 		{"middle", "debug(1)\ndebug(\"stop\")\ndebug(3)", "3:1"},
-		{"middle-nested", "debug(1)\ndebug(Nil())\ndebug(3)", "3:1"},
 		{"terminal", `debug(1)
 debug(2)
 debug("stop")`, "4:1"},
@@ -99,6 +98,15 @@ debug("stop")`, "4:1"},
 			noBodyFile(t, a.exe)
 		})
 	}
+}
+
+func TestBodyDriverNestedMismatch(t *testing.T) {
+	a := newBodyApp(t, "debug(1)\ndebug(Nil())\ndebug(3)")
+	const want = `app.tup:3:1: error[BODY_CALL_UNRESOLVED]: no applicable overload of "debug"`
+	a.check(t, want, "-t")
+	a.check(t, want, "-c")
+	noBodyFile(t, stagedC(a.app))
+	noBodyFile(t, a.exe)
 }
 
 func TestBodyDriverSchedules(t *testing.T) {

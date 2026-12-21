@@ -10,14 +10,14 @@ type bodyAlias struct {
 
 // Read before installing the new name. A literal, failed definition or
 // captured name is not a typed value of this straight-line frame.
-func (p IndexedProgram) typedAlias(fn Function, scope ScopeID, env templateEnvironment, w localWrite) localTemplate {
+func (p IndexedProgram) typedAlias(fn Function, env templateEnvironment, w localWrite) localTemplate {
 	if env == nil || w.name == "" || w.seen || w.bind.Mut {
 		return localTemplate{}
 	}
-	return p.typedRead(fn, scope, env, parsedBareName(w.bind.Right))
+	return p.typedRead(fn, env, parsedBareName(w.bind.Right))
 }
 
-func (p IndexedProgram) typedRead(fn Function, scope ScopeID, env templateEnvironment, name string) localTemplate {
+func (p IndexedProgram) typedRead(fn Function, env templateEnvironment, name string) localTemplate {
 	if name == "" {
 		return localTemplate{}
 	}
@@ -29,7 +29,7 @@ func (p IndexedProgram) typedRead(fn Function, scope ScopeID, env templateEnviro
 	}
 	if i := namedParameterIndex(fn.Parameters, name); i >= 0 {
 		param := fn.Parameters[i]
-		if !param.Rest && p.ordinaryResult(scope, param.Type) {
+		if !param.Rest && p.ordinaryResult(param.Type) {
 			return localTemplate{owner: fn.ID, computed: param.Type}
 		}
 	}

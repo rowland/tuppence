@@ -70,10 +70,11 @@ debug(-x)`).build(t, "-105\n0\n6\n")
 }
 
 func TestFoldRejectsNonTemplates(t *testing.T) {
-	// A checked constructor result is typed. The minimal prolog has no
-	// mul overload, so it must reach ordinary lookup rather than fold.
-	newBodyApp(t, "x = Int(6)\ndebug(x * 7)").check(t, `error[BODY_CALL_UNRESOLVED]: no applicable overload of "mul"`, "-t")
-	for _, rhs := range []string{"mut 6", "debug(6)", "6.5"} {
+	// Both Int and Nil are typed results. The minimal prolog has no mul.
+	for _, rhs := range []string{"Int(6)", "debug(6)"} {
+		newBodyApp(t, "x = "+rhs+"\ndebug(x * 7)").check(t, `error[BODY_CALL_UNRESOLVED]: no applicable overload of "mul"`, "-t")
+	}
+	for _, rhs := range []string{"mut 6", "6.5"} {
 		newBodyApp(t, "x = "+rhs+"\ndebug(x * 7)").check(t, "error[PARSED_CALL_ARGS_UNSUPPORTED]", "-t")
 	}
 }
