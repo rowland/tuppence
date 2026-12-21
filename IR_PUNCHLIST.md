@@ -1,5 +1,13 @@
 # IR implementation punch list
 
+- [x] [Trace call-result identity](CALL_VALUES.md) through checking and SSA;
+  compare native repeated reads with separate calls and record the gaps.
+- [ ] Separate concrete call-result typing from execution eligibility. Check
+  inline and bound nominal matches and mismatches in the linked matrix.
+- [ ] Propagate typed definitions through immutable aliases without replay.
+- [ ] Consume established generic substitutions through the same result path.
+- [ ] Verify shared typed reads and diagnostic recovery across control flow.
+
 - [x] [Index semantic lookup](SEMANTIC_INDEXES.md#handback-results) during body
   checking and validation. Guard raw versus borrowed results, speculative
   isolation and incremental checker work (`make test-call-work`).

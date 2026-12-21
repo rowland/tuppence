@@ -1,0 +1,100 @@
+# Call results and binding reuse
+
+Architecture review at `3d723fd5`. This is a baseline and migration plan, not
+an expansion of the backend or a claim that the failing examples are fixed.
+
+## What survives today
+
+In a straight-line body, `a = trace(13)` followed by `debug(add(a,a))`
+printed `13` then `26` with a native `fx` helper that prints and returns its
+argument. Two written calls in `debug(add(trace(13),trace(13)))` printed
+`13`, `13`, `26`. Introducing `b = a` and using `add(a,b)` failed at `-t`
+with `PARSED_CALL_ARGS_UNSUPPORTED`; that program never ran.
+
+`TestBoundCallReuse` checks both `fn` and `fx` at the unoptimized SSA boundary:
+one producer for two reads, two producers for two calls, and the actual operand
+IDs in written order for a positional consumer. An isolated mutation feeding
+the first ID to both operands failed both distinct-call cases. Preserve this
+schedule. Repeated compiler lookup is not evidence of repeated execution.
+
+## Where the type is lost
+
+Reproduce with the following module and `tup -t ./probe` for `probe.tup`:
+
+```tup
+Word = type(internal.I64)
+Other = type(internal.I64)
+makeword = fn(x: Word) Word { x }
+take = fn(x: Word) Word { x }
+run = fn(x: Word) Word {
+    a = makeword(x)
+    take(a)
+}
+```
+
+For the mismatch, change the parameter and result of `take` and the result of
+`run` to `Other`. Change both storage annotations together. The inline form
+uses only `take(makeword(x))`; the alias form adds `b = a` and uses `take(b)`.
+These are type-check results, not execution results.
+
+| Form | I64 match | I64 mismatch | U8 match | U8 mismatch |
+| --- | --- | --- | --- | --- |
+| Inline | no diagnostic | **silent** | no diagnostic | **silent** |
+| Bound | no diagnostic | unresolved | unsupported | unsupported |
+| Alias | unsupported | unsupported | unsupported | unsupported |
+
+Here unresolved means `BODY_CALL_UNRESOLVED`; unsupported means
+`PARSED_CALL_ARGS_UNSUPPORTED`. The inline mismatches retained a `take` call
+with no candidates in a `buildSelectiveFunctions` probe. The I64 operand had
+`FromCall`; the U8 operand had the type but no producer link. Replacing the
+producer with `makeword[a] = fn(x: a) a { x }` in that IR harness gave
+unsupported arguments for every cell. This does not establish that all generic
+calls fail, or that any of these wrappers have a native calling convention.
+
+- **Signatures:** `Function.Result` already carries semantic identity for a
+  declared concrete result. But `resolvedCallResult` in `array_nested_calls.go`
+  mixes selection with `straightLineSignature`, `checkedNestedResult`, and
+  specialized integer/array paths. `parsedCallArgumentFromFunctionCall` can
+  instead rebuild the call from syntax and return just a type.
+- **Bindings:** `collectBodyCalls` ties installation of computed locals to a
+  pending checked body. `installLocal` further restricts computed results by
+  representation. `templateEnvironment.after` masks unsupported initializers;
+  ordinary alias reads do not automatically carry the computed fact forward.
+- **Diagnostics:** `ordinaryCallOperands` marks named computed reads, but an
+  inline child can inherit no such flag. `callResolutionFailures` gates its
+  ordinary fallback on template/computed evidence. A valid snapshot or an
+  unsupported body is not proof that type checking succeeded.
+- **Execution:** keep `BodyUse` links and `executableBlock.reference`. They
+  already read a parameter or an earlier definition without replaying it.
+  `CheckedBody.Unsupported` must still prevent partial execution.
+
+## Migration order and exit tests
+
+1. Establish the result at the call site. For a uniquely selected, completed
+   ordinary concrete call, retain its identity and declared result independently
+   of storage and execution eligibility. Reuse the existing resolution and
+   expression identities. Do not key by callee name or argument equality.
+   Distinguish pending signatures, ambiguity, partial application and failure;
+   none supplies a fabricated result. Test inline and bound match/mismatch
+   across both representations, including a forward declaration. Require the
+   same selected target or the same primary failure, not just CLI status.
+2. Let the lexical binding environment carry that typed definition through
+   immutable reads. Keep the immediate binding and use spans for diagnostics;
+   a named read is not an anonymous nested `FromCall`. Share the read logic
+   with parameters and locals. Preserve deferred untyped constants, shadowing,
+   and old values after denied writes. Require the alias row above and the
+   native trace through an alias, without an extra invocation or allocation.
+3. Apply the same contract to established generic substitutions. Read the
+   specialized signature at the definition site; never export a binder as a
+   concrete type, infer a result from consumers, or require inlining. Repeat
+   the matrix with the generic producer and a failed constraint control.
+4. Check the same facts across guard and loop scopes. Keep evaluation local to
+   the reached path. Validate independent sibling diagnostics before dropping
+   failed bodies; do not publish speculative operations. Retire redundant
+   result reconstruction only after comparing these cases and existing tests.
+
+Check diagnostics and effects at each step, not after all migrations. Keep
+public snapshot validation independent of builder caches. Stop at typed value
+composition. No broader inference, array relay extensions, String features,
+ARC, heap changes or optimizer work. A later heap prototype may defer freeing
+storage, but must still preserve value semantics and valid lifetimes.
