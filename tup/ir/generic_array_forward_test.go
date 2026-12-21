@@ -46,6 +46,105 @@ put = fn(xs: []Byte, x: Byte) []Byte { xs }
 
 const genericPutRelay = arrayForwardPrelude + `push[a] = fn(xs: []a, x: a) []a { put(xs, x) }`
 
+func TestGenericArrayForwardLabels(t *testing.T) {
+	for _, body := range []string{
+		"store(out, item)", "store(xs: out, x: item)", "store(x: item, xs: out)",
+		"store(1: item, 0: out)", "store(x: item, 0: out)", "store(out, x: item)",
+		"out.store(x: item)", "out.store(1: item)",
+	} {
+		t.Run(body, func(t *testing.T) {
+			p, d := buildSelectiveFunctions(t, "lib", `send[a]: fn(out: []a, item: a) []a { `+body+` }
+store[a] = fn(xs: []a, x: a) []a { xs }
+`, appendTypes+`(send) = import("lib")
+store = fn(xs: []Byte, x: Byte) []Byte { xs }
+`)
+			if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Functions) != 3 || len(p.Calls) != 0 {
+				t.Fatal(d.Formatted, p.Valid(), len(p.Calls))
+			}
+			if got, ok := p.ArrayForwardAt(p.Functions[0].ID, p.Functions[2].Result); !ok || got != p.Functions[1].ID {
+				t.Fatal("wrong definition-site provider", got, ok)
+			}
+		})
+	}
+}
+
+func TestGenericArrayForwardLabelEvidence(t *testing.T) {
+	// Only the generic overload has the written label. Dropping labels during
+	// specialization would incorrectly prefer the concrete overload.
+	const src = appendTypes + `put[a] = fn(xs: []a, x: a) []a { xs }
+put = fn(xs: []Byte, y: Byte) []Byte { xs }
+send[a] = fn(out: []a, item: a) []a { put(x: item, xs: out) }
+`
+	p, d := buildRelaySource(t, src, "")
+	if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Functions) != 3 {
+		t.Fatal(d.Formatted)
+	}
+	f := p.Functions[2]
+	input := p.Functions[1].Result
+	if got, ok := p.ArrayForwardAt(f.ID, input); !ok || got != p.Functions[0].ID {
+		t.Fatal("lost label", got, ok)
+	}
+	if f.arrayRelay.shift.leftName != "item" || f.arrayRelay.shift.Parameter != "out" || !strings.Contains(p.Dump(), "labels=[x xs]") {
+		t.Fatal("lost source order or labels")
+	}
+	other, d := buildRelaySource(t, strings.Replace(src, "put(x: item", "put(y: item", 1), "")
+	if len(d.Diagnostics) != 0 || other.Functions[2].arrayRelay == nil {
+		t.Fatal(d.Formatted)
+	}
+	p.Functions[2].arrayRelay = other.Functions[2].arrayRelay
+	if got, ok := p.ArrayForwardAt(f.ID, input); ok || got != 0 || p.Valid() {
+		t.Fatal("accepted equal-span label transplant")
+	}
+	stale, _ := buildRelaySource(t, src, "put(y: item, xs: out)")
+	if stale.Functions[2].arrayRelay != nil {
+		t.Fatal("accepted stale label token")
+	}
+}
+
+func TestGenericArrayForwardConcreteLabels(t *testing.T) {
+	const provider = "shl = fn(xs: []Byte, x: Byte) []Byte { xs }\n"
+	for _, body := range []string{"shl(x: item, x: xs)", "shl(1: item, 1: xs)", "shl(x: item, xs: xs)"} {
+		src := appendTypes + provider + strings.Replace(genericRelay, "shl(xs, item)", body, 1)
+		p, d := buildRelaySource(t, src, "")
+		if !p.Valid() || len(p.Calls) != 0 || len(p.Functions) != 2 {
+			t.Fatal(body, d.Formatted)
+		}
+		fn := p.Functions[1]
+		if body == "shl(x: item, xs: xs)" {
+			if id, ok := p.ArrayForwardAt(fn.ID, p.Functions[0].Result); !ok || id != p.Functions[0].ID || len(d.Diagnostics) != 0 {
+				t.Error(body, id, d.Formatted)
+			}
+			continue
+		}
+		if fn.arrayRelay != nil || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" {
+			t.Error(body, d.Formatted)
+			continue
+		}
+		at := d.Diagnostics[0].Origin.Primary
+		if src[at.Start:at.End] != body {
+			t.Error(body, at)
+		}
+	}
+}
+
+func TestGenericArrayForwardInvalidLabels(t *testing.T) {
+	for _, body := range []string{
+		"shl(x: item, x: xs)", "shl(1: item, 1: xs)", "shl(xs, 0: item)", "shl(x: item, 1: xs)",
+		"shl(2: item, 0: xs)", "shl(y: item, xs: xs)", "shl(x: xs, xs: item)", "xs.shl(0: item)",
+	} {
+		t.Run(body, func(t *testing.T) {
+			p, d := buildRelaySource(t, appendTypes+arrayShl+strings.Replace(genericRelay, "shl(xs, item)", body, 1), "")
+			want := "GENERIC_ARRAY_MISMATCH"
+			if strings.HasPrefix(body, "xs.") {
+				want = "PARSED_CALL_ARGS_UNSUPPORTED"
+			}
+			if !p.Valid() || len(p.Calls) != 0 || p.Functions[1].arrayRelay != nil || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != want {
+				t.Fatal(d.Formatted, p.Valid(), len(p.Calls))
+			}
+		})
+	}
+}
+
 func TestGenericArrayForwardMutation(t *testing.T) {
 	for label, mutate := range map[string]func(*Function){
 		"formal":   func(f *Function) { f.Parameters[0].Name = "ys" },

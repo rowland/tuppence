@@ -107,6 +107,11 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 
 func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, payload TypeID) bool {
 	if !call.Valid() {
+		// Repeated labels fail before slot mapping. Open arguments belong
+		// to the caller even when the only visible provider is concrete.
+		if astCall != nil && astCall.ParameterTypes == nil && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+			p.diagnoseOpenCall(call)
+		}
 		return false
 	}
 	if astCall != nil {
@@ -128,18 +133,22 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 	// Only a deferred selector can carry its owner's open terms. Preserve
 	// the resolution diagnostic that would otherwise require a stored row.
 	if !call.DeferredOwner.Valid() && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
-		failures, _ := p.unresolvedCallDiagnostics(call, CallCandidateResult{}, false)
-		for i := range failures {
-			failures[i].resolutionSlot = len(p.Calls) + 1
-		}
-		if len(failures) == 0 {
-			failures = append(failures, unsupportedCallArguments(call.Origin, callLabel(call), len(call.SelectorTypes) != 0))
-		}
-		p.Diagnostics = append(p.Diagnostics, failures...)
+		p.diagnoseOpenCall(call)
 		return false
 	}
 	p.appendCall(call)
 	return true
+}
+
+func (p *IndexedProgram) diagnoseOpenCall(call CallExpr) {
+	failures, _ := p.unresolvedCallDiagnostics(call, CallCandidateResult{}, false)
+	for i := range failures {
+		failures[i].resolutionSlot = len(p.Calls) + 1
+	}
+	if len(failures) == 0 {
+		failures = append(failures, unsupportedCallArguments(call.Origin, callLabel(call), len(call.SelectorTypes) != 0))
+	}
+	p.Diagnostics = append(p.Diagnostics, failures...)
 }
 
 func (p IndexedProgram) possibleEntryRange(call CallExpr) bool {

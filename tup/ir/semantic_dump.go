@@ -308,7 +308,24 @@ func (p IndexedProgram) Dump() string {
 		out.WriteByte('\n')
 		if r := function.arrayRelay; r != nil && r.shift != nil {
 			s := r.shift
-			fmt.Fprintf(&out, "    array_relay name=%s scope=%d site=%v written=%t receiver=%t left=%s@%v right=%s@%v binder=%d\n", s.Operator, s.Scope, r.site, s.written, s.receiver, s.leftName, s.Left, s.Parameter, s.Right, s.Element)
+			binder := s.Element
+			if s.Slot == 0 {
+				binder = s.Input
+			}
+			fmt.Fprintf(&out, "    array_relay name=%s scope=%d site=%v written=%t receiver=%t left=%s@%v right=%s@%v binder=%d", s.Operator, s.Scope, r.site, s.written, s.receiver, s.leftName, s.Left, s.Parameter, s.Right, binder)
+			if r.labels != ([2]relayLabel{}) {
+				var labels [2]string
+				for i, l := range r.labels {
+					labels[i] = l.name
+					if l.numeric {
+						labels[i] = fmt.Sprint(l.ordinal)
+					} else if l.name == "" {
+						labels[i] = "-"
+					}
+				}
+				fmt.Fprintf(&out, " labels=%v", labels)
+			}
+			out.WriteByte('\n')
 		}
 		for _, edge := range function.OpenCalls {
 			if edge.Qualifier != "" {

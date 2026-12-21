@@ -6,6 +6,7 @@ import "github.com/rowland/tuppence/tup/ast"
 // Keep the source signature identities even when two []a terms look alike.
 type genericArrayRelay struct {
 	shift            *ArrayShift
+	labels           [2]relayLabel
 	declaration      DeclID
 	scope            ScopeID
 	definition, site Span
@@ -13,12 +14,36 @@ type genericArrayRelay struct {
 	result           TypeID
 }
 
+// Frame reads and labels stay in written order. Slot identifies the second
+// read's owner parameter, so the other parameter is always 1-Slot.
+type relayLabel struct {
+	name    string
+	ordinal int
+	numeric bool
+}
+
+func (r *genericArrayRelay) call(input, element TypeID) CallExpr {
+	if r.shift.Slot == 0 {
+		input, element = element, input
+	}
+	call := r.shift.frameCall(Origin{Primary: r.site}, input, element)
+	for i, l := range r.labels {
+		call.Arguments[i].Name = l.name
+		if l.numeric {
+			call.Arguments[i].Ordinal = &l.ordinal
+		}
+	}
+	return call
+}
+
 // Keep the parsed call on its owner, independently of the replaceable edge.
 // Equal-width declarations can have identical IDs and outer spans.
 type arrayRelaySource struct {
-	site, left, right    Span
-	head, array, element string
-	written, receiver    bool
+	site, left, right   Span
+	head, first, second string
+	labels              [2]relayLabel
+	slot                int
+	written, receiver   bool
 }
 
 func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
@@ -31,7 +56,8 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	if !ok || nilBodyNode(expr) {
 		return false
 	}
-	n, ok := loopArraySyntax(expr)
+	var labels [2]relayLabel
+	n, ok := arrayFrameSyntax(expr, &labels)
 	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return false
 	}
@@ -39,7 +65,8 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	left, _ := frame.reference(fn, parsedBareName(n.left), parsedFunctionOriginNode(n.left, p.SourceFiles).Primary)
 	right, _ := frame.reference(fn, parsedBareName(n.right), parsedFunctionOriginNode(n.right, p.SourceFiles).Primary)
 	b := arrayBuilder{p: p, owner: fn, scope: body.callScope}
-	if left.Parameter != 1 || right.Parameter != 2 || b.shiftHeadBlocked(n.name, arrayNames{module: body.moduleNames}) || !functionDeclarationMatches(body.top) {
+	if left.Parameter == 0 || right.Parameter == 0 || left.Parameter == right.Parameter ||
+		b.shiftHeadBlocked(n.name, arrayNames{module: body.moduleNames}) || !functionDeclarationMatches(body.top) {
 		return false
 	}
 	site := parsedFunctionOriginNode(expr, p.SourceFiles).Primary
@@ -51,11 +78,11 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	_, written := expr.(*ast.FunctionCall)
 	fn.relaySource = &arrayRelaySource{
 		site: site, left: left.Origin, right: right.Origin,
-		head: n.name, array: left.Name, element: right.Name,
+		head: n.name, first: left.Name, second: right.Name, labels: labels, slot: right.Parameter - 1,
 		written: written, receiver: n.receiver,
 	}
 	fn.arrayRelay = &genericArrayRelay{
-		shift: shift, declaration: fn.Declaration, scope: body.declScope,
+		shift: shift, labels: labels, declaration: fn.Declaration, scope: body.declScope,
 		definition: parsedFunctionOriginNode(body.declaration, p.SourceFiles).Primary, site: site,
 		name: body.declaration.LHS.Name.Name, binder: fn.GenericParameters[0], result: fn.Result,
 	}
@@ -64,8 +91,12 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	}
 	// Leave unsupported heads to ordinary checking. Do not rank the visible
 	// overloads or publish a candidate until the element is concrete.
-	for pos := range p.visibleFunctions(CallExpr{Scope: body.callScope, Name: n.name}) {
-		if p.arrayInsertionSignature(p.functionAt(pos)) {
+	call := fn.arrayRelay.call(fn.Parameters[0].Type, fn.Parameters[1].Type)
+	for pos := range p.visibleFunctions(call) {
+		provider := p.functionAt(pos)
+		if p.arrayInsertionSignature(provider) && mapCallArgumentSlots(call, provider.Parameters, func(arg CallArgument, slot int) bool {
+			return arg.Type == fn.Parameters[slot].Type
+		}) {
 			p.Functions[body.index] = fn
 			return true
 		}
@@ -96,10 +127,10 @@ func (p IndexedProgram) validArrayRelay(fn Function, decl Declaration) bool {
 	}
 	src := fn.relaySource
 	return src.site == r.site && src.left == s.Left && src.right == s.Right &&
-		src.head == s.Operator && src.array == s.leftName && src.element == s.Parameter &&
+		src.head == s.Operator && src.first == s.leftName && src.second == s.Parameter && src.labels == r.labels && src.slot == s.Slot &&
 		s.Owner == fn.ID && s.validSpans(r.site) && s.written == src.written && s.receiver == src.receiver &&
-		s.Callee == 0 && s.Result == 0 && s.Source == (ArrayOperand{}) && s.Slot == 1 &&
-		fn.Parameters[0] == (FunctionParameter{Name: s.leftName, Type: s.Input}) && fn.Parameters[1] == (FunctionParameter{Name: s.Parameter, Type: s.Element}) &&
+		s.Callee == 0 && s.Result == 0 && s.Source == (ArrayOperand{}) && (s.Slot == 0 || s.Slot == 1) &&
+		fn.Parameters[1-s.Slot] == (FunctionParameter{Name: s.leftName, Type: s.Input}) && fn.Parameters[s.Slot] == (FunctionParameter{Name: s.Parameter, Type: s.Element}) &&
 		p.onlyForwardCall(fn, 0)
 }
 
@@ -132,8 +163,8 @@ func (p IndexedProgram) ArrayForwardAt(id FunctionID, input TypeID) (FunctionID,
 }
 
 func (p IndexedProgram) resolveRelayEdge(r *genericArrayRelay, array Type) (FunctionID, bool) {
-	call := r.shift.frameCall(Origin{Primary: r.site}, array.ID, array.Element)
-	callee, result, _ := p.resolveArrayShift(call, array)
+	call := r.call(array.ID, array.Element)
+	callee, result, _ := p.resolveArrayShiftAt(call, array, 1-r.shift.Slot)
 	return callee, callee.Valid() && p.sameArrayShape(array.ID, result)
 }
 

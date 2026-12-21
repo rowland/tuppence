@@ -146,6 +146,12 @@ type shiftSyntax struct {
 }
 
 func loopArraySyntax(expr ast.Expression) (shiftSyntax, bool) {
+	return arrayFrameSyntax(expr, nil)
+}
+
+// Only a generic relay retains labels through specialization. Other frame
+// consumers still require the two positional reads in declaration order.
+func arrayFrameSyntax(expr ast.Expression, labels *[2]relayLabel) (shiftSyntax, bool) {
 	switch n := expr.(type) {
 	case *ast.MulDivExpression:
 		name := shiftName(n.Operator)
@@ -166,15 +172,31 @@ func loopArraySyntax(expr ast.Expression) (shiftSyntax, bool) {
 			}
 			args = receiverArguments(n)
 		}
-		if args.PartialApplication || args.LabeledArgs != nil || args.Args == nil || len(args.Args.Args) != 2 {
+		if labels == nil && args.LabeledArgs != nil {
 			return shiftSyntax{}, false
 		}
-		for _, a := range args.Args.Args {
-			if a == nil || a.Spread || parsedBareName(a.Expr) == "" {
-				return shiftSyntax{}, false
+		var reads [2]ast.Expression
+		i := 0
+		actuals, curry, ok := lowerArguments(args, func(e ast.Expression) (CallArgument, bool) {
+			if i == len(reads) || nilBodyNode(e) || parsedBareName(e) == "" {
+				return CallArgument{}, false
+			}
+			reads[i] = e
+			i++
+			return CallArgument{}, true
+		})
+		if !ok || curry || len(actuals) != 2 {
+			return shiftSyntax{}, false
+		}
+		if labels != nil {
+			for i, a := range actuals {
+				labels[i].name = a.Name
+				if a.Ordinal != nil {
+					labels[i].ordinal, labels[i].numeric = *a.Ordinal, true
+				}
 			}
 		}
-		return shiftSyntax{name, args.Args.Args[0].Expr, args.Args.Args[1].Expr, q != ""}, true
+		return shiftSyntax{name, reads[0], reads[1], q != ""}, true
 	}
 	return shiftSyntax{}, false
 }

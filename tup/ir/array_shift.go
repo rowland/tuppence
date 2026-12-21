@@ -151,7 +151,11 @@ func shiftName(op ast.MulDivOp) string {
 // A missing result alone cannot distinguish an inapplicable shift from
 // a selected overload that this lowering does not support.
 func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee FunctionID, result TypeID, mismatch bool) {
-	if array.Kind != TypeArray || len(call.Arguments) != 2 || call.Arguments[0].Type != array.ID {
+	return p.resolveArrayShiftAt(call, array, 0)
+}
+
+func (p IndexedProgram) resolveArrayShiftAt(call CallExpr, array Type, arrayIndex int) (callee FunctionID, result TypeID, mismatch bool) {
+	if array.Kind != TypeArray || len(call.Arguments) != 2 || arrayIndex < 0 || arrayIndex > 1 || call.Arguments[arrayIndex].Type != array.ID {
 		return 0, 0, false
 	}
 	// Ordinary lookup skips open arguments; that is not a proven mismatch.
@@ -185,7 +189,11 @@ func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee Fun
 		return 0, 0, true
 	}
 	for i, arg := range plan.Arguments {
-		if fn.Parameters[i].Rest || arg.Parameter != i || arg.Adaptation != AdaptExact || arg.Cast.Valid() {
+		slot := 0
+		if i != arrayIndex {
+			slot = 1
+		}
+		if fn.Parameters[slot].Rest || arg.Parameter != slot || arg.Adaptation != AdaptExact || arg.Cast.Valid() {
 			return 0, 0, true
 		}
 	}
