@@ -512,15 +512,17 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 					sourceSlot, collection = base+i+1, typ
 				} else {
 					b := CheckedBody{Owner: fn.ID, Scope: scope}
-					if sourceSlot == 0 || origins != nil || i == 0 {
+					keySlot := origins.keySlot(base, len(frame.Parameters))
+					if sourceSlot == 0 || origins == nil || payload.Valid() || keySlot <= base {
 						return false
 					}
-					key := locals[i-1].Value.Operations
+					key := locals[keySlot-base-1].Value.Operations
 					if !key[len(key)-1].Call.Valid() || !p.validIndexRead(*frame, &b, 0, op, collection, l.ReturnType) ||
-						op.Uses[0].Parameter != sourceSlot || op.Uses[1].Parameter != len(frame.Parameters) {
+						op.Uses[0].Parameter != sourceSlot || op.Uses[1].Parameter != keySlot {
 						return false
 					}
-					origins, payload = l.operandOrigins(base, len(frame.Parameters)+1), typ
+					payload = typ
+					origins[len(frame.Parameters)+1] = loopSlotOrigin{payload: true}
 				}
 				prev = r.Origin.End
 			} else if comparisons != nil && len(r.Operations) == 1 && op.Result != integer {
@@ -563,6 +565,9 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 	frame, ok := l.frame(fn)
 	if !ok || !condition(frame, l.Condition, l.Truth) {
 		return false
+	}
+	if allowIndex && l.indexRead() != nil {
+		origins = l.operandOrigins(len(frame.Parameters))
 	}
 	if !bindings(&frame, l.Locals, false) {
 		return false
@@ -1240,11 +1245,18 @@ func (r bodyReads) loopDeclarationType(rhs ast.Expression, result TypeID, folded
 // Extend only the private region frame. Each RHS sees the preceding bindings.
 func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared localBindings, stage *CheckedLoop, prefix, allowIndex bool, replay *loopReplay) ([]CheckedLoopLocal, bool) {
 	var locals []CheckedLoopLocal
-	if replay != nil {
-		replay.origins = nil
-	}
-
 	base := len(r.fn.Parameters)
+	var origins loopOrigins
+	var pendingSource string
+	if replay != nil {
+		if allowIndex && replay.recording {
+			origins = stage.operandOrigins(base)
+			if i := stage.indexSource(); i >= 0 {
+				pendingSource = stage.Prefix[i].Name
+			}
+		}
+		replay.origins = origins
+	}
 	complete := true
 	for _, stmt := range stmts {
 		// Leave if/else to loopBindingRegion: checkArms skips its condition.
@@ -1331,16 +1343,13 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 		var op BodyOperation
 		var indexed bool
 		if allowIndex && !write.seen {
-			op, indexed = r.loopIndexValue(stmt, stage, base, prefix)
+			op, indexed = r.loopIndexValue(stmt, stage, base, prefix, origins)
 		}
 		id, _ := immutableBinding(stmt)
 		var updateBinding bool
 		if indexed {
 			typ = op.Result
 			value, supported = CheckedRegion{Origin: op.Origin, Operations: []BodyOperation{op}}, true
-			if op.Index != nil && replay != nil {
-				replay.origins = stage.operandOrigins(base, len(r.fn.Parameters)+1)
-			}
 		} else if replay != nil && !write.seen && id != nil {
 			site := parsedFunctionOriginNode(id, r.p.SourceFiles).Primary
 			if t, known := replay.updateTypes[site]; !replay.recording && known {
@@ -1350,7 +1359,11 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 			} else if r.replayLoopShift(rhs, replay) {
 				failed = true
 			} else if replay.origins != nil {
-				value, supported = r.loopUpdateAlias(rhs, replay.origins)
+				// Replacing the indexed source is not a transparent operand
+				// alias. Leave it to ordinary binding and recovery.
+				if id.Name != pendingSource {
+					value, supported = r.loopUpdateAlias(rhs, replay.origins)
+				}
 				if !supported {
 					value, supported = r.localLoopShift(loopShiftChain(rhs), stage, replay)
 				}
@@ -1416,6 +1429,10 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 		}
 		r.env[id.Name] = localTemplate{owner: r.fn.ID, computed: typ}
 		site := parsedFunctionOriginNode(id, r.p.SourceFiles).Primary
+		if op.Index != nil && origins != nil {
+			pendingSource = ""
+			origins[len(r.fn.Parameters)] = loopSlotOrigin{payload: true}
+		}
 		if updateBinding {
 			binding := loopUpdateBinding{name: id.Name, definition: site}
 			if value.carryName != "" {
@@ -1458,9 +1475,9 @@ func (l *CheckedLoop) indexLocal() (*CheckedIndex, int) {
 	return nil, -1
 }
 
-// Without a literal prefix, resolve the
-// collection by name. The preceding loop local still supplies the key.
-func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base int, prefix bool) (BodyOperation, bool) {
+// Without a literal prefix, resolve the collection by name.
+func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base int, prefix bool, origins loopOrigins) (BodyOperation, bool) {
+	key := len(r.fn.Parameters)
 	_, rhs := immutableBinding(stmt)
 	var slot int
 	if prefix {
@@ -1468,7 +1485,11 @@ func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base in
 			return BodyOperation{}, false
 		}
 	} else {
-		if _, ok := rhs.(*ast.LogicalOrExpression); !ok || len(r.fn.Parameters) <= base {
+		if _, ok := rhs.(*ast.LogicalOrExpression); !ok {
+			return BodyOperation{}, false
+		}
+		key = origins.keySlot(base, key)
+		if key <= base {
 			return BodyOperation{}, false
 		}
 		if i := loop.indexSource(); i >= 0 {
@@ -1480,7 +1501,7 @@ func (r bodyReads) loopIndexValue(stmt ast.Statement, loop *CheckedLoop, base in
 	if !prefix {
 		result = loop.ReturnType
 	}
-	if !r.appendIndexBinding(stmt, slot, len(r.fn.Parameters), result) {
+	if !r.appendIndexBinding(stmt, slot, key, result) {
 		return BodyOperation{}, false
 	}
 	op := r.prefix.Operations[0]

@@ -2,6 +2,7 @@ package main
 
 import (
 	"fmt"
+	"strings"
 	"testing"
 )
 
@@ -31,6 +32,12 @@ copy = fn(n: Int) String {
     debug(read(failed, 0))
     debug(read(failed, 1))
 }`
+	for _, before := range []string{"pos =", "b = text"} {
+		t.Run("early_alias/"+before, func(t *testing.T) {
+			src := strings.Replace(program, before, "start = out\n        "+before, 1)
+			checkEmbedded(t, fmt.Sprintf(src, "twice = push(push(item: b, xs: start), b)"), "-1\n65\n65\n66\n66\n-1\n33\n-1\n")
+		})
+	}
 	const both = `start = out
         item = b
         base = start

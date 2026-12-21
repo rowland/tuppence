@@ -279,8 +279,17 @@ type loopSlotOrigin struct {
 
 type loopOrigins map[int]loopSlotOrigin
 
-func (l *CheckedLoop) operandOrigins(base, payload int) loopOrigins {
-	o := loopOrigins{payload: {payload: true}}
+// The preceding computed key may be separated from its read by aliases
+// of carried arrays. Skip only those proven aliases, never another computation.
+func (o loopOrigins) keySlot(base, end int) int {
+	for end > base && o[end].carried != 0 {
+		end--
+	}
+	return end
+}
+
+func (l *CheckedLoop) operandOrigins(base int) loopOrigins {
+	o := loopOrigins{}
 	for i, initial := range l.Initial {
 		if i < len(l.names) && len(initial.Operations) == 1 && initial.Operations[0].Reserve != nil {
 			slot := base - len(l.names) + i + 1
