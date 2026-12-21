@@ -94,12 +94,7 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 				bindings.ArgumentsDeferred = true
 				return true
 			}
-			previous := bindings.TypeArguments[slot]
-			if previous.Valid() {
-				return p.exactValueType(previous, argument.Type)
-			}
-			bindings.TypeArguments[slot] = argument.Type
-			return true
+			return p.bindArgumentType(&bindings, slot, argument.Type)
 		}
 		if !hasConcreteActual || !p.validTypeForGenericOwner(parameter.Type, 0, make(map[TypeID]bool), true) {
 			bindings.ArgumentsDeferred = true
@@ -112,6 +107,34 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 	return bindings, true
 }
 
+// Type arguments can be anonymous arrays interned in different modules.
+// Unlike call adaptation, matching them requires identity, not just shape.
+func (p IndexedProgram) sameGenericTypeArgument(a, b TypeID) bool {
+	if p.exactValueType(a, b) {
+		return true
+	}
+	x, ok := p.findType(a)
+	if !ok || x.Kind != TypeArray {
+		return false
+	}
+	seen := make(map[TypeID]bool)
+	if !p.concreteProjectionType(a, seen) || !p.concreteProjectionType(b, seen) {
+		return false
+	}
+	equal, known := p.compareValueTypes(a, b, make(map[[2]TypeID]bool))
+	return known && equal
+}
+
+// Preserve the original binding (including an explicit selector), even
+// when a later occurrence has an equivalent module-local ID.
+func (p IndexedProgram) bindArgumentType(m *genericArgumentMatch, slot int, id TypeID) bool {
+	if previous := m.TypeArguments[slot]; previous.Valid() {
+		return p.sameGenericTypeArgument(previous, id)
+	}
+	m.TypeArguments[slot] = id
+	return true
+}
+
 // Match applications by their nominal heads and ordered arguments, never by
 // their expanded fields. This also terminates for recursive tuple definitions.
 func (p IndexedProgram) bindTuplePattern(formal, actual Type, fn Function, m *genericArgumentMatch) bool {
@@ -120,15 +143,11 @@ func (p IndexedProgram) bindTuplePattern(formal, actual Type, fn Function, m *ge
 		if i < 0 || formal.Declaration != fn.Declaration {
 			return false
 		}
-		if previous := m.TypeArguments[i]; previous.Valid() && previous != actual.ID {
-			return false
-		}
-		m.TypeArguments[i] = actual.ID
-		return true
+		return p.bindArgumentType(m, i, actual.ID)
 	}
 	a, b := formal.Application, actual.Application
 	if a == nil {
-		return formal.ID == actual.ID
+		return p.sameGenericTypeArgument(formal.ID, actual.ID)
 	}
 	if b == nil || a.Base != b.Base || len(a.Arguments) != len(b.Arguments) {
 		return false

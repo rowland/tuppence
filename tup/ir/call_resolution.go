@@ -89,14 +89,27 @@ func (p IndexedProgram) planArguments(call CallExpr, function Function, generic 
 			for i, name := range function.GenericParameters {
 				if name == formal.Name && i < len(generic.TypeArguments) && generic.TypeArguments[i].Valid() {
 					parameter.Type = generic.TypeArguments[i]
+					// An exact typed argument can have a different module-local ID.
+					// Literals still need the established binding as their target.
+					if argument.Type.Valid() && p.sameGenericTypeArgument(parameter.Type, argument.Type) {
+						parameter.Type = argument.Type
+					}
 					break
 				}
 			}
 		}
-		// A matched array needs no cast, even when a different slot is deferred.
+		// Generic matching already checked the application head and each
+		// argument, or the array shape and its binder. Keep the actual type
+		// instead of looking up a cast to a pattern containing open terms.
 		if function.Generic && len(function.GenericParameters) > 0 {
 			formal, _ := p.findType(function.Parameters[index].Type)
-			if _, pattern := p.Types.arrayBinder(formal, function); pattern {
+			if formal.Application != nil && argument.Type.Valid() {
+				actual, ok := p.findType(argument.Type)
+				if !ok || actual.Application == nil || !p.ordinaryResult(actual.ID) {
+					return false
+				}
+				parameter.Type = actual.ID
+			} else if _, pattern := p.Types.arrayBinder(formal, function); pattern {
 				actual, ok := p.findType(argument.Type)
 				if !ok || actual.Kind != TypeArray {
 					return false

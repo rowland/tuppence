@@ -49,6 +49,15 @@ func (p IndexedProgram) compareValueTypes(a, b TypeID, seen map[[2]TypeID]bool) 
 	if !ok || !found {
 		return false, false
 	}
+	// An application is identified by its template and ordered arguments,
+	// including unused parameters. Never compare its expanded fields.
+	if left, right := x.Application, y.Application; left != nil || right != nil {
+		if left == nil || right == nil || left.Base != right.Base {
+			return false, true
+		}
+		seen[pair] = true
+		return p.compareValueList(left.Arguments, right.Arguments, seen)
+	}
 	if x.Kind != y.Kind || !p.anonymousValueMember(x) || !p.anonymousValueMember(y) {
 		return false, true
 	}
@@ -60,20 +69,26 @@ func (p IndexedProgram) compareValueTypes(a, b TypeID, seen map[[2]TypeID]bool) 
 		}
 		return p.compareValueTypes(x.Element, y.Element, seen)
 	case TypeTuple:
-		if len(x.Elements) != len(y.Elements) || !slices.Equal(x.ElementNames, y.ElementNames) {
+		if !slices.Equal(x.ElementNames, y.ElementNames) {
 			return false, true
 		}
-		complete := true
-		for i, id := range x.Elements {
-			same, classified := p.compareValueTypes(id, y.Elements[i], seen)
-			if classified && !same {
-				return false, true
-			}
-			complete = complete && classified
-		}
-		return complete, complete
+		return p.compareValueList(x.Elements, y.Elements, seen)
 	case TypeNominal:
 		return false, true
 	}
 	return false, false
+}
+func (p IndexedProgram) compareValueList(left, right []TypeID, seen map[[2]TypeID]bool) (equal, known bool) {
+	if len(left) != len(right) {
+		return false, true
+	}
+	complete := true
+	for i, id := range left {
+		same, classified := p.compareValueTypes(id, right[i], seen)
+		if classified && !same {
+			return false, true
+		}
+		complete = complete && classified
+	}
+	return complete, complete
 }

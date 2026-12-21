@@ -253,3 +253,24 @@ lookup and literal adaptation, with and without the query index.
 Top-level array adaptation, explicit overload selectors and nested generic
 application patterns retain their separate rules. A conversion is not exact
 contract evidence. No new generic body or backend support is implied.
+## Nested application identity audit
+
+At `2a6b0a0`, importing `Box[Box[(left: Word, right: Word)]]` could fail
+both argument and return checks against the same written type. A binder
+seen first inside `Box[Box[t]]` could match a later `t`, but reversing
+written argument order failed. Even successful matches could lack a call
+plan because the planner tried to convert a concrete value to an open pattern.
+
+Compare applications by the template declaration and ordered arguments,
+not by expanded fields. Preserve the first binding and the actual argument
+ID in the plan. `TestNestedApplicationIdentity`, `TestNestedApplicationBinding`,
+`TestNestedApplicationFixedLeaf` and `TestNestedApplicationPhantom` cover
+module-local IDs, named argument order, different template heads, reordered
+labels and type parameters that do not appear in the fields.
+
+This covers existing concrete identities and matching, not materialization
+of new result types. A separate gap remains: `pick[t] = fn(x: Box[Box[t]])
+Box[Box[t]] { x }` can select a function and plan but still have no resolved
+call result. Returning `t` itself already uses the bound argument. Do not
+infer a missing application from its consumer. Constructor inference and
+specialization keys are unchanged.
