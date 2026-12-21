@@ -149,8 +149,8 @@ func loopArraySyntax(expr ast.Expression) (shiftSyntax, bool) {
 	return arrayFrameSyntax(expr, nil)
 }
 
-// Only a generic relay retains labels through specialization. Other frame
-// consumers still require the two positional reads in declaration order.
+// Relays retain labels in written order. Loop updates still require two
+// positional reads in declaration order.
 func arrayFrameSyntax(expr ast.Expression, labels *[2]relayLabel) (shiftSyntax, bool) {
 	switch n := expr.(type) {
 	case *ast.MulDivExpression:
@@ -189,16 +189,21 @@ func arrayFrameSyntax(expr ast.Expression, labels *[2]relayLabel) (shiftSyntax, 
 			return shiftSyntax{}, false
 		}
 		if labels != nil {
-			for i, a := range actuals {
-				labels[i].name = a.Name
-				if a.Ordinal != nil {
-					labels[i].ordinal, labels[i].numeric = *a.Ordinal, true
-				}
-			}
+			*labels = relayLabels(actuals)
 		}
 		return shiftSyntax{name, reads[0], reads[1], q != ""}, true
 	}
 	return shiftSyntax{}, false
+}
+
+func relayLabels(args []CallArgument) (labels [2]relayLabel) {
+	for i, a := range args {
+		labels[i].name = a.Name
+		if a.Ordinal != nil {
+			labels[i].ordinal, labels[i].numeric = *a.Ordinal, true
+		}
+	}
+	return labels
 }
 
 // Use the same lexical selection and token provenance as ordinary array

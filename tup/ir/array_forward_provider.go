@@ -10,6 +10,7 @@ type arrayForwardSource struct {
 	call             ExprID
 	scope            ScopeID
 	operands         [2]string
+	labels           [2]relayLabel
 	receiver         Span
 }
 
@@ -50,12 +51,13 @@ func (p IndexedProgram) arrayForwardSource(fn Function, top moduleTopLevelFuncti
 	if !ok || nilBodyNode(e) || len(selected.Functions) != 1 || parsedFunctionOriginNode(e, p.SourceFiles).Primary != ret.Site {
 		return nil
 	}
-	n, ok := loopArraySyntax(e)
+	var labels [2]relayLabel
+	n, ok := arrayFrameSyntax(e, &labels)
 	if !ok || n.name != ret.name || n.receiver != (ret.receiver != "") || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return nil
 	}
 	operands := [2]string{parsedBareName(n.left), parsedBareName(n.right)}
-	if operands[0] != fn.Parameters[0].Name || operands[1] != fn.Parameters[1].Name || operands[0] == operands[1] || !functionDeclarationMatches(top) {
+	if operands[0] == operands[1] || namedParameterIndex(fn.Parameters, operands[0]) < 0 || namedParameterIndex(fn.Parameters, operands[1]) < 0 || !functionDeclarationMatches(top) {
 		return nil
 	}
 	call, ok := p.findCall(ret.Call)
@@ -68,7 +70,7 @@ func (p IndexedProgram) arrayForwardSource(fn Function, top moduleTopLevelFuncti
 	}
 	return &arrayForwardSource{
 		owner: fn.ID, provider: selected.Functions[0], definition: fn.Origin.Primary,
-		site: ret.Site, call: ret.Call, scope: call.Scope, operands: operands, receiver: receiver,
+		site: ret.Site, call: ret.Call, scope: call.Scope, operands: operands, receiver: receiver, labels: labels,
 	}
 }
 
@@ -90,8 +92,7 @@ func (p IndexedProgram) concreteArrayForward(fn Function, input TypeID) (Functio
 	}
 	ret := fn.ArrayReturn
 	src := ret.forward
-	if src == nil || src.owner != fn.ID || src.definition != fn.Origin.Primary || src.call != ret.Call || src.site != ret.Site ||
-		src.operands != [2]string{fn.Parameters[0].Name, fn.Parameters[1].Name} {
+	if src == nil || src.owner != fn.ID || src.definition != fn.Origin.Primary || src.call != ret.Call || src.site != ret.Site {
 		return 0, false
 	}
 	decl, ok := p.forwardDeclaration(fn)
@@ -103,7 +104,7 @@ func (p IndexedProgram) concreteArrayForward(fn Function, input TypeID) (Functio
 		return 0, false
 	}
 	s := call.arrayShift
-	if s.leftName != src.operands[0] || s.Slot != 1 || s.Parameter != src.operands[1] || s.Callee != src.provider {
+	if s.Callee != src.provider || src.labels == ([2]relayLabel{}) && s.Slot != 1 {
 		return 0, false
 	}
 	if !p.onlyForwardCall(fn, call.ID) {

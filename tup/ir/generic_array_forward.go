@@ -23,11 +23,15 @@ type relayLabel struct {
 }
 
 func (r *genericArrayRelay) call(input, element TypeID) CallExpr {
-	if r.shift.Slot == 0 {
+	return r.shift.relayCall(r.site, r.labels, input, element)
+}
+
+func (s *ArrayShift) relayCall(site Span, labels [2]relayLabel, input, element TypeID) CallExpr {
+	if s.Slot == 0 {
 		input, element = element, input
 	}
-	call := r.shift.frameCall(Origin{Primary: r.site}, input, element)
-	for i, l := range r.labels {
+	call := s.frameCall(Origin{Primary: site}, input, element)
+	for i, l := range labels {
 		call.Arguments[i].Name = l.name
 		if l.numeric {
 			call.Arguments[i].Ordinal = &l.ordinal
@@ -129,9 +133,14 @@ func (p IndexedProgram) validArrayRelay(fn Function, decl Declaration) bool {
 	return src.site == r.site && src.left == s.Left && src.right == s.Right &&
 		src.head == s.Operator && src.first == s.leftName && src.second == s.Parameter && src.labels == r.labels && src.slot == s.Slot &&
 		s.Owner == fn.ID && s.validSpans(r.site) && s.written == src.written && s.receiver == src.receiver &&
-		s.Callee == 0 && s.Result == 0 && s.Source == (ArrayOperand{}) && (s.Slot == 0 || s.Slot == 1) &&
-		fn.Parameters[1-s.Slot] == (FunctionParameter{Name: s.leftName, Type: s.Input}) && fn.Parameters[s.Slot] == (FunctionParameter{Name: s.Parameter, Type: s.Element}) &&
+		s.Callee == 0 && s.Result == 0 && s.Source == (ArrayOperand{}) && s.relayParameters(fn) &&
 		p.onlyForwardCall(fn, 0)
+}
+
+func (s *ArrayShift) relayParameters(fn Function) bool {
+	return len(fn.Parameters) == 2 && (s.Slot == 0 || s.Slot == 1) &&
+		fn.Parameters[1-s.Slot] == (FunctionParameter{Name: s.leftName, Type: s.Input}) &&
+		fn.Parameters[s.Slot] == (FunctionParameter{Name: s.Parameter, Type: s.Element})
 }
 
 // ArrayForwardAt resolves one checked relay for a concrete array. Ordinary
@@ -163,9 +172,17 @@ func (p IndexedProgram) ArrayForwardAt(id FunctionID, input TypeID) (FunctionID,
 }
 
 func (p IndexedProgram) resolveRelayEdge(r *genericArrayRelay, array Type) (FunctionID, bool) {
-	call := r.call(array.ID, array.Element)
-	callee, result, _ := p.resolveArrayShiftAt(call, array, 1-r.shift.Slot)
-	return callee, callee.Valid() && p.sameArrayShape(array.ID, result)
+	callee, _ := p.resolveRelayFrame(r.shift, r.site, r.labels, array)
+	return callee, callee.Valid()
+}
+
+func (p IndexedProgram) resolveRelayFrame(s *ArrayShift, site Span, labels [2]relayLabel, array Type) (FunctionID, TypeID) {
+	call := s.relayCall(site, labels, array.ID, array.Element)
+	callee, result, _ := p.resolveArrayShiftAt(call, array, 1-s.Slot)
+	if !callee.Valid() || !p.sameArrayShape(array.ID, result) {
+		return 0, 0
+	}
+	return callee, result
 }
 
 // A literal in the element slot can keep adaptation deferred even though

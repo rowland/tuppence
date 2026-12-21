@@ -9,6 +9,7 @@ type ArrayCallReturn struct {
 	name, qualifier, receiver string
 	operands                  [2]string
 	reads                     [2]Span
+	labels                    [2]relayLabel
 	written                   bool
 	forward                   *arrayForwardSource
 }
@@ -85,6 +86,7 @@ func (p *IndexedProgram) checkArrayReturnCall(item pendingArrayReturn) (pending 
 			fn.ArrayReturn.operands = [2]string{s.leftName, s.Parameter}
 			fn.ArrayReturn.reads = [2]Span{s.Left, s.Right}
 			fn.ArrayReturn.written = s.written
+			fn.ArrayReturn.labels = relayLabels(call.Arguments)
 		}
 		break
 	}
@@ -116,12 +118,31 @@ func (p IndexedProgram) validReturnShift(fn Function, call CallExpr) bool {
 		call.Constructed.Valid() || call.DeferredOwner.Valid() || call.Qualifier != "" || len(call.SelectorTypes) != 0 ||
 		call.CallReceiver || s.receiver != (call.Receiver != "") || !call.validReceiverSource() ||
 		s.receiver && (call.Receiver != s.leftName || call.receiverSpan != s.Left || call.receiverToken.producer.Valid()) ||
-		len(call.Arguments) != 2 || call.Arguments[0] != (CallArgument{Type: s.Input}) || call.Arguments[1] != (CallArgument{Type: s.Element}) {
+		len(call.Arguments) != 2 || relayLabels(call.Arguments) != fn.ArrayReturn.labels {
 		return false
+	}
+	readTypes := [2]TypeID{s.Input, s.Element}
+	for i, arg := range call.Arguments {
+		arg.Name, arg.Ordinal = "", nil
+		if arg != (CallArgument{Type: readTypes[i]}) {
+			return false
+		}
 	}
 	left := namedParameterIndex(fn.Parameters, s.leftName)
 	if left < 0 || fn.Parameters[left].Rest || fn.Parameters[left].Type != s.Input || s.Left.End-s.Left.Start != uint32(len(s.leftName)) {
 		return false
+	}
+	labels := fn.ArrayReturn.labels
+	if src := fn.ArrayReturn.forward; src != nil && (src.labels != labels || src.operands != fn.ArrayReturn.operands) {
+		return false
+	}
+	if labels != ([2]relayLabel{}) {
+		if !s.written || !p.arrayInsertionSignature(fn) || !s.relayParameters(fn) || p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) {
+			return false
+		}
+		array, _ := p.findType(fn.Parameters[0].Type)
+		callee, result := p.resolveRelayFrame(s, call.Origin.Primary, labels, array)
+		return callee.Valid() && callee == s.Callee && result == s.Result
 	}
 	callee, result, _ := p.shiftResult(fn, s, call.Origin)
 	return callee.Valid() && callee == s.Callee && result == s.Result && p.sameArrayShape(result, fn.Result)

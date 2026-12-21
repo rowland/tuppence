@@ -291,7 +291,8 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 	if result, ok := b.p.findType(b.owner.Result); !ok || result.Kind != TypeArray {
 		return nil, nil
 	}
-	n, ok := loopArraySyntax(expr)
+	var labels [2]relayLabel
+	n, ok := arrayFrameSyntax(expr, &labels)
 	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return nil, nil
 	}
@@ -312,6 +313,23 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 		return nil, nil
 	}
 	left, l := parameter(n.left)
+	// A labeled call is not a binary operator. Leave it to ordinary checking
+	// unless it passes both formals to their exact provider slots.
+	if labels != ([2]relayLabel{}) {
+		_, bound := locals[n.name]
+		if l.Parameter == 0 || l.Parameter == r.Parameter || !b.p.arrayInsertionSignature(b.owner) || bound || b.shiftHeadBlocked(n.name, names) {
+			return nil, nil
+		}
+		site := parsedFunctionOriginNode(expr, b.p.SourceFiles).Primary
+		if s := b.frameShift(expr, n, site, l, r); s != nil {
+			array, _ := b.p.findType(b.owner.Parameters[0].Type)
+			s.Callee, s.Result = b.p.resolveRelayFrame(s, site, labels, array)
+			if s.Callee.Valid() {
+				return s, nil
+			}
+		}
+		return nil, nil
+	}
 	if _, inline := n.left.(*ast.ArrayFunctionCall); inline {
 		trial := b.p.arrayProbe()
 		b.p, b.add, b.cache = &trial, trial.callBodyAllocator(), arrayConstructors{}

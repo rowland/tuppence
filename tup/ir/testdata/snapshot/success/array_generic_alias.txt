@@ -41,6 +41,7 @@ aliases:
 expressions:
 defaults:
 calls:
+  array_return_call=keep owner=2 callee=1 result=1929379843 written=true receiver=false left=xs@{1 261 263} right=x@{1 275 276} slot=1
   1 scope=1 callee=0 qualifier= name=keep curry=false overload_selectors=[] arguments=[:1929379843:literal=0:template=false,fallback:3:literal=0:template=false] array_generic=1 types=[3] deferred=false
 import_aliases:
 literal_defaults:

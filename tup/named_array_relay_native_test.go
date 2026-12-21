@@ -13,14 +13,20 @@ func TestNamedArrayRelayNative(t *testing.T) {
 		{"positional_append", "shl(xs, item)", forward},
 		{"positional_prepend", "shr(xs, item)", reverse},
 		{"named", "shl(x: item, xs: xs)", forward},
+		{"ordered", "shl(xs: xs, x: item)", forward},
 		{"mixed", "shl(xs, x: item)", forward},
 		{"ordinal", "shl(1: item, 0: xs)", forward},
 		{"ufcs", "xs.shl(x: item)", forward},
 		{"prepend", "shr(x: item, xs: xs)", reverse},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			push := "push[a] = fn(xs: []a, item: a) []a { " + tc.body + " }\n"
-			checkEmbedded(t, push+arrayForwardLoop+stringLoopReader+main, tc.want)
-		})
+		for _, form := range []struct{ name, signature string }{
+			{"generic", "push[a] = fn(xs: []a, item: a) []a"},
+			{"concrete", "push = fn(xs: []Byte, item: Byte) []Byte"},
+		} {
+			t.Run(form.name+"/"+tc.name, func(t *testing.T) {
+				push := form.signature + " { " + tc.body + " }\n"
+				checkEmbedded(t, push+arrayForwardLoop+stringLoopReader+main, tc.want)
+			})
+		}
 	}
 }

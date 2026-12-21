@@ -56,7 +56,7 @@ func TestArrayForwardRequiresWholeBody(t *testing.T) {
 		"push = fn(xs: []Byte, x: Byte, y: Byte) []Byte { put(xs, y) }",
 		"push = fn(x: Byte, xs: []Byte) []Byte { put(xs, x) }",
 		"push = fx(xs: []Byte, x: Byte) []Byte { put(xs, x) }",
-		"push = fn(xs: []Byte, x: Byte) []Byte { put(xs, x: x) }",
+		"push = fn(xs: []Byte, x: Byte) []Byte { unused = x\n put(xs, x: x) }",
 	} {
 		t.Run(body, func(t *testing.T) {
 			p, d := buildSelectiveFunctions(t, "lib", "", arrayForwardPrelude+body+"\n")
@@ -100,7 +100,11 @@ func TestArrayForwardShiftEvidence(t *testing.T) {
 }
 
 func TestArrayForwardCrossReplay(t *testing.T) {
-	for _, pair := range [][2]string{{"put(xs, x)", "put( xs,x)"}, {"xs << (x)", "(xs) << x"}, {"xs.put( x)", "xs.put(x )"}} {
+	for _, pair := range [][2]string{
+		{"put(xs, x)", "put( xs,x)"}, {"xs << (x)", "(xs) << x"}, {"xs.put( x)", "xs.put(x )"},
+		{"put(xs, x: x)", "put(xs, 1: x)"}, {"xs.put(x: x)", "xs.put(1: x)"},
+		{"put(x: x, xs: xs)", "put(1: x, 0:  xs)"},
+	} {
 		build := func(expr string) IndexedProgram {
 			p, d := buildSelectiveFunctions(t, "lib", "", arrayShl+strings.Replace(arrayForwardText, "put(xs, x)", expr, 1))
 			fn, _ := functionByName(p, "push")
@@ -115,6 +119,36 @@ func TestArrayForwardCrossReplay(t *testing.T) {
 		if _, ok := p.ArrayForward(fn.ID); ok || p.Valid() {
 			t.Errorf("accepted replay %v", pair)
 		}
+	}
+}
+
+func TestArrayForwardLabelEvidence(t *testing.T) {
+	const src = appendTypes + `put[a] = fn(xs: []a, x: a) []a { xs }
+put = fn(xs: []Byte, y: Byte) []Byte { xs }
+send = fn(out: []Byte, item: Byte) []Byte { put(x: item, xs: out) }
+`
+	p, d := buildRelaySource(t, src, "")
+	if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Functions) != 3 || len(p.Calls) != 1 {
+		t.Fatal(d.Formatted)
+	}
+	f := p.Functions[2]
+	if got, ok := p.ArrayForward(f.ID); !ok || got != p.Functions[0].ID {
+		t.Fatal("lost label during overload selection", got, ok)
+	}
+	if f.ArrayReturn.operands != [2]string{"item", "out"} || p.Calls[0].arrayShift.Slot != 0 {
+		t.Fatal("lost written order")
+	}
+	// Refresh the call and its return summary with an equivalent ordinal.
+	// Only the parsed owner still knows the label was written as xs.
+	zero := 0
+	p.Calls[0].Arguments[1].Name, p.Calls[0].Arguments[1].Ordinal = "", &zero
+	f.ArrayReturn.labels = relayLabels(p.Calls[0].Arguments)
+	if got, ok := p.ArrayForwardAt(f.ID, f.Result); ok || got != 0 || p.Valid() {
+		t.Fatal("accepted rewritten label", got, ok, p.Valid())
+	}
+	stale, _ := buildRelaySource(t, src, "put(y: item, xs: out)")
+	if _, ok := stale.ArrayForward(f.ID); ok {
+		t.Fatal("accepted stale label token")
 	}
 }
 
