@@ -167,15 +167,14 @@ func (p IndexedProgram) anonymousResultsByScope(decls map[DeclID]int) map[ScopeI
 	return byScope
 }
 
-func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID, resultTypes map[TypeID]bool, decls map[DeclID]int) {
+func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope ScopeID, resultTypes map[TypeID]bool, decls map[DeclID]int, nextDecl DeclID) DeclID {
 	if len(resultTypes) == 0 {
-		return
+		return nextDecl
 	}
-	nextDecl := nextDeclarationID(p.Declarations)
 	nextFn := nextFunctionID(p.Functions)
 	scopeIndex, scopeOK := p.scopeIndex(moduleScope)
 	if !scopeOK {
-		return
+		return nextDecl
 	}
 	for _, typ := range p.Types {
 		if !resultTypes[typ.ID] || typ.Kind != TypeTuple || typ.Declaration.Valid() || typ.DefaultConstructor.Valid() {
@@ -193,6 +192,7 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 		nextDecl++
 		nextFn++
 	}
+	return nextDecl
 }
 
 func (p IndexedProgram) scopeIndex(scope ScopeID) (int, bool) {
@@ -216,11 +216,14 @@ func typTableIndex(types TypeTable, id TypeID) int {
 func (p *IndexedProgram) installAnonymousResultConstructorsAndAttachBodies() {
 	decls := positions(p.Declarations, func(d Declaration) DeclID { return d.ID })
 	byScope := p.anonymousResultsByScope(decls)
+	// Allocate constructors in one sequence across modules. Recomputing the
+	// maximum after adding synthetic tuple owners can reuse the next owner ID.
+	nextDecl := nextDeclarationID(p.Declarations)
 	for _, scope := range p.Scopes {
 		if scope.Kind != ScopeModule || !scope.Initial {
 			continue
 		}
-		p.installAnonymousFunctionResultConstructors(scope.ID, byScope[scope.ID], decls)
+		nextDecl = p.installAnonymousFunctionResultConstructors(scope.ID, byScope[scope.ID], decls, nextDecl)
 	}
 	for i := range p.Functions {
 		p.attachReturnConstructor(&p.Functions[i])
