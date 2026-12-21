@@ -778,7 +778,7 @@ func (p IndexedProgram) Valid() bool {
 					if result, _ := p.resolvedCallResult(init, true); result != id {
 						return false
 					}
-				} else if fn.loop == nil {
+				} else if fn.loop == nil && (call.arrayShift == nil || call.arrayShift.aliases == nil) {
 					if formal, ok := p.parameterTypeOfEnclosingFunction(fn.ID, call.Receiver); !ok || formal != id {
 						return false
 					}

@@ -117,8 +117,19 @@ push = fn(xs: []Byte, item: Byte) []Byte { shl(xs, item) }
 relay = fn(xs: []Byte, item: Byte) []Byte { xs.push(item) }
 ```
 
-Each hop must be a pure, statement-free call forwarding both parameters to
-their corresponding slots. Concrete and generic relays retain written order
+Each hop must forward both parameters to their corresponding slots in a
+pure call. A relay may first bind immutable aliases of either parameter:
+
+```
+push[a] = fn(xs: []a, item: a) []a {
+    source = xs
+    shl(x: item, xs: source)
+}
+```
+
+Each alias must extend a chain consumed by that call. Other statements
+are not transparent, and the terminal intrinsic body must still be
+statement-free. Concrete and generic relays retain written order
 and labels: `shl(x: item, xs: xs)`, `shl(1: item, 0: xs)`, `shl(xs, x: item)`
 and `xs.shl(x: item)` require the same exact array/element plan. Checked
 byte-array loop updates use that plan too: `push(item: b, xs: out)` reads

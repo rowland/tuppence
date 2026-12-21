@@ -306,6 +306,12 @@ func (p IndexedProgram) Dump() string {
 			}
 		}
 		out.WriteByte('\n')
+		if a := function.relayAliases; a != nil {
+			for _, v := range a.aliases {
+				fmt.Fprintf(&out, "    relay_alias %s@%v rhs=%+v\n", v.name, v.at, v.rhs)
+			}
+			fmt.Fprintf(&out, "    relay_reads=%+v labels=%v\n", a.reads, a.source.labels)
+		}
 		if r := function.arrayRelay; r != nil && r.shift != nil {
 			s := r.shift
 			binder := s.Element

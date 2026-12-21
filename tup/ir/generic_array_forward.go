@@ -1,10 +1,6 @@
 package ir
 
-import (
-	"strconv"
-
-	"github.com/rowland/tuppence/tup/ast"
-)
+import "strconv"
 
 // An open frame read has no concrete call, result or selected provider yet.
 // Keep the source signature identities even when two []a terms look alike.
@@ -73,35 +69,16 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	if body.top.declaration == nil || body.top.ownerType != "" || !fn.Generic || !p.arrayInsertionSignature(fn) {
 		return false
 	}
-	node, _, _ := statementFreeBodyExpression(body.declaration)
-	expr, ok := node.(ast.Expression)
-	if !ok || nilBodyNode(expr) {
-		return false
-	}
-	n, ok := arrayFrameSyntax(expr)
-	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
-		return false
-	}
-	frame := CheckedBody{}
-	left, _ := frame.reference(fn, parsedBareName(n.left), parsedFunctionOriginNode(n.left, p.SourceFiles).Primary)
-	right, _ := frame.reference(fn, parsedBareName(n.right), parsedFunctionOriginNode(n.right, p.SourceFiles).Primary)
-	b := arrayBuilder{p: p, owner: fn, scope: body.callScope}
-	if left.Parameter == 0 || right.Parameter == 0 || left.Parameter == right.Parameter ||
-		b.shiftHeadBlocked(n.name, arrayNames{module: body.moduleNames}) || !functionDeclarationMatches(body.top) {
-		return false
-	}
-	site := parsedFunctionOriginNode(expr, p.SourceFiles).Primary
-	shift := b.frameShift(expr, n, site, left, right, 0)
+	shift, src := p.relayFrame(body, fn)
 	if shift == nil {
 		return false
 	}
 	decl, ok := p.findDeclaration(fn.Declaration)
-	_, written := expr.(*ast.FunctionCall)
-	src := n.source(site, left, right, written)
+	fn.relayAliases = shift.aliases.clone()
 	fn.relaySource = &src
 	fn.arrayRelay = &genericArrayRelay{
-		shift: shift, labels: n.labels, declaration: fn.Declaration, scope: body.declScope,
-		definition: parsedFunctionOriginNode(body.declaration, p.SourceFiles).Primary, site: site,
+		shift: shift, labels: src.labels, declaration: fn.Declaration, scope: body.declScope,
+		definition: parsedFunctionOriginNode(body.declaration, p.SourceFiles).Primary, site: src.site,
 		name: body.declaration.LHS.Name.Name, binder: fn.GenericParameters[0], result: fn.Result,
 	}
 	if !ok || !p.validArrayRelay(fn, decl) {
@@ -144,6 +121,9 @@ func (p IndexedProgram) validArrayRelay(fn Function, decl Declaration) bool {
 		return false
 	}
 	src := fn.relaySource
+	if fn.relayAliases != nil && fn.relayAliases.source != *src {
+		return false
+	}
 	return src.site == r.site && src.left == s.Left && src.right == s.Right &&
 		src.head == s.Operator && src.first == s.leftName && src.second == s.Parameter && src.labels == r.labels && src.slot == s.Slot &&
 		s.Owner == fn.ID && s.validSpans(r.site) && s.written == src.written && s.receiver == src.receiver &&
@@ -152,6 +132,9 @@ func (p IndexedProgram) validArrayRelay(fn Function, decl Declaration) bool {
 }
 
 func (s *ArrayShift) relayParameters(fn Function) bool {
+	if s.aliases != nil || fn.relayAliases != nil {
+		return s.validRelayAliases(fn)
+	}
 	return len(fn.Parameters) == 2 && (s.Slot == 0 || s.Slot == 1) &&
 		fn.Parameters[1-s.Slot] == (FunctionParameter{Name: s.leftName, Type: s.Input}) &&
 		fn.Parameters[s.Slot] == (FunctionParameter{Name: s.Parameter, Type: s.Element})

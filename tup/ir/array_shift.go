@@ -27,6 +27,7 @@ type ArrayShift struct {
 	operator, parameter    string
 	written, receiver      bool   // Source syntax, independent of overload selection.
 	leftName               string // A loop frame read has no ArrayLocal producer key.
+	aliases                *relayBindings
 }
 
 func (s *ArrayShift) validSpans(at Span) bool {

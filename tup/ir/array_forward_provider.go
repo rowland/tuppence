@@ -46,6 +46,17 @@ func (p IndexedProgram) recordArrayForwards(parsed map[ModuleID]*ast.Module, sel
 
 func (p IndexedProgram) arrayForwardSource(fn Function, top moduleTopLevelFunction, selected CallCandidateResult) *arrayForwardSource {
 	ret := fn.ArrayReturn
+	if a := fn.relayAliases; a != nil {
+		if len(selected.Functions) != 1 || a.source.site != ret.Site {
+			return nil
+		}
+		call, ok := p.findCall(ret.Call)
+		if !ok {
+			return nil
+		}
+		return &arrayForwardSource{owner: fn.ID, provider: selected.Functions[0], definition: fn.Origin.Primary,
+			site: ret.Site, call: ret.Call, scope: call.Scope, operands: [2]string{a.source.first, a.source.second}, receiver: call.receiverSpan, labels: a.source.labels}
+	}
 	expr, _, _ := statementFreeBodyExpression(top.declaration)
 	e, ok := expr.(ast.Expression)
 	if !ok || nilBodyNode(e) || len(selected.Functions) != 1 || parsedFunctionOriginNode(e, p.SourceFiles).Primary != ret.Site {

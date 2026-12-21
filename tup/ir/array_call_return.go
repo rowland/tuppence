@@ -128,16 +128,22 @@ func (p IndexedProgram) validReturnShift(fn Function, call CallExpr) bool {
 			return false
 		}
 	}
-	left := namedParameterIndex(fn.Parameters, s.leftName)
-	if left < 0 || fn.Parameters[left].Rest || fn.Parameters[left].Type != s.Input || s.Left.End-s.Left.Start != uint32(len(s.leftName)) {
-		return false
-	}
 	labels := fn.ArrayReturn.labels
 	if src := fn.ArrayReturn.forward; src != nil && (src.labels != labels || src.operands != fn.ArrayReturn.operands) {
 		return false
 	}
-	if labels != ([2]relayLabel{}) {
-		if !s.written || !p.arrayInsertionSignature(fn) || !s.relayParameters(fn) || p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) {
+	if s.aliases != nil || fn.relayAliases != nil {
+		if s.aliases == nil || fn.ArrayReturn.forward == nil || s.aliases.source.site != call.Origin.Primary || s.aliases.source.labels != labels {
+			return false
+		}
+	} else {
+		left := namedParameterIndex(fn.Parameters, s.leftName)
+		if left < 0 || fn.Parameters[left].Rest || fn.Parameters[left].Type != s.Input || s.Left.End-s.Left.Start != uint32(len(s.leftName)) {
+			return false
+		}
+	}
+	if labels != ([2]relayLabel{}) || s.aliases != nil {
+		if !s.written && labels != ([2]relayLabel{}) || !p.arrayInsertionSignature(fn) || !s.relayParameters(fn) || p.parameterShadowsHead(s.Scope, fn.ID, s.Operator) {
 			return false
 		}
 		array, _ := p.findType(fn.Parameters[0].Type)
@@ -152,6 +158,12 @@ func (p IndexedProgram) validArrayCallReturn(fn Function, scope ScopeID, end uin
 	call, ok := p.arrayReturnSite(fn, scope, end)
 	if !ok {
 		return false
+	}
+	if fn.relayAliases != nil {
+		// Unlike ordinary calls this return was only admitted as a whole
+		// forwarding body, including its selected provider and alias chain.
+		_, valid := p.concreteArrayForward(fn, fn.Result)
+		return valid
 	}
 	if call.arrayShift != nil {
 		return p.validReturnShift(fn, call)

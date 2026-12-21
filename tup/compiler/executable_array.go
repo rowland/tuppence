@@ -105,13 +105,17 @@ func (l *executableLowerer) byteUpdateProvider(id ir.FunctionID, input ir.TypeID
 			break
 		}
 		node := l.providerDeclaration(fn)
-		if node == nil || chain[node] || node.Body == nil || node.Body.Body == nil || len(node.Body.Body.Statements) != 0 {
+		if node == nil || chain[node] || node.Body == nil || node.Body.Body == nil {
 			break
 		}
 		chain[node] = true
 		if next, ok := l.p.ArrayForwardAt(id, input); ok {
 			id = next
 			continue
+		}
+		// Only a proven forwarding edge may account for local aliases.
+		if len(node.Body.Body.Statements) != 0 {
+			break
 		}
 		body, ok := l.checkedIntrinsic(fn, node)
 		var opcode ir.SSAOpcode

@@ -163,7 +163,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			continue
 		}
 		first := len(p.Calls)
-		if p.Functions[body.index].arrayRelay != nil {
+		if p.Functions[body.index].arrayRelay != nil || p.recordAliasedRelay(body) {
 			continue
 		}
 		if p.checkLoopBody(body) {

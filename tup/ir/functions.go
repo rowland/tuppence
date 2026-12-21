@@ -124,6 +124,7 @@ func (r FieldProjectionRequirement) Valid() bool {
 type Function struct {
 	arrayRelay           *genericArrayRelay
 	relaySource          *arrayRelaySource
+	relayAliases         *relayBindings
 	loop                 *CheckedLoop
 	selection            *CheckedSwitch
 	Conditional          *CheckedConditional
@@ -185,6 +186,9 @@ type TupleBody struct {
 
 // Valid reports whether the function and its requirements are locally valid.
 func (f Function) Valid() bool {
+	if f.relayAliases != nil && f.arrayRelay == nil && f.ArrayReturn == nil {
+		return false
+	}
 	if (f.arrayRelay == nil) != (f.relaySource == nil) {
 		return false
 	}

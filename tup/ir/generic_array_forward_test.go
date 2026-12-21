@@ -303,7 +303,7 @@ func TestGenericArrayForwardReplay(t *testing.T) {
 }
 
 func TestGenericArrayForwardRejected(t *testing.T) {
-	for _, body := range []string{"xs", "missing(xs, x)", "put(x, xs)", "put(xs, xs)", "y = x\n put(xs, y)", "x(xs, x)"} {
+	for _, body := range []string{"xs", "missing(xs, x)", "put(x, xs)", "put(xs, xs)", "y = mut x\n put(xs, y)", "x(xs, x)"} {
 		p, _ := buildRelaySource(t, arrayForwardPrelude+"push[a] = fn(xs: []a, x: a) []a { "+body+" }\n", "")
 		fn, found := functionByName(p, "push")
 		if got, ok := p.ArrayForwardAt(fn.ID, p.Functions[0].Result); !found || fn.arrayRelay != nil || got != 0 || ok {
