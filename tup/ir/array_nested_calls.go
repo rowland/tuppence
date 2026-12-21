@@ -76,22 +76,20 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 	if !ok || !fn.Result.Valid() {
 		return 0, 0
 	}
-	if fn.Generic {
-		if scalar {
-			if concrete, ok := p.checkedIntegerCall(fn, candidates); ok {
-				return concrete.Result, 0
-			}
+	// Resolve the signature before considering any executable plan. Array-only
+	// probes deliberately retain their narrower result rules.
+	if scalar {
+		result := fn.Result
+		if fn.Generic {
+			result = p.boundCallResult(fn, candidates)
 		}
-		result, found := p.genericArrayResult(child, fn, candidates)
-		if !found {
-			return 0, 0
+		if p.ordinaryResult(child.Scope, result) {
+			return result, 0
 		}
-		return result, 0
 	}
-	// A selected concrete signature fixes its result even if the body or
-	// its representation cannot be lowered. Keep array-only probes narrow.
-	if scalar && p.ordinaryResult(child.Scope, fn.Result) {
-		return fn.Result, 0
+	if fn.Generic {
+		result, _ := p.genericArrayResult(child, fn, candidates)
+		return result, 0
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
 		return fn.Result, 0
@@ -102,6 +100,31 @@ func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id Type
 		}
 	}
 	return 0, 0
+}
+
+// The resolver has already checked applicability at the definition site.
+// Never fill an unbound slot from the enclosing consumer or call body.
+func (p IndexedProgram) boundCallResult(fn Function, r CallCandidateResult) TypeID {
+	if len(r.GenericBindings) != 1 {
+		return 0
+	}
+	bound := r.GenericBindings[0]
+	if bound.Candidate != fn.ID || len(bound.TypeArguments) != len(fn.GenericParameters) ||
+		len(r.FieldEvidence) != len(fn.FieldRequirements) || len(r.OperationEvidence) != len(fn.Requirements) {
+		return 0
+	}
+	if bound.Deferred {
+		// Preserve the existing checked path for deferred fixed integer literals.
+		if concrete, ok := p.checkedIntegerCall(fn, r); ok {
+			return concrete.Result
+		}
+		return 0
+	}
+	typ, ok := p.concreteSignatureTerm(fn, bound.TypeArguments, bound.ProjectedResult, fn.Result)
+	if !ok {
+		return 0
+	}
+	return typ.ID
 }
 
 func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgument, after uint32) bool {

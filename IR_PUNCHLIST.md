@@ -6,7 +6,8 @@
   eligibility for inline and bound operands in the linked matrix.
 - [x] Propagate straight-line concrete call results through immutable aliases
   without replay. See [alias tests and limits](CALL_VALUES.md).
-- [ ] Consume established generic substitutions through the same result path.
+- [x] Consume established generic substitutions for ordinary nominal call results
+  through the same inline, bound and alias path.
 - [ ] Verify shared typed reads and diagnostic recovery across control flow.
 
 - [x] [Index semantic lookup](SEMANTIC_INDEXES.md#handback-results) during body

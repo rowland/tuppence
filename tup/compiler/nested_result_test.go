@@ -4,14 +4,14 @@ import "testing"
 
 func TestNestedCallResult(t *testing.T) {
 	for _, tc := range []struct {
-		expr        string
-		unsupported bool
-		chain       []string
+		expr       string
+		noLowering bool
+		chain      []string
 	}{
 		{"int(abs(mod(n,base)))", false, []string{"mod", "abs", "int"}},
 		{"int(abs(n))", false, []string{"abs", "int"}},
-		{"int(stay(mod(n,base)))", true, []string{"mod", "stay"}},
-		{"int(stay(n))", true, []string{"stay"}},
+		{"int(stay(mod(n,base)))", true, []string{"mod", "stay", "int"}},
+		{"int(stay(n))", true, []string{"stay", "int"}},
 		{"int(int(mod(n,base)))", false, []string{"mod", "int", "int"}},
 		{"abs(mod(n,base))", false, []string{"mod", "abs"}},
 	} {
@@ -19,27 +19,13 @@ func TestNestedCallResult(t *testing.T) {
 			src := `stay[a] = fn(x: a) a { x }
 digit = fn(n: Int, base: Int) Int { ` + tc.expr + ` }
 main = fx() { debug(digit(-123,10)) }`
-			target := fixture(t, map[string]string{"app.tup": src})
-			target.PrologPaths = []string{DefaultProlog}
-			target.PrologExclusions = []string{DefaultProlog}
-			g, err := Load(target)
-			if err != nil {
-				t.Fatal(err)
-			}
-			p, report, err := g.Check()
-			if err != nil || !p.Valid() {
-				t.Fatalf("check: %v valid=%v diagnostics=%v", err, p.Valid(), report.Formatted)
-			}
-			if tc.unsupported {
-				if len(report.Diagnostics) != 1 || report.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" {
-					t.Fatal(report.Formatted)
+			p, g := executableFixture(t, map[string]string{"app.tup": src})
+			// The substituted result is known even though stay has no
+			// executable specialization. Never emit a prefix.
+			if tc.noLowering {
+				if got, err := LowerExecutable(p, g); err == nil || len(got.Functions) != 0 {
+					t.Fatalf("unexpected lowering: %+v, %v", got, err)
 				}
-				span := report.Diagnostics[0].Origin.Primary
-				if src[span.Start:span.End] != tc.expr {
-					t.Fatal(report.Formatted)
-				}
-			} else if len(report.Diagnostics) != 0 {
-				t.Fatal(report.Formatted)
 			}
 			calls := primaryCalls(p)
 			if len(calls) != len(tc.chain)+2 {

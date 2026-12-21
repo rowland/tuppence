@@ -30,6 +30,14 @@ run = fn(x: Word, args: ...Word) Other {
 }
 
 func TestConcreteCallValue(t *testing.T) {
+	checkCallValues(t, "makeword = fn(x: Word) Word { x }")
+}
+
+func TestGenericCallValue(t *testing.T) {
+	checkCallValues(t, "makeword[a] = fn(x: a) a { x }")
+}
+
+func checkCallValues(t *testing.T, declaration string) {
 	for _, storage := range []string{"I64", "U8"} {
 		for _, want := range []string{"Word", "Other"} {
 			for _, form := range []string{"inline", "bound", "alias"} {
@@ -46,7 +54,7 @@ run = fn(x: Word) TARGET {
  BODY
 }
 take = fn(x: TARGET) TARGET { x }
-makeword = fn(x: Word) Word { x }`)
+` + declaration)
 					p, d := buildSelectiveFunctions(t, "lib", "", src)
 					if !p.Valid() || len(p.Calls) != 2 {
 						t.Fatalf("calls=%d diagnostics=%v", len(p.Calls), d.Formatted)
@@ -55,12 +63,25 @@ makeword = fn(x: Word) Word { x }`)
 					a := parent.Arguments[0]
 					producer, _ := functionByName(p, "makeword")
 					consumer, _ := functionByName(p, "take")
+					if producer.Generic {
+						result := p.FindCallCandidatesWithResolution(child)
+						if len(result.GenericBindings) != 1 {
+							t.Fatal(result.GenericBindings)
+						}
+						bound := result.GenericBindings[0]
+						if bound.Candidate != producer.ID || bound.Deferred || len(bound.TypeArguments) != 1 ||
+							bound.TypeArguments[0] != a.Type || producer.Result == a.Type {
+							t.Fatalf("substitution %+v for operand %+v", result.GenericBindings, a)
+						}
+					} else if a.Type != producer.Result {
+						t.Fatal("lost concrete result")
+					}
 					var link ExprID
 					if form == "inline" {
 						link = child.ID
 					}
-					if child.Name != "makeword" || parent.Name != "take" || a.Type != producer.Result || a.FromCall != link {
-						t.Fatalf("operand %+v, want type %d link %d", a, producer.Result, link)
+					if child.Name != "makeword" || parent.Name != "take" || a.Type != child.Arguments[0].Type || !a.Type.Valid() || a.FromCall != link {
+						t.Fatalf("operand %+v, want type %d link %d", a, child.Arguments[0].Type, link)
 					}
 					ids := p.FindCallCandidates(parent)
 					if want == "Other" {

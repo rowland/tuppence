@@ -7,21 +7,27 @@ import (
 	"strings"
 )
 
+// Substitute only terms owned by this declaration. Operation requirements
+// and the selected result use the same declaration-order arguments.
+func (p IndexedProgram) concreteSignatureTerm(function Function, arguments []TypeID, projectedResult, id TypeID) (Type, bool) {
+	term, ok := p.findType(id)
+	if ok && term.Kind == TypeGenericParameter && term.Declaration == function.Declaration {
+		slot := slices.Index(function.GenericParameters, term.Name)
+		if slot < 0 || slot >= len(arguments) {
+			return Type{}, false
+		}
+		term, ok = p.findType(arguments[slot])
+	} else if ok && term.Kind == TypeProjectionTerm && term.ID == function.Result && term.Declaration == function.Declaration {
+		term, ok = p.findType(projectedResult)
+	}
+	return term, ok && p.concreteProjectionType(term.ID, make(map[TypeID]bool))
+}
+
 // checkDirectOperation substitutes known types without defaulting literals.
 // Zero evidence and an empty code mean checking is deferred.
 func (p IndexedProgram) checkDirectOperation(function Function, requirement OperationRequirement, scope ScopeID, bindings genericArgumentMatch, projectedResult TypeID) (FunctionID, string, string) {
 	concrete := func(id TypeID) (Type, bool) {
-		term, ok := p.findType(id)
-		if ok && term.Kind == TypeGenericParameter && term.Declaration == function.Declaration {
-			slot := slices.Index(function.GenericParameters, term.Name)
-			if slot < 0 || slot >= len(bindings.TypeArguments) {
-				return Type{}, false
-			}
-			term, ok = p.findType(bindings.TypeArguments[slot])
-		} else if ok && term.Kind == TypeProjectionTerm && term.ID == function.Result && term.Declaration == function.Declaration {
-			term, ok = p.findType(projectedResult)
-		}
-		return term, ok && p.concreteProjectionType(term.ID, make(map[TypeID]bool))
+		return p.concreteSignatureTerm(function, bindings.TypeArguments, projectedResult, id)
 	}
 	display := func(typ Type) string {
 		if typ.Name != "" {

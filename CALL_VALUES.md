@@ -105,6 +105,22 @@ A parameter can supply an ordinary alias read; using a
 parameter-only alias as a receiver remains unsupported. This does not change
 guard or loop lowering, generic substitution, or the treatment of captures.
 
+## Established generic results
+
+The selected candidate supplies declaration-order type arguments. Operation
+requirements and results share the same substitution logic. The result goes
+through the existing ordinary type and producer checks; execution still needs
+its own checked plan. Deferred arguments do not gain a new inference rule.
+
+`TestGenericCallValue` repeats the concrete matrix. With the generic identity,
+all six matching CLI cases pass `-t`; all six incompatible cases report
+`BODY_CALL_UNRESOLVED` on `take`. `TestGenericValueBoundary` checks a second
+binder, reordered labels, a fixed result, satisfied and missing requirements,
+and an unbound literal. `TestGenericValueDefinitionScope` checks a provider
+against a competing caller declaration. The already executable `max_digits`
+control printed 20, 40, 40 for an alias, a sum reusing the result, and a sum
+of two written calls. This is not general native generic execution.
+
 ## Migration order and exit tests
 
 1. Establish the result at the call site. For a uniquely selected, completed
