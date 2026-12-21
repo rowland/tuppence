@@ -89,8 +89,9 @@ After a guarded byte read, `next = push(item: b, xs: out)` followed by
 local is evaluated once, in statement order. The checked result retains the
 provider's type; SSA carries the reservation's type. If a later check fails,
 only the local's type survives for diagnostics, not the speculative update.
-This covers a single update carried directly into the next iteration, not
-arbitrary chains of array-valued locals.
+An immutable alias such as `alias = next` can carry that same value into
+the next iteration, including through further aliases. Each alias reuses
+the original SSA value; this does not authorize a second update.
 
 In a checked byte-array loop, a selected concrete module function can delegate
 through other functions without introducing an array calling convention:

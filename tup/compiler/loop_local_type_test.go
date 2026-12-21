@@ -5,6 +5,22 @@ import (
 	"testing"
 )
 
+func TestLoopAliasSSAType(t *testing.T) {
+	b := executableBlock{formals: []ir.SSAValue{{ID: 3, Type: 1}}}
+	for slot := 1; slot <= 2; slot++ {
+		op := ir.BodyOperation{Result: 2, Uses: []ir.BodyUse{{Parameter: slot}}}
+		if got := b.loopLocalType(op, 4); got != op.Result {
+			t.Fatal("computed value inherited operand type")
+		}
+		id := b.reference(op.Uses[0])
+		typ := b.loopLocalType(op, id)
+		if typ != 1 {
+			t.Fatalf("alias of slot %d has type %d, want reservation 1", slot, typ)
+		}
+		b.formals = append(b.formals, ir.SSAValue{ID: id, Type: typ})
+	}
+}
+
 func TestLoopLocalSSAType(t *testing.T) {
 	op := ir.BodyOperation{Result: 2}
 	if loopSSAType(op) != op.Result {

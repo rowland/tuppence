@@ -14,6 +14,17 @@ func loopSSAType(op ir.BodyOperation) ir.TypeID {
 	return op.Result
 }
 
+func (b *executableBlock) loopLocalType(op ir.BodyOperation, id ir.SSAValueID) ir.TypeID {
+	// Only a reused value inherits its source's SSA type. A unary call
+	// can read the same slot while producing a different value.
+	if len(op.Uses) == 1 {
+		if slot := op.Uses[0].Parameter; slot > 0 && slot <= len(b.formals) && b.formals[slot-1].ID == id {
+			return b.formals[slot-1].Type
+		}
+	}
+	return loopSSAType(op)
+}
+
 func (l *executableLowerer) loopFunction(fn ir.Function, node *ast.FunctionDeclaration, loop *ir.CheckedLoop) error {
 	l.active[fn.ID] = true
 	b := l.block(fn, node)
@@ -121,7 +132,7 @@ func (l *executableLowerer) loopStage(b *executableBlock, blocks *[]ir.SSABlock,
 				return err
 			}
 			ops := local.Value.Operations
-			typ := loopSSAType(ops[len(ops)-1])
+			typ := b.loopLocalType(ops[len(ops)-1], id)
 			b.formals = append(b.formals, ir.SSAValue{ID: id, Type: typ, Origin: local.Definition})
 		}
 		return nil

@@ -203,12 +203,31 @@ func relayLabels(args []CallArgument) (labels [2]relayLabel) {
 	return labels
 }
 
-func (l *CheckedLoop) matchesUpdateSlot(p *IndexedProgram, size, slot int, actual, want TypeID, replay *loopReplay) bool {
-	i := slot - 1 - (size - len(l.Locals))
-	if i < 0 || i >= len(l.Locals) {
-		return false
+func (replay *loopReplay) updateSlot(locals []CheckedLoopLocal, size, slot int, actual TypeID) bool {
+	i := slot - 1 - (size - len(locals))
+	return replay != nil && i >= 0 && i < len(locals) && replay.updateTypes[locals[i].Definition] == actual
+}
+
+func arrayCarry(u BodyUse, typ TypeID) CheckedRegion {
+	op := BodyOperation{Origin: u.Origin, Result: typ, Effect: EffectPure, Uses: []BodyUse{u}}
+	return CheckedRegion{Origin: u.Origin, Operations: []BodyOperation{op}, carryName: u.Name, carrySite: u.Origin}
+}
+
+func (r bodyReads) loopUpdateAlias(rhs ast.Expression, locals []CheckedLoopLocal, replay *loopReplay) (CheckedRegion, bool) {
+	name := parsedBareName(rhs)
+	if name == "" || r.failedName(name) {
+		return CheckedRegion{}, false
 	}
-	return replay != nil && replay.updateTypes[l.Locals[i].Definition] == actual && p.sameArrayShape(actual, want)
+	b := CheckedBody{}
+	u, ok := b.reference(*r.fn, name, parsedFunctionOriginNode(rhs, r.p.SourceFiles).Primary)
+	if !ok || u.Parameter == 0 {
+		return CheckedRegion{}, false
+	}
+	typ := r.fn.Parameters[u.Parameter-1].Type
+	if r.env[name].computed != typ || !replay.updateSlot(locals, len(r.fn.Parameters), u.Parameter, typ) {
+		return CheckedRegion{}, false
+	}
+	return arrayCarry(u, typ), true
 }
 
 // A local has no contextual result slot. Infer its array input from the

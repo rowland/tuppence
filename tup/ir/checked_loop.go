@@ -39,9 +39,11 @@ type CheckedLoop struct {
 	names               []string
 	outputs             []LoopOutput     // independent source evidence
 	update              arrayRelaySource // sole guarded payload consumer, independent of its plan
-	operands            []BodyUse        // all source-selected operands, independent of the parameter summary
-	parameters          []BodyUse        // slot reads for projection accounting across stages
-	terminalReads       []BodyUse        // terminal operands in operation order, after inner slots expire
+	updateBindings      []loopUpdateBinding
+	updateCarry         BodyUse
+	operands            []BodyUse // all source-selected operands, independent of the parameter summary
+	parameters          []BodyUse // slot reads for projection accounting across stages
+	terminalReads       []BodyUse // terminal operands in operation order, after inner slots expire
 }
 
 // A guard exits before the remaining prefix bindings and initializers.
@@ -100,6 +102,14 @@ func (l *CheckedLoop) parameterReads() []BodyUse {
 	return parameters
 }
 
+// The stage owns the ordered definitions independently of replaceable
+// regions. The producer has no alias source; its operands belong to update.
+type loopUpdateBinding struct {
+	name       string
+	definition Span
+	source     BodyUse
+}
+
 type CheckedLoopLocal struct {
 	Name       string
 	Definition Span
@@ -153,6 +163,7 @@ func (l *CheckedLoop) cloneStages() *CheckedLoop {
 	out.outputs = slices.Clone(out.outputs)
 	out.operands = slices.Clone(out.operands)
 	out.parameters = slices.Clone(out.parameters)
+	out.updateBindings = slices.Clone(out.updateBindings)
 	out.terminalReads = slices.Clone(out.terminalReads)
 	out.Condition = out.Condition.clone()
 	out.guardSites = slices.Clone(l.guardSites)
@@ -326,7 +337,9 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 	owner := fn.Origin.Primary
 	// The guarded read must supply exactly one conversion or array shift.
 	var sourceSlot, payloadSlot, consumers int
-	var updateSlot, updateReads int
+	var updates map[int]bool // frame slots proven to reference the sole shift
+	bindingsLeft := l.updateBindings
+	var carry BodyUse
 	var collection, payload TypeID
 	// Formals or a preceding construction supply a nonliteral collection. Resolve the
 	// saved slot before extending the frame; validIndexRead checks the use
@@ -363,7 +376,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				if u.Parameter == 0 {
 					continue
 				}
-				if u.Parameter == updateSlot || u.Parameter == sourceSlot || hasText && u.Parameter > 0 && u.Parameter <= len(formals) && formals[u.Parameter-1].Type != integer {
+				if updates[u.Parameter] || u.Parameter == sourceSlot || hasText && u.Parameter > 0 && u.Parameter <= len(formals) && formals[u.Parameter-1].Type != integer {
 					return false
 				}
 				if u.Parameter == payloadSlot {
@@ -428,13 +441,33 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				return false
 			}
 			typ := fn.Result
+			alias := len(op.Uses) == 1 && updates[op.Uses[0].Parameter]
+			if op.Shift != nil || alias {
+				binding := loopUpdateBinding{name: local.Name, definition: d}
+				if alias {
+					binding.source = op.Uses[0]
+				}
+				if len(bindingsLeft) == 0 || bindingsLeft[0] != binding {
+					return false
+				}
+				bindingsLeft = bindingsLeft[1:]
+			}
 			if op.Shift != nil {
-				if prefix || updateSlot != 0 || len(r.Operations) != 1 || !owner.contains(r.Origin) || r.Origin.Start <= prev ||
+				if prefix || updates != nil || len(r.Operations) != 1 || !owner.contains(r.Origin) || r.Origin.Start <= prev ||
 					!p.validLoopShift(*frame, scope, r, op.Shift.Input, payloadSlot, payload, l.update) {
 					return false
 				}
-				updateSlot, typ = len(frame.Parameters)+1, op.Result
+				updates = map[int]bool{len(frame.Parameters) + 1: true}
+				typ = op.Result
 				consumers++
+				prev = r.Origin.End
+			} else if alias {
+				// Each alias reads an earlier proven slot, not the provider again.
+				if !owner.contains(r.Origin) || r.Origin.Start <= prev || !validArrayCarry(*frame, r, op.Result) {
+					return false
+				}
+				updates[len(frame.Parameters)+1] = true
+				typ = op.Result
 				prev = r.Origin.End
 			} else if op.StringLiteral != nil || op.Index != nil {
 				if !allowIndex || len(r.Operations) != 1 || r.Switch != nil || !owner.contains(r.Origin) ||
@@ -518,12 +551,12 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				consumers++
 			} else {
 				op := r.Operations[0]
-				if updateSlot != 0 && len(op.Uses) == 1 && op.Uses[0].Parameter == updateSlot {
-					if !p.sameArrayShape(op.Result, typ) {
+				if len(op.Uses) == 1 && updates[op.Uses[0].Parameter] {
+					if carry.Parameter != 0 || !p.sameArrayShape(op.Result, typ) {
 						return false
 					}
 					typ = op.Result
-					updateReads++
+					carry = op.Uses[0]
 				}
 				if !validArrayCarry(frame, r, typ) {
 					return false
@@ -535,7 +568,8 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 		}
 	}
 	operands, parameters := l.stageReads()
-	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) && (updateSlot == 0 || updateReads == 1) &&
+	return prev < l.Origin.End && (sourceSlot == 0 || consumers == 1) && (updates == nil || carry.Parameter != 0) &&
+		len(bindingsLeft) == 0 && carry == l.updateCarry &&
 		slices.Equal(l.operands, operands) && slices.Equal(l.parameters, parameters)
 }
 
@@ -1271,10 +1305,18 @@ func (r bodyReads) loopBindings(stmts []ast.Statement, before int, declared loca
 				}
 				failed = true
 			} else if payloadSlot != 0 {
-				value, supported = r.localLoopShift(rhs, base, payloadSlot, stage, replay)
+				value, supported = r.loopUpdateAlias(rhs, locals, replay)
+				if !supported {
+					value, supported = r.localLoopShift(rhs, base, payloadSlot, stage, replay)
+				}
 				if supported {
 					typ = value.Operations[0].Result
 					replay.updateTypes[site] = typ
+					binding := loopUpdateBinding{name: id.Name, definition: site}
+					if op := value.Operations[0]; op.Shift == nil {
+						binding.source = op.Uses[0]
+					}
+					stage.updateBindings = append(stage.updateBindings, binding)
 				}
 			}
 		}
@@ -1491,15 +1533,17 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 				if bound && u.Name != "" && !r.failedName(u.Name) {
 					actual := r.fn.Parameters[u.Parameter-1].Type
 					// A named shift retains its provider's result identity. Only
-					// that slot may cross the reservation boundary by shape.
-					if d := mismatch(actual); d != nil && !step.matchesUpdateSlot(r.p, len(r.fn.Parameters), u.Parameter, actual, want, replay) {
+					// that slot or its aliases may cross the boundary by shape.
+					update := replay.updateSlot(step.Locals, len(r.fn.Parameters), u.Parameter, actual)
+					if d := mismatch(actual); d != nil && !(update && r.p.sameArrayShape(actual, want)) {
 						r.p.Diagnostics = append(r.p.Diagnostics, *d)
 						continue
 					}
 					if actual != r.fn.Result {
-						op := BodyOperation{Origin: at.Primary, Result: actual, Effect: EffectPure, Uses: []BodyUse{u}}
-						regions[i] = CheckedRegion{Origin: op.Origin, Operations: []BodyOperation{op},
-							carryName: u.Name, carrySite: at.Primary}
+						if update {
+							step.updateCarry = u
+						}
+						regions[i] = arrayCarry(u, actual)
 						continue
 					}
 				}
