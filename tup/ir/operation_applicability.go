@@ -77,7 +77,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 		if candidate.Effect != requirement.Effect || distance > best {
 			continue
 		}
-		providerResult, ok := p.operationResult(candidate, requirement, result.ID)
+		exactResult, ok := p.operationResult(candidate, requirement, result.ID)
 		if !ok {
 			continue
 		}
@@ -86,7 +86,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 				continue
 			}
 		} else if !matchCallArguments(operation, candidate.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
-			if parameter.Type == argument.Type {
+			if p.exactValueType(parameter.Type, argument.Type) {
 				return true
 			}
 			formal, ok := p.findType(parameter.Type)
@@ -105,7 +105,7 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 			}
 			continue
 		}
-		if providerResult != result.ID {
+		if !exactResult {
 			continue
 		}
 		if distance < best || !selected.Valid() {
@@ -125,23 +125,23 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 
 // Pending results and generic terms can still match after specialization;
 // reject known mismatches before deferring any such provider.
-func (p IndexedProgram) operationResult(fn Function, req OperationRequirement, want TypeID) (TypeID, bool) {
+func (p IndexedProgram) operationResult(fn Function, req OperationRequirement, want TypeID) (exact, possible bool) {
 	if fn.ResultPending {
-		return 0, true
+		return false, true
 	}
 	id := fn.Result
 	if req.Fallible {
 		union, ok := p.findType(id)
 		if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
-			return 0, false
+			return false, false
 		}
 		id = union.Elements[0]
 	}
-	if id == want {
-		return id, true
+	if p.exactValueType(id, want) {
+		return true, true
 	}
 	term, ok := p.findType(id)
-	return id, id.Valid() && (!ok || term.Kind == TypeGenericParameter || term.Kind == TypeProjectionTerm)
+	return false, id.Valid() && (!ok || term.Kind == TypeGenericParameter || term.Kind == TypeProjectionTerm)
 }
 
 func missingOperation(requirement OperationRequirement, names []string, resultName string, ambiguous bool) (FunctionID, string, string) {
@@ -178,14 +178,14 @@ func (p IndexedProgram) resolveRequiredCall(owner FunctionID, req OperationRequi
 	if !ok || fn.Effect != req.Effect {
 		return 0, false, false
 	}
-	actual, ok := p.operationResult(fn, req, result.ID)
+	exactResult, ok := p.operationResult(fn, req, result.ID)
 	if !ok {
 		return 0, false, false
 	}
 	if fn.Generic || fn.Any || fn.ResultPending {
 		return 0, false, true
 	}
-	if actual != result.ID {
+	if !exactResult {
 		return 0, false, false
 	}
 	plan, ok := p.ResolveCallPlan(candidates.Call, fn.ID)
@@ -193,7 +193,7 @@ func (p IndexedProgram) resolveRequiredCall(owner FunctionID, req OperationRequi
 		return 0, false, false
 	}
 	for _, arg := range plan.Arguments {
-		if arg.Source.Type.Valid() && fn.Parameters[arg.Parameter].Type != arg.Source.Type {
+		if arg.Source.Type.Valid() && !p.exactValueType(fn.Parameters[arg.Parameter].Type, arg.Source.Type) {
 			return 0, false, false
 		}
 	}

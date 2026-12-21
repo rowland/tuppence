@@ -239,6 +239,17 @@ in generic functions and repeated direct binders follow the same rule;
 an established binder keeps its original ID. No new inference or global
 reassignment of type IDs is involved.
 
-This is not a claim of universal type equivalence: top-level array adaptation,
-explicit overload selectors, nested generic application patterns and contract
-provider evidence have separate rules. This audit did not change them.
+## Contract provider audit
+
+At `dd8ee26`, a provider could accept an ordinary call but fail to satisfy
+an inferred or explicit requirement for the same anonymous tuple. Both
+provider paths now use `exactValueType` for typed arguments and results.
+`TestTupleProviderIdentity` keeps the caller's binding ID and selects the
+provider in the generic's definition module. Reordered inputs or results,
+a distinct declaration, the wrong effect and a caller-only provider fail.
+`TestTupleProviderLiteral` checks the signature-level path after ordinary
+lookup and literal adaptation, with and without the query index.
+
+Top-level array adaptation, explicit overload selectors and nested generic
+application patterns retain their separate rules. A conversion is not exact
+contract evidence. No new generic body or backend support is implied.
