@@ -27,6 +27,32 @@ func TestMixedLoopInlineUpdateShape(t *testing.T) {
 	}
 }
 
+func TestMixedLoopInlineUpdateWidth(t *testing.T) {
+	const push = "push[a] = fn(xs: []a, item: a) []a { shl(x: item, xs: xs) }\n"
+	for _, tc := range []struct{ step, before, after string }{
+		{"(j + 1, out, push(next, b))", "", ""},
+		{"(next.push(b), out, missing(j))", "", ";BODY_CALL_UNRESOLVED:missing(j)"},
+		{"(absent, out, shl(x: b, xs: next))", "BODY_UNDEFINED_IDENTIFIER:absent;", ""},
+		{"(j, out, push(next, wrong: b))", "ARRAY_SHIFT_MISMATCH:push(next, wrong: b);", ""},
+		{"(j, out, next << b)", "", ""},
+		{"(j, push(next, b), missing(j, n))", "", ";BODY_CALL_UNRESOLVED:missing(j, n)"},
+		{"(j, out, push(next, absent))", "BODY_UNDEFINED_IDENTIFIER:absent;", ""},
+	} {
+		src := loopIndexTypes + push + strings.Replace(forwardCopy, "(j + 1, out << b)", "next = push(item: b, xs: out)\n        "+tc.step, 1)
+		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		f, ok := functionByName(p, "copy")
+		var got []string
+		for _, diag := range d.Diagnostics {
+			at := diag.Origin.Primary
+			got = append(got, string(diag.Code)+":"+src[at.Start:at.End])
+		}
+		want := tc.before + "BODY_LOOP_SHAPE:" + tc.step + tc.after
+		if !ok || !p.Valid() || f.loop != nil || len(p.Calls) != 0 || strings.Join(got, ";") != want {
+			t.Errorf("%s: calls=%d diagnostics=%v, want %s", tc.step, len(p.Calls), got, want)
+		}
+	}
+}
+
 func TestMixedLoopUpdateChainReplay(t *testing.T) {
 	for _, tc := range []struct{ rest, want string }{
 		{"(j, next)", ""},

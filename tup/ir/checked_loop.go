@@ -1546,9 +1546,9 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 				_, binary := v.(*ast.MulDivExpression)
 				t, _ := r.p.findType(want)
 				inline = replay.stepTypes[v]
-				if replay.recording && t.Kind != TypeArray && width > 0 {
-					// Resolve from the actual operands, as for a named update.
-					// A scalar destination cannot supply the array input type.
+				if replay.recording && (width == 0 || t.Kind != TypeArray) {
+					// A malformed tuple or scalar destination supplies no array
+					// context. Check the operands exactly as for a named update.
 					if read, j := step.indexLocal(); read != nil {
 						base := len(r.fn.Parameters) - len(step.Locals)
 						if value, found := r.localLoopShift(v, step.Locals, base, base+j+1, step, replay); found {
@@ -1559,6 +1559,11 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 							replay.stepTypes[v] = inline
 						}
 					}
+				}
+				if inline.Valid() && width == 0 {
+					// The enclosing tuple owns the width error, not this member.
+					complete = false
+					continue
 				}
 				if !inline.Valid() && replay.recording && (t.Kind == TypeArray || binary && (width == 0 || want != r.fn.Result)) {
 					regions[i], ok = r.loopShift(v, n, parsedFunctionOriginNode(v, r.p.SourceFiles), want, replay, step)
