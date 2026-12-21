@@ -25,14 +25,16 @@ type CheckedConditional struct {
 	Owner  FunctionID
 	Scope  ScopeID
 	Origin Span
-	// Prefix contains only calls since the previous guard. Definition links
+	// Prefix contains calls and immutable reads since the previous guard. Definition links
 	// index the concatenated prefixes from the first guard, starting at one.
-	Prefix      []BodyOperation
-	Condition   BodyOperation
-	Logical     string
-	Right       *BodyOperation
-	Truth       TruthPlan
-	True, False BodyOperation
+	Prefix        []BodyOperation
+	aliases       []bodyAlias
+	namedOperands []bodyOperand
+	Condition     BodyOperation
+	Logical       string
+	Right         *BodyOperation
+	Truth         TruthPlan
+	True, False   BodyOperation
 	// For a guard, Origin covers only the if. True supplies the explicit
 	// return. On failure continue at Next, or return False at the last guard.
 	GuardReturn Span
@@ -95,9 +97,12 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 	before := len(p.Diagnostics)
 	trial := p.guardProbe()
 	reads.p, reads.env, reads.locals = &trial, env, locals
-	b := CheckedBody{Scope: pending.Scope, Operations: slices.Clone(pending.Operations)}
+	b := CheckedBody{Scope: pending.Scope, Operations: slices.Clone(pending.Operations), aliases: slices.Clip(pending.aliases)}
 	for i := range b.Operations {
 		op := &b.Operations[i]
+		if !op.Call.Valid() {
+			continue
+		}
 		if !trial.resolveBodyCall(op) {
 			return nil, false
 		}
@@ -112,6 +117,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 	after := fn.Origin.Primary.Start
 	for c := root; ; c = c.Next {
 		c.Owner, c.Scope, c.Prefix = fn.ID, b.Scope, b.Operations
+		c.aliases, b.aliases = slices.Clip(b.aliases), nil
 		if len(rest) > 0 {
 			c.Next = &CheckedConditional{}
 		}
@@ -125,6 +131,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 			supported = false
 		}
 		c.Prefix = slices.Clip(b.Operations[start:])
+		c.namedOperands = c.collectNamedOperands()
 		start = len(b.Operations)
 		after = c.Origin.End
 		if c.Next == nil {
@@ -329,6 +336,17 @@ func (p *IndexedProgram) guardBinding(fn Function, b *CheckedBody, write localWr
 		p.installLocal(write, block, index, fn, b.Scope, locals, p.Diagnostics[before:], nil)
 		return false
 	}
+	if alias := p.typedAlias(fn, b.Scope, env, write); alias.computed.Valid() {
+		// Keep the type for recovery even when its producer has no executable slot.
+		env[write.name] = alias
+		locals[write.name] = localBinding{}
+		candidate.observeAlias(p, fn, write, alias.computed)
+		if candidate.Unsupported.Valid() {
+			return false
+		}
+		*b = candidate
+		return true
+	}
 	fresh := write.name != "" && !write.seen
 	if id.Valid() {
 		candidate.observe(p, fn, &bind, id, false, env)
@@ -470,19 +488,20 @@ func (p IndexedProgram) validGuardPrefix(fn Function, c *CheckedConditional, sta
 		return false
 	}
 	if len(c.Prefix) == start {
-		return true
+		return len(c.aliases) == 0
 	}
 	integer, ok := p.ResolveTypeName(c.Scope, "Int")
 	if !ok || integer != fn.Result {
 		return false
 	}
 	for _, op := range c.Prefix[start:] {
-		if !op.Call.Valid() || op.Name == "" || op.Result != integer ||
+		if (!op.Call.Valid() && (op.Index != nil || op.Choice != nil || len(op.Uses) != 1)) || op.Name == "" || op.Result != integer ||
 			op.Definition.Start <= after || op.Definition.End >= op.Origin.Start || op.Origin.End >= c.Origin.Start {
 			return false
 		}
 	}
 	b := c.path()
+	b.aliases = c.aliases
 	return p.validBodySuffix(fn, &b, fn.Origin.Primary, start)
 }
 
@@ -533,6 +552,16 @@ func (p *IndexedProgram) conditionalArm(fn Function, c *CheckedConditional, expr
 	return b.Operations[b.Result-1], nil, true
 }
 
+// Pin reads in each guard independently. Definition numbers still refer to
+// the cumulative frame, including values from earlier guards.
+func (c *CheckedConditional) collectNamedOperands() []bodyOperand {
+	b := c.path(c.Condition, c.True, c.False)
+	if c.Right != nil {
+		b.Operations = append(b.Operations, *c.Right)
+	}
+	return b.collectNamedOperands()
+}
+
 func (c *CheckedConditional) unusedError() *Diagnostic {
 	var b CheckedBody
 	var consumers []BodyOperation
@@ -566,6 +595,9 @@ func (p IndexedProgram) validConditionalPaths(fn Function, specialized bool) boo
 	var defs []BodyOperation
 	after := fn.Origin.Primary.Start
 	for node := fn.Conditional; node != nil; node = node.Next {
+		if !slices.Equal(node.namedOperands, node.collectNamedOperands()) {
+			return false
+		}
 		if node != fn.Conditional && !node.GuardReturn.Valid() {
 			return false
 		}
@@ -578,7 +610,7 @@ func (p IndexedProgram) validConditionalPaths(fn Function, specialized bool) boo
 		}
 		after = c.Origin.End
 		for _, op := range node.Prefix {
-			if !p.validBodyCall(op) {
+			if op.Call.Valid() && !p.validBodyCall(op) {
 				return false
 			}
 		}

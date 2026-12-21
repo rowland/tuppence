@@ -121,6 +121,23 @@ against a competing caller declaration. The already executable `max_digits`
 control printed 20, 40, 40 for an alias, a sum reusing the result, and a sum
 of two written calls. This is not general native generic execution.
 
+## Guards and initialized loops
+
+`TestGuardAliasLinks` checks definition links across guard boundaries and
+rejects retargeted reads in the prefix, predicates and returns. The native
+`TestGuardAliasNative` traces one call before the first guard and a second
+only on fallthrough. `TestLoopAliasSSA` checks one preheader call and one
+step call whose result supplies both consumer operands. A native and sanitized
+run of that loop returned -1, 0 and 15 for -1, 0 and 3 iterations requested.
+
+`TestControlAliasRecovery` checks independent errors and rollback with a
+concrete producer, a generic identity and a missing source. In loop recovery,
+`TestLoopAliasResolution` requires a bad consumer of an aliased generic result
+to retain the overload error after the independent divisor error. A known
+signature does not authorize a new executable specialization. This check
+covers scalar guards and initialized loop prefixes and steps, not arbitrary
+control flow or new backend operations.
+
 ## Migration order and exit tests
 
 1. Establish the result at the call site. For a uniquely selected, completed

@@ -59,13 +59,22 @@ func (p IndexedProgram) ordinaryResult(scope ScopeID, id TypeID) bool {
 }
 
 func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending FunctionID) {
-	if child.Curry || child.Indexed != nil || child.DeferredOwner.Valid() {
+	if !child.completeResultCall() {
 		return 0, 0
 	}
 	if child.Indirect != nil {
 		return child.Indirect.Result, 0
 	}
-	candidates := p.FindCallCandidatesWithResolution(child)
+	return p.selectedCallResult(child, p.FindCallCandidatesWithResolution(child), scalar)
+}
+
+func (child CallExpr) completeResultCall() bool {
+	return !child.Curry && child.Indexed == nil && !child.DeferredOwner.Valid()
+}
+
+// Consume a completed direct call's existing selection, including private
+// selections during diagnostic recovery. Do not replay the producer.
+func (p IndexedProgram) selectedCallResult(child CallExpr, candidates CallCandidateResult, scalar bool) (TypeID, FunctionID) {
 	if candidates.OverloadAmbiguity != nil || len(candidates.Functions) != 1 {
 		return 0, 0
 	}

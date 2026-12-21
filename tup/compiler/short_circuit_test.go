@@ -2,6 +2,7 @@ package compiler
 
 import (
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ir"
@@ -72,8 +73,18 @@ main = fx() {debug(choose(1,2))}`
 				t.Fatal(ins)
 			}
 		}
-		// A consistent, same-width substitution still disagrees with the source.
 		c.Right.Uses[1].Name, c.Right.Uses[1].Parameter = "b", 2
+		if p.Valid() {
+			t.Fatal("accepted a retargeted short-circuit operand")
+		}
+		// Replace the conditional together with its independent read evidence.
+		// The substitution is internally consistent but disagrees with g.
+		other, _ := executableFixture(t, map[string]string{"app.tup": strings.Replace(src, "a==a", "a==b", 1)})
+		replacement, ok := other.Functions.Find(f.ID)
+		if !ok || replacement.Conditional == nil {
+			t.Fatal("missing replacement conditional")
+		}
+		*c = *replacement.Conditional
 		if !p.Valid() {
 			t.Fatal("expected structurally valid substitution")
 		}

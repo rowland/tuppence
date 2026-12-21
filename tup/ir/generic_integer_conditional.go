@@ -37,6 +37,7 @@ func (p *IndexedProgram) checkIntegerConditional(body parsedCallBody, original, 
 	if len(trial.Diagnostics) != len(p.Diagnostics) || len(trial.Types) != len(p.Types) {
 		return false
 	}
+	c.namedOperands = c.collectNamedOperands()
 	original.Conditional = c
 	trial.Functions[body.index] = original
 	if !trial.validConditional(original) {

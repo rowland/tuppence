@@ -193,8 +193,12 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		}
 		if binding != nil && root.Valid() && len(p.Diagnostics) == before {
 			selected := selectedCalls[root]
-			if !selected.Call.Curry {
-				if target, known := p.checkedTarget(selected); known {
+			if call := selected.Call; call.completeResultCall() && call.Indirect == nil {
+				// Keep the selected type for recovery even without an executable slot.
+				result, _ := p.selectedCallResult(call, selected, true)
+				if p.ordinaryResult(r.scope, result) {
+					binding.result = result
+				} else if target, ok := p.checkedTarget(selected); ok {
 					binding.result = target.Result
 				}
 			}

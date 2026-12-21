@@ -8,7 +8,8 @@
   without replay. See [alias tests and limits](CALL_VALUES.md).
 - [x] Consume established generic substitutions for ordinary nominal call results
   through the same inline, bound and alias path.
-- [ ] Verify shared typed reads and diagnostic recovery across control flow.
+- [x] Verify shared typed reads and diagnostic recovery across scalar guards
+  and initialized loops. See [control-flow checks](CALL_VALUES.md).
 
 - [x] [Index semantic lookup](SEMANTIC_INDEXES.md#handback-results) during body
   checking and validation. Guard raw versus borrowed results, speculative
