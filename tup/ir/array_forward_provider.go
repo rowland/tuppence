@@ -51,8 +51,7 @@ func (p IndexedProgram) arrayForwardSource(fn Function, top moduleTopLevelFuncti
 	if !ok || nilBodyNode(e) || len(selected.Functions) != 1 || parsedFunctionOriginNode(e, p.SourceFiles).Primary != ret.Site {
 		return nil
 	}
-	var labels [2]relayLabel
-	n, ok := arrayFrameSyntax(e, &labels)
+	n, ok := arrayFrameSyntax(e)
 	if !ok || n.name != ret.name || n.receiver != (ret.receiver != "") || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return nil
 	}
@@ -70,7 +69,7 @@ func (p IndexedProgram) arrayForwardSource(fn Function, top moduleTopLevelFuncti
 	}
 	return &arrayForwardSource{
 		owner: fn.ID, provider: selected.Functions[0], definition: fn.Origin.Primary,
-		site: ret.Site, call: ret.Call, scope: call.Scope, operands: operands, receiver: receiver, labels: labels,
+		site: ret.Site, call: ret.Call, scope: call.Scope, operands: operands, receiver: receiver, labels: n.labels,
 	}
 }
 

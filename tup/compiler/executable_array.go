@@ -53,12 +53,26 @@ func (l *executableLowerer) updateBytes(b *executableBlock, op ir.BodyOperation)
 	if s == nil || !s.Callee.Valid() || len(op.Uses) != 2 || !op.Result.Valid() || s.Result != op.Result || s.Input != l.program.ByteArray || s.Element != l.program.U8 {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
+	// Reads stay in source order. Only the SSA operands use formal order.
+	if op.Plan.Function != s.Callee || len(op.Plan.Arguments) != 2 || op.Plan.Rest != nil || len(op.Plan.Defaults) != 0 {
+		return 0, unsupportedAt(b.source, op.Origin, missing)
+	}
+	types := [2]ir.TypeID{s.Input, s.Element}
+	args := make([]ir.SSAValueID, 2)
+	for i, arg := range op.Plan.Arguments {
+		slot, use := arg.Parameter, op.Uses[i]
+		if slot < 0 || slot >= len(args) || args[slot] != 0 || arg.Adaptation != ir.AdaptExact || arg.Cast.Valid() || arg.Source.Type != types[slot] ||
+			use.Parameter <= 0 || use.Parameter > len(b.formals) || b.formals[use.Parameter-1].Type != types[slot] || use.Definition != 0 {
+			return 0, unsupportedAt(b.source, op.Origin, missing)
+		}
+		args[slot] = b.reference(use)
+	}
 	opcode, ok := l.byteUpdateProvider(s.Callee)
 	if !ok {
 		return 0, unsupportedAt(b.source, op.Origin, missing)
 	}
 	v := b.value(s.Input, op.Origin)
-	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: opcode, Args: []ir.SSAValueID{b.reference(op.Uses[0]), b.reference(op.Uses[1])}, Result: v, Origin: op.Origin})
+	b.Instructions = append(b.Instructions, ir.SSAInstruction{Op: opcode, Args: args, Result: v, Origin: op.Origin})
 	return v.ID, nil
 }
 

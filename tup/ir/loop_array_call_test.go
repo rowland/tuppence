@@ -17,6 +17,108 @@ func TestMixedLoopArrayCall(t *testing.T) {
 	}
 }
 
+func TestMixedLoopArrayLabels(t *testing.T) {
+	for _, decl := range []string{
+		"push = fn(xs: []Byte, item: Byte) []Byte { xs }\n",
+		arrayShl + "push[a] = fn(xs: []a, item: a) []a { shl(x: item, xs: xs) }\n",
+	} {
+		for _, expr := range []string{
+			"push(item: b, xs: out)", "push(xs: out, item: b)", "push(out, item: b)",
+			"push(1: b, 0: out)", "push(item: b, 0: out)", "out.push(item: b)", "out.push(1: b)",
+		} {
+			t.Run(expr, func(t *testing.T) {
+				src := loopIndexTypes + decl + strings.Replace(forwardCopyBody, "out << b", expr, 1)
+				p, d := buildSelectiveFunctions(t, "lib", "", src)
+				f, _ := functionByName(p, "copy")
+				provider, _ := functionByName(p, "push")
+				l, ok := p.LoopBody(f.ID, f.Parameters[0].Type)
+				if !ok || !p.Valid() || len(d.Diagnostics) != 0 {
+					t.Fatalf("missing loop: %v", d.Formatted)
+				}
+				op := l.Step[1].Operations[0]
+				s := op.Shift
+				if s == nil || s.Callee != provider.ID || s.Input != l.Initial[1].Operations[0].Result || s.Element != l.Locals[1].Value.Operations[0].Result ||
+					op.Plan.Function != provider.ID || len(op.Plan.Arguments) != 2 || len(op.Uses) != 2 || s.receiver != strings.Contains(expr, ".") {
+					t.Fatal(op)
+				}
+				for i, u := range op.Uses {
+					slot := i
+					if strings.Index(expr, "b") < strings.Index(expr, "out") {
+						slot = 1 - i
+					}
+					span := []Span{s.Left, s.Right}[i]
+					a := op.Plan.Arguments[i]
+					if a.Parameter != slot || a.Adaptation != AdaptExact || u.Name != []string{"out", "b"}[slot] || u.Origin != span || src[span.Start:span.End] != u.Name {
+						t.Fatal(u, a)
+					}
+					if a.Source.Ordinal != nil {
+						*a.Source.Ordinal = 9
+					}
+				}
+				if !p.Valid() {
+					t.Fatal("query aliases ordinal")
+				}
+				stored := &f.loop.Step[1].Operations[0]
+				stored.Plan.Arguments[0].Parameter = stored.Plan.Arguments[1].Parameter
+				if _, ok := p.LoopBody(f.ID, f.Parameters[0].Type); ok || p.Valid() {
+					t.Fatal("accepted forged formal slot")
+				}
+			})
+		}
+	}
+}
+
+func TestMixedLoopArrayLabelEvidence(t *testing.T) {
+	const providers = `put[a] = fn(xs: []a, x: a) []a { xs }
+put = fn(xs: []Byte, y: Byte) []Byte { xs }
+`
+	// Both declarations are visible. Dropping x would select the concrete one.
+	src := loopIndexTypes + providers + strings.Replace(guardedMixedLoop, "out << b", "put(x: b, xs: out)", 1)
+	p, d := buildRelaySource(t, src, "")
+	f, _ := functionByName(p, "count")
+	if !p.Valid() || len(d.Diagnostics) != 0 || f.loop == nil {
+		t.Fatal(d.Formatted)
+	}
+	fn, _ := p.findFunction(f.loop.Step[1].Operations[0].Shift.Callee)
+	if !fn.Generic || !strings.Contains(p.Dump(), "labels=[x xs] slots=[1 0]") {
+		t.Fatal("lost labels or selected wrong provider")
+	}
+	other, d := buildRelaySource(t, strings.Replace(src, "put(x:", "put(y:", 1), "")
+	g, _ := functionByName(other, "count")
+	if !other.Valid() || len(d.Diagnostics) != 0 || g.loop == nil {
+		t.Fatal(d.Formatted)
+	}
+	f.loop.Step[1] = g.loop.Step[1]
+	if _, ok := p.LoopBody(f.ID, f.Result); ok || p.Valid() {
+		t.Fatal("accepted equal-span call transplant")
+	}
+	stale, _ := buildRelaySource(t, src, "put(y: b, xs: out)")
+	h, _ := functionByName(stale, "count")
+	if h.loop != nil {
+		t.Fatal("accepted stale label")
+	}
+}
+
+func TestMixedLoopArrayLabelReject(t *testing.T) {
+	for _, expr := range []string{
+		"shl(x: b, x: out)", "shl(1: b, 1: out)", "shl(x: b, 1: out)", "shl(out, 0: b)", "out.shl(0: b)",
+		"shl(2: b, 0: out)", "shl(y: b, xs: out)", "shl(xs: b, x: out)", "shl(x: pos, xs: out)",
+		"shl(x: b, xs: out)", "out.shl(x: b)", // valid labels, shadowed head
+	} {
+		src := loopIndexTypes + arrayShl + strings.Replace(guardedMixedLoop, "out << b", expr, 1)
+		if expr == "shl(x: b, xs: out)" || expr == "out.shl(x: b)" {
+			src = strings.ReplaceAll(src, "pos", "shl")
+		}
+		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		f, _ := functionByName(p, "count")
+		if !p.Valid() || f.loop != nil || len(p.Calls) != 0 || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_SHIFT_MISMATCH" {
+			t.Errorf("%s: %v", expr, d.Formatted)
+		} else if at := d.Diagnostics[0].Origin.Primary; src[at.Start:at.End] != expr {
+			t.Errorf("%s: %v", expr, at)
+		}
+	}
+}
+
 func TestMixedLoopPrepend(t *testing.T) {
 	src := loopIndexTypes + arrayShr + strings.Replace(guardedMixedLoop, "out << b", "out >> b", 1)
 	p, d := buildSelectiveFunctions(t, "lib", "answer: 1\n", src)

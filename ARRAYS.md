@@ -95,9 +95,10 @@ relay = fn(xs: []Byte, item: Byte) []Byte { xs.push(item) }
 Each hop must be a pure, statement-free call forwarding both parameters to
 their corresponding slots. Concrete and generic relays retain written order
 and labels: `shl(x: item, xs: xs)`, `shl(1: item, 0: xs)`, `shl(xs, x: item)`
-and `xs.shl(x: item)` require the same exact array/element plan. This does
-not extend labeled calls to the loop update itself, or admit conversions,
-defaults, packs or computed operands in a relay. An explicit return or a
+and `xs.shl(x: item)` require the same exact array/element plan. Checked
+byte-array loop updates use that plan too: `push(item: b, xs: out)` reads
+`b` first but supplies `out` in formal slot zero. Neither path admits
+conversions, defaults, packs or computed operands. An explicit return or a
 terminal operator such as `xs << item` is also supported. Resolve each call
 in its own lexical environment. Only the
 final checked intrinsic determines insertion direction; a generic intrinsic

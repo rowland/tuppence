@@ -1,6 +1,10 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"strconv"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // An open frame read has no concrete call, result or selected provider yet.
 // Keep the source signature identities even when two []a terms look alike.
@@ -22,6 +26,16 @@ type relayLabel struct {
 	numeric bool
 }
 
+func (l relayLabel) String() string {
+	if l.numeric {
+		return strconv.Itoa(l.ordinal)
+	}
+	if l.name == "" {
+		return "-"
+	}
+	return l.name
+}
+
 func (r *genericArrayRelay) call(input, element TypeID) CallExpr {
 	return r.shift.relayCall(r.site, r.labels, input, element)
 }
@@ -30,7 +44,11 @@ func (s *ArrayShift) relayCall(site Span, labels [2]relayLabel, input, element T
 	if s.Slot == 0 {
 		input, element = element, input
 	}
-	call := s.frameCall(Origin{Primary: site}, input, element)
+	return s.labeledFrameCall(site, labels, input, element)
+}
+
+func (s *ArrayShift) labeledFrameCall(site Span, labels [2]relayLabel, first, second TypeID) CallExpr {
+	call := s.frameCall(Origin{Primary: site}, first, second)
 	for i, l := range labels {
 		call.Arguments[i].Name = l.name
 		if l.numeric {
@@ -60,8 +78,7 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	if !ok || nilBodyNode(expr) {
 		return false
 	}
-	var labels [2]relayLabel
-	n, ok := arrayFrameSyntax(expr, &labels)
+	n, ok := arrayFrameSyntax(expr)
 	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return false
 	}
@@ -80,13 +97,10 @@ func (p *IndexedProgram) captureArrayRelay(body parsedCallBody) bool {
 	}
 	decl, ok := p.findDeclaration(fn.Declaration)
 	_, written := expr.(*ast.FunctionCall)
-	fn.relaySource = &arrayRelaySource{
-		site: site, left: left.Origin, right: right.Origin,
-		head: n.name, first: left.Name, second: right.Name, labels: labels, slot: right.Parameter - 1,
-		written: written, receiver: n.receiver,
-	}
+	src := n.source(site, left, right, written)
+	fn.relaySource = &src
 	fn.arrayRelay = &genericArrayRelay{
-		shift: shift, labels: labels, declaration: fn.Declaration, scope: body.declScope,
+		shift: shift, labels: n.labels, declaration: fn.Declaration, scope: body.declScope,
 		definition: parsedFunctionOriginNode(body.declaration, p.SourceFiles).Primary, site: site,
 		name: body.declaration.LHS.Name.Name, binder: fn.GenericParameters[0], result: fn.Result,
 	}
@@ -178,11 +192,11 @@ func (p IndexedProgram) resolveRelayEdge(r *genericArrayRelay, array Type) (Func
 
 func (p IndexedProgram) resolveRelayFrame(s *ArrayShift, site Span, labels [2]relayLabel, array Type) (FunctionID, TypeID) {
 	call := s.relayCall(site, labels, array.ID, array.Element)
-	callee, result, _ := p.resolveArrayShiftAt(call, array, 1-s.Slot)
-	if !callee.Valid() || !p.sameArrayShape(array.ID, result) {
+	plan, result, _ := p.resolveArrayShiftAt(call, array, 1-s.Slot)
+	if !plan.Function.Valid() || !p.sameArrayShape(array.ID, result) {
 		return 0, 0
 	}
-	return callee, result
+	return plan.Function, result
 }
 
 // A literal in the element slot can keep adaptation deferred even though

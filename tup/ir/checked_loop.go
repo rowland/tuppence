@@ -37,10 +37,11 @@ type CheckedLoop struct {
 	owner               FunctionID
 	scope               ScopeID
 	names               []string
-	outputs             []LoopOutput // independent source evidence
-	operands            []BodyUse    // all source-selected operands, independent of the parameter summary
-	parameters          []BodyUse    // slot reads for projection accounting across stages
-	terminalReads       []BodyUse    // terminal operands in operation order, after inner slots expire
+	outputs             []LoopOutput     // independent source evidence
+	update              arrayRelaySource // sole guarded payload consumer, independent of its plan
+	operands            []BodyUse        // all source-selected operands, independent of the parameter summary
+	parameters          []BodyUse        // slot reads for projection accounting across stages
+	terminalReads       []BodyUse        // terminal operands in operation order, after inner slots expire
 }
 
 // A guard exits before the remaining prefix bindings and initializers.
@@ -502,7 +503,7 @@ func (p IndexedProgram) validLoopStage(outer *Function, l *CheckedLoop, scope Sc
 				return false
 			}
 			if r.Operations[0].Shift != nil {
-				if !p.validLoopShift(frame, scope, r, typ, payloadSlot, payload) {
+				if !p.validLoopShift(frame, scope, r, typ, payloadSlot, payload, l.update) {
 					return false
 				}
 				consumers++
@@ -1402,7 +1403,7 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 		want := r.fn.Result
 		if step != nil {
 			want = step.slotType(i, 0)
-			if n, ok := loopArraySyntax(v); ok && replay != nil {
+			if n, ok := arrayFrameSyntax(v); ok && replay != nil {
 				at := parsedFunctionOriginNode(v, r.p.SourceFiles)
 				if bad, checked := replay.shiftMismatch[v]; checked {
 					if bad {
@@ -1413,7 +1414,7 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 				_, binary := v.(*ast.MulDivExpression)
 				t, _ := r.p.findType(want)
 				if replay.recording && (t.Kind == TypeArray || binary && (width == 0 || want != r.fn.Result)) {
-					regions[i], ok = r.loopShift(v, n, at, want, replay)
+					regions[i], ok = r.loopShift(v, n, at, want, replay, step)
 					complete = complete && ok && step.indexRead() != nil
 					continue
 				}

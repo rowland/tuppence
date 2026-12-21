@@ -151,42 +151,43 @@ func shiftName(op ast.MulDivOp) string {
 // A missing result alone cannot distinguish an inapplicable shift from
 // a selected overload that this lowering does not support.
 func (p IndexedProgram) resolveArrayShift(call CallExpr, array Type) (callee FunctionID, result TypeID, mismatch bool) {
-	return p.resolveArrayShiftAt(call, array, 0)
+	plan, result, mismatch := p.resolveArrayShiftAt(call, array, 0)
+	return plan.Function, result, mismatch
 }
 
-func (p IndexedProgram) resolveArrayShiftAt(call CallExpr, array Type, arrayIndex int) (callee FunctionID, result TypeID, mismatch bool) {
+func (p IndexedProgram) resolveArrayShiftAt(call CallExpr, array Type, arrayIndex int) (ResolvedCallPlan, TypeID, bool) {
 	if array.Kind != TypeArray || len(call.Arguments) != 2 || arrayIndex < 0 || arrayIndex > 1 || call.Arguments[arrayIndex].Type != array.ID {
-		return 0, 0, false
+		return ResolvedCallPlan{}, 0, false
 	}
 	// Ordinary lookup skips open arguments; that is not a proven mismatch.
 	for _, arg := range call.Arguments {
 		if !p.concreteProjectionType(arg.Type, make(map[TypeID]bool)) {
-			return 0, 0, false
+			return ResolvedCallPlan{}, 0, false
 		}
 	}
 	candidates := p.FindCallCandidatesWithResolution(call)
 	ids := candidates.Functions
 	if len(ids) == 0 {
-		return 0, 0, true
+		return ResolvedCallPlan{}, 0, true
 	}
 	if len(ids) != 1 {
-		return 0, 0, false
+		return ResolvedCallPlan{}, 0, false
 	}
 	fn, ok := p.findFunction(ids[0])
 	if !ok || fn.Effect != EffectPure || fn.ResultPending {
-		return 0, 0, false
+		return ResolvedCallPlan{}, 0, false
 	}
-	result = fn.Result
+	result := fn.Result
 	if fn.Generic {
 		result, ok = p.genericArrayResult(call, fn, candidates)
 	}
 	if !ok || !p.concreteProjectionType(result, make(map[TypeID]bool)) {
-		return 0, 0, false
+		return ResolvedCallPlan{}, 0, false
 	}
 	// The binary update record carries no defaults, packs or conversions.
 	plan, ok := p.ResolveCallPlan(call, fn.ID)
 	if !ok || len(fn.Parameters) != 2 || len(plan.Arguments) != 2 || plan.Rest != nil || len(plan.Defaults) != 0 {
-		return 0, 0, true
+		return ResolvedCallPlan{}, 0, true
 	}
 	for i, arg := range plan.Arguments {
 		slot := 0
@@ -194,10 +195,10 @@ func (p IndexedProgram) resolveArrayShiftAt(call CallExpr, array Type, arrayInde
 			slot = 1
 		}
 		if fn.Parameters[slot].Rest || arg.Parameter != slot || arg.Adaptation != AdaptExact || arg.Cast.Valid() {
-			return 0, 0, true
+			return ResolvedCallPlan{}, 0, true
 		}
 	}
-	return fn.ID, result, false
+	return plan, result, false
 }
 
 func (p IndexedProgram) arrayShift(owner FunctionID, l localBindings, names arrayNames, e ast.Expression) *ast.MulDivExpression {
@@ -291,8 +292,7 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 	if result, ok := b.p.findType(b.owner.Result); !ok || result.Kind != TypeArray {
 		return nil, nil
 	}
-	var labels [2]relayLabel
-	n, ok := arrayFrameSyntax(expr, &labels)
+	n, ok := arrayFrameSyntax(expr)
 	if !ok || nilBodyNode(n.left) || nilBodyNode(n.right) {
 		return nil, nil
 	}
@@ -315,7 +315,7 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 	left, l := parameter(n.left)
 	// A labeled call is not a binary operator. Leave it to ordinary checking
 	// unless it passes both formals to their exact provider slots.
-	if labels != ([2]relayLabel{}) {
+	if n.labels != ([2]relayLabel{}) {
 		_, bound := locals[n.name]
 		if l.Parameter == 0 || l.Parameter == r.Parameter || !b.p.arrayInsertionSignature(b.owner) || bound || b.shiftHeadBlocked(n.name, names) {
 			return nil, nil
@@ -323,7 +323,7 @@ func (b arrayBuilder) checkReturnShift(expr ast.Expression, locals localBindings
 		site := parsedFunctionOriginNode(expr, b.p.SourceFiles).Primary
 		if s := b.frameShift(expr, n, site, l, r); s != nil {
 			array, _ := b.p.findType(b.owner.Parameters[0].Type)
-			s.Callee, s.Result = b.p.resolveRelayFrame(s, site, labels, array)
+			s.Callee, s.Result = b.p.resolveRelayFrame(s, site, n.labels, array)
 			if s.Callee.Valid() {
 				return s, nil
 			}

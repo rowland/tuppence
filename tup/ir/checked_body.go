@@ -726,6 +726,12 @@ func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 		return
 	}
 	if s := op.Shift; s != nil {
+		if args := op.Plan.Arguments; len(args) == 2 {
+			labels := relayLabels([]CallArgument{args[0].Source, args[1].Source})
+			if labels != ([2]relayLabel{}) {
+				fmt.Fprintf(out, " labels=%v slots=[%d %d]", labels, args[0].Parameter, args[1].Parameter)
+			}
+		}
 		fmt.Fprintf(out, " shift=%s callee=%d input=%d element=%d uses=%+v result=%d effect=%d\n", s.Operator, s.Callee, s.Input, s.Element, op.Uses, op.Result, op.Effect)
 		return
 	}

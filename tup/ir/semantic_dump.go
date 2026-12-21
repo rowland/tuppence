@@ -314,16 +314,7 @@ func (p IndexedProgram) Dump() string {
 			}
 			fmt.Fprintf(&out, "    array_relay name=%s scope=%d site=%v written=%t receiver=%t left=%s@%v right=%s@%v binder=%d", s.Operator, s.Scope, r.site, s.written, s.receiver, s.leftName, s.Left, s.Parameter, s.Right, binder)
 			if r.labels != ([2]relayLabel{}) {
-				var labels [2]string
-				for i, l := range r.labels {
-					labels[i] = l.name
-					if l.numeric {
-						labels[i] = fmt.Sprint(l.ordinal)
-					} else if l.name == "" {
-						labels[i] = "-"
-					}
-				}
-				fmt.Fprintf(&out, " labels=%v", labels)
+				fmt.Fprintf(&out, " labels=%v", r.labels)
 			}
 			out.WriteByte('\n')
 		}
