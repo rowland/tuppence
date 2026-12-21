@@ -251,9 +251,16 @@ func (r bodyReads) replayLoopShift(expr ast.Expression, replay *loopReplay) bool
 	return checked
 }
 
+// Only an update result (possibly aliased) can cross the loop boundary by
+// array shape. Operand aliases retain their exact type during recovery.
+type loopUpdateType struct {
+	typ     TypeID
+	updated bool
+}
+
 func (replay *loopReplay) updateSlot(locals []CheckedLoopLocal, size, slot int, actual TypeID) bool {
 	i := slot - 1 - (size - len(locals))
-	return replay != nil && i >= 0 && i < len(locals) && replay.updateTypes[locals[i].Definition] == actual
+	return replay != nil && i >= 0 && i < len(locals) && replay.updateTypes[locals[i].Definition] == (loopUpdateType{typ: actual, updated: true})
 }
 
 func arrayCarry(u BodyUse, typ TypeID) CheckedRegion {
@@ -261,7 +268,37 @@ func arrayCarry(u BodyUse, typ TypeID) CheckedRegion {
 	return CheckedRegion{Origin: u.Origin, Operations: []BodyOperation{op}, carryName: u.Name, carrySite: u.Origin}
 }
 
-func (r bodyReads) loopUpdateAlias(rhs ast.Expression, locals []CheckedLoopLocal, replay *loopReplay) (CheckedRegion, bool) {
+// Rebuild provenance in lexical order, independently during checking and
+// validation. Only the guarded read, reservations and actual shifts create
+// origins. An alias copies one origin but retains its immediate written use.
+type loopSlotOrigin struct {
+	payload bool
+	carried int
+	shift   int
+}
+
+type loopOrigins map[int]loopSlotOrigin
+
+func (l *CheckedLoop) operandOrigins(base, payload int) loopOrigins {
+	o := loopOrigins{payload: {payload: true}}
+	for i, initial := range l.Initial {
+		if i < len(l.names) && len(initial.Operations) == 1 && initial.Operations[0].Reserve != nil {
+			slot := base - len(l.names) + i + 1
+			o[slot] = loopSlotOrigin{carried: slot}
+		}
+	}
+	return o
+}
+
+func (o loopOrigins) bind(slot, shifted int, source BodyUse) {
+	if source.Parameter != 0 {
+		o[slot] = o[source.Parameter]
+	} else {
+		o[slot] = loopSlotOrigin{shift: shifted}
+	}
+}
+
+func (r bodyReads) loopUpdateAlias(rhs ast.Expression, origins loopOrigins) (CheckedRegion, bool) {
 	name := parsedBareName(rhs)
 	if name == "" || r.failedName(name) {
 		return CheckedRegion{}, false
@@ -272,7 +309,7 @@ func (r bodyReads) loopUpdateAlias(rhs ast.Expression, locals []CheckedLoopLocal
 		return CheckedRegion{}, false
 	}
 	typ := r.fn.Parameters[u.Parameter-1].Type
-	if r.env[name].computed != typ || !replay.updateSlot(locals, len(r.fn.Parameters), u.Parameter, typ) {
+	if _, known := origins[u.Parameter]; !known || r.env[name].computed != typ {
 		return CheckedRegion{}, false
 	}
 	return arrayCarry(u, typ), true
@@ -280,28 +317,25 @@ func (r bodyReads) loopUpdateAlias(rhs ast.Expression, locals []CheckedLoopLocal
 
 // A local has no contextual result slot. Infer its array input from the
 // carried frame and the exact guarded payload, before binding the local.
-func (r bodyReads) localLoopShift(chain []loopShiftNode, locals []CheckedLoopLocal, base, payloadSlot int, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
+func (r bodyReads) localLoopShift(chain []loopShiftNode, stage *CheckedLoop, replay *loopReplay) (CheckedRegion, bool) {
 	if len(chain) == 0 {
 		return CheckedRegion{}, false
 	}
+	slot := func(e ast.Expression) int { return namedParameterIndex(r.fn.Parameters, parsedBareName(e)) + 1 }
 	for _, outer := range chain[:len(chain)-1] {
-		if namedParameterIndex(r.fn.Parameters, parsedBareName(outer.left)) != payloadSlot-1 && namedParameterIndex(r.fn.Parameters, parsedBareName(outer.right)) != payloadSlot-1 {
+		if !replay.origins[slot(outer.left)].payload && !replay.origins[slot(outer.right)].payload {
 			return CheckedRegion{}, false
 		}
 	}
 	n := chain[len(chain)-1]
-	left := namedParameterIndex(r.fn.Parameters, parsedBareName(n.left))
-	right := namedParameterIndex(r.fn.Parameters, parsedBareName(n.right))
-	if left == payloadSlot-1 {
+	left, right := slot(n.left), slot(n.right)
+	if replay.origins[left].payload {
 		left, right = right, left
 	}
-	if right != payloadSlot-1 || left < base-len(stage.names) {
+	if input, ok := replay.origins[left]; !ok || input.payload || !replay.origins[right].payload {
 		return CheckedRegion{}, false
 	}
-	want := r.fn.Parameters[left].Type
-	if left >= base && !replay.updateSlot(locals, len(r.fn.Parameters), left+1, want) {
-		return CheckedRegion{}, false
-	}
+	want := r.fn.Parameters[left-1].Type
 	if t, _ := r.p.findType(want); t.Kind != TypeArray {
 		return CheckedRegion{}, false
 	}
@@ -398,13 +432,13 @@ func (r bodyReads) loopShiftOperation(root ast.Expression, node loopShiftNode, p
 	return value, true
 }
 
-func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedRegion, typ TypeID, payloadSlot int, payload TypeID, sources []arrayRelaySource) bool {
-	if payloadSlot == 0 || r.Switch != nil || r.constructor != 0 || r.carryName != "" || r.carrySite != (Span{}) {
+func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedRegion, typ TypeID, origins loopOrigins, payload TypeID, sources []arrayRelaySource) bool {
+	if origins == nil || r.Switch != nil || r.constructor != 0 || r.carryName != "" || r.carrySite != (Span{}) {
 		return false
 	}
 	var previous BodyUse
 	for i, op := range r.Operations {
-		if !p.validLoopShiftOperation(frame, scope, op, typ, payloadSlot, payload, sources[i], previous) {
+		if !p.validLoopShiftOperation(frame, scope, op, typ, origins, payload, sources[i], previous) {
 			return false
 		}
 		typ = op.Result
@@ -413,7 +447,7 @@ func (p IndexedProgram) validLoopShift(frame Function, scope ScopeID, r CheckedR
 	return previous.Origin == r.Origin
 }
 
-func (p IndexedProgram) validLoopShiftOperation(frame Function, scope ScopeID, op BodyOperation, typ TypeID, payloadSlot int, payload TypeID, src arrayRelaySource, previous BodyUse) bool {
+func (p IndexedProgram) validLoopShiftOperation(frame Function, scope ScopeID, op BodyOperation, typ TypeID, origins loopOrigins, payload TypeID, src arrayRelaySource, previous BodyUse) bool {
 	s := op.Shift
 	if s == nil || len(op.Uses) != 2 ||
 		src.site != op.Origin || src.left != s.Left || src.right != s.Right || src.head != s.Operator ||
@@ -433,12 +467,12 @@ func (p IndexedProgram) validLoopShiftOperation(frame Function, scope ScopeID, o
 	}
 	arrayIndex := 0
 	first, second := typ, payload
-	if left.Parameter == payloadSlot {
+	if origins[left.Parameter].payload {
 		arrayIndex = 1
 		first, second = payload, typ
 	}
 	input, item := op.Uses[arrayIndex], op.Uses[1-arrayIndex]
-	if item.Parameter != payloadSlot || !b.validBodyReference(frame, 0, item, CallArgument{Type: payload}) {
+	if !origins[item.Parameter].payload || !b.validBodyReference(frame, 0, item, CallArgument{Type: payload}) {
 		return false
 	}
 	if previous.Definition != 0 {

@@ -90,7 +90,22 @@ front = fn(xs: []Byte, item: Byte) []Byte { xs }
 
 func TestMixedLoopNestedUpdateRecovery(t *testing.T) {
 	const expr = "shl(shl(out,b),b)"
+	const aliases = "src = out\n        x = b\n        arr = src\n        y = x\n        "
 	for _, tc := range []struct{ body, want string }{
+		{aliases + "(bad(j),shl(arr,y))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{aliases + "(bad(j),shl(shl(arr,y),x))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{aliases + "next = shl(arr,y)\n        (bad(j),shl(next,x))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{aliases + "(y,missing(j))", "BODY_LOOP_SHAPE:y;BODY_CALL_UNRESOLVED:missing(j)"},
+		{aliases + "(arr,missing(j))", "BODY_LOOP_SHAPE:arr;BODY_CALL_UNRESOLVED:missing(j)"},
+		{aliases + "y = missing(x)\n        (bad(j),shl(arr,y))", "BODY_DUPLICATE_BINDING:y;BODY_CALL_UNRESOLVED:missing(x);BODY_CALL_UNRESOLVED:bad(j)"},
+		{aliases + "next = shl(shl(arr,wrong: y),x)\n        (bad(j),arr)", "ARRAY_SHIFT_MISMATCH:shl(arr,wrong: y);BODY_CALL_UNRESOLVED:bad(j)"},
+		{aliases + "next = shl(arr,y)\n        (j,shl(src,x))", ""},
+		{aliases + "next = shl(arr,y)\n        (j,arr)", ""},
+		{"y = out\n        (bad(j),shl(y,b))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{"y = out\n        (bad(j),y.shl(b))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{"y = out\n        (bad(j),shl(x: b, xs: y))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{"y = out\n        (bad(j),shl(shl(y,b),b))", "BODY_CALL_UNRESOLVED:bad(j)"},
+		{"y = out\n        next = shl(y,b)\n        (bad(j),next)", "BODY_CALL_UNRESOLVED:bad(j)"},
 		{"(bad(j), add(missing(out,j),j))", "BODY_CALL_UNRESOLVED:bad(j);BODY_CALL_UNRESOLVED:missing(out,j)"},
 		{"(j, take(shl(out,b),j))", "PARSED_CALL_ARGS_UNSUPPORTED:shl(out,b)"},
 		{"(bad(j), take(shl(out,b),j))", "PARSED_CALL_ARGS_UNSUPPORTED:shl(out,b);BODY_CALL_UNRESOLVED:bad(j)"},

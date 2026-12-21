@@ -103,6 +103,10 @@ its named equivalent. The inner call runs once. The enclosing call reads
 that result directly, whether written as a receiver or a labeled argument.
 This also works in the final step without a `twice` binding. Only the
 array operand may be nested; the byte is still the guarded read.
+After the guard, immutable aliases of either input work too. For example,
+`start = out` and `item = b` let `push(start, item)` use the same array
+and byte as `push(out, b)`. Further aliases preserve those values without
+repeating the read or the update.
 
 In a checked byte-array loop, a selected concrete module function can delegate
 through other functions without introducing an array calling convention:

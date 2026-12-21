@@ -31,12 +31,20 @@ copy = fn(n: Int) String {
     debug(read(failed, 0))
     debug(read(failed, 1))
 }`
-	for _, tc := range []struct{ name, inner, outer, want string }{
-		{"direct", "push(item: b, xs: out)", "push(%s, b)", "AABB"},
-		{"ufcs", "out.front(item: b)", "%s.front(item: b)", "BBAA"},
-		{"append_prepend", "push(xs: out, item: b)", "%s.front(item: b)", "BAAB"},
-		{"prepend_append", "out.front(b)", "push(item: b, xs: %s)", "BAAB"},
-		{"labels", "push(item: b, xs: out)", "push(xs: %s, item: b)", "AABB"},
+	const both = `start = out
+        item = b
+        base = start
+        payload = item
+        `
+	for _, tc := range []struct{ name, aliases, inner, outer, want string }{
+		{"direct", "", "push(item: b, xs: out)", "push(%s, b)", "AABB"},
+		{"byte_alias", "item = b\n        ", "push(item: item, xs: out)", "push(%s, item)", "AABB"},
+		{"array_alias", "start = out\n        ", "push(item: b, xs: start)", "push(%s, b)", "AABB"},
+		{"both_chained", both, "push(item: payload, xs: base)", "%s.front(item: payload)", "BAAB"},
+		{"ufcs", "", "out.front(item: b)", "%s.front(item: b)", "BBAA"},
+		{"append_prepend", "", "push(xs: out, item: b)", "%s.front(item: b)", "BAAB"},
+		{"prepend_append", "", "out.front(b)", "push(item: b, xs: %s)", "BAAB"},
+		{"labels", "", "push(item: b, xs: out)", "push(xs: %s, item: b)", "AABB"},
 	} {
 		want := "-1\n"
 		for i := range tc.want {
@@ -44,7 +52,7 @@ copy = fn(n: Int) String {
 		}
 		check := func(form, body string) {
 			t.Run(tc.name+"/"+form, func(t *testing.T) {
-				checkEmbedded(t, fmt.Sprintf(program, body), want+"-1\n33\n-1\n")
+				checkEmbedded(t, fmt.Sprintf(program, tc.aliases+body), want+"-1\n33\n-1\n")
 			})
 		}
 		check("named", "next = "+tc.inner+"\n        twice = "+fmt.Sprintf(tc.outer, "next"))
