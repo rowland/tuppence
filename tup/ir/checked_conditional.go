@@ -59,7 +59,9 @@ func scalarGuardSyntax(n *ast.IfExpression) bool {
 // later diagnostics. Only a shape outside this traversal returns handled=false.
 func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *ast.IfExpression, tail ast.Expression, rest []ast.Statement, reads bodyReads, returns *[]pendingArrayReturn) (*CheckedConditional, bool) {
 	env, locals := reads.env, reads.locals
-	if !scalarGuardSyntax(n) || !p.checkedScalar(fn.Result) {
+	executable := p.checkedScalar(fn.Result)
+	result, _ := p.findType(fn.Result)
+	if !scalarGuardSyntax(n) || !executable && (pending.isEntry() || result.Kind != TypeNominal || fn.ResultPending) {
 		return nil, false
 	}
 	if len(rest) > 0 {
@@ -110,7 +112,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 	}
 	// The public prefix is diagnosed by the ordinary call pass. An invalid
 	// prefix still prevents publication of the private suffix.
-	supported := !p.diagnosedChild(fn.Origin) && b.effectError(fn.Effect) == nil
+	supported := executable && !p.diagnosedChild(fn.Origin) && b.effectError(fn.Effect) == nil
 	root := &CheckedConditional{}
 	fn.Conditional = root
 	start := 0
@@ -123,8 +125,8 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 		}
 		checkedReturn := false
 		var checked checkedPredicates
-		if !trial.checkBranch(fn, c, n, tail, start, after, &checked) {
-			checkedReturn = reads.checkArms(n, checked)
+		if !executable || !trial.checkBranch(fn, c, n, tail, start, after, &checked) {
+			checkedReturn = reads.checkGuardArms(n, checked, !pending.isEntry(), tail == nil)
 			supported = false
 		}
 		if _, ret := arrayGuardReturn(n); !checkedReturn && trial.rejectArrayGuardResult(ret, locals) {
@@ -150,7 +152,7 @@ func (p *IndexedProgram) checkConditional(fn Function, pending *CheckedBody, n *
 		}
 	}
 	if !supported && tail != nil {
-		trial.diagnoseGuardTail(fn, b.Scope, tail, reads, returns)
+		trial.diagnoseGuardTail(fn, b.Scope, tail, reads, returns, !pending.isEntry())
 	}
 	if supported && len(trial.Diagnostics) == before {
 		if d := root.unusedError(); d != nil {
@@ -195,7 +197,7 @@ func (r bodyReads) checkConditionReads(expr ast.Node, checked checkedPredicates)
 	case ast.Expression:
 		trial := r.p.guardProbe()
 		first := len(trial.Calls)
-		reads := trial.checkGuardExpression(*r.fn, r.scope, v, r, false)
+		reads, _ := trial.checkGuardExpression(*r.fn, r.scope, v, r, false)
 		trial.diagnoseCallSuffix(*r.fn, first, reads)
 		r.p.Diagnostics = append(r.p.Diagnostics, trial.Diagnostics[len(r.p.Diagnostics):]...)
 	}
@@ -210,6 +212,10 @@ func (r bodyReads) checkConditionReads(expr ast.Node, checked checkedPredicates)
 // Report whether a direct guard return was checked in its own scope, so
 // the array checker does not check it again against the outer bindings.
 func (r bodyReads) checkArms(n *ast.IfExpression, checked checkedPredicates) bool {
+	return r.checkGuardArms(n, checked, false, false)
+}
+
+func (r bodyReads) checkGuardArms(n *ast.IfExpression, checked checkedPredicates, terminal, implicit bool) bool {
 	if !r.complete || !scalarGuardSyntax(n) {
 		return false
 	}
@@ -222,14 +228,21 @@ func (r bodyReads) checkArms(n *ast.IfExpression, checked checkedPredicates) boo
 		if block == nil || block.Body == nil {
 			continue
 		}
-		if r.checkArm(block.Body) {
+		if r.checkGuardArm(block.Body, terminal && (implicit && n.HasElse || isReturnArm(block.Body))) {
 			checkedReturn = true
 		}
 	}
 	return checkedReturn
 }
 
-func (r bodyReads) checkArm(block *ast.BlockBody) bool {
+func isReturnArm(block *ast.BlockBody) bool {
+	_, ok := block.Expression.(*ast.ReturnExpression)
+	return ok
+}
+
+func (r bodyReads) checkArm(block *ast.BlockBody) bool { return r.checkGuardArm(block, false) }
+
+func (r bodyReads) checkGuardArm(block *ast.BlockBody, terminal bool) bool {
 	parent := r.p
 	trial := parent.guardProbe()
 	r.p = &trial
@@ -257,35 +270,51 @@ func (r bodyReads) checkArm(block *ast.BlockBody) bool {
 	}
 	ret, _ := block.Expression.(*ast.ReturnExpression)
 	if !trial.rejectArrayGuardResult(ret, r.locals) {
-		trial.diagnoseGuardTail(*r.fn, r.scope, block.Expression, r, nil)
+		trial.diagnoseGuardTail(*r.fn, r.scope, block.Expression, r, nil, terminal)
 	}
 	return ret != nil
 }
 
-func (p *IndexedProgram) checkGuardExpression(fn Function, scope ScopeID, expr ast.Expression, deps bodyReads, result bool) map[ExprID]bool {
+func (p *IndexedProgram) checkGuardExpression(fn Function, scope ScopeID, expr ast.Expression, deps bodyReads, result bool) (map[ExprID]bool, ExprID) {
+	var root ExprID
 	expr = (runtimeOperators{p, &fn, deps.env, scope}).expression(expr)
 	reads := make(map[ExprID]bool)
 	deps.p, deps.computed = p, reads
 	deps.walk(expr, func(site parsedCallSite) {
 		site.result = result && site.expr == expr
+		if site.result {
+			site.recorded = &root
+		}
 		site.templates, site.computedReads, site.locals = deps.env, reads, deps.locals
 		p.recordParsedCallSiteExpression(scope, site, fn.Origin, fn.ID, false)
 	}, nil)
 	p.diagnoseFold(expr, deps.env)
-	return reads
+	return reads, root
 }
 
-func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.Expression, deps bodyReads, returns *[]pendingArrayReturn) {
+func (p *IndexedProgram) diagnoseGuardTail(fn Function, scope ScopeID, tail ast.Expression, deps bodyReads, returns *[]pendingArrayReturn, terminal bool) {
 	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
 		tail = ret.Expression
 	}
+	if branch, ok := tail.(*ast.IfExpression); ok && terminal && branch != nil && branch.HasElse {
+		// Each arm is a separate exit, even when another arm failed.
+		deps.checkGuardArms(branch, checkedPredicates{}, true, true)
+		return
+	}
 	first := len(p.Calls)
-	reads := p.checkGuardExpression(fn, scope, tail, deps, true)
+	before := len(p.Diagnostics)
+	reads, root := p.checkGuardExpression(fn, scope, tail, deps, true)
 	if !p.checkFinalArrayCall(fn, scope, tail, first, returns, true) {
 		p.returnArrayCallLocal(fn, deps.locals, tail)
 	}
 	// The probe is discarded. Resolve only new sites, not the prefix or guards.
-	p.diagnoseCallSuffix(fn, first, reads)
+	clean := len(p.Diagnostics) == before
+	selected := p.diagnoseCallSuffix(fn, first, reads)
+	if terminal && clean {
+		if _, d := p.checkNominalReturn(fn.Result, deps.returnOperand(tail, root), selected); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+		}
+	}
 }
 
 // Keep the complete call table available for FromCall lookups. Only the new

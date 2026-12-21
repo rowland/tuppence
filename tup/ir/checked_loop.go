@@ -762,6 +762,17 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	fn := p.Functions[body.index]
 	parent, _ := p.findScope(body.declScope)
 	integer, hasText, visible := p.loopInteger(fn, body.callScope)
+	// An initialized integer loop may have a non-integer terminal value.
+	// Check that exit privately without extending the executable loop ABI.
+	diagnosticOnly := false
+	if !visible && projection != nil && !fn.ResultPending {
+		if t, ok := p.findType(fn.Result); ok && t.Kind == TypeNominal {
+			frame := fn
+			frame.Result, _ = p.ResolveTypeName(body.callScope, "Int")
+			integer, hasText, visible = p.loopInteger(frame, body.callScope)
+			diagnosticOnly = visible
+		}
+	}
 	if !parent.Initial || !visible || fn.Generic || fn.Cast || fn.Any || fn.Effect != EffectPure {
 		return false
 	}
@@ -774,7 +785,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 		}
 		stages = append(stages, last)
 	}
-	for integer != fn.Result && len(prefix) >= 2 {
+	for !diagnosticOnly && integer != fn.Result && len(prefix) >= 2 {
 		i := len(prefix) - 2
 		loop, lhs := loopAssignment(prefix[i])
 		id, rhs := immutableBinding(prefix[i+1])
@@ -813,7 +824,7 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 	before := len(p.Diagnostics)
 	trial := p.guardProbe()
 	var tail, resolution, terminalResolution []Diagnostic
-	var indexCandidate bool
+	var indexCandidate, checkedTail bool
 	reject := func() bool {
 		// The source and payload types are speculative until the entire loop
 		// validates. Discard their diagnostics too: only the ordinary traversal
@@ -829,13 +840,13 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 		p.Diagnostics = append(p.Diagnostics, resolution...)
 		p.Diagnostics = append(p.Diagnostics, terminalResolution...)
 		// A proven exit belongs to this replay even without a prefix or diagnostics.
-		return len(stages) > 1 || len(prefix) != 0 || len(p.Diagnostics) != before || (replay != nil && replay.checkedExit[n])
+		return checkedTail || len(stages) > 1 || len(prefix) != 0 || len(p.Diagnostics) != before || (replay != nil && replay.checkedExit[n])
 	}
 	l := root
 
 	outer := fn
 	outer.Result = integer
-	allowIndex := replay == nil && len(fn.Parameters) > 0 && p.indexResult(outer) && loopIndexSourceMatches(body.declaration, hasText)
+	allowIndex := !diagnosticOnly && replay == nil && len(fn.Parameters) > 0 && p.indexResult(outer) && loopIndexSourceMatches(body.declaration, hasText)
 	outer.Parameters = slices.Clone(fn.Parameters)
 	trial.ensureStorageConstructor(integer)
 	reads := bodyReads{p: &trial, fn: &outer, scope: l.scope, env: templateEnvironment{}, operands: operandResults{}, complete: true, moduleNames: body.moduleNames, resolution: &resolution}
@@ -899,11 +910,15 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 					declared[id.Name] = localBinding{}
 				}
 				projected[id.Name] = i + 1
-				terminal.env[id.Name] = localTemplate{owner: fn.ID, diagnosed: s.ordinal && i >= len(s.initial)}
+				value := localTemplate{owner: fn.ID, diagnosed: s.ordinal && i >= len(s.initial)}
+				if stageOK && s.exitBind == nil && (diagnosticOnly || fn.Result == integer) && l.slotType(i, 0) == integer {
+					value.computed = integer
+				}
+				terminal.env[id.Name] = value
 			}
 			if replay != nil && replay.checkedExit[n] {
 				ok = false // diagnostic replay only
-			} else if l.Result < 0 || len(projection.Identifiers) < 2 {
+			} else if diagnosticOnly || l.Result < 0 || len(projection.Identifiers) < 2 {
 				probe := trial.guardProbe()
 				terminal.p, terminal.operands = &probe, operandResults{}
 				terminal.resolution = &terminalResolution
@@ -912,8 +927,12 @@ func (p *IndexedProgram) tryLoopBody(body parsedCallBody, replay *loopReplay) bo
 				} else {
 					// Keep the operand frame for literal and read collection.
 					// Only the final constraint comes from the declaration.
-					terminal.bindingRHS = s.exit
-					terminal.checkRegion(s.exit, nil, fn.Result)
+					exit := s.exit
+					if ret, ok := exit.(*ast.ReturnExpression); ok && ret != nil {
+						exit = ret.Expression
+					}
+					terminal.bindingRHS = exit
+					terminal.checkRegion(exit, nil, fn.Result, &checkedTail)
 				}
 				tail = append(tail, probe.Diagnostics[len(trial.Diagnostics):]...)
 				ok = false
@@ -1673,7 +1692,7 @@ func (r bodyReads) loopSlots(values []ast.Expression, width int, initial *ast.Fu
 		if initial != nil {
 			expected = r.fn.Result
 		}
-		region, ok := r.checkRegion(v, mismatch, expected)
+		region, ok := r.checkRegion(v, mismatch, expected, nil)
 		if !ok {
 			complete = false
 			continue

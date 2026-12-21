@@ -184,3 +184,24 @@ public snapshot validation independent of builder caches. Stop at typed value
 composition. No broader inference, array relay extensions, String features,
 ARC, heap changes or optimizer work. A later heap prototype may defer freeing
 storage, but must still preserve value semantics and valid lifetimes.
+
+## Nominal results on control-flow paths
+
+The straight-line checker and private control-flow checks use the same
+selected result or typed read. Check explicit early returns, the fallthrough
+value and both value arms of a terminal scalar if/else. Discarded branch
+values are not function results. For initialized integer loops check the
+function tail after projection against the declaration, not against the
+loop frame's integer type. Only a proven integer slot supplies a projected
+integer read. Loop updates and break/continue still use the carried shape.
+
+`TestControlNominalReturn`, `TestControlNominalReturnWidth` and
+`TestGuardReturnPrefix` cover these boundaries, including independent
+errors and private rollback. Previously collected prefix calls need not
+vanish, but a rejected function cannot publish a runnable prefix. This is
+not general control-flow inference, arbitrary post-loop bindings, new
+literal adaptation or new backend support. Both types must be `TypeNominal`.
+In particular, the `String = type([]Byte)` fixture has a structural result.
+Its pre-existing projected-loop gaps remain: returning an integer slot can
+pass silently and passing that slot to a call can report unsupported arguments.
+Do not use the integer frame as a substitute for structural result checking.

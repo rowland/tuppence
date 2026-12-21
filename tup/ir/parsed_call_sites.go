@@ -183,6 +183,10 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 // Control-flow prefixes need their own exit analysis, even when their
 // dedicated checker declined the body.
 func controlPrefix(stmt ast.Statement) bool {
+	// A simple early return preserves the outer frame on fallthrough.
+	if path, _ := arrayGuardReturn(stmt); len(path) == 1 && scalarGuardSyntax(path[0]) {
+		return false
+	}
 	var node ast.Node = stmt
 	switch a := stmt.(type) {
 	case *ast.Assignment:
@@ -361,8 +365,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		prefix = declaration.Body.Body.Statements[:index]
 		before := len(p.Diagnostics)
 		checkedReturn := false
-		if branch, ok := current.(*ast.IfExpression); ok && !genericBody && p.checkedScalar(irFn.Result) {
-			checkedReturn = reads().checkArms(branch, checkedPredicates{})
+		if branch, ok := current.(*ast.IfExpression); ok && !genericBody {
+			t, _ := p.findType(irFn.Result)
+			terminal := !entry && !irFn.Any && !irFn.ResultPending && current == stmt && t.Kind == TypeNominal
+			if terminal || p.checkedScalar(irFn.Result) {
+				checkedReturn = reads().checkGuardArms(branch, checkedPredicates{}, terminal, false)
+			}
 		}
 		if !genericBody && !checkedReturn && p.collectArrayGuard(body, stmt, locals, visit) {
 			pending.observe(p, irFn, stmt, 0, false, templates)
@@ -490,6 +498,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	expected, _ := p.findType(irFn.Result)
 	checkReturn := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
 		!entry && expected.Kind == TypeNominal && !slices.ContainsFunc(prefix, controlPrefix)
+	if branch, ok := tail.(*ast.IfExpression); ok && checkReturn && branch != nil && branch.HasElse {
+		// With a prefix or explicit return, diagnose the result arms without
+		// admitting a new executable conditional shape.
+		reads().checkGuardArms(branch, checkedPredicates{}, true, true)
+	}
 	var root ExprID
 	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
@@ -504,13 +517,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	})
 	if checkReturn && tail != nil && len(p.Diagnostics) == beforeTail {
-		at := parsedFunctionOriginNode(tail, p.SourceFiles)
-		if root.Valid() {
-			*terminal = nominalReturn{at: at, call: root}
-		} else if name := parsedBareName(tail); name != "" {
-			value := p.typedRead(irFn, callScope, templates, name)
-			*terminal = nominalReturn{at: at, typ: value.computed}
-		}
+		*terminal = reads().returnOperand(tail, root)
 	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {

@@ -438,33 +438,49 @@ type nominalReturn struct {
 	typ  TypeID
 }
 
-func (p IndexedProgram) nominalReturnError(fn Function, value nominalReturn, selected map[ExprID]CallCandidateResult) *Diagnostic {
+func (r bodyReads) returnOperand(expr ast.Expression, root ExprID) nominalReturn {
+	if nilBodyNode(expr) {
+		return nominalReturn{}
+	}
+	value := nominalReturn{at: parsedFunctionOriginNode(expr, r.p.SourceFiles), call: root}
+	if !root.Valid() {
+		value.typ = r.p.typedRead(*r.fn, r.scope, r.env, parsedBareName(expr)).computed
+	}
+	return value
+}
+
+// A known match lets a private exit probe retain ownership even when no
+// executable plan exists. An unknown type proves neither match nor mismatch.
+func (p IndexedProgram) checkNominalReturn(expected TypeID, value nominalReturn, selected map[ExprID]CallCandidateResult) (bool, *Diagnostic) {
 	if !value.at.Valid() {
-		return nil
+		return false, nil
+	}
+	if t, ok := p.findType(expected); !ok || t.Kind != TypeNominal {
+		return false, nil
 	}
 	actual := value.typ
 	if value.call.Valid() {
 		r, ok := selected[value.call]
 		if !ok || !r.Call.completeResultCall() || r.Call.Indirect != nil {
-			return nil
+			return false, nil
 		}
 		actual, _ = p.selectedCallResult(r.Call, r, true)
 	}
-	if actual == fn.Result {
-		return nil
+	if actual == expected {
+		return true, nil
 	}
 	if t, ok := p.findType(actual); !ok || t.Kind != TypeNominal {
-		return nil
+		return false, nil
 	}
 	d := parsedCallDiagnostic(value.at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
-	return &d
+	return false, &d
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {
 	for i, sites := range pending {
 		fn := &p.Functions[i]
 		p.checkSelectedEffects(*fn, p.Calls[sites.first:sites.end], selected, 0)
-		if d := p.nominalReturnError(*fn, sites.terminal, selected); d != nil {
+		if _, d := p.checkNominalReturn(fn.Result, sites.terminal, selected); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 			continue
 		}

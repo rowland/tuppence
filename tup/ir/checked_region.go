@@ -117,12 +117,12 @@ func (r bodyReads) regionOperand(expr ast.Expression) bool {
 // Each region has a fresh definition space; no arm's results are visible in
 // a sibling. Resolve calls now so the entire tree can succeed or fail together.
 func (r bodyReads) region(expr ast.Expression) (CheckedRegion, bool) {
-	return r.checkRegion(expr, nil, r.fn.Result)
+	return r.checkRegion(expr, nil, r.fn.Result, nil)
 }
 
 // A consumer with a fixed shape can diagnose a known result mismatch.
 // Unsupported intermediate operations are not evidence of a mismatched result.
-func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagnostic, expected TypeID) (CheckedRegion, bool) {
+func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagnostic, expected TypeID, exitMatch *bool) (CheckedRegion, bool) {
 	if nilBodyNode(expr) {
 		return CheckedRegion{}, false
 	}
@@ -186,6 +186,15 @@ func (r bodyReads) checkRegion(expr ast.Expression, mismatch func(TypeID) *Diagn
 		}
 		immediate := len(p.Diagnostics)
 		selectedCalls := p.diagnoseCallSuffix(fn, first, r.computed)
+		// A projected loop exit is checked against the declaration, never the
+		// synthetic operand frame. Keep effects and mismatch in resolution order.
+		if exitMatch != nil && immediate == before && !invalid {
+			match, d := p.checkNominalReturn(expected, r.returnOperand(expr, root), selectedCalls)
+			*exitMatch = match
+			if d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
+			}
+		}
 		if r.resolution != nil && len(p.Diagnostics) > immediate {
 			*r.resolution = append(*r.resolution, p.Diagnostics[immediate:]...)
 			p.Diagnostics = p.Diagnostics[:immediate]
