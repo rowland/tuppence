@@ -133,6 +133,7 @@ func (p *IndexedProgram) checkIntegerBody(body parsedCallBody, expr ast.Node) bo
 	}
 	// Restore the generic row before publishing. Only the complete call
 	// suffix and its generated providers may escape this private collection.
+	b.namedOperands = b.collectNamedOperands()
 	original.StraightLine = b
 	if next != len(trial.Calls) || len(trial.Types) != len(p.Types) || !trial.validCheckedBody(original) {
 		return false

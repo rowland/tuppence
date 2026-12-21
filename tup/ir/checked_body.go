@@ -22,15 +22,17 @@ type CheckedBody struct {
 	Operations        []BodyOperation
 	Result            int
 	BareReturn        bool // terminal entry return without a result operation
-	stringOperands    []stringOperand
+	namedOperands     []bodyOperand
+	aliases           []bodyAlias
 }
 
-// Typed arguments and direct returns can share the same String type.
-// Keep the original straight-line reads independent of executable Uses.
-type stringOperand struct {
-	call ExprID
-	slot int // source order, before formal argument mapping
-	use  BodyUse
+// Keep each written read independent of replaceable executable Uses.
+type bodyOperand struct {
+	operation int
+	arm       int // 0 for the operation itself, 1 for true, 2 for false
+	call      ExprID
+	slot      int // source order, before formal argument mapping
+	use       BodyUse
 }
 
 func (b *CheckedBody) allowsBareReturn(fn Function) bool {
@@ -493,6 +495,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 				continue
 			}
 			b.Operations = nil
+			b.aliases = nil
 			b.Result = 0
 			b.BareReturn = false
 		}
@@ -504,28 +507,28 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 			p.Diagnostics = append(p.Diagnostics, *d)
 			continue
 		}
-		b.stringOperands = p.stringOperands(b)
+		b.namedOperands = b.collectNamedOperands()
 		fn.StraightLine = b
 	}
 }
 
 // Only published straight-line bodies have stable slots; loop regions
 // resolve their parameters against a changing frame.
-func (p IndexedProgram) stringOperands(b *CheckedBody) []stringOperand {
-	var reads []stringOperand
+func (b *CheckedBody) collectNamedOperands() []bodyOperand {
+	var reads []bodyOperand
+	record := func(i, arm int, op *BodyOperation) {
+		for j, use := range op.Uses {
+			if use.Name != "" {
+				reads = append(reads, bodyOperand{i + 1, arm, op.Call, j, use})
+			}
+		}
+	}
 	for i := range b.Operations {
 		op := &b.Operations[i]
-		if i+1 == b.Result && !op.Call.Valid() && len(op.Uses) == 1 && op.Uses[0].Parameter > 0 && p.IntrinsicStorage(op.Result) == StorageBytes {
-			reads = append(reads, stringOperand{use: op.Uses[0]})
-		}
-		for j := range op.Plan.Arguments {
-			if j >= len(op.Uses) || op.Uses[j].Name == "" {
-				continue
-			}
-			id := op.Plan.Arguments[j].Source.Type
-			if id.Valid() && p.IntrinsicStorage(id) == StorageBytes && p.checkedString(b.Scope, id) {
-				reads = append(reads, stringOperand{op.Call, j, op.Uses[j]})
-			}
+		record(i, 0, op)
+		if c := op.Choice; c != nil {
+			record(i, 1, &c.True)
+			record(i, 2, &c.False)
 		}
 	}
 	return reads

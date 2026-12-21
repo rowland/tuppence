@@ -50,7 +50,7 @@ func (p IndexedProgram) validCheckedBody(fn Function) bool {
 			return false
 		}
 	}
-	return slices.Equal(b.stringOperands, p.stringOperands(b)) && b.effectError(fn.Effect) == nil && b.unusedError() == nil
+	return slices.Equal(b.namedOperands, b.collectNamedOperands()) && b.effectError(fn.Effect) == nil && b.unusedError() == nil
 }
 
 func (p IndexedProgram) validBodyCall(op BodyOperation) bool {
@@ -100,7 +100,7 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 		}
 	}
 	if b.Unsupported != (Span{}) {
-		return !b.BareReturn && b.Unsupported.Valid() && owner.contains(b.Unsupported) && b.Unsupported.Start < b.Unsupported.End && b.Result == 0 && len(b.Operations) == 0
+		return !b.BareReturn && b.Unsupported.Valid() && owner.contains(b.Unsupported) && b.Unsupported.Start < b.Unsupported.End && b.Result == 0 && len(b.Operations) == 0 && len(b.aliases) == 0
 	}
 	if b.BareReturn {
 		if !b.allowsBareReturn(fn) || b.Result != 0 {
@@ -126,6 +126,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 	// Postorder leaves each nested argument's subtree on top of the
 	// stack. Consume those roots right-to-left before checking siblings.
 	var roots []int
+	aliases := b.aliases
 	for i := start; i < len(b.Operations); i++ {
 		op := b.Operations[i]
 		if op.Reserve != nil || op.Shift != nil { // Only carried loop regions own these operations.
@@ -196,8 +197,19 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 			if !reflect.DeepEqual(op.Plan, ResolvedCallPlan{}) {
 				return false
 			}
+			if op.Name != "" && op.Integer == nil {
+				if region || len(aliases) == 0 || len(op.Uses) != 1 || op.Effect != EffectPure || !op.Result.Valid() {
+					return false
+				}
+				u := op.Uses[0]
+				if aliases[0] != (bodyAlias{op.Name, op.Definition, u}) || u.Origin != op.Origin || u.Name == "" || !b.validBodyReference(fn, i, u, CallArgument{Type: op.Result}) {
+					return false
+				}
+				aliases = aliases[1:]
+				continue
+			}
 			if op.Name != "" {
-				if op.Integer == nil || !validBodyInteger(*op.Integer, op.Origin) || len(op.Uses) != 0 || op.Result != 0 || op.Effect != 0 {
+				if !validBodyInteger(*op.Integer, op.Origin) || len(op.Uses) != 0 || op.Result != 0 || op.Effect != 0 {
 					return false
 				}
 				continue
@@ -246,7 +258,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 				return false
 			}
 			if producer := call.receiverToken.producer; producer.Valid() {
-				if use.Definition <= 0 || use.Definition > i || b.Operations[use.Definition-1].Call != producer {
+				if b.sourceCall(use, i) != producer {
 					return false
 				}
 			} else if use.Parameter == 0 && !call.stringReceiver() {
@@ -280,7 +292,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 			}
 		}
 	}
-	return !region || len(roots) == 1
+	return len(aliases) == 0 && (!region || len(roots) == 1)
 }
 
 func (b *CheckedBody) validBodyReference(fn Function, before int, use BodyUse, arg CallArgument) bool {

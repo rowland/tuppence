@@ -87,6 +87,24 @@ executable schedule. Receiver type eligibility and home precedence are unchanged
 This step does not remove repeated compiler lookup, implement alias propagation
 or generic substitution, generalize aggregates, or extend native execution.
 
+## Straight-line immutable aliases
+
+`TestConcreteCallValue` now includes two successive aliases for each concrete
+match and mismatch. The environment keeps the established type and original
+call. Each checked alias reads its immediate predecessor, with no new call
+or literal adaptation. `TestTypedAliasSource` changes those links to same-type
+alternatives and requires rejection. `TestTypedAliasDiagnostics` checks denied
+writes, unused aliases and incompatible consumers.
+
+`TestBoundCallReuse` checks the same SSA value for pure and effectful producers.
+`TestExecutableValuesAlias` prints 13 once, then 99 and two 26s through direct
+and receiver calls. A second producer prints 5 once; subtracting the two aliases
+in opposite orders yields 8 and -8. `TestTypedAliasConsumer` swaps equal-width
+alias reads without moving their spans and requires snapshot rejection.
+A parameter can supply an ordinary alias read; using a
+parameter-only alias as a receiver remains unsupported. This does not change
+guard or loop lowering, generic substitution, or the treatment of captures.
+
 ## Migration order and exit tests
 
 1. Establish the result at the call site. For a uniquely selected, completed

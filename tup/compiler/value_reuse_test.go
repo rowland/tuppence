@@ -15,6 +15,7 @@ func TestBoundCallReuse(t *testing.T) {
 			producers  int
 		}{
 			{"bound", "a = produce(7)\n choose(a, a)", 1},
+			{"aliases", "a = produce(7)\n b = a\n c = b\n choose(a, c)", 1},
 			{"distinct", "choose(produce(7), produce(7))", 2},
 		} {
 			t.Run(kind+"/"+tc.name, func(t *testing.T) {

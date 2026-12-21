@@ -374,7 +374,10 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			continue
 		}
 		indexed := indexCandidate && !failedPrefix && len(pending.Operations) == index && reads().observeIndexBinding(stmt)
-		if !indexed {
+		alias := p.typedAlias(irFn, callScope, templates, write)
+		if alias.computed.Valid() {
+			pending.observeAlias(p, irFn, write, alias.computed)
+		} else if !indexed {
 			pending.observeExpression(p, irFn, stmt, recorded, false, templates, operands)
 		}
 		if child, ok := stmt.(*ast.FunctionDeclaration); ok {
@@ -392,6 +395,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				computed = templates
 			}
 			p.installLocal(write, block, index, irFn, callScope, locals, p.Diagnostics[before:], computed)
+			if alias.computed.Valid() {
+				templates[write.name] = alias
+			}
 			if indexed && pending.Operations[index].Index != nil {
 				// Only the successful path reaches the next expression.
 				templates[write.name] = localTemplate{owner: irFn.ID, computed: pending.Operations[index].Result}

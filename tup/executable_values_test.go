@@ -121,6 +121,26 @@ main = fx() _ {
 	}
 }
 
+func TestExecutableValuesAlias(t *testing.T) {
+	checkEmbedded(t, `trace = fx(x: Int) Int {
+ debug(x)
+ x
+}
+main = fx() _ {
+ a = trace(13)
+ b = a
+ c = b
+ debug(99)
+ debug(add(a, c))
+ debug(c.add(b))
+ other = trace(5)
+ alias = other
+ debug(sub(c, alias))
+ debug(sub(alias, c))
+}
+`, "13\n99\n26\n26\n5\n8\n-8\n")
+}
+
 func TestExecutableValuesEmbedded(t *testing.T) {
 	checkEmbedded(t, identityProgram, "42\n")
 }

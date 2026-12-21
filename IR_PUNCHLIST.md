@@ -4,7 +4,8 @@
   compare native repeated reads with separate calls and record the gaps.
 - [x] Separate ordinary concrete nominal call-result typing from execution
   eligibility for inline and bound operands in the linked matrix.
-- [ ] Propagate typed definitions through immutable aliases without replay.
+- [x] Propagate straight-line concrete call results through immutable aliases
+  without replay. See [alias tests and limits](CALL_VALUES.md).
 - [ ] Consume established generic substitutions through the same result path.
 - [ ] Verify shared typed reads and diagnostic recovery across control flow.
 

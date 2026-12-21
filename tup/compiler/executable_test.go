@@ -3,6 +3,7 @@ package compiler
 import (
 	"reflect"
 	"slices"
+	"strings"
 	"testing"
 
 	"github.com/rowland/tuppence/tup/ast"
@@ -116,7 +117,7 @@ main = fx() _ {
 
 func TestLowerExecutableArgumentOrder(t *testing.T) {
 	t.Parallel()
-	p, g := executableFixture(t, map[string]string{"app.tup": `left = fn(a: Int, b: Int) Int { a }
+	const src = `left = fn(a: Int, b: Int) Int { a }
 tap = fx(x: Int) Int {
  debug(x)
  x
@@ -126,7 +127,8 @@ main = fx() _ {
  tap(a)
  b = tap(a)
  debug(b)
-}`})
+}`
+	p, g := executableFixture(t, map[string]string{"app.tup": src})
 	got, err := LowerExecutable(p, g)
 	if err != nil {
 		t.Fatal(err)
@@ -143,15 +145,29 @@ main = fx() _ {
 	if ops[3].Callee != ops[4].Callee || ops[3].Result.ID == 0 || ops[3].Result.ID == ops[4].Result.ID || ops[5].Args[0] != ops[4].Result.ID {
 		t.Fatal(ops)
 	}
-	// Structurally valid and type-correct, but not the source's return.
+	// The snapshot itself now checks the original named return.
 	left, _ := p.Functions.Find(ops[2].Callee)
 	use := &left.StraightLine.Operations[0].Uses[0]
 	use.Name, use.Parameter = "b", 2
+	if p.Valid() {
+		t.Fatal("accepted a retargeted return in the snapshot")
+	}
+	if bad, err := LowerExecutable(p, g); err == nil || len(bad.Functions) != 0 {
+		t.Fatal("accepted forged return")
+	}
+	// Replace only the helper body, including its independent read evidence.
+	// This passes internal validation but disagrees with the source graph.
+	other, _ := executableFixture(t, map[string]string{"app.tup": strings.Replace(src, "{ a }", "{ b }", 1)})
+	replacement, ok := other.Functions.Find(left.ID)
+	if !ok || replacement.StraightLine == nil {
+		t.Fatal("missing replacement body")
+	}
+	*left.StraightLine = *replacement.StraightLine
 	if !p.Valid() {
 		t.Fatal("expected an internally consistent snapshot")
 	}
 	if bad, err := LowerExecutable(p, g); err == nil || len(bad.Functions) != 0 {
-		t.Fatal("accepted forged return")
+		t.Fatal("accepted a different source's return")
 	}
 }
 

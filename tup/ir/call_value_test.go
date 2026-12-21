@@ -32,11 +32,13 @@ run = fn(x: Word, args: ...Word) Other {
 func TestConcreteCallValue(t *testing.T) {
 	for _, storage := range []string{"I64", "U8"} {
 		for _, want := range []string{"Word", "Other"} {
-			for _, form := range []string{"inline", "bound"} {
+			for _, form := range []string{"inline", "bound", "alias"} {
 				t.Run(storage+"/"+want+"/"+form, func(t *testing.T) {
 					body := "take(makeword(x))"
 					if form == "bound" {
 						body = "a = makeword(x)\n take(a)"
+					} else if form == "alias" {
+						body = "a = makeword(x)\n b = a\n c = b\n take(c)"
 					}
 					src := strings.NewReplacer("STORAGE", storage, "TARGET", want, "BODY", body).Replace(`Word = type(internal.STORAGE)
 Other = type(internal.STORAGE)

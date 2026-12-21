@@ -6,6 +6,7 @@ apply = fn(value: Int, transform: fn(Int) Int) Int { transform(value) }
 result = fn(n: Int) Int {
     a = n
     b = a + 1
+    # => add(Int, literal) -> Int
     apply(n) { |a| b + a }
     # => apply(Int, closure[Int] fn(Int) Int: a from line 5; b from line 6; return add(b@6, $1)) -> Int
 }
