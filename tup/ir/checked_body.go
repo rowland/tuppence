@@ -430,10 +430,44 @@ func (p IndexedProgram) integerProviders(f Function, integer, projected TypeID, 
 	return providers, true
 }
 
+// Capture only the terminal operand, independently of executable operations.
+// Calls use the final selection; named reads use their lexical definition.
+type nominalReturn struct {
+	at   Origin
+	call ExprID
+	typ  TypeID
+}
+
+func (p IndexedProgram) nominalReturnError(fn Function, value nominalReturn, selected map[ExprID]CallCandidateResult) *Diagnostic {
+	if !value.at.Valid() {
+		return nil
+	}
+	actual := value.typ
+	if value.call.Valid() {
+		r, ok := selected[value.call]
+		if !ok || !r.Call.completeResultCall() || r.Call.Indirect != nil {
+			return nil
+		}
+		actual, _ = p.selectedCallResult(r.Call, r, true)
+	}
+	if actual == fn.Result {
+		return nil
+	}
+	if t, ok := p.findType(actual); !ok || t.Kind != TypeNominal {
+		return nil
+	}
+	d := parsedCallDiagnostic(value.at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
+	return &d
+}
+
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {
 	for i, sites := range pending {
 		fn := &p.Functions[i]
 		p.checkSelectedEffects(*fn, p.Calls[sites.first:sites.end], selected, 0)
+		if d := p.nominalReturnError(*fn, sites.terminal, selected); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+			continue
+		}
 		b := sites.body
 		if b == nil || !p.straightLineSignature(*fn) {
 			continue

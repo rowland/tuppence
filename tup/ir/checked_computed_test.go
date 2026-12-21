@@ -142,17 +142,20 @@ emit = fx() Int { 1 }
 run = fn() ` + body
 		p, r := buildSelectiveFunctions(t, "lib", "", src)
 		b := p.Functions[2].StraightLine
-		want := []string{"emit()"}
+		want := []string{"BODY_EFFECT:emit()"}
 		// The rest call is selected even though its plan is not executable.
 		if strings.Contains(body, "log(") {
-			want = []string{"log(1, 2)", "emit()"}
+			want = []string{"BODY_EFFECT:log(1, 2)", "BODY_EFFECT:emit()"}
+		}
+		if strings.HasPrefix(body, "Other") {
+			want = append(want, "BODY_RESULT_MISMATCH:a")
 		}
 		if !p.Valid() || b != nil && len(b.Operations) != 0 || len(r.Diagnostics) != len(want) {
 			t.Fatalf("%s: %v", body, r.Formatted)
 		}
 		for j, d := range r.Diagnostics {
-			if s := d.Origin.Primary; d.Code != "BODY_EFFECT" || src[s.Start:s.End] != want[j] {
-				t.Errorf("%s: wrong effect location: %v", body, r.Formatted)
+			if s := d.Origin.Primary; d.Code+":"+src[s.Start:s.End] != want[j] {
+				t.Errorf("%s: wrong diagnostic: %v", body, r.Formatted)
 			}
 		}
 	}

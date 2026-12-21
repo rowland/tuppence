@@ -14,7 +14,10 @@ func (p IndexedProgram) typedAlias(fn Function, scope ScopeID, env templateEnvir
 	if env == nil || w.name == "" || w.seen || w.bind.Mut {
 		return localTemplate{}
 	}
-	name := parsedBareName(w.bind.Right)
+	return p.typedRead(fn, scope, env, parsedBareName(w.bind.Right))
+}
+
+func (p IndexedProgram) typedRead(fn Function, scope ScopeID, env templateEnvironment, name string) localTemplate {
 	if name == "" {
 		return localTemplate{}
 	}

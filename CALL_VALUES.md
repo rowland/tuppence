@@ -138,6 +138,22 @@ signature does not authorize a new executable specialization. This check
 covers scalar guards and initialized loop prefixes and steps, not arbitrary
 control flow or new backend operations.
 
+## Declared nominal returns
+
+A straight-line terminal call in a concrete non-entry function uses its
+selected result; a parameter or immutable alias uses its lexical type.
+Explicit `return` and implicit tails compare these known nominal identities
+before executable planning. An unsupported plan cannot hide a mismatch or
+suppress an independent effect error. Unknown values supply no mismatch.
+This does not extend native return support, infer unspecified results or
+change literal, structural, guard-arm, loop-exit or receiver rules.
+
+`TestNominalReturn` crosses both spellings with concrete and generic producers,
+inline and named results, aliases and parameters at I64 and U8. In the CLI
+matrix at `87c8e0e`, 17 of 24 incompatible returns passed silently. All 24
+now report `BODY_RESULT_MISMATCH`; all 24 matching returns remain clean.
+The eight ordinary direct consumers and eight UFCS controls were unchanged.
+
 ## Migration order and exit tests
 
 1. Establish the result at the call site. For a uniquely selected, completed

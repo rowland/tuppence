@@ -194,7 +194,7 @@ func TestRejectedSelectiveImportDoesNotShadowPrologInTypeBatch(t *testing.T) {
 (Builtin: Count, %s) = import("alib")
 Qualified = lib.Count
 Existing = Builtin
-pick = fn(x: Qualified) Builtin { x }
+pick = fn(x: Qualified, y: Builtin) Builtin { y }
 `, tc.member), func(p *IndexedProgram) {
 				provider, main := p.Modules[0], p.Modules[1]
 				p.Declarations = append(p.Declarations, Declaration{ID: 110, Scope: ScopeID(provider.ID), Name: "Builtin", Kind: DeclType, Exported: true, Origin: provider.Origin})
@@ -235,7 +235,7 @@ pick = fn(x: Local) Qualified {
 
 func TestParsedSelectiveTypeImportsShadowProlog(t *testing.T) {
 	p := compileSelectiveImportFixture(t, "alib", `(Builtin: Count, Chosen: Direct) = import("alib")
-pick = fn(x: Builtin) Chosen { x }
+pick = fn(x: Builtin, y: Chosen) Chosen { y }
 `, func(p *IndexedProgram) {
 		provider, main := p.Modules[0], p.Modules[1]
 		for i, name := range []string{"Builtin", "Direct"} {

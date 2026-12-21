@@ -26,6 +26,7 @@ type parsedCallBody struct {
 type pendingCallBody struct {
 	body       *CheckedBody
 	first, end int
+	terminal   nominalReturn
 }
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module, declared map[ModuleID]map[string]int) ([]pendingCallBody, map[ExprID]bool) {
@@ -134,7 +135,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			sw, ok := expr.(*ast.SwitchExpression)
 			if !ok {
 				if generic && p.checkIntegerBody(body, expr) {
-					pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+					pending[body.index] = pendingCallBody{first: first, end: len(p.Calls)}
 				}
 				continue
 			}
@@ -145,7 +146,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			}
 			if root := p.checkSwitchBody(fn, body.callScope, sw, &body); root != nil {
 				p.Functions[body.index].selection = root
-				pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+				pending[body.index] = pendingCallBody{first: first, end: len(p.Calls)}
 			}
 		}
 		// A loop local may call a generic conditional declared later.
@@ -153,7 +154,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			for _, body := range bodies {
 				first := len(p.Calls)
 				if p.Functions[body.index].Generic && p.checkIntegerLoop(body) {
-					pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+					pending[body.index] = pendingCallBody{first: first, end: len(p.Calls)}
 				}
 			}
 		}
@@ -167,17 +168,37 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			continue
 		}
 		if p.checkLoopBody(body) {
-			pending[body.index] = pendingCallBody{nil, first, len(p.Calls)}
+			pending[body.index] = pendingCallBody{first: first, end: len(p.Calls)}
 			continue
 		}
-		checked := p.collectBodyCalls(body, &returns, prefixes, computedReads)
-		pending[body.index] = pendingCallBody{checked, first, len(p.Calls)}
+		sites := &pending[body.index]
+		sites.first = first
+		sites.body = p.collectBodyCalls(body, &returns, prefixes, computedReads, &sites.terminal)
+		sites.end = len(p.Calls)
 	}
 	p.resolveArrayReturns(returns)
 	return pending, computedReads
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool) *CheckedBody {
+// Control-flow prefixes need their own exit analysis, even when their
+// dedicated checker declined the body.
+func controlPrefix(stmt ast.Statement) bool {
+	var node ast.Node = stmt
+	switch a := stmt.(type) {
+	case *ast.Assignment:
+		node = a.Right
+	case *ast.CompoundAssignment:
+		node = a.Right
+	}
+	switch node.(type) {
+	case *ast.IfExpression, *ast.SwitchExpression, *ast.ForExpression, *ast.Block,
+		*ast.ReturnExpression, *ast.TryExpression, *ast.BreakExpression, *ast.ContinueExpression:
+		return true
+	}
+	return false
+}
+
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *nominalReturn) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -232,12 +253,13 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var prefix []ast.Statement
 	var current ast.Node
 	var pending *CheckedBody
+	entry := declScope == ScopeID(p.PrimaryModule) && declaration.LHS != nil &&
+		declaration.LHS.Name != nil && declaration.LHS.Name.Name == "main"
 	if returns != nil && p.straightLineSignature(irFn) {
 		pending = &CheckedBody{Owner: enclosing, Scope: callScope}
 		// Only the primary entry crosses the AST/checked-body boundary.
 		// Bind the whole file (including gaps between operations), not its path.
-		if declScope == ScopeID(p.PrimaryModule) && declaration.Source != nil &&
-			declaration.LHS != nil && declaration.LHS.Name != nil && declaration.LHS.Name.Name == "main" {
+		if entry && declaration.Source != nil {
 			pending.EntrySourceSHA256 = sha256.Sum256(declaration.Source.Contents)
 		}
 	}
@@ -463,12 +485,33 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			direct = tail
 		}
 	}
+	// The semantic return operand is the same with or without `return`.
+	// Keep the executable observer's entry-only rule separate.
+	expected, _ := p.findType(irFn.Result)
+	checkReturn := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
+		!entry && expected.Kind == TypeNominal && !slices.ContainsFunc(prefix, controlPrefix)
+	var root ExprID
 	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
 			site.arrayShift = shift
+			if site.recorded == nil && checkReturn {
+				site.recorded = &root
+			}
 		}
 		visit(site)
+		if site.result && site.recorded != nil {
+			root = *site.recorded
+		}
 	})
+	if checkReturn && tail != nil && len(p.Diagnostics) == beforeTail {
+		at := parsedFunctionOriginNode(tail, p.SourceFiles)
+		if root.Valid() {
+			*terminal = nominalReturn{at: at, call: root}
+		} else if name := parsedBareName(tail); name != "" {
+			value := p.typedRead(irFn, callScope, templates, name)
+			*terminal = nominalReturn{at: at, typ: value.computed}
+		}
+	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
 		parameter = guardTailParameter(irFn, prefix, tail)
