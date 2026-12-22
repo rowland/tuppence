@@ -29,7 +29,7 @@ func (p IndexedProgram) typedRead(fn Function, env templateEnvironment, name str
 	}
 	if i := namedParameterIndex(fn.Parameters, name); i >= 0 {
 		param := fn.Parameters[i]
-		if !param.Rest && p.ordinaryResult(param.Type) {
+		if !param.Rest && p.typedCallValue(param.Type) {
 			return localTemplate{owner: fn.ID, computed: param.Type}
 		}
 	}

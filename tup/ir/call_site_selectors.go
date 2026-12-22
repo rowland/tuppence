@@ -442,7 +442,7 @@ func (p IndexedProgram) callResolutionFailures(call CallExpr, result CallCandida
 			ds = append(ds, *d)
 		} else if p.visibleRest(call) {
 			ds = append(ds, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
-		} else if !call.Curry && templateFallback {
+		} else if !call.Curry && (templateFallback || p.typedUnionBoundary(call)) {
 			// Only body publication can identify the first failed entry call.
 			if p.possibleEntryRange(call) {
 				return nil, true

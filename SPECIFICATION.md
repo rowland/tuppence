@@ -1309,7 +1309,11 @@ If the return type has only one non-error member, the shorthand `!T` may be used
 
     get_value = fn() !Int { ... }
 
-`!Int` lowers to `Int | error`.
+`!Int` lowers to `Int | error`. Likewise, `?Int` lowers to `Int | Nil`.
+These spellings do not introduce distinct types. A union argument may be
+passed to a union parameter that accepts every alternative of the argument,
+regardless of member order. It cannot be passed directly to a parameter
+requiring just one concrete member. The same rule applies to return values.
 
 ##### Optional Parentheses for Clarity
 

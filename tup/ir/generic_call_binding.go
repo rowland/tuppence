@@ -52,6 +52,8 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		}
 		copy(bindings.TypeArguments, call.SelectorTypes)
 	}
+	type unionSlot struct{ actual, formal TypeID }
+	var unions []unionSlot
 	if !matchCallArguments(call, function.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
 		if !argument.Valid() {
 			return false
@@ -96,13 +98,30 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 			}
 			return p.bindArgumentType(&bindings, slot, argument.Type)
 		}
+		if formal.Kind == TypeUnion && hasConcreteActual && !p.concreteProjectionType(formal.ID, make(map[TypeID]bool)) {
+			unions = append(unions, unionSlot{argument.Type, formal.ID})
+			return true
+		}
 		if !hasConcreteActual || !p.validTypeForGenericOwner(parameter.Type, 0, make(map[TypeID]bool), true) {
 			bindings.ArgumentsDeferred = true
 			return true
 		}
-		return p.exactValueType(argument.Type, parameter.Type)
+		return p.exactValueType(argument.Type, parameter.Type) || p.fitsUnion(argument.Type, parameter.Type)
 	}) {
 		return genericArgumentMatch{}, false
+	}
+	// A union never establishes a binder. Check after all direct arguments,
+	// including later named arguments, with a candidate-private type suffix.
+	if len(unions) > 0 {
+		b := p.bodyTupleBuilder()
+		for _, slot := range unions {
+			id := p.boundUnionFormal(function, bindings, slot.formal, b, call)
+			trial := p
+			trial.Types = append(slices.Clip(p.Types), (*b.extra)...)
+			if !id.Valid() || !trial.fitsUnion(slot.actual, id) {
+				return genericArgumentMatch{}, false
+			}
+		}
 	}
 	return bindings, true
 }

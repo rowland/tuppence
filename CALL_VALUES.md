@@ -325,5 +325,9 @@ narrowing. Given `g()` returning `?Int` and `f` requiring `Int`, `f(g())` is
 invalid. `f(g() || 0)` provides a fallback. In `if g() { f(it) }`, the
 selected block receives the tested value narrowed to `Int`; a `switch`
 case for `Int` similarly binds the constrained `it`. Neither re-evaluates
-`g()`. General union-superset matching, fallback evaluation, and control-flow
-narrowing are separate from this signature-substitution change.
+`g()`. `TestUnionCoverage`, `TestUnionReturnCoverage` and `TestUnionErrorCoverage`
+exercise directional membership for supported typed arguments and straight-line
+returns. A widening plan records `AdaptUnion`, the unchanged source and the
+wider formal. Exact generic binding and contract evidence do not widen. Array
+joins, fallback evaluation, runtime lowering and control-flow narrowing are
+separate; this does not implement those operations for general unions.

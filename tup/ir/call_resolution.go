@@ -8,6 +8,7 @@ const (
 	AdaptCast
 	AdaptLiteral
 	AdaptFixedToSlice // Source retains the fixed value; ResolvedType is the slice formal.
+	AdaptUnion        // A member or subset enters a wider union without narrowing the source.
 )
 
 // ResolvedCallArgument records one source-to-parameter mapping after candidate
@@ -103,7 +104,12 @@ func (p IndexedProgram) planArguments(call CallExpr, function Function, generic 
 		// instead of looking up a cast to a pattern containing open terms.
 		if function.Generic && len(function.GenericParameters) > 0 {
 			formal, _ := p.findType(function.Parameters[index].Type)
-			if formal.Application != nil && argument.Type.Valid() {
+			if formal.Kind == TypeUnion {
+				parameter.Type = p.boundUnionFormal(function, generic, formal.ID, nil, call)
+				if !parameter.Type.Valid() {
+					return false
+				}
+			} else if formal.Application != nil && argument.Type.Valid() {
 				actual, ok := p.findType(argument.Type)
 				if !ok || actual.Application == nil || !p.ordinaryResult(actual.ID) {
 					return false
@@ -123,6 +129,9 @@ func (p IndexedProgram) planArguments(call CallExpr, function Function, generic 
 			resolved.Storage = parameter.Storage
 		} else if argument.Type.Valid() && p.exactArgumentType(argument.Type, parameter.Type) {
 			resolved.Adaptation = AdaptExact
+		} else if argument.Type.Valid() && p.fitsUnion(argument.Type, parameter.Type) {
+			resolved.Adaptation = AdaptUnion
+			resolved.ResolvedType = parameter.Type
 		} else if p.fixedToSlice(argument.Type, parameter.Type) {
 			resolved.Adaptation = AdaptFixedToSlice
 			resolved.ResolvedType = parameter.Type

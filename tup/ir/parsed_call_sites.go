@@ -366,7 +366,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		before := len(p.Diagnostics)
 		checkedReturn := false
 		if branch, ok := current.(*ast.IfExpression); ok && !genericBody {
-			terminal := !entry && !irFn.Any && !irFn.ResultPending && current == stmt && p.ordinaryResult(irFn.Result)
+			terminal := !entry && !irFn.Any && !irFn.ResultPending && current == stmt && p.typedCallValue(irFn.Result)
 			if terminal || p.checkedScalar(irFn.Result) {
 				checkedReturn = reads().checkGuardArms(branch, checkedPredicates{}, terminal, false)
 			}
@@ -495,7 +495,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	// The semantic return operand is the same with or without `return`.
 	// Keep the executable observer's entry-only rule separate.
 	checkReturn := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
-		!entry && p.ordinaryResult(irFn.Result) && !slices.ContainsFunc(prefix, controlPrefix)
+		!entry && p.typedCallValue(irFn.Result) && !slices.ContainsFunc(prefix, controlPrefix)
 	if branch, ok := tail.(*ast.IfExpression); ok && checkReturn && branch != nil && branch.HasElse {
 		// With a prefix or explicit return, diagnose the result arms without
 		// admitting a new executable conditional shape.

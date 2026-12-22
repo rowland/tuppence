@@ -24,6 +24,12 @@ func (p IndexedProgram) Query() Query {
 		if f.Generic && !x.hasStructuredResults {
 			result, _ := p.findType(f.Result)
 			x.hasStructuredResults = result.structuredCallResult()
+			for _, arg := range f.Parameters {
+				if t, _ := p.findType(arg.Type); t.Kind == TypeUnion {
+					x.hasStructuredResults = true
+					break
+				}
+			}
 		}
 		if f.Storage.Valid() {
 			x.storage[f.Result] = true

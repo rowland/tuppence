@@ -17,22 +17,34 @@ func (p *IndexedProgram) installCallResult(call CallExpr) {
 		return
 	}
 	fn, ok := p.findFunction(r.Functions[0])
-	if !ok || !fn.Generic || fn.ResultPending {
-		return
-	}
-	result, _ := p.findType(fn.Result)
-	if !result.structuredCallResult() {
+	if !ok || !fn.Generic || len(r.GenericBindings) != 1 {
 		return
 	}
 	b := p.bodyTupleBuilder()
-	id := p.resolveBoundResult(fn, r, b)
+	for _, param := range fn.Parameters {
+		if formal, _ := p.findType(param.Type); formal.Kind == TypeUnion {
+			if !p.resultTerm(fn, r.GenericBindings[0], formal.ID, b, call, 0).Valid() {
+				return
+			}
+		}
+	}
+	result, _ := p.findType(fn.Result)
+	if !fn.ResultPending && result.structuredCallResult() && !p.resolveBoundResult(fn, r, b).Valid() && b.err == nil {
+		return
+	}
 	if b.err != nil {
 		p.Diagnostics = append(p.Diagnostics, *b.err)
 		return
 	}
-	if id.Valid() {
-		p.publishBodyTuples(*b.extra)
+	p.publishBodyTuples(*b.extra)
+}
+
+func (p IndexedProgram) boundUnionFormal(fn Function, match genericArgumentMatch, id TypeID, b *tupleBuilder, call CallExpr) TypeID {
+	if b == nil {
+		b = &tupleBuilder{base: p.Types, extra: new(TypeTable)}
 	}
+	bound := GenericCandidateBindings{Candidate: fn.ID, GenericCallBindings: match.bindings()}
+	return p.resultTerm(fn, bound, id, b, call, 0)
 }
 
 // Substitute the selected signature, never a consumer type. Concrete terms

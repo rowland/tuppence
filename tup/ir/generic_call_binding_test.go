@@ -75,7 +75,8 @@ func TestGenericCallDefersStructuralMatchingEvenIfBinderIsKnown(t *testing.T) {
 	program := genericCallBindingFixture(t)
 	function := &program.Functions[0]
 	binder := function.Parameters[0].Type
-	program.Types = append(program.Types, Type{ID: 201, Kind: TypeImplicitNil, Origin: testOrigin()}, Type{ID: 200, Kind: TypeUnion, Elements: []TypeID{binder, 201}, Origin: testOrigin()})
+	// Union slots are now checked after binding; use a still-deferred tuple pattern.
+	program.Types = append(program.Types, Type{ID: 200, Kind: TypeTuple, Elements: []TypeID{binder, binder}, Origin: testOrigin()})
 	function.Parameters[1].Type = 200
 	call := CallExpr{ID: 1, Scope: 1, Name: "pick", Origin: testOrigin(), Arguments: []CallArgument{
 		{Type: 100}, {Type: 100}, {Type: 101},

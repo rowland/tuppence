@@ -455,7 +455,7 @@ func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, sel
 	if !value.at.Valid() {
 		return false, nil
 	}
-	if !p.ordinaryResult(expected) {
+	if !p.typedCallValue(expected) {
 		return false, nil
 	}
 	actual := value.typ
@@ -469,7 +469,13 @@ func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, sel
 	if !p.typedCallValue(actual) {
 		return false, nil
 	}
-	if equal, known := p.compareValueTypes(actual, expected, make(map[[2]TypeID]bool)); equal || !known {
+	var equal, known bool
+	if target, _ := p.findType(expected); target.Kind == TypeUnion {
+		equal, known = p.unionCoverage(actual, expected)
+	} else {
+		equal, known = p.compareValueTypes(actual, expected, make(map[[2]TypeID]bool))
+	}
+	if equal || !known {
 		return equal, nil
 	}
 	d := parsedCallDiagnostic(value.at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")

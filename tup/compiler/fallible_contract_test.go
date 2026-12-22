@@ -35,7 +35,15 @@ use = fn(x: Word) Word { twice(x) }`
 				}
 				return
 			}
-			if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != tc.code {
+			want := 1
+			if tc.name == "wrong payload" {
+				// The provider also returns a Word where it declared !Half.
+				want = 2
+				if len(d.Diagnostics) != 2 || d.Diagnostics[1].Code != "BODY_RESULT_MISMATCH" {
+					t.Fatal(d.Formatted)
+				}
+			}
+			if len(d.Diagnostics) != want || d.Diagnostics[0].Code != tc.code {
 				t.Fatal(d.Formatted)
 			}
 			if tc.name == "plain provider" && !strings.Contains(d.Formatted[0], "-> !Word") {
