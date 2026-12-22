@@ -182,6 +182,12 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 		if !resultTypes[typ.ID] || typ.Kind != TypeTuple || typ.Declaration.Valid() || typ.DefaultConstructor.Valid() {
 			continue
 		}
+		// A generated new has its own declaration and cannot use the
+		// enclosing function's generic parameters, even in nested slots.
+		// Opaque references are not themselves evidence of an open binder.
+		if !p.validTypeForGenericOwner(typ.ID, 0, map[TypeID]bool{}, true) {
+			continue
+		}
 		ownerID := DeclID(typ.ID)
 		if _, ok := decls[ownerID]; !ok {
 			decls[ownerID] = len(p.Declarations)
