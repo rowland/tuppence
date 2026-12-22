@@ -35,11 +35,31 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		return true
 	}
 	var names []string
+	computed := false
 	args, curry, ok := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
+		// A computed callable is a typed operand, not a declaration reference.
+		// Keep its edge even when a sibling needs contextual specialization.
+		var value CallArgument
+		if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
+			if !local.computedFor(owner) {
+				return CallArgument{}, false
+			}
+			value.Type = local.computed
+		} else if nestedBodyCall(expr) {
+			value, _ = p.nestedCallArgument(head.Scope, expr, true)
+		}
+		if value.Type.Valid() {
+			computed = true
+			names = append(names, "")
+			return value, true
+		}
 		a, found := p.parsedCallArgumentFromExpression(head.Scope, head.Origin, expr, owner)
 		name := ""
 		if !found {
 			name = parsedBareName(expr)
+			if name != "" && p.localValueVisible(head.Scope, site, owner, name) {
+				return CallArgument{}, false
+			}
 		}
 		names = append(names, name)
 		return a, found || name != ""
@@ -52,7 +72,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 		args = append(args, CallArgument{})
 		names = append(names, "")
 	}
-	if !ok || curry || (block == nil && rest && !slices.ContainsFunc(names, func(s string) bool { return s != "" })) {
+	if !ok || curry || (block == nil && (rest || computed) && !slices.ContainsFunc(names, func(s string) bool { return s != "" })) {
 		return false
 	}
 	if d := applyASTCallSiteSelectors(*p, head.Scope, node, p.SourceFiles, &head); d != nil {
@@ -96,7 +116,7 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 			}
 			attempted = true
 			if !trailing && names[i] == "" {
-				return a.Type == typ.ID
+				return p.exactValueType(a.Type, typ.ID)
 			}
 			cb := &CallbackValue{Name: names[i]}
 			if trailing {
@@ -161,6 +181,11 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	viable = p.preferFixed(head, viable)
 	if len(viable) == 1 {
 		p.publishProbe(trials[viable[0]])
+		// Only inline callable results participate here. Other callback calls
+		// retain their existing specialized body and execution plans.
+		if p.inlineCallableResult(viable[0]) {
+			site.recordResult(head.ID, computed)
+		}
 		return true
 	}
 	if block == nil && ((!attempted && !onlyCallable) || len(p.FindCallCandidates(head)) > 0) {
@@ -187,4 +212,17 @@ func (p *IndexedProgram) recordCallableArguments(head CallExpr, node *ast.Functi
 	}
 	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, code, msg))
 	return true
+}
+
+func (p IndexedProgram) inlineCallableResult(id FunctionID) bool {
+	fn, _ := p.findFunction(id)
+	result, _ := p.findType(fn.Result)
+	return result.Kind == TypeCallable
+}
+
+// A hidden producer must not supply a callback signature to another call.
+// Check the selected overload, not unrelated declarations of the same name.
+func (p IndexedProgram) returnsInlineCallable(call CallExpr) bool {
+	ids := p.FindCallCandidates(call)
+	return len(ids) == 1 && p.inlineCallableResult(ids[0])
 }

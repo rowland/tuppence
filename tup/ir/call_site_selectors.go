@@ -102,10 +102,10 @@ func applyASTTypeConstructorCallSiteSelectors(p IndexedProgram, scope ScopeID, c
 
 // recordCallExpr installs a call after optional AST overload brackets are resolved to TypeIDs.
 func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall) bool {
-	return p.recordCallExprWithIndexPayload(call, astCall, astCtor, 0)
+	return p.recordCallExprWithIndexPayload(call, astCall, astCtor, 0, "")
 }
 
-func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, payload TypeID) bool {
+func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, payload TypeID, shadowedProducer string) bool {
 	if !call.Valid() {
 		// Repeated labels fail before slot mapping. Open arguments belong
 		// to the caller even when the only visible provider is concrete.
@@ -117,6 +117,12 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 	if astCall != nil {
 		if diagnostic := applyASTCallSiteSelectors(*p, call.Scope, astCall, p.SourceFiles, &call); diagnostic != nil {
 			p.Diagnostics = append(p.Diagnostics, *diagnostic)
+			return false
+		}
+		// Only the selected overload determines the producer signature. Check
+		// the same selector-bearing call that would otherwise be published.
+		if shadowedProducer != "" && p.returnsInlineCallable(call) {
+			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+shadowedProducer))
 			return false
 		}
 		if payload.Valid() && !p.acceptsIndexConsumer(call, payload) {

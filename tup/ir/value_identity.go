@@ -2,7 +2,7 @@ package ir
 
 import "slices"
 
-// Tuple and union signatures can have distinct local IDs. Keep opaque IDs,
+// Structural signatures can have distinct local IDs. Keep opaque IDs,
 // arrays and conversions on their existing paths. An unclassified pair
 // is not evidence for an exact argument match.
 func (p IndexedProgram) exactValueType(a, b TypeID) bool {
@@ -10,7 +10,7 @@ func (p IndexedProgram) exactValueType(a, b TypeID) bool {
 		return true
 	}
 	x, ok := p.findType(a)
-	if !ok || x.Kind != TypeTuple && x.Kind != TypeUnion {
+	if !ok || x.Kind != TypeTuple && x.Kind != TypeUnion && x.Kind != TypeCallable {
 		return false
 	}
 	y, ok := p.findType(b)
@@ -63,6 +63,8 @@ func (p IndexedProgram) compareValueTypes(a, b TypeID, seen map[[2]TypeID]bool) 
 	}
 	seen[pair] = true
 	switch x.Kind {
+	case TypeCallable:
+		return sameCallback(x.Callable, y.Callable), true
 	case TypeUnion:
 		xy, k1 := p.unionSubset(x.Elements, y.Elements, seen)
 		yx, k2 := p.unionSubset(y.Elements, x.Elements, seen)

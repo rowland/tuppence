@@ -653,7 +653,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					diagnostics = append(diagnostics, diagnostic)
 					continue
 				}
-				spec, ok := parsedFunctionResultSpec(declaration.Type.ReturnType, scope, files, candidate.function.Generic, origin)
+				spec, ok := parsedFunctionResultSpec(declaration.Type.ReturnType, scope, files, origin)
 				if !ok && !declaration.Type.InferredReturn {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function result type is not representable", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
 				}
@@ -1158,21 +1158,19 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 		}
 	}
 	if signature.ReturnType != nil && !signature.InferredReturn {
-		_, ok := parsedFunctionResultSpec(signature.ReturnType, scope, files, generic, Origin{})
+		_, ok := parsedFunctionResultSpec(signature.ReturnType, scope, files, Origin{})
 		return !ok
 	}
 	return false
 }
 
-func parsedFunctionResultSpec(node ast.Node, scope ScopeID, files SourceFileTable, generic bool, origin Origin) (pendingFunctionType, bool) {
-	if generic {
-		inner := node
-		if ret, ok := node.(*ast.ReturnType); ok {
-			inner = ret.Type
-		}
-		if cb, ok := inner.(*ast.FunctionType); ok {
-			return inlineCallableSpec(cb, scope, files, origin)
-		}
+func parsedFunctionResultSpec(node ast.Node, scope ScopeID, files SourceFileTable, origin Origin) (pendingFunctionType, bool) {
+	inner := node
+	if ret, ok := node.(*ast.ReturnType); ok {
+		inner = ret.Type
+	}
+	if cb, ok := inner.(*ast.FunctionType); ok {
+		return inlineCallableSpec(cb, scope, files, origin)
 	}
 	if _, fallible := node.(*ast.FallibleType); fallible {
 		return pendingFunctionType{}, false

@@ -17,12 +17,16 @@ func (p IndexedProgram) typedAlias(fn Function, env templateEnvironment, w local
 	return p.typedRead(fn, env, parsedBareName(w.bind.Right))
 }
 
+func (src localTemplate) computedFor(owner FunctionID) bool {
+	return src.owner == owner && src.computed.Valid() && !src.diagnosed && src.Name == nil
+}
+
 func (p IndexedProgram) typedRead(fn Function, env templateEnvironment, name string) localTemplate {
 	if name == "" {
 		return localTemplate{}
 	}
 	if src, seen := env[name]; seen {
-		if src.owner == fn.ID && src.computed.Valid() && !src.diagnosed && src.Name == nil {
+		if src.computedFor(fn.ID) {
 			return src
 		}
 		return localTemplate{}

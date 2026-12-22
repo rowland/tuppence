@@ -209,10 +209,15 @@ identity. Two separately declared tuples are distinct even with identical
 fields. Anonymous signature tuples may have different IDs across modules:
 compare logical slots, ordered names and member identities recursively, not
 constructor IDs or storage layout. Anonymous array members include their
-extent and element type; nilable members include their underlying type.
-Unclassified anonymous members (such as callable or union terms with distinct
-IDs) alone prove neither compatibility nor a mismatch. This is not a change
-to literal contextualization, overload ranking or top-level array/union rules.
+extent and element type. Union members compare as sets. Inline callable
+signatures compare parameter labels, ordered types, effect and result.
+Unclassified members alone prove neither compatibility nor a mismatch.
+
+`TestCallableBoundary`, `TestCallableMixedReference` and
+`TestCallableReturnBoundary` cover computed callable values passed inline,
+through a temporary and through immutable aliases. A declaration reference
+in a sibling slot can still need a contextual signature. The computed value
+does not. This checks boundaries, not closure execution or context lifetime.
 
 `TestStructuralReturn` exercises both return spellings, calls, typed reads,
 aliases, guards and initialized loop projections. `String = type([]Byte)`

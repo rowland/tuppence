@@ -717,7 +717,7 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 		// Instantiate at the use scope, retaining the initializer span.
 		if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
 			if local.Name == nil {
-				if local.owner == enclosing && local.computed.Valid() {
+				if local.computedFor(enclosing) {
 					out.readsComputed = true
 					return CallArgument{Type: local.computed}, true
 				}
@@ -756,6 +756,16 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 		return arg, ok
 	})
 	return out
+}
+
+// Publish the written expression's result only after its call has committed.
+func (site parsedCallSite) recordResult(id ExprID, readsComputed bool) {
+	if readsComputed && site.computedReads != nil {
+		site.computedReads[id] = true
+	}
+	if site.recorded != nil {
+		*site.recorded = id
+	}
 }
 
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
@@ -837,9 +847,6 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			}
 		}
 		head := CallExpr{Scope: scope, Origin: origin, Name: name, Qualifier: qualifier}
-		if !genericBody && !chained && p.recordCallableArguments(head, node, enclosing, site) {
-			return
-		}
 
 		localHead := name
 		if qualifier != "" {
@@ -849,11 +856,15 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		// Determine lexical shadowing before argument adaptation. The body
 		// checker still owns diagnostics outside the local-read path.
 		shadowedHead := !ufcs && p.parameterShadowsHead(scope, enclosing, localHead)
+		local, shadowed := site.templates[localHead]
+
+		if !genericBody && !chained && !shadowed && !shadowedHead && p.recordCallableArguments(head, node, enclosing, site) {
+			return
+		}
 		if ufcs {
 			qualifier = ""
 			args = p.normalizeReceiver(&head, node, receiver, producer, site.templates)
 		}
-		local, shadowed := site.templates[localHead]
 		if shadowed && !chained && (receiver == "" || site.frame == nil && !producer.Valid() && !local.stringTemplate(enclosing)) {
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "local binding shadows call head "+localHead))
 			return
@@ -931,15 +942,14 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(origin, callLabel(call), false))
 			return
 		}
-		if p.recordCallExprWithIndexPayload(call, node, nil, site.indexPayload) {
+		var shadowedProducer string
+		if shadowedHead && !genericBody && !chained && !site.result {
+			shadowedProducer = localHead
+		}
+		if p.recordCallExprWithIndexPayload(call, node, nil, site.indexPayload, shadowedProducer) {
 			// A nested result is computed even when its only local input
 			// was a literal template. Keep the use link on this call alone.
-			if readsComputed && site.computedReads != nil {
-				site.computedReads[id] = true
-			}
-			if site.recorded != nil {
-				*site.recorded = id
-			}
+			site.recordResult(id, readsComputed)
 			p.prepareCallLiterals(p.Calls[len(p.Calls)-1])
 		}
 	case *ast.TypeConstructorCall:
@@ -1081,11 +1091,15 @@ func (p IndexedProgram) normalizeReceiver(head *CallExpr, node *ast.FunctionCall
 	return receiverArguments(node)
 }
 
+func (p IndexedProgram) localValueVisible(scope ScopeID, site parsedCallSite, owner FunctionID, name string) bool {
+	_, local := site.locals[name]
+	_, inherited := site.shadows[name]
+	inFrame := site.frame != nil && namedParameterIndex(site.frame.Parameters, name) >= 0
+	return local || inherited || inFrame || p.parameterShadowsHead(scope, owner, name)
+}
+
 func (p *IndexedProgram) rejectShadowedReceiver(call CallExpr, site parsedCallSite, owner FunctionID) bool {
-	_, local := site.locals[call.Name]
-	_, inherited := site.shadows[call.Name]
-	inFrame := site.frame != nil && namedParameterIndex(site.frame.Parameters, call.Name) >= 0
-	if !local && !inherited && !inFrame && !p.parameterShadowsHead(call.Scope, owner, call.Name) {
+	if !p.localValueVisible(call.Scope, site, owner, call.Name) {
 		return false
 	}
 	if len(call.Arguments) > 0 && p.hasHomeCandidate(call) {
