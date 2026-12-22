@@ -3,7 +3,7 @@ package ir
 import "slices"
 
 func (t Type) structuredCallResult() bool {
-	return t.Kind == TypeTuple || t.Kind == TypeArray || t.Kind == TypeUnion || t.Kind == TypeNilable
+	return t.Kind == TypeTuple || t.Kind == TypeArray || t.Kind == TypeUnion || t.Kind == TypeNilable || t.Kind == TypeCallable
 }
 
 // Intern before the next expression can consume this call. A read-only query
@@ -69,6 +69,23 @@ func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, 
 	}
 	shape := Type{Kind: term.Kind, Origin: call.Origin}
 	switch term.Kind {
+	case TypeCallable:
+		if term.Callable == nil {
+			return 0
+		}
+		sig := *term.Callable
+		sig.Parameters = slices.Clone(sig.Parameters)
+		for i, arg := range sig.Parameters {
+			sig.Parameters[i].Type = child(arg.Type)
+			if !sig.Parameters[i].Type.Valid() {
+				return 0
+			}
+		}
+		sig.Result = child(sig.Result)
+		if !sig.Result.Valid() {
+			return 0
+		}
+		shape.Callable = &sig
 	case TypeTuple, TypeUnion:
 		// The error alternative is not a binder or a member to discard.
 		shape.ErrorPlaceholder = term.ErrorPlaceholder
@@ -88,6 +105,7 @@ func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, 
 	}
 	matches := func(x Type) bool {
 		return x.Kind == shape.Kind && x.ErrorPlaceholder == shape.ErrorPlaceholder && x.Element == shape.Element &&
+			(shape.Kind != TypeCallable || sameCallback(x.Callable, shape.Callable)) &&
 			x.FixedLength == shape.FixedLength && x.Length == shape.Length &&
 			slices.Equal(x.Elements, shape.Elements) && slices.Equal(x.ElementNames, shape.ElementNames) &&
 			len(x.ElementDefaults) == 0 && p.anonymousValueMember(x)

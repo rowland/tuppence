@@ -58,7 +58,7 @@ func (p IndexedProgram) ordinaryResult(id TypeID) bool {
 	if !ok || t.ErrorPlaceholder || t.Template != nil {
 		return false
 	}
-	return t.Kind == TypeNominal || t.Kind == TypeTuple && p.concreteProjectionType(id, make(map[TypeID]bool))
+	return t.Kind == TypeNominal || (t.Kind == TypeTuple || t.Kind == TypeCallable) && p.concreteProjectionType(id, make(map[TypeID]bool))
 }
 
 // Knowing a whole union never grants access to an individual alternative.

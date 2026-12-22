@@ -466,9 +466,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		if exported && declaration != nil && declaration.LHS != nil && declaration.LHS.Name != nil {
 			// Keep the declaration even when preflight or signature shape makes
 			// this overload uncallable. Selection must see the incomplete set.
+			lhs := declaration.LHS
+			generic := lhs.BoundedTypeParameter != nil || len(parsedFunctionGenericParameters(lhs)) != 0
+			if !generic && lhs.ParameterTypes != nil {
+				_, _, generic = localExplicitBound(lhs, contracts, func(name string) bool { return staged.findFunctionScopedTypeDeclaration(rootScope, name).Valid() })
+			}
 			declarations = append(declarations, scopedParsedFunction{
 				declaration: declaration, scope: rootScope, exported: true, ownerType: ownerTypeName,
-				declarationOnly: len(preflight) != 0 || unsupportedExportSignature(declaration.Type, rootScope, files),
+				declarationOnly: len(preflight) != 0 || unsupportedExportSignature(declaration.Type, rootScope, files, generic),
 				invalidBody:     invalidBody,
 			})
 			exportDiagnostics = append(exportDiagnostics, preflight...)
@@ -633,10 +638,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					diagnostics = append(diagnostics, diagnostic)
 					continue
 				}
-				spec, ok := parsedFunctionTypeSpec(node, scope, files)
-				if callback, isFn := node.(*ast.FunctionType); isFn && !candidate.function.Generic {
-					spec, ok = inlineCallableSpec(callback, scope, files, candidate.function.Origin)
-				}
+				spec, ok := parsedParameterSpec(node, scope, files, candidate.function.Generic, candidate.function.Origin)
 				if !ok {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function parameter type is not representable", Origin: parsedFunctionOriginNode(node, files)})
 					continue
@@ -651,7 +653,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 					diagnostics = append(diagnostics, diagnostic)
 					continue
 				}
-				spec, ok := parsedFunctionResultSpec(declaration.Type.ReturnType, scope, files)
+				spec, ok := parsedFunctionResultSpec(declaration.Type.ReturnType, scope, files, candidate.function.Generic, origin)
 				if !ok && !declaration.Type.InferredReturn {
 					diagnostics = append(diagnostics, Diagnostic{Severity: SeverityError, Code: "FUNCTION_TYPE_UNSUPPORTED", Message: "function result type is not representable", Origin: parsedFunctionOriginNode(declaration.Type.ReturnType, files)})
 				}
@@ -1105,7 +1107,15 @@ func (p *IndexedProgram) integerFormalDefault(scope ScopeID, literal *ast.Intege
 	return id, true
 }
 
-func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope ScopeID, files SourceFileTable) bool {
+// Export preflight must not promise a parameter that lowering cannot represent.
+func parsedParameterSpec(node ast.Node, scope ScopeID, files SourceFileTable, generic bool, origin Origin) (pendingFunctionType, bool) {
+	if cb, ok := node.(*ast.FunctionType); ok && !generic {
+		return inlineCallableSpec(cb, scope, files, origin)
+	}
+	return parsedFunctionTypeSpec(node, scope, files)
+}
+
+func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope ScopeID, files SourceFileTable, generic bool) bool {
 	if signature == nil {
 		return false
 	}
@@ -1120,27 +1130,30 @@ func unsupportedExportSignature(signature *ast.FunctionDeclarationType, scope Sc
 		if _, ok := node.(*ast.IntegerLiteral); ok && name != "" {
 			continue
 		}
-		if cb, ok := node.(*ast.FunctionType); ok {
-			if signature.InferredReturn {
-				return true
-			}
-			if _, valid := inlineCallableSpec(cb, scope, files, Origin{}); !valid {
-				return true
-			}
-			continue
+		if _, ok := node.(*ast.FunctionType); ok && signature.InferredReturn {
+			return true
 		}
-		if _, ok := parsedFunctionTypeSpec(node, scope, files); !ok {
+		if _, ok := parsedParameterSpec(node, scope, files, generic, Origin{}); !ok {
 			return true
 		}
 	}
 	if signature.ReturnType != nil && !signature.InferredReturn {
-		_, ok := parsedFunctionResultSpec(signature.ReturnType, scope, files)
+		_, ok := parsedFunctionResultSpec(signature.ReturnType, scope, files, generic, Origin{})
 		return !ok
 	}
 	return false
 }
 
-func parsedFunctionResultSpec(node ast.Node, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
+func parsedFunctionResultSpec(node ast.Node, scope ScopeID, files SourceFileTable, generic bool, origin Origin) (pendingFunctionType, bool) {
+	if generic {
+		inner := node
+		if ret, ok := node.(*ast.ReturnType); ok {
+			inner = ret.Type
+		}
+		if cb, ok := inner.(*ast.FunctionType); ok {
+			return inlineCallableSpec(cb, scope, files, origin)
+		}
+	}
 	if _, fallible := node.(*ast.FallibleType); fallible {
 		return pendingFunctionType{}, false
 	}

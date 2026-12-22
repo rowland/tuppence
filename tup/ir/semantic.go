@@ -203,7 +203,13 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 	}
+	// Only inline results can own open signatures. The per-function walk
+	// below independently checks every use, including shared result IDs.
+	callableOwners := make(map[TypeID]DeclID)
 	for _, function := range p.Functions {
+		if function.Generic {
+			callableOwners[function.Result] = function.Declaration
+		}
 		for _, parameter := range function.Parameters {
 			if parameter.Default.Valid() {
 				value, ok := p.Defaults.Find(parameter.Default)
@@ -243,11 +249,15 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		if sig := typ.Callable; sig != nil {
-			if (typ.Kind != TypeNominal && typ.Kind != TypeCallable) || typ.Representation != 0 || !sig.Effect.Valid() || !p.validTypeForGenericOwner(sig.Result, 0, map[TypeID]bool{}, false) {
+			var owner DeclID
+			if typ.Kind == TypeCallable {
+				owner = callableOwners[typ.ID]
+			}
+			if (typ.Kind != TypeNominal && typ.Kind != TypeCallable) || typ.Representation != 0 || !sig.Effect.Valid() || !p.validTypeForGenericOwner(sig.Result, owner, map[TypeID]bool{}, false) {
 				return false
 			}
 			for _, arg := range sig.Parameters {
-				if !arg.Valid() || arg.Default.Valid() || !p.validTypeForGenericOwner(arg.Type, 0, map[TypeID]bool{}, false) {
+				if !arg.Valid() || arg.Default.Valid() || !p.validTypeForGenericOwner(arg.Type, owner, map[TypeID]bool{}, false) {
 					return false
 				}
 			}
@@ -998,6 +1008,16 @@ func (p IndexedProgram) validTypeForGenericOwner(id TypeID, owner DeclID, seen m
 	}
 	if typ.Kind == TypeProjectionTerm || typ.Kind == TypeGenericParameter && (!owner.Valid() || typ.Declaration != owner) {
 		return false
+	}
+	if typ.Kind == TypeCallable {
+		if typ.Callable == nil || !p.validTypeForGenericOwner(typ.Callable.Result, owner, seen, allowOpaque) {
+			return false
+		}
+		for _, arg := range typ.Callable.Parameters {
+			if !p.validTypeForGenericOwner(arg.Type, owner, seen, allowOpaque) {
+				return false
+			}
+		}
 	}
 	if typ.Element.Valid() && !p.validTypeForGenericOwner(typ.Element, owner, seen, allowOpaque) {
 		return false

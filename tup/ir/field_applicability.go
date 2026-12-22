@@ -85,6 +85,16 @@ func (p IndexedProgram) concreteProjectionType(id TypeID, seen map[TypeID]bool) 
 		return false
 	}
 	seen[id] = true
+	if typ.Kind == TypeCallable {
+		if !p.concreteProjectionType(typ.Callable.Result, seen) {
+			return false
+		}
+		for _, arg := range typ.Callable.Parameters {
+			if !p.concreteProjectionType(arg.Type, seen) {
+				return false
+			}
+		}
+	}
 	// A template need not store every argument in an expanded field.
 	if a := typ.Application; a != nil {
 		for _, arg := range a.Arguments {
