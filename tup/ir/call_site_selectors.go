@@ -445,13 +445,21 @@ func (p IndexedProgram) knownCallBoundary(call CallExpr) bool {
 		return false
 	}
 	seen := make(map[TypeID]bool)
+	// An untyped literal is not a failed producer. Matching has already
+	// retained candidates that can defer it. Never infer its type here or
+	// change the separate policy for calls made entirely of literals.
+	typed := len(call.Arguments) == 0
 	for _, arg := range call.Arguments {
+		if arg.Literal.Valid() {
+			continue
+		}
 		if !p.concreteProjectionType(arg.Type, seen) {
 			return false
 		}
+		typed = true
 	}
 	for range p.visibleFunctions(call) {
-		return true
+		return typed
 	}
 	return false
 }

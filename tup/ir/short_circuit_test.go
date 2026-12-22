@@ -32,9 +32,25 @@ func TestShortCircuitEffects(t *testing.T) {
 	}
 }
 
+func TestShortCircuitRollbackRange(t *testing.T) {
+	const right = "n < 9223372036854775808"
+	const src = conditionalTypes + `choose = fn(n: Int) Int { if n < 2 && ` + right + ` { n } else { 0 } }`
+	p, r := buildSelectiveFunctions(t, "lib", "", src)
+	if !p.Valid() || len(p.Calls) != 0 || len(p.Functions) != 3 || p.Functions[2].Conditional != nil {
+		t.Fatal("published part of a rejected condition", r.Formatted)
+	}
+	if len(r.Diagnostics) != 1 || r.Diagnostics[0].Code != "BODY_CALL_UNRESOLVED" {
+		t.Fatal(r.Formatted)
+	}
+	at := r.Diagnostics[0].Origin.Primary
+	if src[at.Start:at.End] != right {
+		t.Fatal("expected diagnostic at the out-of-range comparison", r.Formatted)
+	}
+}
+
 func TestShortCircuitRollback(t *testing.T) {
 	for _, test := range []string{
-		"n < 2 || n != 16", "n < 2 && n > 16", "n < 2 && n < 9223372036854775808",
+		"n < 2 || n != 16", "n < 2 && n > 16",
 		"n < 2 || n < 3 || n < 4", "n < 2 || n < 3 && n < 4", "n < 2 && n < missing",
 	} {
 		p := buildParsedSignatureTestProgram(t, conditionalTypes+`choose = fn(n: Int) Int { if `+test+` { n } else { 0 } }`)
