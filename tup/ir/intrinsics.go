@@ -176,8 +176,8 @@ func (p IndexedProgram) IntrinsicStorage(id TypeID) StorageKind {
 
 func (p IndexedProgram) intrinsicResult(fn Function) (StorageKind, bool) {
 	result, _ := p.Types.Find(fn.Result)
-	if result.Kind == TypeUnion && result.ErrorPlaceholder && len(result.Elements) == 1 {
-		return p.IntrinsicStorage(result.Elements[0]), true
+	if payload := p.FalliblePayload(result); payload.Valid() {
+		return p.IntrinsicStorage(payload), true
 	}
 	return p.IntrinsicStorage(fn.Result), false
 }

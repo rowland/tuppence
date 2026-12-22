@@ -262,13 +262,20 @@ func (p IndexedProgram) Valid() bool {
 				}
 			}
 		}
-		if typ.Kind == TypeArray || typ.Kind == TypeNilable {
+		if typ.Kind == TypeArray {
 			if element, ok := p.findType(typ.Element); !ok || element.Kind == TypeProjectionTerm {
 				return false
 			}
 			continue
 		}
 		if typ.Kind == TypeTuple || typ.Kind == TypeUnion {
+			if typ.IsError {
+				owner, declared := p.typeDeclaration(typ)
+				alias, named := p.findTypeAlias(owner.ID)
+				if !declared || !named || !alias.validStructuredOrigin(owner, typ) {
+					return false
+				}
+			}
 			if typ.Kind == TypeTuple && typ.ElementDefaults != nil {
 				for i, defaultID := range typ.ElementDefaults {
 					if defaultID.Valid() {
@@ -283,14 +290,26 @@ func (p IndexedProgram) Valid() bool {
 					}
 				}
 			}
+			hasOpenError := false
 			for _, element := range typ.Elements {
-				if member, ok := p.findType(element); !ok || member.Kind == TypeProjectionTerm {
+				member, ok := p.findType(element)
+				// Anonymous union members must already have been flattened.
+				if p.unflattenedUnionMember(typ, member) {
+					return false
+				}
+				if member.Kind == TypeOpenError {
+					if typ.Kind != TypeUnion || hasOpenError {
+						return false
+					}
+					hasOpenError = true
+				}
+				if !ok || member.Kind == TypeProjectionTerm {
 					return false
 				}
 			}
 			continue
 		}
-		if typ.Kind == TypeAny || typ.Kind == TypeCallable {
+		if typ.Kind == TypeAny || typ.Kind == TypeCallable || typ.Kind == TypeImplicitNil || typ.Kind == TypeOpenError {
 			continue // Structural types without a declaration.
 		}
 		declaration, ok := p.findDeclaration(typ.Declaration)

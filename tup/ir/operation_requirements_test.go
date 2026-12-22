@@ -127,7 +127,7 @@ func TestIndexedProgramRejectsInvalidOperationRequirements(t *testing.T) {
 		{"missing effect", func(_ *IndexedProgram, req *OperationRequirement) int { req.Effect = 0; return 0 }},
 		{"unknown source file", func(_ *IndexedProgram, req *OperationRequirement) int { req.Origin.Primary.File = 99; return 0 }},
 		{"foreign binder inside a structural type", func(p *IndexedProgram, req *OperationRequirement) int {
-			p.Types = append(p.Types, Type{ID: 99, Kind: TypeNilable, Element: p.Functions[1].Result, Origin: testOrigin()})
+			p.Types = append(p.Types, Type{ID: 98, Kind: TypeImplicitNil, Origin: testOrigin()}, Type{ID: 99, Kind: TypeUnion, Elements: []TypeID{p.Functions[1].Result, 98}, Origin: testOrigin()})
 			req.Parameters[1] = 99
 			return 0
 		}},

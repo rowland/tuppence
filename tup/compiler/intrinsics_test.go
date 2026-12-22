@@ -179,7 +179,7 @@ func TestCoreIntrinsics(t *testing.T) {
 					want = word
 				}
 				if strings.HasPrefix(op, "checked_") {
-					if !result.ErrorPlaceholder || len(result.Elements) != 1 {
+					if !p.FalliblePayload(result).Valid() {
 						t.Fatal(op, result)
 					}
 					result, _ = p.Types.Find(result.Elements[0])

@@ -53,11 +53,12 @@ func checkBoundedSelectors(program IndexedProgram, candidate *pendingFunction, s
 				term, found = program.findType(expected)
 			}
 			inner, named := fallible.InnerType.(*ast.TypeReference)
-			if !found || term.Kind != TypeUnion || !term.ErrorPlaceholder || len(term.Elements) != 1 || !named {
+			payloadID := program.falliblePayload(term, pending)
+			if !found || !payloadID.Valid() || !named {
 				return diagnose("BOUNDED_SELECTOR_MISMATCH", "expected a fallible named type for "+slot)
 			}
 			selector = inner
-			expected = term.Elements[0]
+			expected = payloadID
 		}
 		selected, diagnostic := program.resolveOverloadSelectorTypeReference(scope, selector, origin)
 		if diagnostic != nil {

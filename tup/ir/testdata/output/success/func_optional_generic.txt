@@ -1,2 +1,2 @@
 pick[t] = fn(value: t, optional: ?t) t { value }
-# => [t] (t, ?t) -> t
+# => [t] (t, t | Nil) -> t

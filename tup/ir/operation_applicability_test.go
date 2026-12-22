@@ -59,7 +59,7 @@ func TestGenericAdditionRequirementAffectsCandidateApplicability(t *testing.T) {
 	if got := program.FindCallCandidatesWithResolution(call); len(got.Functions) != 0 || len(got.RequirementFailures) != 1 {
 		t.Fatalf("a provider with no result must not defer the missing-operation error: %+v", got)
 	}
-	program.Types = append(program.Types, Type{ID: 104, Kind: TypeUnion, ErrorPlaceholder: true, Origin: testOrigin()})
+	program.Types = append(program.Types, Type{ID: 103, Kind: TypeOpenError, Origin: testOrigin()}, Type{ID: 104, Kind: TypeUnion, Elements: []TypeID{103}, Origin: testOrigin()})
 	program.Functions[1].Result = 104
 	if got := program.FindCallCandidatesWithResolution(call); len(got.Functions) != 0 || len(got.RequirementFailures) != 1 {
 		t.Errorf("an error-only result cannot satisfy a nominal result: %+v", got)

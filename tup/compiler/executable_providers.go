@@ -16,7 +16,8 @@ func (l *executableLowerer) indexProvider(index ir.FunctionID, collection, integ
 	array, _ := p.Types.Find(wrapper.Elements[0])
 	ix, _ := p.Functions.Find(index)
 	result, ok := p.Types.Find(ix.Result)
-	if array.Element != payload || !ok || result.Kind != ir.TypeUnion || !result.ErrorPlaceholder || len(result.Elements) != 1 || result.Elements[0] != payload {
+	payloadID := p.FalliblePayload(result)
+	if array.Element != payload || !ok || !payloadID.Valid() || payloadID != payload {
 		return false
 	}
 	read := ir.IntrinsicSignature{Name: "index", Inputs: [3]ir.StorageKind{ir.StorageBytes, ir.StorageI64}, Result: ir.StorageU8, Checked: true}

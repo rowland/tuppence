@@ -185,10 +185,11 @@ func applyExplicitFieldBound(p IndexedProgram, candidate *pendingFunction, contr
 	expected := f.Result
 	if expected != result {
 		if typ, ok := types.Find(expected); ok {
-			if typ.Kind != TypeUnion || !typ.ErrorPlaceholder || len(typ.Elements) != 1 {
+			payloadID := p.falliblePayload(typ, types)
+			if !payloadID.Valid() {
 				return diagnose("GENERIC_CONTRACT_BODY_UNSUPPORTED", "cannot check this return type against the projected field yet", access.Origin)
 			}
-			expected = typ.Elements[0]
+			expected = payloadID
 		}
 	}
 	if result != expected {

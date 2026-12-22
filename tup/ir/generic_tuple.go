@@ -448,7 +448,7 @@ func (p IndexedProgram) checkTupleProjections(c *pendingFunction, types TypeTabl
 		}
 		if known && fn.Result.Valid() && fn.Result != id {
 			result, _ := p.Types.Find(fn.Result)
-			if result.Kind != TypeAny && result.Kind != TypeUnion && result.Kind != TypeNilable {
+			if result.Kind != TypeAny && result.Kind != TypeUnion {
 				return tupleError(parsedFunctionOriginNode(expr, files), "TUPLE_FIELD_RESULT", "field does not match function result")
 			}
 		}

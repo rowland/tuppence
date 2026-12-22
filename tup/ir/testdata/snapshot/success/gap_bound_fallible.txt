@@ -7,7 +7,8 @@ primary_module:
 types:
   2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
   1929379840 kind=7 name=t declaration=3 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2] error_placeholder=true fixed_length=false length=0
+  1929379841 kind=10 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 1929379841] error_placeholder=true fixed_length=false length=0
 type_references:
   1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=3
   1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=3
@@ -35,7 +36,7 @@ functions:
     requirement name=attempt parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=49 origin_end=56 fallible=true
     requirement name=add parameters=[1929379840 1929379840] result=1929379840 effect=1 origin_file=1 origin_start=105 origin_end=108
   2 declaration=4 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 2] generic_parameters=[] any=false cast=false storage=0
-  3 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 2 2] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=5 parameters=[{"x" 2 storage=0 default=0} {"y" 2 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379842 2 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=6 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
 aliases:
 expressions:

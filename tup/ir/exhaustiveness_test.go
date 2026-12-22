@@ -4,10 +4,10 @@ import "testing"
 
 func TestSwitchRequiresElseForInferredEmptyErrorUnion(t *testing.T) {
 	typ := Type{
-		ID:               TypeID(3),
-		Kind:             TypeUnion,
-		ErrorPlaceholder: true,
-		Origin:           testOrigin(),
+		ID:       TypeID(3),
+		Kind:     TypeUnion,
+		Elements: []TypeID{4},
+		Origin:   testOrigin(),
 	}
 	if !typ.SwitchRequiresElse(nil) {
 		t.Fatal("empty inferred error union must require else")

@@ -224,14 +224,16 @@ func (r reviewFile) typeName(id TypeID, seen map[TypeID]bool) string {
 			kind = "fx"
 		}
 		return kind + "(" + strings.Join(args, ", ") + ") " + r.typeName(t.Callable.Result, seen)
-	case TypeArray, TypeNilable:
+	case TypeImplicitNil:
+		return "Nil"
+	case TypeOpenError:
+		return "error"
+	case TypeArray:
 		elem := r.typeName(t.Element, seen)
 		if e, _ := r.Types.Find(t.Element); e.Kind == TypeUnion {
 			elem = "(" + elem + ")"
 		}
-		if t.Kind == TypeNilable {
-			return "?" + elem
-		}
+
 		if t.FixedLength {
 			return fmt.Sprintf("[%d]%s", t.Length, elem)
 		}
@@ -246,9 +248,7 @@ func (r reviewFile) typeName(id TypeID, seen map[TypeID]bool) string {
 			names = append(names, name)
 		}
 		if t.Kind == TypeUnion {
-			if t.ErrorPlaceholder {
-				names = append(names, "error")
-			}
+
 			return strings.Join(names, " | ")
 		}
 		return "(" + strings.Join(names, ", ") + ")"
@@ -515,7 +515,7 @@ func (r reviewFile) annotate() {
 			r.note(at, "["+strings.Join(fn.GenericParameters, ", ")+"] ("+r.types(args)+") -> "+r.typ(fn.Result))
 		} else if fn.ResultPending {
 			r.note(at, "result pending")
-		} else if fn.Result.Valid() && (strings.HasSuffix(strings.TrimSpace(header), "_") || fn.DeclaredArrayUnion || fn.ArrayTail.Valid() || resultType.ErrorPlaceholder) {
+		} else if fn.Result.Valid() && (strings.HasSuffix(strings.TrimSpace(header), "_") || fn.DeclaredArrayUnion || fn.ArrayTail.Valid() || r.Types.HasOpenError(resultType)) {
 			r.note(at, "result: "+r.typ(fn.Result))
 		}
 		for _, req := range fn.Requirements {

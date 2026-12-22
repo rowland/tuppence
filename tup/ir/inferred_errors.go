@@ -1,7 +1,9 @@
 package ir
 
+import "slices"
+
 // ApplyInferredErrorTypes adds concrete error types discovered by later
-// analysis to an error-capable union. The placeholder remains set so the
+// analysis to an error-capable union. The open member remains so the
 // union keeps its open/exhaustiveness semantics.
 func (p *IndexedProgram) ApplyInferredErrorTypes(unionID TypeID, inferred []TypeID) bool {
 	if p == nil || !unionID.Valid() {
@@ -14,7 +16,7 @@ func (p *IndexedProgram) ApplyInferredErrorTypes(unionID TypeID, inferred []Type
 			break
 		}
 	}
-	if index < 0 || p.Types[index].Kind != TypeUnion || !p.Types[index].ErrorPlaceholder {
+	if index < 0 || !p.Types[index].Valid() || !p.Types.HasOpenError(p.Types[index]) {
 		return false
 	}
 	seen := make(map[TypeID]struct{}, len(p.Types[index].Elements)+len(inferred))
@@ -22,29 +24,30 @@ func (p *IndexedProgram) ApplyInferredErrorTypes(unionID TypeID, inferred []Type
 		seen[element] = struct{}{}
 	}
 	seenTypes := make(map[TypeID]bool)
+	elements := append([]TypeID(nil), p.Types[index].Elements...)
 	for _, element := range inferred {
-		if !element.Valid() || !p.validTypeForGenericOwner(element, 0, seenTypes, false) {
+		member, ok := p.findType(element)
+		// Inference adds concrete error declarations, never a union (including
+		// the destination itself), a synthetic leaf or a success type.
+		if !ok || !member.Valid() || !member.IsError || !p.validTypeForGenericOwner(element, 0, seenTypes, false) {
 			return false
 		}
 		if _, ok := seen[element]; !ok {
 			seen[element] = struct{}{}
+			elements = append(elements, element)
 		}
 	}
-	elements := append([]TypeID(nil), p.Types[index].Elements...)
-	for _, element := range inferred {
-		if len(elements) == 0 || elements[len(elements)-1] != element {
-			alreadyPresent := false
-			for _, existing := range elements {
-				if existing == element {
-					alreadyPresent = true
-					break
-				}
-			}
-			if !alreadyPresent {
-				elements = append(elements, element)
-			}
-		}
+	// Nominal recursion is fine, but an inferred error cannot depend on
+	// the very union being extended.
+	if seenTypes[unionID] {
+		return false
 	}
-	p.Types[index].Elements = elements
+	next := *p
+	next.Types = slices.Clone(p.Types)
+	next.Types[index].Elements = elements
+	if !next.Valid() {
+		return false
+	}
+	p.Types = next.Types
 	return true
 }

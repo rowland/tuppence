@@ -38,15 +38,15 @@ type pendingFunctionType struct {
 }
 
 type pendingFunctionStructured struct {
-	effect           EffectKind
-	member           *pendingFunctionType
-	members          []pendingFunctionType
-	elementNames     []string
-	kind             TypeKind
-	fixed            bool
-	length           uint64
-	errorPlaceholder bool
-	origin           Origin
+	effect       EffectKind
+	member       *pendingFunctionType
+	members      []pendingFunctionType
+	elementNames []string
+	kind         TypeKind
+	fixed        bool
+	length       uint64
+	scope        ScopeID
+	origin       Origin
 }
 
 func parsedFunctionGenericParameters(lhs *ast.FunctionDeclarationLHS) []*ast.Identifier {
@@ -676,6 +676,15 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 	var stagedTypes TypeTable
 	invalidBodyTypes := make(map[TypeID]bool)
 	addType := func(typ Type) TypeID {
+		if typ.Kind == TypeOpenError || typ.Kind == TypeImplicitNil {
+			for _, table := range []TypeTable{staged.Types, stagedTypes} {
+				for _, old := range table {
+					if old.Kind == typ.Kind && !invalidBodyTypes[old.ID] {
+						return old.ID
+					}
+				}
+			}
+		}
 		// Anonymous tuple identity is the ordered member types and field names.
 		// A declared tuple with the same shape stays a different type.
 		if typ.Kind == TypeCallable {
@@ -799,7 +808,18 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			return Type{ID: id}
 		}
-		return materializeFunctionStructured(spec.structured, materializeTerm)
+		// Some signature-only programs omit the core library. Resolve Nil at
+		// the declaration site when present, never in the consuming scope.
+		if spec.structured.kind == TypeImplicitNil {
+			if id, ok := signatureReader.ResolveTypeName(spec.structured.scope, "Nil"); ok {
+				return Type{ID: id}
+			}
+		}
+		term := materializeFunctionStructured(spec.structured, materializeTerm)
+		if term.Kind == TypeUnion {
+			term.Elements = signatureReader.unionMembers(term.Elements, stagedTypes)
+		}
+		return term
 	}
 	materializeTerm = func(spec pendingFunctionType) TypeID {
 		return materialize(resolveTerm(spec))
@@ -1171,7 +1191,6 @@ func sameLocalSignatureTerm(left, right Type) bool {
 	}
 	return left.Kind == right.Kind && left.Element == right.Element &&
 		left.FixedLength == right.FixedLength && left.Length == right.Length &&
-		left.ErrorPlaceholder == right.ErrorPlaceholder &&
 		slices.Equal(left.Elements, right.Elements) && slices.Equal(left.ElementNames, right.ElementNames)
 }
 
@@ -1186,7 +1205,7 @@ func anonymousTupleTerm(term Type, spec pendingFunctionType) Type {
 }
 
 func materializeFunctionStructured(structured *pendingFunctionStructured, memberID func(pendingFunctionType) TypeID) Type {
-	typ := Type{Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, ErrorPlaceholder: structured.errorPlaceholder, Origin: structured.origin}
+	typ := Type{Kind: structured.kind, FixedLength: structured.fixed, Length: structured.length, Origin: structured.origin}
 	if structured.kind == TypeCallable {
 		sig := &CallableSignature{Effect: structured.effect}
 		for i, name := range structured.elementNames {
@@ -1242,7 +1261,7 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 		}
 	}
 	if _, ok := node.(*ast.InferredErrorType); ok {
-		return pendingFunctionType{structured: &pendingFunctionStructured{kind: TypeUnion, errorPlaceholder: true, origin: parsedFunctionOriginNode(node, files)}}, true
+		return pendingFunctionType{structured: &pendingFunctionStructured{kind: TypeUnion, members: []pendingFunctionType{unionLeaf(TypeOpenError, scope, node, files)}, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 
 	if app, ok := node.(*ast.GenericType); ok && app.TypeArgs != nil {
@@ -1264,10 +1283,10 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 		return pendingFunctionType{ref: &ref}, true
 	}
 	if withError, ok := node.(*ast.UnionWithError); ok {
-		return parsedFunctionErrorUnion(withError.Members, withError, scope, files, true)
+		return parsedFunctionErrorUnion(withError.Members, withError, scope, files)
 	}
 	if withError, ok := node.(*ast.UnionDeclarationWithError); ok {
-		return parsedFunctionErrorUnion(withError.Members, withError, scope, files, true)
+		return parsedFunctionErrorUnion(withError.Members, withError, scope, files)
 	}
 	if tuple, ok := node.(*ast.TupleType); ok {
 		var members []pendingFunctionType
@@ -1306,7 +1325,7 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 		if !ok {
 			return pendingFunctionType{}, false
 		}
-		return pendingFunctionType{structured: &pendingFunctionStructured{member: &inner, kind: TypeNilable, origin: parsedFunctionOriginNode(node, files)}}, true
+		return pendingFunctionType{structured: &pendingFunctionStructured{members: []pendingFunctionType{inner, unionLeaf(TypeImplicitNil, scope, node, files)}, kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
 	}
 
 	var element ast.ArrayElementType
@@ -1336,7 +1355,12 @@ func parsedFunctionTypeSpec(node ast.Node, scope ScopeID, files SourceFileTable)
 	}
 	return pendingFunctionType{structured: &pendingFunctionStructured{member: &elementSpec, kind: TypeArray, fixed: fixed, length: length, origin: parsedFunctionOriginNode(node, files)}}, true
 }
-func parsedFunctionErrorUnion(members interface{}, node ast.Node, scope ScopeID, files SourceFileTable, errorPlaceholder bool) (pendingFunctionType, bool) {
+
+func unionLeaf(kind TypeKind, scope ScopeID, node ast.Node, files SourceFileTable) pendingFunctionType {
+	return pendingFunctionType{structured: &pendingFunctionStructured{kind: kind, scope: scope, origin: parsedFunctionOriginNode(node, files)}}
+}
+
+func parsedFunctionErrorUnion(members interface{}, node ast.Node, scope ScopeID, files SourceFileTable) (pendingFunctionType, bool) {
 	var specs []pendingFunctionType
 	appendMember := func(member ast.Node) bool {
 		spec, ok := parsedFunctionTypeSpec(member, scope, files)
@@ -1362,7 +1386,7 @@ func parsedFunctionErrorUnion(members interface{}, node ast.Node, scope ScopeID,
 	default:
 		return pendingFunctionType{}, false
 	}
-	return pendingFunctionType{structured: &pendingFunctionStructured{members: specs, kind: TypeUnion, errorPlaceholder: errorPlaceholder, origin: parsedFunctionOriginNode(node, files)}}, true
+	return pendingFunctionType{structured: &pendingFunctionStructured{members: append(specs, unionLeaf(TypeOpenError, scope, node, files)), kind: TypeUnion, origin: parsedFunctionOriginNode(node, files)}}, true
 }
 
 func duplicateParsedFormalName(signature *ast.FunctionDeclarationType) *ast.Identifier {
@@ -1535,7 +1559,7 @@ func (types TypeTable) bodyShape(t Type) TypeID {
 		if t.Kind == TypeArray && old.FixedLength == t.FixedLength && old.Length == t.Length && old.Element == t.Element {
 			return old.ID
 		}
-		if t.Kind == TypeUnion && !old.ErrorPlaceholder && slices.Equal(t.Elements, old.Elements) {
+		if t.Kind == TypeUnion && slices.Equal(t.Elements, old.Elements) {
 			return old.ID
 		}
 	}

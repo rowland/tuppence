@@ -66,10 +66,12 @@ func (p IndexedProgram) PlanTruthTest(id TypeID) (TruthPlan, bool) {
 	}
 	if typ.Truth == TruthDefault {
 		switch typ.Kind {
+		case TypeImplicitNil, TypeOpenError:
+			return TruthPlan{Mode: TruthFalse}, true
 		case TypeGenericParameter, TypeProjectionTerm:
 			// Compile-time terms must be specialized before selecting a test.
 			return TruthPlan{}, false
-		case TypeAny, TypeNilable, TypeUnion:
+		case TypeAny, TypeUnion:
 			return TruthPlan{Mode: TruthRuntime}, true
 		}
 		return TruthPlan{Mode: TruthTrue}, true

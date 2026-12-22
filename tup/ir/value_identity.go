@@ -2,7 +2,7 @@ package ir
 
 import "slices"
 
-// Tuple and nilable signatures can have distinct local IDs. Keep opaque IDs,
+// Tuple and union signatures can have distinct local IDs. Keep opaque IDs,
 // arrays and conversions on their existing paths. An unclassified pair
 // is not evidence for an exact argument match.
 func (p IndexedProgram) exactValueType(a, b TypeID) bool {
@@ -10,7 +10,7 @@ func (p IndexedProgram) exactValueType(a, b TypeID) bool {
 		return true
 	}
 	x, ok := p.findType(a)
-	if !ok || x.Kind != TypeTuple && x.Kind != TypeNilable {
+	if !ok || x.Kind != TypeTuple && x.Kind != TypeUnion {
 		return false
 	}
 	y, ok := p.findType(b)
@@ -63,7 +63,14 @@ func (p IndexedProgram) compareValueTypes(a, b TypeID, seen map[[2]TypeID]bool) 
 	}
 	seen[pair] = true
 	switch x.Kind {
-	case TypeArray, TypeNilable:
+	case TypeUnion:
+		xy, k1 := p.unionSubset(x.Elements, y.Elements, seen)
+		yx, k2 := p.unionSubset(y.Elements, x.Elements, seen)
+		if k1 && !xy || k2 && !yx {
+			return false, true
+		}
+		return xy && yx, k1 && k2
+	case TypeArray:
 		if x.FixedLength != y.FixedLength || x.Length != y.Length {
 			return false, true
 		}
@@ -73,6 +80,8 @@ func (p IndexedProgram) compareValueTypes(a, b TypeID, seen map[[2]TypeID]bool) 
 			return false, true
 		}
 		return p.compareValueList(x.Elements, y.Elements, seen)
+	case TypeOpenError, TypeImplicitNil:
+		return true, true
 	case TypeNominal:
 		return false, true
 	}

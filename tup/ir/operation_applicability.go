@@ -132,10 +132,11 @@ func (p IndexedProgram) operationResult(fn Function, req OperationRequirement, w
 	id := fn.Result
 	if req.Fallible {
 		union, ok := p.findType(id)
-		if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
+		payloadID := p.FalliblePayload(union)
+		if !ok || !payloadID.Valid() {
 			return false, false
 		}
-		id = union.Elements[0]
+		id = payloadID
 	}
 	if p.exactValueType(id, want) {
 		return true, true

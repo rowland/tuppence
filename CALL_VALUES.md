@@ -306,9 +306,15 @@ inference, specialization keys and backend eligibility are unchanged.
 
 ## Union result boundaries
 
-`?T` and `!T` are unions. The current IR encodes the `Nil` alternative with
-`TypeNilable` and the error alternative with `TypeUnion.ErrorPlaceholder`.
-Substitute the member types without dropping either alternative. A resolved
+Signature lowering translates `?T` and `!T` into `TypeUnion` before checking
+or substitution. Every alternative has a type ID in `Elements`. `Nil` resolves
+at the definition site; programs built without a visible `Nil` use an implicit
+Nil leaf. The open error set is a leaf, not a flag on the enclosing union.
+The diagnostic dump derives its legacy `error_placeholder` column from that
+member. Substitution flattens anonymous unions and removes repeated IDs;
+exact identity checks membership in both directions, preserving nominal types.
+`TestNormalizedUnion` and `TestNormalizedUnionSets` cover these invariants.
+ A resolved
 fallible signature does not tell us which particular errors can occur.
 `TestUnionResultSubstitution` and `TestUnionResultForward` check whole values,
 including through aliases and a generic identity function.

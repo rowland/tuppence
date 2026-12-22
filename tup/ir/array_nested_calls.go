@@ -55,7 +55,7 @@ func (p IndexedProgram) resolvedArrayCall(child CallExpr) (id TypeID, pending Fu
 // by logical member types and labels. Neither requires executable storage.
 func (p IndexedProgram) ordinaryResult(id TypeID) bool {
 	t, ok := p.findType(id)
-	if !ok || t.ErrorPlaceholder || t.Template != nil {
+	if !ok || t.Template != nil {
 		return false
 	}
 	return t.Kind == TypeNominal || (t.Kind == TypeTuple || t.Kind == TypeCallable) && p.concreteProjectionType(id, make(map[TypeID]bool))
@@ -68,7 +68,7 @@ func (p IndexedProgram) typedCallValue(id TypeID) bool {
 		return true
 	}
 	t, ok := p.findType(id)
-	return ok && (t.Kind == TypeNilable || t.Kind == TypeUnion && len(t.Elements) > 0) && !p.isArrayUnion(id) && p.validTypeForGenericOwner(id, 0, map[TypeID]bool{}, false)
+	return ok && t.Kind == TypeUnion && len(t.Elements) > 0 && !p.isArrayUnion(id) && p.validTypeForGenericOwner(id, 0, map[TypeID]bool{}, false)
 }
 
 func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending FunctionID) {

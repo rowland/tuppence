@@ -6,7 +6,8 @@ primary_module:
   id=1
 types:
   1929379840 kind=7 name=t declaration=1 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
-  1929379841 kind=5 name= declaration=0 home_module=0 default_constructor=0 element=1929379840 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=5 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[1929379840 1929379841] error_placeholder=false fixed_length=false length=0
 type_references:
   1610612736 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
   1610612737 scope=1 name=t type=1929379840 origin_file=1 generic_declaration=1
@@ -19,7 +20,7 @@ declarations:
   1 scope=1 kind=2 name=pick owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=48 declaration_origin_derived_from=[]
 bindings:
 functions:
-  1 declaration=1 parameters=[{"value" 1929379840 storage=0 default=0} {"optional" 1929379841 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
+  1 declaration=1 parameters=[{"value" 1929379840 storage=0 default=0} {"optional" 1929379842 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
 aliases:
 expressions:
 defaults:

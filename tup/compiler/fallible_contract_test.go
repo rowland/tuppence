@@ -95,7 +95,7 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 		}
 		provider, ok := p.Functions.Find(idx.Callee)
 		result, _ := p.Types.Find(provider.Result)
-		if !ok || !result.ErrorPlaceholder || len(result.Elements) != 1 || result.Elements[0] != idx.Result {
+		if !ok || p.FalliblePayload(result) != idx.Result {
 			t.Fatal(provider)
 		}
 		for _, i := range []int{4, 7} {
@@ -158,7 +158,7 @@ func TestCoreIntegerFormatProviders(t *testing.T) {
 					continue
 				}
 				result, _ := p.Types.Find(provider.Result)
-				if !result.ErrorPlaceholder || len(result.Elements) != 1 || result.Elements[0] != call.Arguments[0].Type {
+				if p.FalliblePayload(result) != call.Arguments[0].Type {
 					t.Fatal(decl.Name, result)
 				}
 				fallible[decl.Name] = true

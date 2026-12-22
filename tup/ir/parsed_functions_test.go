@@ -1,6 +1,7 @@
 package ir
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -236,7 +237,7 @@ func TestCompileParsedModuleFunctionDeclarationsLowersNilableForms(t *testing.T)
 	module.AddTopLevelItem(declaration)
 	program := &IndexedProgram{Scopes: ScopeTable{{ID: ScopeID(1), Module: ModuleID(1), Kind: ScopeModule, Initial: true, Origin: testOrigin()}}, Declarations: DeclarationTable{{ID: DeclID(10), Scope: ScopeID(1), Name: "Int", Kind: DeclType, Origin: testOrigin()}}, Types: TypeTable{{ID: TypeID(10), Declaration: DeclID(10), Name: "Int", Kind: TypeNominal, HomeModule: ModuleID(1), Origin: testOrigin()}}}
 	installed, diagnostics := CompileParsedModuleFunctionDeclarations(program, module, ModuleID(1), ScopeID(1), SourceFileTable{{ID: FileID(1), Path: "main.tup"}}, DeclID(1))
-	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 3 || program.Types[1].Kind != TypeNilable || program.Types[2].Kind != TypeNilable || program.Types[1].Element != TypeID(10) || program.Types[2].Element != TypeID(10) {
+	if !installed || len(diagnostics) != 0 || len(program.Functions) != 1 || len(program.Types) != 4 || program.Types[1].Kind != TypeImplicitNil || program.Types[2].Kind != TypeUnion || program.Types[3].Kind != TypeUnion || !slices.Equal(program.Types[2].Elements, []TypeID{10, program.Types[1].ID}) || !slices.Equal(program.Types[3].Elements, program.Types[2].Elements) {
 		t.Fatalf("optional forms were not materialized: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 	}
 }
@@ -282,7 +283,7 @@ func TestCompileParsedModuleFunctionDeclarationsLowersFallibleResultsFromParser(
 				t.Fatalf("fallible result was not installed: installed=%t diagnostics=%#v program=%#v", installed, diagnostics, program)
 			}
 			result, ok := program.Types.Find(program.Functions[0].Result)
-			if !ok || result.Kind != test.wantKind || !result.ErrorPlaceholder || len(result.Elements) != len(test.wantTypes) {
+			if !ok || result.Kind != test.wantKind || !program.Types.HasOpenError(result) || len(result.Elements) != len(test.wantTypes)+1 {
 				t.Fatalf("result type = %#v, want kind %v with %v", result, test.wantKind, test.wantTypes)
 			}
 			for index, want := range test.wantTypes {

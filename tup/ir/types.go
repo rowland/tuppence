@@ -15,16 +15,17 @@ const (
 	TypeArray
 	TypeTuple
 	TypeUnion
-	TypeNilable
+	TypeImplicitNil // Nil leaf for signatures built without the core library.
 	TypeAny
 	TypeGenericParameter // A compile-time term owned by a function or type declaration.
 	TypeProjectionTerm   // Anonymous intermediate result of a field requirement.
 	TypeCallable         // Inline function signature; named callable types remain nominal.
+	TypeOpenError        // The inferred error set, not a concrete error declaration.
 )
 
 // Valid reports whether the type kind is recognized.
 func (k TypeKind) Valid() bool {
-	return k >= TypeNominal && k <= TypeCallable
+	return k >= TypeNominal && k <= TypeOpenError
 }
 
 // StorageKind identifies backend-relevant representation characteristics, not
@@ -86,7 +87,6 @@ type Type struct {
 	Elements           []TypeID
 	ElementNames       []string    // Tuple only; nil for ordinal tuples, otherwise indexed like Elements.
 	ElementDefaults    []DefaultID // Tuple only; indexed like Elements, zero for required fields.
-	ErrorPlaceholder   bool
 	FixedLength        bool
 	Length             uint64
 	Origin             Origin
@@ -119,22 +119,22 @@ func (t Type) Valid() bool {
 		return strings.TrimSpace(t.Name) == "" && t.Elements != nil && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() == (t.Application != nil) && t.HomeModule.Valid() == (t.Application != nil)
 	}
 	if t.Kind == TypeUnion {
-		return strings.TrimSpace(t.Name) == "" && (len(t.Elements) > 0 || t.ErrorPlaceholder) && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+		return strings.TrimSpace(t.Name) == "" && len(t.Elements) > 0 && !t.Element.Valid() && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
-	if t.Kind == TypeNilable {
-		return strings.TrimSpace(t.Name) == "" && t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+	if t.Kind == TypeImplicitNil || t.Kind == TypeOpenError {
+		return t.Name == "" && !t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid() && t.Callable == nil && !t.DefaultConstructor.Valid() && t.Truth == TruthDefault
 	}
 	if t.Kind == TypeCallable && (t.Callable == nil || t.DefaultConstructor != 0) {
 		return false
 	}
 	if t.Kind == TypeAny || t.Kind == TypeCallable {
-		return strings.TrimSpace(t.Name) == "" && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
+		return strings.TrimSpace(t.Name) == "" && !t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0 && !t.Declaration.Valid() && !t.HomeModule.Valid()
 	}
 	if t.Kind == TypeGenericParameter {
-		return strings.TrimSpace(t.Name) != "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0
+		return strings.TrimSpace(t.Name) != "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0
 	}
 	if t.Kind == TypeProjectionTerm {
-		return t.Name == "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.ErrorPlaceholder && !t.FixedLength && t.Length == 0
+		return t.Name == "" && t.Declaration.Valid() && !t.HomeModule.Valid() && !t.Element.Valid() && t.Elements == nil && !t.FixedLength && t.Length == 0
 	}
 	return strings.TrimSpace(t.Name) != "" && t.Element == 0 && t.Elements == nil && !t.FixedLength && t.Length == 0 && t.Declaration.Valid() && t.HomeModule.Valid()
 }

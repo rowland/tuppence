@@ -53,7 +53,7 @@ func TestExplicitFieldBoundChecksBodyAndCall(t *testing.T) {
 			}
 			if tc.result == "!Number" {
 				result, ok := p.Types.Find(f.Result)
-				if !ok || result.Kind != TypeUnion || !result.ErrorPlaceholder || len(result.Elements) != 1 || result.Elements[0] != field.Result {
+				if !ok || p.FalliblePayload(result) != field.Result {
 					t.Fatalf("want a fallible result without widening the field requirement: %+v", result)
 				}
 			}

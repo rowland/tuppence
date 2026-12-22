@@ -28,19 +28,13 @@ run = fn(x: Word) Word { ` + body + ` }`
 					r := v.FindCallCandidatesWithResolution(c)
 					id, _ := v.selectedCallResult(c, r, true)
 					result, ok := v.findType(id)
-					if !ok || id == open.ID || id != consumer.Arguments[0].Type || result.Kind != open.Kind || result.ErrorPlaceholder != open.ErrorPlaceholder || !v.validTypeForGenericOwner(id, 0, map[TypeID]bool{}, false) {
+					if !ok || id == open.ID || id != consumer.Arguments[0].Type || result.Kind != open.Kind || !v.validTypeForGenericOwner(id, 0, map[TypeID]bool{}, false) {
 						t.Fatal("lost union or open result", result)
 					}
-					if shape == "?t" {
-						if result.Kind != TypeNilable || result.Element != take.Result {
-							t.Fatal(result)
-						}
-					} else {
-						want := slices.Clone(open.Elements)
-						want[0] = take.Result
-						if result.Kind != TypeUnion || !slices.Equal(result.Elements, want) {
-							t.Fatal(result)
-						}
+					want := slices.Clone(open.Elements)
+					want[0] = take.Result
+					if result.Kind != TypeUnion || !slices.Equal(result.Elements, want) {
+						t.Fatal(result)
 					}
 					if plan, ok := v.ResolveCallPlan(consumer, take.ID); ok || len(plan.Arguments) != 0 {
 						t.Fatal("narrowed without a test")

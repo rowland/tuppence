@@ -83,7 +83,7 @@ func (p IndexedProgram) validArrayJoin(fn Function) bool {
 }
 
 func (p IndexedProgram) matchesArrayJoin(result Type, members []TypeID) bool {
-	if result.Kind != TypeUnion || result.ErrorPlaceholder || len(result.Elements) != len(members) {
+	if result.Kind != TypeUnion || len(result.Elements) != len(members) {
 		return false
 	}
 	// Compare sets rather than using union declaration order as a priority.
@@ -104,7 +104,7 @@ func (p IndexedProgram) matchesArrayJoin(result Type, members []TypeID) bool {
 
 func (p IndexedProgram) isArrayUnion(id TypeID) bool {
 	t, ok := p.findType(id)
-	if !ok || t.Kind != TypeUnion || t.ErrorPlaceholder || len(t.Elements) < 2 {
+	if !ok || t.Kind != TypeUnion || len(t.Elements) < 2 {
 		return false
 	}
 	for _, member := range t.Elements {

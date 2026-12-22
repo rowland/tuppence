@@ -248,10 +248,11 @@ func (p IndexedProgram) resolveConcreteFallibleIndex(scope ScopeID, collection, 
 		return 0, 0
 	}
 	union, ok := p.findType(fn.Result)
-	if !ok || union.Kind != TypeUnion || !union.ErrorPlaceholder || len(union.Elements) != 1 {
+	payloadID := p.FalliblePayload(union)
+	if !ok || !payloadID.Valid() {
 		return 0, 0
 	}
-	return p.truthyIndexPayload(fn.ID, union.Elements[0])
+	return p.truthyIndexPayload(fn.ID, payloadID)
 }
 
 // Errors are false. Require a guaranteed truthy success payload.

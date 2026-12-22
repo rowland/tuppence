@@ -66,7 +66,7 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 				}
 				slots[i] = actual
 			}
-		} else if result.Kind != TypeAny && result.Kind != TypeUnion && result.Kind != TypeNilable {
+		} else if result.Kind != TypeAny && result.Kind != TypeUnion {
 			return reject("constructor does not match result type")
 		}
 	}
