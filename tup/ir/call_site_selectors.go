@@ -106,17 +106,22 @@ func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall
 }
 
 func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, payload TypeID, shadowedProducer string) bool {
-	if !call.Valid() {
-		// Repeated labels fail before slot mapping. Open arguments belong
-		// to the caller even when the only visible provider is concrete.
+	valid := call.Valid()
+	if !valid && (astCall == nil || !p.knownCallBoundary(call)) {
 		if astCall != nil && astCall.ParameterTypes == nil && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
-			p.diagnoseOpenCall(call)
+			p.diagnoseRejectedCall(call)
 		}
 		return false
 	}
 	if astCall != nil {
 		if diagnostic := applyASTCallSiteSelectors(*p, call.Scope, astCall, p.SourceFiles, &call); diagnostic != nil {
 			p.Diagnostics = append(p.Diagnostics, *diagnostic)
+			return false
+		}
+		// Repeated labels fail before slot mapping. Preserve the resolution
+		// error and its ordering without publishing an invalid call row.
+		if !valid {
+			p.diagnoseRejectedCall(call)
 			return false
 		}
 		// Only the selected overload determines the producer signature. Check
@@ -139,14 +144,14 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 	// Only a deferred selector can carry its owner's open terms. Preserve
 	// the resolution diagnostic that would otherwise require a stored row.
 	if !call.DeferredOwner.Valid() && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
-		p.diagnoseOpenCall(call)
+		p.diagnoseRejectedCall(call)
 		return false
 	}
 	p.appendCall(call)
 	return true
 }
 
-func (p *IndexedProgram) diagnoseOpenCall(call CallExpr) {
+func (p *IndexedProgram) diagnoseRejectedCall(call CallExpr) {
 	failures, _ := p.unresolvedCallDiagnostics(call, CallCandidateResult{}, false)
 	for i := range failures {
 		failures[i].resolutionSlot = len(p.Calls) + 1
@@ -428,10 +433,30 @@ func mapRemainingArguments(captured CallExpr, params []FunctionParameter, args [
 // A lack of candidates is not itself an error. Keep the dependency walk
 // and final pass in agreement about which producers have a primary error.
 func (p IndexedProgram) unresolvedCallDiagnostics(call CallExpr, result CallCandidateResult, computed bool) ([]Diagnostic, bool) {
-	return p.callResolutionFailures(call, result, computed || call.readsTemplate())
+	return p.callResolutionFailures(call, result, computed || call.readsTemplate() || p.knownCallBoundary(call))
 }
 
-func (p IndexedProgram) callResolutionFailures(call CallExpr, result CallCandidateResult, templateFallback bool) ([]Diagnostic, bool) {
+// Diagnose a completed typed call independently of how its operands were
+// written. Lookup has already checked labels, arity, types and bindings.
+// Do not mistake an absent declaration or open operand for a mismatch.
+func (p IndexedProgram) knownCallBoundary(call CallExpr) bool {
+	// Construction has separate applicability and deferred lowering rules.
+	if !call.completeResultCall() || call.Indirect != nil || (call.Qualifier == "" || call.Name == "new") && p.callConstructorType(call).Valid() {
+		return false
+	}
+	seen := make(map[TypeID]bool)
+	for _, arg := range call.Arguments {
+		if !p.concreteProjectionType(arg.Type, seen) {
+			return false
+		}
+	}
+	for range p.visibleFunctions(call) {
+		return true
+	}
+	return false
+}
+
+func (p IndexedProgram) callResolutionFailures(call CallExpr, result CallCandidateResult, reportNoMatch bool) ([]Diagnostic, bool) {
 	var ds []Diagnostic
 	if len(result.RequirementFailures) > 0 && (len(call.SelectorTypes) == 0 || p.visibleArrayGeneric(call)) {
 		for _, failure := range result.RequirementFailures {
@@ -448,7 +473,7 @@ func (p IndexedProgram) callResolutionFailures(call CallExpr, result CallCandida
 			ds = append(ds, *d)
 		} else if p.visibleRest(call) {
 			ds = append(ds, parsedCallDiagnostic(call.Origin, "REST_CALL_UNRESOLVED", "no applicable overload accepts the rest arguments"))
-		} else if !call.Curry && (templateFallback || p.typedUnionBoundary(call)) {
+		} else if !call.Curry && reportNoMatch {
 			// Only body publication can identify the first failed entry call.
 			if p.possibleEntryRange(call) {
 				return nil, true

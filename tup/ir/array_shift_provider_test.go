@@ -87,8 +87,16 @@ func TestArrayShiftReturnProvider(t *testing.T) {
 							continue
 						}
 						if form.name == "push" {
-							if len(d.Diagnostics) != 0 || f.ArrayReturn != nil || len(p.Calls) != 1 {
+							// A missing name is distinct from a visible overload requiring Int instead of Byte.
+							if f.ArrayReturn != nil || len(p.Calls) != 1 || len(p.FindCallCandidates(p.Calls[0])) != 0 {
 								t.Fatal("expected ordinary unresolved call", d.Formatted, p.Calls)
+							}
+							if provider == wrong {
+								if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "BODY_CALL_UNRESOLVED" || d.Diagnostics[0].Origin.Primary != p.Calls[0].Origin.Primary {
+									t.Fatal(d.Formatted)
+								}
+							} else if len(d.Diagnostics) != 0 {
+								t.Fatal(d.Formatted)
 							}
 							continue
 						}

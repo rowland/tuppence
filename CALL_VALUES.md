@@ -213,6 +213,14 @@ extent and element type. Union members compare as sets. Inline callable
 signatures compare parameter labels, ordered types, effect and result.
 Unclassified members alone prove neither compatibility nor a mismatch.
 
+`TestTypedCallDiagnostics` checks completed ordinary calls against visible
+overloads. When every argument has a concrete type, failure to select an
+overload is diagnostic even for direct parameter reads. The dependency walk
+and final pass share that decision: a failed producer suppresses dependent
+errors, not unrelated failures. Open inputs, partial calls and construction
+retain their separate resolution rules. Ambiguity and specific contract
+failures take precedence over the general no-match diagnostic.
+
 `TestCallableBoundary`, `TestCallableMixedReference` and
 `TestCallableReturnBoundary` cover computed callable values passed inline,
 through a temporary and through immutable aliases. A declaration reference

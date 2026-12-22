@@ -138,23 +138,3 @@ func (p IndexedProgram) fitsUnion(actual, expected TypeID) bool {
 	fits, known := p.unionCoverage(actual, expected)
 	return fits && known
 }
-
-// Parameter reads have no producer link. Give a known union mismatch the
-// same diagnostic as an inline producer, without diagnosing unknown inputs.
-func (p IndexedProgram) typedUnionBoundary(call CallExpr) bool {
-	for i := range p.visibleFunctions(call) {
-		boundary := false
-		if matchCallArguments(call, p.functionAt(i).Parameters, func(a CallArgument, f FunctionParameter) bool {
-			actual, ok := p.findType(a.Type)
-			if !ok || actual.Kind == TypeAny {
-				return false
-			}
-			target, _ := p.findType(f.Type)
-			boundary = boundary || actual.Kind == TypeUnion || target.Kind == TypeUnion
-			return true
-		}) && boundary {
-			return true
-		}
-	}
-	return false
-}
