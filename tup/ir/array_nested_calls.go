@@ -90,18 +90,15 @@ func (p IndexedProgram) selectedCallResult(child CallExpr, candidates CallCandid
 	}
 	// Resolve the signature before considering any executable plan. Array-only
 	// probes deliberately retain their narrower result rules.
-	if scalar {
-		result := fn.Result
-		if fn.Generic {
-			result = p.boundCallResult(fn, candidates)
-		}
-		if p.ordinaryResult(result) {
+	if fn.Generic {
+		result := p.boundCallResult(fn, candidates)
+		if t, ok := p.findType(result); ok && (t.Kind == TypeArray || scalar && p.ordinaryResult(result)) {
 			return result, 0
 		}
+		return 0, 0
 	}
-	if fn.Generic {
-		result, _ := p.genericArrayResult(child, fn, candidates)
-		return result, 0
+	if scalar && p.ordinaryResult(fn.Result) {
+		return fn.Result, 0
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
 		return fn.Result, 0
@@ -136,7 +133,10 @@ func (p IndexedProgram) resolveBoundResult(fn Function, r CallCandidateResult, b
 		}
 		return 0
 	}
-	return p.resultTerm(fn, bound, fn.Result, b, r.Call.Origin, 0)
+	if b == nil {
+		b = &tupleBuilder{base: p.Types, extra: new(TypeTable)}
+	}
+	return p.resultTerm(fn, bound, fn.Result, b, r.Call, 0)
 }
 
 func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgument, after uint32) bool {

@@ -156,35 +156,18 @@ func (p *IndexedProgram) lowerGenericArrays(call *CallExpr, fn, owner Function, 
 	return nil
 }
 
-// Substitute only a fully checked binder. Prefer an actual array identity
-// when the generic returns its input shape; never expose the open signature.
-func (p IndexedProgram) genericArrayResult(call CallExpr, fn Function, result CallCandidateResult) (TypeID, bool) {
-	if !p.hasArrayBinder(fn) || len(result.GenericBindings) != 1 {
-		return 0, false
-	}
-	bound := result.GenericBindings[0]
-	if bound.Candidate != fn.ID || bound.Deferred {
-		return 0, false
-	}
+// Update providers still require a direct array binder. The result itself
+// uses the same substitution and replay as any other selected invocation.
+func (p IndexedProgram) genericArrayResult(fn Function, result CallCandidateResult) (TypeID, bool) {
 	shape, _ := p.findType(fn.Result)
-	elem, ok := p.arrayBinder(shape, fn)
-	if !ok {
+	if _, ok := p.arrayBinder(shape, fn); !ok || !p.hasArrayBinder(fn) {
 		return 0, false
 	}
-	slot := slices.Index(fn.GenericParameters, elem.Name)
-	if slot < 0 || slot >= len(bound.TypeArguments) {
-		return 0, false
-	}
-	shape.Element = bound.TypeArguments[slot]
-	for _, arg := range call.Arguments {
-		t, found := p.findType(arg.Type)
-		if found && t.Kind == TypeArray && t.Element == shape.Element && t.FixedLength == shape.FixedLength && t.Length == shape.Length {
-			return t.ID, true
-		}
-	}
-	id := p.Types.bodyShape(shape)
-	return id, id.Valid()
+	id := p.boundCallResult(fn, result)
+	t, ok := p.findType(id)
+	return id, ok && t.Kind == TypeArray
 }
+
 func (p *IndexedProgram) callBodyAllocator() func(Type) TypeID {
 	allocate := signatureTypeAllocator(p.Types)
 	return func(t Type) TypeID {

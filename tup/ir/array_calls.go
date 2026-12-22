@@ -395,6 +395,9 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 						break
 					}
 					trial.bindArray(owner, ArrayLocal{Type: target, Init: *init})
+				} else {
+					// An equivalent formal need not share the producer's module-local ID.
+					target = prior.Type
 				}
 				probe.Arguments[i].Type = target
 				probe.Arguments[i].Array = &ArrayOperand{Owner: owner, Local: key}

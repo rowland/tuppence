@@ -193,7 +193,7 @@ func (p IndexedProgram) resolveArrayShiftAt(call CallExpr, array Type, arrayInde
 	}
 	result := fn.Result
 	if fn.Generic {
-		result, ok = p.genericArrayResult(call, fn, candidates)
+		result, ok = p.genericArrayResult(fn, candidates)
 	}
 	if !ok || !p.concreteProjectionType(result, make(map[TypeID]bool)) {
 		return ResolvedCallPlan{}, 0, false

@@ -1,9 +1,15 @@
 package ir
 
+import "slices"
+
+func (t Type) structuredCallResult() bool {
+	return t.Kind == TypeTuple || t.Kind == TypeArray
+}
+
 // Intern before the next expression can consume this call. A read-only query
 // can then replay the substitution without changing the snapshot.
 func (p *IndexedProgram) installCallResult(call CallExpr) {
-	if p.index != nil && !p.index.hasAppliedResults || !call.completeResultCall() || call.Indirect != nil || call.Constructed.Valid() {
+	if p.index != nil && !p.index.hasStructuredResults || !call.completeResultCall() || call.Indirect != nil || call.Constructed.Valid() {
 		return
 	}
 	r := p.FindCallCandidatesWithResolution(call)
@@ -15,7 +21,7 @@ func (p *IndexedProgram) installCallResult(call CallExpr) {
 		return
 	}
 	result, _ := p.findType(fn.Result)
-	if result.Application == nil {
+	if !result.structuredCallResult() {
 		return
 	}
 	b := p.bodyTupleBuilder()
@@ -29,24 +35,78 @@ func (p *IndexedProgram) installCallResult(call CallExpr) {
 	}
 }
 
-func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, id TypeID, b *tupleBuilder, origin Origin, depth int) TypeID {
+// Substitute the selected signature, never a consumer type. Concrete terms
+// (including nominal declarations) are leaves. Only open structural nodes
+// are rebuilt. A nil allocator means replay against published rows only.
+func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, id TypeID, b *tupleBuilder, call CallExpr, depth int) TypeID {
 	if term, ok := p.concreteSignatureTerm(fn, bound.TypeArguments, bound.ProjectedResult, id); ok {
 		return term.ID
 	}
 	term, ok := p.findType(id)
-	if !ok || term.Application == nil || depth >= 64 {
+	if !ok || depth >= 64 || term.Template != nil || term.ErrorPlaceholder {
 		return 0
 	}
-	a := term.Application
-	args := make([]TypeID, len(a.Arguments))
-	for i, arg := range a.Arguments {
-		args[i] = p.resultTerm(fn, bound, arg, b, origin, depth+1)
-		if !args[i].Valid() {
+	child := func(x TypeID) TypeID { return p.resultTerm(fn, bound, x, b, call, depth+1) }
+	list := func(xs []TypeID) []TypeID {
+		out := make([]TypeID, len(xs))
+		for i, x := range xs {
+			out[i] = child(x)
+			if !out[i].Valid() {
+				return nil
+			}
+		}
+		return out
+	}
+	if a := term.Application; a != nil {
+		args := list(a.Arguments)
+		if args == nil {
 			return 0
 		}
+		return b.apply(a.Base, args, call.Origin, 0)
 	}
-	if b == nil {
-		b = &tupleBuilder{base: p.Types, extra: new(TypeTable)}
+	if !p.anonymousValueMember(term) {
+		return 0
 	}
-	return b.apply(a.Base, args, origin, 0)
+	shape := Type{Kind: term.Kind, Origin: call.Origin}
+	switch term.Kind {
+	case TypeTuple:
+		shape.Elements = list(term.Elements)
+		if shape.Elements == nil {
+			return 0
+		}
+		shape.ElementNames = slices.Clone(term.ElementNames)
+	case TypeArray, TypeNilable:
+		shape.Element = child(term.Element)
+		if !shape.Element.Valid() {
+			return 0
+		}
+		shape.FixedLength, shape.Length = term.FixedLength, term.Length
+	default:
+		return 0
+	}
+	matches := func(x Type) bool {
+		return x.Kind == shape.Kind && x.Element == shape.Element &&
+			x.FixedLength == shape.FixedLength && x.Length == shape.Length &&
+			slices.Equal(x.Elements, shape.Elements) && slices.Equal(x.ElementNames, shape.ElementNames) &&
+			len(x.ElementDefaults) == 0 && p.anonymousValueMember(x)
+	}
+	// Preserve the incoming array identity for forwarding calls.
+	if depth == 0 && shape.Kind == TypeArray {
+		for _, arg := range call.Arguments {
+			if t, ok := p.findType(arg.Type); ok && matches(t) {
+				return t.ID
+			}
+		}
+	}
+	for _, table := range []TypeTable{b.base, *b.extra} {
+		for _, x := range table {
+			if matches(x) {
+				return x.ID
+			}
+		}
+	}
+	if b.add == nil {
+		return 0
+	}
+	return b.add(shape)
 }

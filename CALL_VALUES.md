@@ -281,6 +281,27 @@ Read-only queries replay the substitution without adding rows.
 `TestAppliedResult`, `TestAppliedResultOrder` and `TestAppliedResultIsolation`
 cover new and existing identities, alias and inline use, rejected consumers,
 argument order and sibling probes. Deferred literals cannot borrow a type
-from the consumer. This is not general substitution inside arbitrary open
-array, union or callable expressions. Constructor inference, specialization
+from the consumer.
+
+## Structural result substitution
+
+At `084e5db`, a selected `produce[t]` could bind `t` to `Word` and still
+lose the result inside `[]t`, `Box[[]t]` or `Box[(t,t)]`. An anonymous
+`(t,t)` result could invalidate even an uncalled declaration because its
+generated constructor would refer to a binder owned by another declaration.
+Generate constructors only for closed tuples.
+
+For ordinary tuple and array results, use one recursive walk. Resolve
+concrete leaves and declaration-owned binders first. Rebuild applications
+by template and ordered arguments, anonymous tuples by ordered names and
+members, and arrays by element and extent. A nilable member preserves its
+wrapper. Stage the entire graph before publishing it. Keep a forwarded
+array's original ID when it exactly matches the substituted shape. Array
+update eligibility still requires its existing provider evidence.
+
+`TestResultSubstitution` checks cross-module fresh results, inline and
+aliased consumers, and incompatible nominal types. `TestResultSubstitutionReplay`
+checks isolated creation, immutable replay and deferred bindings. Standalone
+nilable, union and callable results need their own consumer rules; this does
+not admit them as ordinary values. Constructor inference, specialization
 keys and backend eligibility are unchanged.
