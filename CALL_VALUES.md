@@ -268,9 +268,19 @@ ID in the plan. `TestNestedApplicationIdentity`, `TestNestedApplicationBinding`,
 module-local IDs, named argument order, different template heads, reordered
 labels and type parameters that do not appear in the fields.
 
-This covers existing concrete identities and matching, not materialization
-of new result types. A separate gap remains: `pick[t] = fn(x: Box[Box[t]])
-Box[Box[t]] { x }` can select a function and plan but still have no resolved
-call result. Returning `t` itself already uses the bound argument. Do not
-infer a missing application from its consumer. Constructor inference and
-specialization keys are unchanged.
+## Applied generic results
+
+At `51da01a`, `pick[t] = fn(x: Box[Box[t]]) Box[Box[t]] { x }` could
+select a function and plan but still have no resolved result. A selected,
+complete call now substitutes established arguments into nested tuple
+applications in declaration order. The template comes from the signature,
+not the caller. Existing applications are reused; otherwise the same builder
+as tuple construction stages types and constructors at the call site.
+Read-only queries replay the substitution without adding rows.
+
+`TestAppliedResult`, `TestAppliedResultOrder` and `TestAppliedResultIsolation`
+cover new and existing identities, alias and inline use, rejected consumers,
+argument order and sibling probes. Deferred literals cannot borrow a type
+from the consumer. This is not general substitution inside arbitrary open
+array, union or callable expressions. Constructor inference, specialization
+keys and backend eligibility are unchanged.

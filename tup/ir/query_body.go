@@ -23,4 +23,5 @@ func (p *IndexedProgram) appendCall(call CallExpr) {
 		x.callPositions = indexCalls(*p)
 		p.index = &x
 	}
+	p.installCallResult(call)
 }

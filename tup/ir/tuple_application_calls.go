@@ -103,33 +103,13 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 			return reject("cannot infer concrete type arguments")
 		}
 	}
-	var extra TypeTable
-	next := TypeID(0x75000000)
-	b := tupleBuilder{base: p.Types, extra: &extra, add: func(v Type) TypeID {
-		for {
-			if _, ok := p.Types.Find(next); !ok {
-				break
-			}
-			next++
-		}
-		v.ID = next
-		next++
-		extra = append(extra, v)
-		return v.ID
-	}}
+	b := p.bodyTupleBuilder()
 	call.Constructed = b.apply(id, slots, origin, 0)
 	if b.err != nil {
 		p.Diagnostics = append(p.Diagnostics, *b.err)
 		return true
 	}
-	if len(extra) > 0 {
-		p.Types = append(p.Types, extra...)
-		p.indexBodyTypes()
-		p.installAppliedConstructors()
-		if p.index == nil {
-			p.assignGeneratedConstructorOverloadSelectors()
-		}
-	}
+	p.publishBodyTuples(*b.extra)
 	result, _ := p.Types.Find(call.Constructed)
 	fn, ok := p.functionByDeclaration(result.DefaultConstructor)
 	if ok {
@@ -145,4 +125,34 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 	}
 	p.recordCallExpr(call, nil, nil)
 	return true
+}
+
+// Constructors and selected call results share the same staging area and
+// ID allocation policy. Publish only after the entire application succeeds.
+func (p IndexedProgram) bodyTupleBuilder() *tupleBuilder {
+	var extra TypeTable
+	next := TypeID(0x75000000)
+	b := tupleBuilder{base: p.Types, extra: &extra, add: func(v Type) TypeID {
+		for {
+			if _, ok := p.Types.Find(next); !ok {
+				break
+			}
+			next++
+		}
+		v.ID = next
+		next++
+		extra = append(extra, v)
+		return v.ID
+	}}
+	return &b
+}
+func (p *IndexedProgram) publishBodyTuples(extra TypeTable) {
+	if len(extra) > 0 {
+		p.Types = append(p.Types, extra...)
+		p.indexBodyTypes()
+		p.installAppliedConstructors()
+		if p.index == nil {
+			p.assignGeneratedConstructorOverloadSelectors()
+		}
+	}
 }

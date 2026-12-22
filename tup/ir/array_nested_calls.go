@@ -117,6 +117,10 @@ func (p IndexedProgram) selectedCallResult(child CallExpr, candidates CallCandid
 // The resolver has already checked applicability at the definition site.
 // Never fill an unbound slot from the enclosing consumer or call body.
 func (p IndexedProgram) boundCallResult(fn Function, r CallCandidateResult) TypeID {
+	return p.resolveBoundResult(fn, r, nil)
+}
+
+func (p IndexedProgram) resolveBoundResult(fn Function, r CallCandidateResult, b *tupleBuilder) TypeID {
 	if len(r.GenericBindings) != 1 {
 		return 0
 	}
@@ -132,11 +136,7 @@ func (p IndexedProgram) boundCallResult(fn Function, r CallCandidateResult) Type
 		}
 		return 0
 	}
-	typ, ok := p.concreteSignatureTerm(fn, bound.TypeArguments, bound.ProjectedResult, fn.Result)
-	if !ok {
-		return 0
-	}
-	return typ.ID
+	return p.resultTerm(fn, bound, fn.Result, b, r.Call.Origin, 0)
 }
 
 func (p IndexedProgram) validNestedResult(parent, child CallExpr, arg CallArgument, after uint32) bool {

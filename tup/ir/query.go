@@ -21,6 +21,10 @@ func (p IndexedProgram) Query() Query {
 	}
 	p.index = x
 	for _, f := range p.Functions {
+		if f.Generic && !x.hasAppliedResults {
+			result, _ := p.findType(f.Result)
+			x.hasAppliedResults = result.Application != nil
+		}
 		if f.Storage.Valid() {
 			x.storage[f.Result] = true
 		}
@@ -53,10 +57,11 @@ type builderPositions struct {
 }
 
 type queryIndex struct {
-	indexedTypes int
-	nextDecl     DeclID
-	nextFn       FunctionID
-	storage      map[TypeID]bool
+	hasAppliedResults bool
+	indexedTypes      int
+	nextDecl          DeclID
+	nextFn            FunctionID
+	storage           map[TypeID]bool
 	aliasNames
 	functionNames
 	typeNames

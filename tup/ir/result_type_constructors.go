@@ -64,6 +64,8 @@ func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleSco
 
 // Isolate the tables that on-demand storage constructors append to.
 func (p IndexedProgram) constructorProbe() IndexedProgram {
+	// Sibling candidates can materialize different applications at the same ID.
+	p.Types = slices.Clip(p.Types)
 	if p.index != nil {
 		var delta constructorDelta
 		if p.delta != nil {

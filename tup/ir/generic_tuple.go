@@ -292,6 +292,9 @@ func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int)
 			}
 		}
 	}
+	if b.add == nil { // Read-only replay cannot intern a missing application.
+		return 0
+	}
 	if depth >= 64 {
 		b.err = tupleError(origin, "TYPE_EXPANSION", "type application expands too deeply")
 		return 0
