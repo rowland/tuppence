@@ -2,7 +2,7 @@ package ir
 
 import "slices"
 
-// Exact identity can cross module-local tuple tables. Keep opaque IDs,
+// Tuple and nilable signatures can have distinct local IDs. Keep opaque IDs,
 // arrays and conversions on their existing paths. An unclassified pair
 // is not evidence for an exact argument match.
 func (p IndexedProgram) exactValueType(a, b TypeID) bool {
@@ -10,11 +10,11 @@ func (p IndexedProgram) exactValueType(a, b TypeID) bool {
 		return true
 	}
 	x, ok := p.findType(a)
-	if !ok || x.Kind != TypeTuple {
+	if !ok || x.Kind != TypeTuple && x.Kind != TypeNilable {
 		return false
 	}
 	y, ok := p.findType(b)
-	if !ok || y.Kind != TypeTuple || !p.ordinaryResult(a) || !p.ordinaryResult(b) {
+	if !ok || y.Kind != x.Kind || !p.typedCallValue(a) || !p.typedCallValue(b) {
 		return false
 	}
 	equal, known := p.compareValueTypes(a, b, make(map[[2]TypeID]bool))

@@ -301,7 +301,23 @@ update eligibility still requires its existing provider evidence.
 
 `TestResultSubstitution` checks cross-module fresh results, inline and
 aliased consumers, and incompatible nominal types. `TestResultSubstitutionReplay`
-checks isolated creation, immutable replay and deferred bindings. Standalone
-nilable, union and callable results need their own consumer rules; this does
-not admit them as ordinary values. Constructor inference, specialization
-keys and backend eligibility are unchanged.
+checks isolated creation, immutable replay and deferred bindings. Constructor
+inference, specialization keys and backend eligibility are unchanged.
+
+## Union result boundaries
+
+`?T` and `!T` are unions. The current IR encodes the `Nil` alternative with
+`TypeNilable` and the error alternative with `TypeUnion.ErrorPlaceholder`.
+Substitute the member types without dropping either alternative. A resolved
+fallible signature does not tell us which particular errors can occur.
+`TestUnionResultSubstitution` and `TestUnionResultForward` check whole values,
+including through aliases and a generic identity function.
+
+Language rule: a union argument requires a union accepting every possible
+member, not a concrete parameter accepting just one. Substitution is not
+narrowing. Given `g()` returning `?Int` and `f` requiring `Int`, `f(g())` is
+invalid. `f(g() || 0)` provides a fallback. In `if g() { f(it) }`, the
+selected block receives the tested value narrowed to `Int`; a `switch`
+case for `Int` similarly binds the constrained `it`. Neither re-evaluates
+`g()`. General union-superset matching, fallback evaluation, and control-flow
+narrowing are separate from this signature-substitution change.

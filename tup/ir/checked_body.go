@@ -466,7 +466,7 @@ func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, sel
 		}
 		actual, _ = p.selectedCallResult(r.Call, r, true)
 	}
-	if !p.ordinaryResult(actual) {
+	if !p.typedCallValue(actual) {
 		return false, nil
 	}
 	if equal, known := p.compareValueTypes(actual, expected, make(map[[2]TypeID]bool)); equal || !known {

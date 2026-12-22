@@ -737,7 +737,7 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 			if ok {
 				out.nestedResult = out.nestedResult || linked.FromCall.Valid() && p.checkedNestedResult(scope, linked.Type)
 				out.readsComputed = out.readsComputed || site.computedReads[linked.FromCall] ||
-					linked.FromCall.Valid() && p.ordinaryResult(linked.Type)
+					linked.FromCall.Valid() && p.typedCallValue(linked.Type)
 				return linked, true
 			}
 		}

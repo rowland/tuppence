@@ -3,7 +3,7 @@ package ir
 import "slices"
 
 func (t Type) structuredCallResult() bool {
-	return t.Kind == TypeTuple || t.Kind == TypeArray
+	return t.Kind == TypeTuple || t.Kind == TypeArray || t.Kind == TypeUnion || t.Kind == TypeNilable
 }
 
 // Intern before the next expression can consume this call. A read-only query
@@ -39,11 +39,11 @@ func (p *IndexedProgram) installCallResult(call CallExpr) {
 // (including nominal declarations) are leaves. Only open structural nodes
 // are rebuilt. A nil allocator means replay against published rows only.
 func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, id TypeID, b *tupleBuilder, call CallExpr, depth int) TypeID {
-	if term, ok := p.concreteSignatureTerm(fn, bound.TypeArguments, bound.ProjectedResult, id); ok {
+	if term, ok := p.concreteSignatureTerm(fn, bound.TypeArguments, bound.ProjectedResult, id); ok || term.ErrorPlaceholder && p.typedCallValue(term.ID) {
 		return term.ID
 	}
 	term, ok := p.findType(id)
-	if !ok || depth >= 64 || term.Template != nil || term.ErrorPlaceholder {
+	if !ok || depth >= 64 || term.Template != nil || term.ErrorPlaceholder && len(term.Elements) == 0 {
 		return 0
 	}
 	child := func(x TypeID) TypeID { return p.resultTerm(fn, bound, x, b, call, depth+1) }
@@ -69,7 +69,9 @@ func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, 
 	}
 	shape := Type{Kind: term.Kind, Origin: call.Origin}
 	switch term.Kind {
-	case TypeTuple:
+	case TypeTuple, TypeUnion:
+		// The error alternative is not a binder or a member to discard.
+		shape.ErrorPlaceholder = term.ErrorPlaceholder
 		shape.Elements = list(term.Elements)
 		if shape.Elements == nil {
 			return 0
@@ -85,7 +87,7 @@ func (p IndexedProgram) resultTerm(fn Function, bound GenericCandidateBindings, 
 		return 0
 	}
 	matches := func(x Type) bool {
-		return x.Kind == shape.Kind && x.Element == shape.Element &&
+		return x.Kind == shape.Kind && x.ErrorPlaceholder == shape.ErrorPlaceholder && x.Element == shape.Element &&
 			x.FixedLength == shape.FixedLength && x.Length == shape.Length &&
 			slices.Equal(x.Elements, shape.Elements) && slices.Equal(x.ElementNames, shape.ElementNames) &&
 			len(x.ElementDefaults) == 0 && p.anonymousValueMember(x)

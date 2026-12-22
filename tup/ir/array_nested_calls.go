@@ -61,6 +61,16 @@ func (p IndexedProgram) ordinaryResult(id TypeID) bool {
 	return t.Kind == TypeNominal || t.Kind == TypeTuple && p.concreteProjectionType(id, make(map[TypeID]bool))
 }
 
+// Knowing a whole union never grants access to an individual alternative.
+// The error marker is part of the signature, not a resolved error payload.
+func (p IndexedProgram) typedCallValue(id TypeID) bool {
+	if p.ordinaryResult(id) {
+		return true
+	}
+	t, ok := p.findType(id)
+	return ok && (t.Kind == TypeNilable || t.Kind == TypeUnion && len(t.Elements) > 0) && !p.isArrayUnion(id) && p.validTypeForGenericOwner(id, 0, map[TypeID]bool{}, false)
+}
+
 func (p IndexedProgram) resolvedCallResult(child CallExpr, scalar bool) (id TypeID, pending FunctionID) {
 	if !child.completeResultCall() {
 		return 0, 0
@@ -92,12 +102,12 @@ func (p IndexedProgram) selectedCallResult(child CallExpr, candidates CallCandid
 	// probes deliberately retain their narrower result rules.
 	if fn.Generic {
 		result := p.boundCallResult(fn, candidates)
-		if t, ok := p.findType(result); ok && (t.Kind == TypeArray || scalar && p.ordinaryResult(result)) {
+		if t, ok := p.findType(result); ok && (t.Kind == TypeArray || scalar && p.typedCallValue(result)) {
 			return result, 0
 		}
 		return 0, 0
 	}
-	if scalar && p.ordinaryResult(fn.Result) {
+	if scalar && p.typedCallValue(fn.Result) {
 		return fn.Result, 0
 	}
 	if t, ok := p.findType(fn.Result); ok && (t.Kind == TypeArray || p.isArrayUnion(fn.Result)) {
