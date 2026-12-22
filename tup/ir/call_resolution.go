@@ -86,17 +86,11 @@ func (p IndexedProgram) planArguments(call CallExpr, function Function, generic 
 	plan := ResolvedCallPlan{Function: function.ID, Arguments: make([]ResolvedCallArgument, 0, len(call.Arguments))}
 	if !mapCallArgumentSlots(call, function.Parameters, func(argument CallArgument, index int) bool {
 		parameter := function.Parameters[index]
-		if formal, ok := p.findType(parameter.Type); ok && formal.Kind == TypeGenericParameter && formal.Declaration == function.Declaration {
-			for i, name := range function.GenericParameters {
-				if name == formal.Name && i < len(generic.TypeArguments) && generic.TypeArguments[i].Valid() {
-					parameter.Type = generic.TypeArguments[i]
-					// An exact typed argument can have a different module-local ID.
-					// Literals still need the established binding as their target.
-					if argument.Type.Valid() && p.sameGenericTypeArgument(parameter.Type, argument.Type) {
-						parameter.Type = argument.Type
-					}
-					break
-				}
+		if target := p.boundParameterType(function, generic, parameter.Type); target != parameter.Type {
+			parameter.Type = target
+			// Preserve equivalent module-local IDs on typed operands only.
+			if argument.Type.Valid() && p.sameGenericTypeArgument(target, argument.Type) {
+				parameter.Type = argument.Type
 			}
 		}
 		// Generic matching already checked the application head and each

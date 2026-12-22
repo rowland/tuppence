@@ -221,6 +221,15 @@ errors, not unrelated failures. Open inputs, partial calls and construction
 retain their separate resolution rules. Ambiguity and specific contract
 failures take precedence over the general no-match diagnostic.
 
+`TestMixedCallDiagnostics` covers typed arguments beside untyped literals.
+A deferred literal cannot conceal a contradiction between known argument
+slots. `TestBoundLiteralApplicability` checks storage literals against fixed
+or already bound parameter types after mapping all arguments, including
+reversed labels. The literal does not establish a generic binding. A complete
+plan with constructor evidence allows the declared result to flow through
+nested calls and aliases (`TestBoundLiteralForwarding`). This does not add
+runtime execution support or a new default for all-literal calls.
+
 `TestCallableBoundary`, `TestCallableMixedReference` and
 `TestCallableReturnBoundary` cover computed callable values passed inline,
 through a temporary and through immutable aliases. A declaration reference

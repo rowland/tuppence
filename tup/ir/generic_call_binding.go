@@ -54,6 +54,7 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 	}
 	type unionSlot struct{ actual, formal TypeID }
 	var unions []unionSlot
+	var hasLiteral bool
 	if !matchCallArguments(call, function.Parameters, func(argument CallArgument, parameter FunctionParameter) bool {
 		if !argument.Valid() {
 			return false
@@ -70,6 +71,8 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		// known any record cannot supply a concrete type.
 		actual, _ := p.Types.Find(argument.Type)
 		hasConcreteActual := argument.Type.Valid() && actual.Kind != TypeAny
+		hasLiteral = hasLiteral || argument.Literal.Valid()
+
 		if elem, pattern := p.Types.arrayBinder(formal, function); pattern {
 			if argument.Literal.Valid() {
 				return false
@@ -123,7 +126,39 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 			}
 		}
 	}
+	if hasLiteral && p.knownCallBoundary(call) {
+		// Check only established targets, after even the last named argument
+		// has bound its slot. Never default a literal to establish a binder.
+		if !mapCallArgumentSlots(call, function.Parameters, func(a CallArgument, i int) bool {
+			if !a.Literal.Valid() {
+				return true
+			}
+			target, _ := p.findType(p.boundParameterType(function, bindings, function.Parameters[i].Type))
+			if !target.Representation.Valid() {
+				return true
+			}
+			// Use ordinary constructor selection even before the winning
+			// candidate's on-demand constructors have been published.
+			trial := p.constructorProbe()
+			trial.ensureStorageConstructor(target.ID)
+			_, _, ok := trial.literalConstructorForParameter(call.Scope, target.ID, a)
+			return ok
+		}) {
+			return genericArgumentMatch{}, false
+		}
+	}
 	return bindings, true
+}
+
+func (p IndexedProgram) boundParameterType(fn Function, match genericArgumentMatch, id TypeID) TypeID {
+	formal, ok := p.findType(id)
+	if ok && formal.Kind == TypeGenericParameter && formal.Declaration == fn.Declaration {
+		i := slices.Index(fn.GenericParameters, formal.Name)
+		if i >= 0 && i < len(match.TypeArguments) && match.TypeArguments[i].Valid() {
+			return match.TypeArguments[i]
+		}
+	}
+	return id
 }
 
 // Type arguments can be anonymous arrays interned in different modules.

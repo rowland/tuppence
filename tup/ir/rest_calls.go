@@ -83,7 +83,20 @@ func (p IndexedProgram) callLiteralProbe(call CallExpr) IndexedProgram {
 	trial := p.constructorProbe()
 	for i := range p.visibleFunctions(call) {
 		fn := p.functionAt(i)
-		if fn.Generic || !callMatchesOverloadSelectorPrefix(call, fn) {
+		if fn.Generic {
+			if !p.knownCallBoundary(call) {
+				continue
+			}
+			if m, ok := p.matchGenericCallArguments(call, fn); ok {
+				params := slices.Clone(fn.Parameters)
+				for i := range params {
+					params[i].Type = p.boundParameterType(fn, m, params[i].Type)
+				}
+				trial.provideCallLiterals(call, params)
+			}
+			continue
+		}
+		if !callMatchesOverloadSelectorPrefix(call, fn) {
 			continue
 		}
 		trial.provideCallLiterals(call, fn.Parameters)
@@ -98,11 +111,11 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	// Storage applicability still matters for a unary literal outside the
 	// integer default range, even though Int cannot resolve a tie there.
 	integer := canDefault || (!call.Curry && len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger)
-	if len(call.LocalTemplates) == 0 && !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call)) {
+	if len(call.LocalTemplates) == 0 && !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call) && !p.knownCallBoundary(call)) {
 		return
 	}
 	trial := p.callLiteralProbe(call)
-	// Retain competing integer and local template constructors. Dropping
+	// Retain competing constructors for known mixed calls too. Dropping
 	// them can hide ambiguity or make an already materialized peer win.
 	matches := trial.selectCandidateTier(trial.FindCallCandidates(call))
 	// The lexical default can be distinct from every formal. Make its
@@ -112,7 +125,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 			trial.ensureStorageConstructor(target)
 		}
 	}
-	if len(matches) == 1 || (len(matches) > 1 && (integer || len(call.LocalTemplates) > 0)) {
+	if len(matches) == 1 || (len(matches) > 1 && (integer || len(call.LocalTemplates) > 0 || p.knownCallBoundary(call))) {
 		p.publishProbe(trial)
 	}
 }

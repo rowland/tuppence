@@ -137,11 +137,29 @@ func (p IndexedProgram) resolveBoundResult(fn Function, r CallCandidateResult, b
 		return 0
 	}
 	if bound.Deferred {
-		// Preserve the existing checked path for deferred fixed integer literals.
-		if concrete, ok := p.checkedIntegerCall(fn, r); ok {
-			return concrete.Result
+		// Planning can discharge literal adaptation, but must never supply
+		// missing type arguments or turn an open operand into a known one.
+		for _, id := range bound.TypeArguments {
+			if !id.Valid() {
+				return 0
+			}
 		}
-		return 0
+		if !p.knownCallBoundary(r.Call) {
+			return 0
+		}
+		plan, ok := p.ResolveCallPlan(r.Call, fn.ID)
+		if !ok {
+			return 0
+		}
+		literal := false
+		for _, a := range plan.Arguments {
+			if a.Adaptation == AdaptLiteral && a.Constructor.Valid() {
+				literal = true
+			}
+		}
+		if !literal {
+			return 0
+		}
 	}
 	if b == nil {
 		b = &tupleBuilder{base: p.Types, extra: new(TypeTable)}
