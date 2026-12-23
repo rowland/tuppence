@@ -144,7 +144,7 @@ func (p IndexedProgram) resolveBoundResult(fn Function, r CallCandidateResult, b
 				return 0
 			}
 		}
-		if !p.knownCallBoundary(r.Call) {
+		if !p.genericLiteralBoundary(r.Call) {
 			return 0
 		}
 		plan, ok := p.ResolveCallPlan(r.Call, fn.ID)

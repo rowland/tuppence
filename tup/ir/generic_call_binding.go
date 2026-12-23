@@ -126,7 +126,7 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 			}
 		}
 	}
-	if hasLiteral && p.knownCallBoundary(call) {
+	if hasLiteral && p.genericLiteralBoundary(call) {
 		// Check only established targets, after even the last named argument
 		// has bound its slot. Never default a literal to establish a binder.
 		if !mapCallArgumentSlots(call, function.Parameters, func(a CallArgument, i int) bool {
@@ -148,6 +148,15 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 		}
 	}
 	return bindings, true
+}
+
+// A selector can establish a target without a typed operand. Still require
+// closed inputs, and leave selector arity and substitution to the matcher.
+func (p IndexedProgram) genericLiteralBoundary(call CallExpr) bool {
+	if len(call.SelectorTypes) != 0 {
+		return p.ordinaryLiteralBoundary(call)
+	}
+	return p.knownCallBoundary(call)
 }
 
 func (p IndexedProgram) boundParameterType(fn Function, match genericArgumentMatch, id TypeID) TypeID {

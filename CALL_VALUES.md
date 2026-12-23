@@ -230,6 +230,13 @@ plan with constructor evidence allows the declared result to flow through
 nested calls and aliases (`TestBoundLiteralForwarding`). This does not add
 runtime execution support or a new default for all-literal calls.
 
+`TestLiteralReuse` checks ordinary argument plans for inline, immutable and
+aliased literals across different consumers. Integer expressions retain exact
+folded values. Float, Boolean and string aliases retain the original literal
+separately from the written alias initializer. Constructor preparation for
+inline literals must not depend on which other calls came first. These checks
+do not extend runtime lowering or assign one concrete type to the binding.
+
 `TestCallableBoundary`, `TestCallableMixedReference` and
 `TestCallableReturnBoundary` cover computed callable values passed inline,
 through a temporary and through immutable aliases. A declaration reference

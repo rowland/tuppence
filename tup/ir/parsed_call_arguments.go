@@ -18,7 +18,7 @@ func (p IndexedProgram) localTemplateArgument(scope ScopeID, origin Origin, expr
 		arg = local.folded.cloneFold()
 	} else {
 		var ok bool
-		arg, ok = p.parsedCallArgumentFromExpression(scope, origin, local.Initializer, enclosing)
+		arg, ok = p.parsedCallArgumentFromExpression(scope, origin, local.literalValue(), enclosing)
 		if !ok {
 			return CallArgument{}, false
 		}
@@ -39,6 +39,11 @@ func (p IndexedProgram) localTemplateArgument(scope ScopeID, origin Origin, expr
 			return CallArgument{}, false
 		}
 		arg.localSource = &templateSource{LocalTemplateUse: use}
+		if local.alias != nil {
+			arg.localSource.alias = local.alias.binding
+			arg.localSource.aliasText = local.alias.value.String()
+			arg.localSource.aliasOrigin = parsedFunctionOriginNode(local.alias.value, p.SourceFiles).Primary
+		}
 		if arg.IntegerLiteral != nil {
 			arg.localSource.integerToken = arg.IntegerLiteral.Origin.Primary
 		}
@@ -94,6 +99,17 @@ func lowerArguments(args *ast.FunctionArguments, lower func(ast.Expression) (Cal
 	return arguments, curry, true
 }
 
+func booleanArgument(node *ast.BooleanLiteral) (CallArgument, bool) {
+	if node == nil || (node.Value != "true" && node.Value != "false") || node.BooleanValue != (node.Value == "true") {
+		return CallArgument{}, false
+	}
+	arg := CallArgument{Literal: LiteralBoolean, LiteralTemplate: true}
+	if node.BooleanValue {
+		arg.BooleanValue = 1
+	}
+	return arg, true
+}
+
 // parsedCallArgumentFromExpression lowers call-site argument expressions to CallArgument.
 //
 // The spec restricts formal parameters and tuple member names to identifier, and callable
@@ -110,14 +126,7 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 	}
 	switch node := expr.(type) {
 	case *ast.BooleanLiteral:
-		if node == nil || (node.Value != "true" && node.Value != "false") || node.BooleanValue != (node.Value == "true") {
-			return CallArgument{}, false
-		}
-		arg := CallArgument{Literal: LiteralBoolean, LiteralTemplate: true}
-		if node.BooleanValue {
-			arg.BooleanValue = 1
-		}
-		return arg, true
+		return booleanArgument(node)
 	case *ast.IntegerLiteral:
 		if node == nil {
 			return CallArgument{}, false

@@ -84,7 +84,7 @@ func (p IndexedProgram) callLiteralProbe(call CallExpr) IndexedProgram {
 	for i := range p.visibleFunctions(call) {
 		fn := p.functionAt(i)
 		if fn.Generic {
-			if !p.knownCallBoundary(call) {
+			if !p.genericLiteralBoundary(call) {
 				continue
 			}
 			if m, ok := p.matchGenericCallArguments(call, fn); ok {
@@ -111,7 +111,12 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 	// Storage applicability still matters for a unary literal outside the
 	// integer default range, even though Int cannot resolve a tie there.
 	integer := canDefault || (!call.Curry && len(call.Arguments) == 1 && call.Arguments[0].Literal == LiteralInteger)
-	if len(call.LocalTemplates) == 0 && !integer && (!slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) || !p.visibleRest(call) && !p.knownCallBoundary(call)) {
+	if !slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Literal.Valid() }) {
+		return
+	}
+	// Inline literals need the same constructor set as local templates.
+	retain := integer || len(call.LocalTemplates) > 0 || p.ordinaryLiteralBoundary(call)
+	if !retain && !p.visibleRest(call) {
 		return
 	}
 	trial := p.callLiteralProbe(call)
@@ -125,7 +130,7 @@ func (p *IndexedProgram) prepareCallLiterals(call CallExpr) {
 			trial.ensureStorageConstructor(target)
 		}
 	}
-	if len(matches) == 1 || (len(matches) > 1 && (integer || len(call.LocalTemplates) > 0 || p.knownCallBoundary(call))) {
+	if len(matches) == 1 || len(matches) > 1 && retain {
 		p.publishProbe(trial)
 	}
 }

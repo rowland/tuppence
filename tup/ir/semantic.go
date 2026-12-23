@@ -759,6 +759,7 @@ func (p IndexedProgram) Valid() bool {
 	// Only the owning loop's checked region can prove a receiver's binding
 	// and type. Require that proof below, including for dependent stages.
 	pendingReceivers := make(map[ExprID]FunctionID)
+	literals := make(map[Span]literalDefinition)
 	for _, call := range p.Calls {
 		if len(call.LocalTemplates) > 0 || call.hasReceiver() || call.arrayShift != nil {
 			fn, found := p.findFunction(p.templateFunction(call.Origin.Primary))
@@ -815,6 +816,9 @@ func (p IndexedProgram) Valid() bool {
 			}
 			for _, u := range call.LocalTemplates {
 				if !p.validTemplateOwner(fn, u) {
+					return false
+				}
+				if a := call.Arguments[u.Argument]; a.Literal != LiteralInteger && !p.validLiteralBinding(u, a.localSource, literals) {
 					return false
 				}
 			}

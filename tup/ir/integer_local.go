@@ -13,6 +13,7 @@ type localTemplate struct {
 	computed     TypeID // fixed call result, never a literal template or capture
 	Name         *ast.Identifier
 	Initializer  ast.Expression
+	alias        *literalAlias
 	folded       *CallArgument
 	diagnosed    bool
 }
@@ -36,6 +37,13 @@ func signedInteger(value ast.Expression) bool {
 	}
 	lit, ok := value.(*ast.IntegerLiteral)
 	return ok && lit != nil
+}
+
+// Keep the parsed value only during lowering. The snapshot retains the
+// immutable binding chain, not the AST or a lookup in a later environment.
+type literalAlias struct {
+	value   ast.Expression
+	binding *literalBinding
 }
 
 type templateEnvironment map[string]localTemplate
@@ -103,6 +111,43 @@ func (p IndexedProgram) validTemplateOwner(caller Function, u LocalTemplateUse) 
 	return false
 }
 
+type literalDefinition struct {
+	owner                             FunctionID
+	name, text                        string
+	definition, initializer, previous Span
+}
+
+// Check each capture at the alias declaration, not at the eventual call:
+// a later parameter may shadow an already captured literal's name.
+func (p IndexedProgram) validLiteralBinding(u LocalTemplateUse, src *templateSource, seen map[Span]literalDefinition) bool {
+	var prior *literalBinding
+	if src != nil {
+		prior = src.alias
+	}
+	for {
+		def := literalDefinition{owner: u.Owner, name: u.Name, text: u.Text, definition: u.Definition, initializer: u.Initializer}
+		if prior != nil {
+			def.previous = prior.Definition
+		}
+		for _, at := range [...]Span{u.Definition, u.Initializer} {
+			if old, ok := seen[at]; ok && old != def {
+				return false
+			}
+			seen[at] = def
+		}
+		if prior == nil {
+			return src == nil || src.alias == nil || src.aliasOrigin == u.Initializer && src.aliasText == u.Text
+		}
+		owner, ok := p.findFunction(u.Owner)
+		d, v := prior.Definition, prior.Initializer
+		if !ok || prior.Name == "" || prior.Name != u.Text || !d.Valid() || !v.Valid() || d.File != u.Definition.File || v.File != d.File ||
+			d.End-d.Start != uint32(len(prior.Name)) || d.End > v.Start || v.End > u.Definition.Start || !p.validTemplateOwner(owner, prior.LocalTemplateUse) {
+			return false
+		}
+		u, prior = prior.LocalTemplateUse, prior.previous
+	}
+}
+
 func templateValues(bind *ast.Assignment, lhs *ast.OrdinalAssignmentLHS) ([]ast.Expression, bool) {
 	return ordinalValues(bind, lhs, false)
 }
@@ -157,6 +202,7 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	values, supported := templateValues(bind, lhs)
 	diagnosed := false
 	var folds map[int]*CallArgument
+	var aliases map[int]*literalAlias
 	for i, v := range values {
 		// Even after an unsupported sibling, check every initializer against
 		// the original environment before masking the entire binding.
@@ -173,7 +219,27 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 				folds = make(map[int]*CallArgument)
 			}
 			folds[i] = &a
-		} else if _, _, ok := fieldDefaultLiteral(v); !ok {
+		} else if prior := env[parsedBareName(v)]; prior.Name != nil {
+			// Capture before installing any sibling. Integer aliases already
+			// carry their own checked fold evidence above.
+			value := prior.literalValue()
+			if !localScalarLiteral(value) {
+				supported = false
+				continue
+			}
+			if aliases == nil {
+				aliases = make(map[int]*literalAlias)
+			}
+			binding := &literalBinding{LocalTemplateUse: LocalTemplateUse{
+				Owner: prior.owner, Name: prior.Name.Name, Text: prior.Initializer.String(),
+				Definition:  parsedFunctionOriginNode(prior.Name, p.SourceFiles).Primary,
+				Initializer: parsedFunctionOriginNode(prior.Initializer, p.SourceFiles).Primary,
+			}}
+			if prior.alias != nil {
+				binding.previous = prior.alias.binding
+			}
+			aliases[i] = &literalAlias{value: value, binding: binding}
+		} else if !localScalarLiteral(v) {
 			supported = false
 		}
 	}
@@ -205,7 +271,7 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 		case breakout && seen:
 			failure = parsedCallDiagnostic(at, "BODY_DUPLICATE_BINDING", "duplicate local binding "+id.Name)
 		default:
-			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], folded: folds[j]}
+			env[id.Name] = localTemplate{owner: owner.ID, Name: id, Initializer: values[j], folded: folds[j], alias: aliases[j]}
 		}
 	}
 	if failure.Code != "" {
@@ -219,4 +285,20 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 		}
 	}
 	return env
+}
+
+func (l localTemplate) literalValue() ast.Expression {
+	if l.alias != nil {
+		return l.alias.value
+	}
+	return l.Initializer
+}
+
+func localScalarLiteral(v ast.Expression) bool {
+	if b, ok := v.(*ast.BooleanLiteral); ok {
+		_, valid := booleanArgument(b)
+		return valid
+	}
+	a, _, ok := fieldDefaultLiteral(v)
+	return ok && a.Literal != LiteralInteger
 }

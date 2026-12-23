@@ -33,9 +33,17 @@ type CallArgument struct {
 	localSource *templateSource
 }
 
+type literalBinding struct {
+	LocalTemplateUse
+	previous *literalBinding
+}
+
 type templateSource struct {
 	LocalTemplateUse
+	alias        *literalBinding
 	integerToken Span // excludes the unary sign and intervening trivia
+	aliasText    string
+	aliasOrigin  Span
 }
 
 // Valid reports whether the argument has either a known type or a literal
@@ -121,6 +129,14 @@ func (u LocalTemplateUse) valid(c CallExpr) bool {
 	if !a.LiteralTemplate {
 		return false
 	}
+	text := u.Text
+	if src := a.localSource; src != nil && (src.alias != nil || src.aliasText != "" || src.aliasOrigin != (Span{})) {
+		at := src.aliasOrigin
+		if src.alias == nil || a.Literal == LiteralInteger || !at.Valid() || at.File != d.File || at.End > d.Start || at.End-at.Start != uint32(len(src.aliasText)) {
+			return false
+		}
+		text = src.aliasText
+	}
 	switch a.Literal {
 	case LiteralInteger:
 		l := a.IntegerLiteral
@@ -129,9 +145,11 @@ func (u LocalTemplateUse) valid(c CallExpr) bool {
 		}
 		return l != nil && v.contains(l.Origin.Primary) && ((a.LiteralNegated && u.Text == "-"+l.Text) || (!a.LiteralNegated && (u.Text == l.Text || u.Text == "+"+l.Text)))
 	case LiteralFloat:
-		return isFloatLiteralSpelling(u.Text)
+		return isFloatLiteralSpelling(text)
+	case LiteralBoolean:
+		return text == "true" && a.BooleanValue == 1 || text == "false" && a.BooleanValue == 0
 	case LiteralString:
-		_, ok := decodeStringLiteral(u.Text)
+		_, ok := decodeStringLiteral(text)
 		return ok
 	}
 	return false

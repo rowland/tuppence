@@ -440,15 +440,17 @@ func (p IndexedProgram) unresolvedCallDiagnostics(call CallExpr, result CallCand
 // written. Lookup has already checked labels, arity, types and bindings.
 // Do not mistake an absent declaration or open operand for a mismatch.
 func (p IndexedProgram) knownCallBoundary(call CallExpr) bool {
+	// Literal-only calls can prepare constructors but do not establish a
+	// generic binding or trigger the typed-argument diagnostic policy.
+	return (len(call.Arguments) == 0 || slices.ContainsFunc(call.Arguments, func(a CallArgument) bool { return a.Type.Valid() })) && p.ordinaryLiteralBoundary(call)
+}
+
+func (p IndexedProgram) ordinaryLiteralBoundary(call CallExpr) bool {
 	// Construction has separate applicability and deferred lowering rules.
 	if !call.completeResultCall() || call.Indirect != nil || (call.Qualifier == "" || call.Name == "new") && p.callConstructorType(call).Valid() {
 		return false
 	}
 	seen := make(map[TypeID]bool)
-	// An untyped literal is not a failed producer. Matching has already
-	// retained candidates that can defer it. Never infer its type here or
-	// change the separate policy for calls made entirely of literals.
-	typed := len(call.Arguments) == 0
 	for _, arg := range call.Arguments {
 		if arg.Literal.Valid() {
 			continue
@@ -456,10 +458,9 @@ func (p IndexedProgram) knownCallBoundary(call CallExpr) bool {
 		if !p.concreteProjectionType(arg.Type, seen) {
 			return false
 		}
-		typed = true
 	}
 	for range p.visibleFunctions(call) {
-		return typed
+		return true
 	}
 	return false
 }
