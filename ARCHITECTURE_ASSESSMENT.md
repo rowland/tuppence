@@ -1,5 +1,7 @@
 # Tuppence compiler: who owns a checked call?
 
+> Historical assessment. The pilot roadmap below is superseded by [Representations and their lifetimes](REPRESENTATIONS.md). No implementation phase is active.
+
 **Decision brief · proposal, not an implementation mandate** · Source baseline `929705dd7a37d1b3868b20c5eab280ac0b0493ed`. Line references below are to that revision. No language change is proposed.
 
 **Recommendation:** keep the declaration and type system, the semantic/SSA split and the verified C boundary. Replace the way function bodies distribute semantic decisions. Start by making one ordinary invocation produce one authoritative analysis result. Prove that this removes a second decision point before funding a broader body rewrite.

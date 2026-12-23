@@ -1,5 +1,7 @@
 # P0 · One decision per ordinary invocation
 
+> Historical proposal. [Representations and their lifetimes](REPRESENTATIONS.md) supersedes the temporary handoff and pilot plan. The examples characterize the old compiler, not required future record layouts.
+
 Design for review, not implemented. Baseline `6e6c3aa34005deab0134f5f94e86ab0ddae0043d`. This is the worked pilot from [the architectural assessment](ARCHITECTURE_ASSESSMENT.md), not a new audit list. Source paths below are relative to `tup/`.
 
 **Recommendation: pass the resolver's answer forward. Do not build a second body checker or add a permanent call cache.** A successful resolution answers “what does this invocation mean?” The existing checked body separately answers “can this body be scheduled?” Neither answer requires looking up the original name again. Public queries and independent verification are different clients and still perform their own checks.
