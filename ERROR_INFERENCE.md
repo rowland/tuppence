@@ -148,20 +148,35 @@ or inferred tuple constructor in these paths. Keep independent selectors,
 siblings and producer diagnostics. Suspend mixed overload families rather
 than promoting a fallback. Fixed-only calls retain ordinary coverage checks.
 
-For a statement-free terminal `try f(x)` or `f(x) || w` (bare arguments,
-typed parameter fallback), the same selected edge supplies both inference
-and return checking. At terminal `try`, errors return early and successes
-continue directly to the return, even when false. At `||`, `PlanTruthTest`
-partitions members: only possibly true inputs survive and a possibly false
-input makes the fallback reachable. Check that read independently, including
-any errors it returns. `Nil` can be false without being an error. The ordinary
-pass records one call, not a straight-line executable handler. Tests cover
-explicit returns, both consumers and source orders, delayed and cyclic
-inputs, false payloads, nil and error-valued fallback.
+Terminal `||` chains accept simple calls with bare arguments and typed
+reads, including immutable call bindings and aliases. Bind sites in source
+order, once per written invocation. A binding evaluates before the chain;
+reading it again is not another call. The semantic sites do not authorize
+an eager executable schedule. The same operand check drives inference and
+return diagnostics. Only **non-final** operands are tested: `PlanTruthTest`
+retains possible true members and continues only if false is possible.
+`Nil` can be false without being an error. A reachable final operand supplies
+its own type, even when it is an error or a singleton union. Terminal `try`
+propagates error members and narrows success. It takes the full expression:
+`try f(x) || g(y)` handles false results of `f` before the terminal transfer.
 
-This is not general resumption: cycles, nested forwarding operands, nonterminal
-`try`, handler expressions, multiple exits and substitution-dependent inference still need
-body evidence. An unsupported body is not proof of an empty error set.
+Before selection, a call whose immutable argument still has an open result
+cannot determine even fixed overload applicability. Retry only that private
+body probe when the argument closes. Never publish the trial sites. This
+is distinct from waiting on an already selected call's result.
+
+Suspend at the first reachable unresolved result, preserving admitted
+alternatives and remaining operands. Resume there, not at the start of the
+chain. An unreachable fallback need not close its result to establish the
+chain's type; its written calls and names still undergo ordinary checking.
+`TestFallbackChain`, `TestFallbackReadiness`, `TestFallbackRejected` and
+`TestFallbackFinalValue` cover both consumers, call order, aliases, delayed
+and cyclic operands, producer diagnostics and final-value narrowing.
+
+This is not general resumption: recursive solving, nested call arguments,
+nonterminal `try`, transfers in initializers, multiple exits and arbitrary
+handler expressions still need body evidence. An unsupported body is not
+proof of an empty error set.
 B2 remains stopped.
 
 ## Implementation order and stops

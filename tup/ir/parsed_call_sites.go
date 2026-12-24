@@ -174,7 +174,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 		sites := &pending[body.index]
 		sites.first = first
-		sites.body = p.collectBodyCalls(body, &returns, prefixes, computedReads, &sites.terminal)
+		sites.body = p.collectBodyCalls(body, &returns, prefixes, computedReads, &sites.terminal, nil)
 		sites.end = len(p.Calls)
 	}
 	p.resolveArrayReturns(returns)
@@ -203,7 +203,7 @@ func controlPrefix(stmt ast.Statement) bool {
 	return false
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *terminalExit) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *terminalExit, await *TypeID) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -282,6 +282,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var recorded ExprID
 	hasConstructor := genericBody && slices.ContainsFunc(irFn.Requirements, func(op OperationRequirement) bool { return op.Name == "new" })
 	visit := func(site parsedCallSite) {
+		site.await = await
 		if site.result && pending != nil && len(pending.Operations) > 0 {
 			if last := pending.Operations[len(pending.Operations)-1]; last.Index != nil {
 				site.indexPayload = last.Result
@@ -502,28 +503,17 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		// admitting a new executable conditional shape.
 		reads().checkGuardArms(branch, checkedPredicates{}, true, true)
 	}
-	if _, ordinary := tail.(*ast.FunctionCall); !ordinary && checkReturn && len(prefix) == 0 {
-		if call, mode, rhs := exitCall(tail); call != nil && mode != forwardExit {
-			// This call is an operand, never an executable straight-line return.
-			r := reads()
-			r.consumed = true
-			var id ExprID
-			invalid := r.walk(call, func(site parsedCallSite) {
-				if site.expr == call {
-					site.recorded = &id
-				}
-				visit(site)
-			}, nil)
-			if rhs != nil && r.invalid(rhs, nil) {
-				invalid = true
-			}
-			if !invalid && id.Valid() && len(p.Diagnostics) == beforeTail {
-				*terminal = terminalExit{returnValue: r.returnOperand(call, id), mode: mode, fallback: r.returnOperand(rhs, 0)}
+	if checkReturn {
+		if operands, propagate := transferOperands(tail); len(operands) > 0 && simpleExitPrefix(prefix) {
+			exit := reads().bindTransfer(operands, propagate, visit)
+			if !failedPrefix && len(p.Diagnostics) == beforeTail {
+				*terminal = exit
 			}
 			return nil
 		}
 	}
 	var root ExprID
+
 	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
 			site.arrayShift = shift
@@ -614,6 +604,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	await           *TypeID     // first unresolved argument in a private inference probe
 	blocked         *bool       // consumer waiting on a provisional result
 	arrayShift      *ArrayShift // Resolved terminal array parameter update.
 	arrayScope      arrayNames

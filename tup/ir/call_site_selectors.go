@@ -144,6 +144,20 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 	// Only a deferred selector can carry its owner's open terms. Preserve
 	// the resolution diagnostic that would otherwise require a stored row.
 	if !call.DeferredOwner.Valid() {
+		// Even fixed overloads need closed arguments before the private
+		// inference pass can decide applicability. Do not hide a written
+		// selector error or change the ordinary diagnostic pass.
+		if site.await != nil {
+			for _, arg := range call.Arguments {
+				if v, ok := p.findType(arg.Type); ok && p.errorMarker(v) >= 0 {
+					if !site.await.Valid() {
+						*site.await = arg.Type
+					}
+					site.suspend()
+					return false
+				}
+			}
+		}
 		switch p.callDomain(call) {
 		case invalidTerms:
 			p.diagnoseRejectedCall(call)

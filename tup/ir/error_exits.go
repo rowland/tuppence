@@ -105,12 +105,23 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		if !scope.Initial {
 			continue
 		}
-		node, _, ok := statementFreeBodyExpression(b.declaration)
-		if call, _, _ := exitCall(node); ok && call != nil {
+		decl := b.declaration
+		if decl == nil || decl.Body == nil || decl.Body.Body == nil || decl.Body.Source != decl.Source {
+			continue
+		}
+		block := decl.Body.Body
+		tail := block.Expression
+		if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
+			tail = ret.Expression
+		}
+		if simpleExitCall(tail) && len(block.Statements) == 0 {
+			forwards = append(forwards, b)
+			continue
+		}
+		if operands, _ := transferOperands(tail); len(operands) > 0 && simpleExitPrefix(block.Statements) {
 			forwards = append(forwards, b)
 		}
 	}
-
 	if len(forwards) == 0 {
 		return
 	}
@@ -121,64 +132,117 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
 	computed := make(map[ExprID]bool)
 	type edge struct {
-		target Type
-		marker int
-		exit   terminalExit
+		target   Type
+		marker   int
+		exit     terminalExit
+		admitted []TypeID
 	}
 	var ready []edge
 	waiting := map[TypeID][]edge{}
-	for _, b := range forwards {
+	// A call cannot even be selected until its arguments close. Keep
+	// these unbound bodies separate from already selected result edges.
+	arguments := map[TypeID][]parsedCallBody{}
+	bind := func(b parsedCallBody) {
 		fn := p.Functions[b.index]
 		first, before := len(probe.Calls), len(probe.Diagnostics)
 		var terminal terminalExit
-		probe.collectBodyCalls(b, &returns, prefixes, computed, &terminal)
-		if len(probe.Diagnostics) != before || len(probe.Calls) != first+1 || !terminal.call.Valid() {
-			continue
+		var await TypeID
+		probe.collectBodyCalls(b, &returns, prefixes, computed, &terminal, &await)
+		if await.Valid() {
+			arguments[await] = append(arguments[await], b)
+			return
 		}
-		call := probe.Calls[first]
-		if call.ID != terminal.call || call.Indirect != nil || !call.completeResultCall() {
-			continue
-		}
-		r := probe.FindCallCandidatesWithResolution(call)
-		if len(r.Functions) != 1 {
-			continue
-		}
-		target, _ := probe.findFunction(r.Functions[0])
-		if bodyEffectError(fn.Effect, target.Effect, call.Origin.Primary) != nil {
-			continue
-		}
-		actual, _ := probe.selectedCallResult(call, r, true)
-		if !actual.Valid() {
-			continue
+		if len(probe.Diagnostics) != before || !terminal.at.Valid() || !probe.bindExitTypes(fn, probe.Calls[first:], &terminal) {
+			return
 		}
 		u, _ := p.findType(fn.Result)
-		src, _ := probe.findType(actual)
-		terminal.returnValue = returnValue{at: terminal.at, typ: actual}
-		e := edge{u, p.errorMarker(u), terminal}
-		if probe.errorMarker(src) >= 0 {
-			waiting[actual] = append(waiting[actual], e)
-		} else {
-			ready = append(ready, e)
-		}
+		ready = append(ready, edge{target: u, marker: p.errorMarker(u), exit: terminal})
 	}
+	for _, b := range forwards {
+		bind(b)
+	}
+	// Suspend on the first reachable open operand. Resume at that operand,
+	// retaining prior admitted alternatives, never re-running earlier calls.
 	for i := 0; i < len(ready); i++ {
 		e := ready[i]
-		// Read newly closed producers from the builder. Only instantiated
-		// results absent from its signature table need the private suffix.
-		view := p
-		if _, ok := p.findType(e.exit.typ); !ok {
-			view = &probe
+		for {
+			view := p
+			id := e.exit.typ
+			if _, ok := p.findType(id); !ok {
+				view = &probe
+			}
+			src, _ := view.findType(id)
+			if view.errorMarker(src) >= 0 {
+				waiting[id] = append(waiting[id], e)
+				break
+			}
+			values, more, d := view.checkExitOperand(e.target.ID, e.exit, nil)
+			if d != nil || !more && len(values) == 0 {
+				break
+			}
+			if view == &probe {
+				values = view.valueMembers(values)
+			}
+			e.admitted = append(e.admitted, values...)
+			if more {
+				e.exit = e.exit.next()
+				continue
+			}
+			result := p.closedErrorResult(e.target, e.marker, e.admitted...)
+			if !result.Valid() || slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok }) {
+				break
+			}
+			publish(result)
+			// Reborrow the sealed prefix after copy-on-write. If the probe
+			// appended private products, its clipped table is already detached.
+			if len(probe.Types) == len(p.Types) {
+				probe.Types = slices.Clip(p.Types)
+			} else {
+				probe.Types[p.index.types[result.ID]] = result
+			}
+			for _, b := range arguments[result.ID] {
+				bind(b)
+			}
+			delete(arguments, result.ID)
+			ready = append(ready, waiting[result.ID]...)
+			delete(waiting, result.ID)
+			break
 		}
-		exits, _ := view.checkTerminal(e.target.ID, e.exit, nil)
-		if len(exits) == 0 {
-			continue
-		}
-		result := view.closedErrorResult(e.target, e.marker, exits...)
-		if !result.Valid() || slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok }) {
-			continue
-		}
-		publish(result)
-		ready = append(ready, waiting[result.ID]...)
-		delete(waiting, result.ID)
 	}
+}
+
+// Discard private call IDs before scheduling. Reads already carry the
+// definition-site type. Match call operands to their own selected site.
+func (p IndexedProgram) bindExitTypes(fn Function, calls []CallExpr, exit *terminalExit) bool {
+	rest := exit.rest
+	for _, call := range calls {
+		if call.Indirect != nil || !call.completeResultCall() {
+			return false
+		}
+		r := p.FindCallCandidatesWithResolution(call)
+		if len(r.Functions) != 1 {
+			return false
+		}
+		target, _ := p.findFunction(r.Functions[0])
+		if bodyEffectError(fn.Effect, target.Effect, call.Origin.Primary) != nil {
+			return false
+		}
+		actual, _ := p.selectedCallResult(call, r, true)
+		if !actual.Valid() {
+			return false
+		}
+		if exit.call == call.ID {
+			exit.returnValue = returnValue{at: exit.at, typ: actual}
+			continue
+		}
+		for len(rest) > 0 && !rest[0].call.Valid() {
+			rest = rest[1:]
+		}
+		if len(rest) > 0 && rest[0].call == call.ID {
+			rest[0] = returnValue{at: rest[0].at, typ: actual}
+			rest = rest[1:]
+		}
+	}
+
+	return !exit.call.Valid() && !slices.ContainsFunc(rest, func(v returnValue) bool { return v.call.Valid() })
 }

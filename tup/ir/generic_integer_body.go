@@ -115,7 +115,7 @@ func (p *IndexedProgram) checkIntegerBody(body parsedCallBody, expr ast.Node) bo
 	trial := p.guardProbe()
 	trial.Functions[body.index] = fn
 	var returns []pendingArrayReturn
-	b := trial.collectBodyCalls(body, &returns, make(map[*ast.FunctionDeclaration]templatePrefix), make(map[ExprID]bool), nil)
+	b := trial.collectBodyCalls(body, &returns, make(map[*ast.FunctionDeclaration]templatePrefix), make(map[ExprID]bool), nil, nil)
 	if b == nil || b.Unsupported.Valid() || b.Result == 0 || len(returns) != 0 || len(trial.Diagnostics) != len(p.Diagnostics) {
 		return false
 	}

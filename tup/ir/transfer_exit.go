@@ -2,40 +2,18 @@ package ir
 
 import "github.com/rowland/tuppence/tup/ast"
 
-// These terminal forms have no continuation beyond the return. Keep the
-// transfer only until both inference and ordinary return checking finish.
-type exitMode uint8
-
-const (
-	forwardExit exitMode = iota
-	tryExit
-	fallbackExit
-)
-
+// Only the non-final operands of || are truth-tested. A terminal try
+// narrows the final success, while its errors leave by the same return.
 type terminalExit struct {
 	returnValue
-	mode     exitMode
-	fallback returnValue
+	rest      []returnValue
+	propagate bool
 }
 
-func exitCall(node ast.Node) (*ast.FunctionCall, exitMode, ast.Expression) {
-	mode := forwardExit
-	var fallback ast.Expression
-	switch n := node.(type) {
-	case *ast.TryExpression:
-		mode = tryExit
-		node = n.Expression
-	case *ast.LogicalOrExpression:
-		if len(n.Operands) != 2 || parsedBareName(n.Operands[1]) == "" {
-			return nil, forwardExit, nil
-		}
-		mode = fallbackExit
-		node = n.Operands[0]
-		fallback = n.Operands[1]
-	}
+func simpleExitCall(node ast.Node) bool {
 	call, ok := node.(*ast.FunctionCall)
 	if !ok || call == nil || call.FunctionBlock != nil {
-		return nil, forwardExit, nil
+		return false
 	}
 	_, _, simple := parsedCallExpressionHead(call.Function)
 	visitArgumentExpressions(call.Arguments, func(e ast.Expression) {
@@ -43,26 +21,97 @@ func exitCall(node ast.Node) (*ast.FunctionCall, exitMode, ast.Expression) {
 			simple = false
 		}
 	})
-	if !simple {
-		return nil, forwardExit, nil
-	}
-	return call, mode, fallback
+	return simple
 }
 
-// Split the selected call's result, not the written signature or the set
-// of calls seen in the body. Only the true path of || keeps its input.
-func (p IndexedProgram) checkTerminal(expected TypeID, exit terminalExit, selected map[ExprID]CallCandidateResult) ([]TypeID, *Diagnostic) {
-	if exit.mode == forwardExit {
-		id, d := p.checkReturnValue(expected, exit.returnValue, selected)
-		if !id.Valid() {
-			return nil, d
+// A try takes a full expression. Descend only through terminal positions;
+// a try inside a tested operand would have a different continuation.
+func transferOperands(tail ast.Expression) ([]ast.Expression, bool) {
+	var operands []ast.Expression
+	propagate := false
+	for {
+		switch n := tail.(type) {
+		case *ast.TryExpression:
+			if n == nil {
+				return nil, false
+			}
+			propagate = true
+			tail = n.Expression
+		case *ast.LogicalOrExpression:
+			if n == nil || len(n.Operands) < 2 {
+				return nil, false
+			}
+			last := len(n.Operands) - 1
+			operands = append(operands, n.Operands[:last]...)
+			tail = n.Operands[last]
+		default:
+			if !propagate && len(operands) == 0 {
+				return nil, false
+			}
+			operands = append(operands, tail)
+			for _, e := range operands {
+				if parsedBareName(e) == "" && !simpleExitCall(e) {
+					return nil, false
+				}
+			}
+			return operands, propagate
 		}
-		return []TypeID{id}, nil
 	}
+}
+
+func simpleExitPrefix(stmts []ast.Statement) bool {
+	for _, stmt := range stmts {
+		name, rhs := immutableBinding(stmt)
+		if name == nil || parsedBareName(rhs) == "" && !simpleExitCall(rhs) {
+			return false
+		}
+	}
+	return true
+}
+
+// Bind syntax in source order, even for a short-circuited operand. These
+// semantic call sites are not an eager executable schedule.
+func (r bodyReads) bindTransfer(operands []ast.Expression, propagate bool, visit func(parsedCallSite)) terminalExit {
+	r.consumed = true
+	exit := terminalExit{propagate: propagate}
+	invalid := false
+	for i, expr := range operands {
+		var id ExprID
+		if r.walk(expr, func(site parsedCallSite) {
+			if site.expr == expr {
+				site.recorded = &id
+			}
+			visit(site)
+		}, nil) {
+			invalid = true
+		}
+		value := r.returnOperand(expr, id)
+		if i == 0 {
+			exit.returnValue = value
+		} else {
+			exit.rest = append(exit.rest, value)
+		}
+	}
+	if invalid {
+		return terminalExit{}
+	}
+	return exit
+}
+
+// Consume one reachable operand. The final operand contributes its value
+// unchanged (including errors) unless explicitly narrowed by terminal try.
+func (p IndexedProgram) checkExitOperand(expected TypeID, exit terminalExit, selected map[ExprID]CallCandidateResult) ([]TypeID, bool, *Diagnostic) {
 	actual := p.returnType(exit.returnValue, selected)
 	src, ok := p.findType(actual)
 	if !ok || !exit.at.Valid() || !p.typedCallValue(expected) || !p.typedCallValue(actual) || p.errorMarker(src) >= 0 {
-		return nil, nil
+		return nil, false, nil
+	}
+	if len(exit.rest) == 0 && !exit.propagate {
+		id, d := p.admitReturn(expected, actual, exit.at)
+		if !id.Valid() {
+			return nil, false, d
+		}
+		return []TypeID{id}, false, nil
 	}
 	ids := p.valueMembers([]TypeID{actual})
 	var out []TypeID
@@ -70,12 +119,12 @@ func (p IndexedProgram) checkTerminal(expected TypeID, exit terminalExit, select
 	for _, id := range ids {
 		v, ok := p.findType(id)
 		if !ok || v.Kind == TypeAny || v.Kind == TypeOpenError {
-			return nil, nil
+			return nil, false, nil
 		}
-		if exit.mode == fallbackExit {
+		if len(exit.rest) > 0 {
 			plan, known := p.PlanTruthTest(id)
 			if !known || plan.Mode == TruthRuntime {
-				return nil, nil
+				return nil, false, nil
 			}
 			useFallback = useFallback || plan.Mode != TruthTrue
 			if plan.Mode == TruthFalse {
@@ -86,16 +135,25 @@ func (p IndexedProgram) checkTerminal(expected TypeID, exit terminalExit, select
 		// continues straight to the same return. Neither path discards false values.
 		got, d := p.admitReturn(expected, id, exit.at)
 		if !got.Valid() {
-			return nil, d
+			return nil, false, d
 		}
 		out = append(out, got)
 	}
-	if useFallback {
-		got, d := p.checkReturnValue(expected, exit.fallback, nil)
-		if !got.Valid() {
-			return nil, d
+	return out, useFallback, nil
+}
+
+func (exit terminalExit) next() terminalExit {
+	exit.returnValue = exit.rest[0]
+	exit.rest = exit.rest[1:]
+	return exit
+}
+
+func (p IndexedProgram) checkTerminal(expected TypeID, exit terminalExit, selected map[ExprID]CallCandidateResult) *Diagnostic {
+	for {
+		_, more, d := p.checkExitOperand(expected, exit, selected)
+		if !more {
+			return d
 		}
-		out = append(out, got)
+		exit = exit.next()
 	}
-	return out, nil
 }
