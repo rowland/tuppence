@@ -960,6 +960,29 @@ rule, not a claim of general case-parameter support in this integer path. Mixed 
 parameters, statements and nonlocal transfers still need shared block support.
 Only normally completing paths should supply a value to a join.
 
+**Type-case diagnostics (target policy).** Use the same coverage calculation
+for narrowing, reachability and exhaustiveness. Retain the source span of each
+written alternative until diagnostics are produced. Test each against the
+possibilities on entry to the case, then combine the matches for the binding.
+Do not treat a named union's individual members as written alternatives.
+
+- If the entire case is provably unreachable, issue one error on its condition,
+  not a warning per alternative. Do not invent a parameter type and cascade
+  errors from uses of that parameter. Preserve independent diagnostics.
+- Otherwise warn only on a written alternative with no possible match. Point
+  to the alternative and explain whether the subject excludes it or an earlier
+  case covered it. Show the inferred binding type when useful. Partial overlap
+  of a named union is silent. Warnings must not block lowering or execution.
+- Accept a redundant `else` silently. For a required but incomplete switch,
+  name remaining finite alternatives; suggest `else` for an unbounded remainder.
+  Unknown or failed inference is not proof of unreachability or exhaustiveness.
+
+Reserve errors for correctness and definite mistakes, warnings for probable
+mistakes, and editor hints for optional simplifications. An editor may present
+an advisory as a hint with a suggested edit; do not report the same finding
+again as a separate hint. Discard coverage scratch after analysis. See the
+[language examples](SPECIFICATION.md#reachability-and-diagnostics).
+
 ## 7. Call resolution and generic elaboration
 
 ```go

@@ -2140,7 +2140,32 @@ Patterns may destructure the matched value through block parameters:
         [head, ...] { |first, ...rest| "\(first): \(rest)" }
     }
 
-When the handled cases exhaust all members of a union, an `else` block is not required.
+### Reachability and diagnostics
+
+Check each type case against the possibilities remaining after earlier cases.
+A **whole case** that provably cannot match is an error. A case that can
+match is valid even if some of its listed alternatives cannot.
+
+For example, given `elem: Int | String`:
+
+    switch elem {
+        Int, Float { |n| print_number(n) }
+        String { |s| print(s) }
+    }
+
+Here `n` is `Int`. Warn about `Float` without rejecting the program. The same
+rule applies if an earlier case already handled every `Float`. A separate
+`Float` case in either situation would be an error.
+
+A named union counts as one written alternative. If `IntOrFloat` denotes
+`Int | Float`, replacing `Int, Float` above with `IntOrFloat` still binds
+`n` as `Int`, with no warning. If no member can match, a case consisting
+only of `IntOrFloat` is unreachable.
+
+When the handled cases exhaust a union, `else` is optional. Accept an explicit
+`else` silently even when coverage is complete. When exhaustiveness is required
+and cases are missing, report an error identifying the uncovered types where
+possible.
 
 ## Try Expressions
 
