@@ -394,7 +394,7 @@ Type metadata includes logical fields, names, annotations, and concrete type
 arguments as needed. Layout-specific drop/copy helpers can be generated functions;
 these are compiler runtime operations, not source-language method tables.
 
-An important constraint: a TypeID plus an inline/heap bit does not distinguish
+An important constraint: a runtime type index plus a reference bit does not distinguish
 arbitrarily many byte layouts for the same type. Proposed baseline: when values
 cross a boundary known only through their tag, use one canonical payload layout
 per concrete type. Specialized layouts are allowed where the enclosing array,
@@ -402,10 +402,24 @@ function ABI, or static descriptor identifies them, with explicit conversion at
 the boundary. An alternative is an allocation header carrying a layout descriptor;
 that is a further design choice, not information already supplied by the type ID.
 
-Assign runtime IDs deterministically after reachability/specialization. Reserve
-only internal primitive IDs. Standard types receive ordinary table entries.
-The provisional encoding `(TypeID << 1) | heapFlag` needs an explicit width,
-overflow limit, and masking convention before C implementation.
+After specialization, collect fully resolved types needed at runtime, including
+metadata dependencies. Assign deterministic dense indices `0..N-1` for `N`
+entries. Translate from compiler identities when emitting references. Do not
+leave holes for unused primitives, templates, deleted rows or compiler-only
+types. Standard types receive ordinary entries. The `uint32` sketch above is
+illustrative; define unsigned tag width and reject index overflow before emission.
+
+```text
+tag          = (runtimeIndex << 1) | isReference
+runtimeIndex = tag >> 1
+isReference  = tag & 1
+```
+
+The bit describes the union payload, not how the union itself was passed.
+An indirect payload can borrow stack storage. Neither ownership nor a heap
+allocation follows from the bit. The enclosing storage contract must establish
+the lifetime and cleanup policy. An escaping value must acquire valid storage
+before the borrow ends, or the representation must be rejected.
 
 ## 6. Logical and physical member order
 
@@ -419,16 +433,23 @@ globally minimal padding on every target. A reference field is pointer-sized eve
 if the referenced value is large. The existing `@cstruct` exception follows the
 target's C layout rather than this sorting rule.
 
-Recursive layouts require indirection on every infinitely expanding cycle. This
-does not force the entire enclosing value onto the heap. Compute layout dependency
-components and choose representation breaks before calculating finite sizes.
+Choose layout per use, not per semantic declaration. A field can be inline,
+the same type passed indirectly, and its array representation chosen according
+to stride and access costs. Prefer inline small immutable values where practical.
+
+Check finite construction separately from finite layout. Every direct recursive
+member, including both directions of mutual recursion, needs a terminating
+alternative outside the cycle. Represent the recursive alternative indirectly;
+the enclosing value need not be heap-allocated. A slice already provides an
+empty case and indirection; a nonempty fixed-length inline array does not.
+Compute layout dependencies before calculating sizes.
 
 ## 7. Union and array representation
 
 The tag logically belongs to a union slot, not exclusively to the referenced heap
 object. A local may carry tag/payload in separate temporaries; a tuple field may
-store them together. A heap alternative places the pointer in the payload, with
-the representation bit telling access/cleanup how to interpret it. Inline payloads
+store them together. A reference alternative places a pointer in the payload,
+with the reference bit telling access how to interpret it. Inline payloads
 may themselves contain owned heap references.
 
 For mixed unions, reserve space for selected inline alternatives and a pointer,

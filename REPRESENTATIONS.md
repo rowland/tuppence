@@ -67,7 +67,7 @@ Output       = NoResult | Returns(TypeID)
 Target       = Direct(FunctionID) | Indirect(CallableValue)
 Definition   = SourceBody(ConcreteRegion) | Intrinsic(Primitive)
 Function     = (ConcreteSignature, Definition)
-Call         = (Target, ValuesInFormalOrder)
+Call         = (Target, LogicalArgumentTuple)
 Step         = Let(ValueID, ProducingOp) | Perform(NoResultOp)
 Control      = Yield(Values) | Return(ReturnPayload) | Break(Values) | Continue(Values)
 Terminator   = Jump(Edge) | Branch(Test, TrueEdge, FalseEdge) | Exit(ReturnPayload)
@@ -131,7 +131,39 @@ The key assumes a given declaration and arguments uniquely determine its require
 
 **Example:** module `M` declares `Box[t]` with a field of type `t` and `wrap[t]` returning `Box[t]`. Two importing modules request `wrap[Int]`, one through a type alias. The first closes the result via `M.Box[Int]` and reserves `M.wrap[Int]`; the second gets the same function and type identities. An unrelated I64-backed `Meter` requires distinct products. Reversing importer traversal changes neither overload selection nor semantic identity. Generated references back to a caller-owned type do not introduce a source import or permission to inspect private names. Keep source dependency order separate from the graph of compiler products.
 
-## 5. Eliminate evidence at its last use
+### Generated callables: share the type, not the captured values
+
+At each final `*`, derive the remaining parameter tuple on demand. Keep unfilled slots in declaration order, including names, types and defaults bound in their original environment. The implied callable type includes that remaining schema, result and effect. Different default values, different defaulted slots, or the absence of a default **distinguish these types**, even if their completed argument tuples have identical layouts. Reuse an equivalent schema across sites. A conservative implementation can compare bound default recipes and their lexical dependencies rather than trying to prove arbitrary expressions equivalent. Captured runtime values are not type keys. General callable conversions remain a separate question.
+
+For `f` with five parameters `a…e`, defaults on `d` and `e`, and compatible supplied values:
+
+| Expression | Remaining slots | Supplied original slots |
+| --- | --- | --- |
+| `g = f(1, *)` | `b, c, d, e` | `a` |
+| `h = g(2, *)` | `c, d, e` | `a, b` |
+| `i = h(3, *)` | `d, e` | `a, b, c` |
+| `i()` | Full invocation | Fill `d, e` from their defaults now |
+
+Compose slot mappings, including named arguments, back to the original tuple. Preserve supplied values without re-evaluation. Never force a remaining default because the partial could already be called. A new instance from `f(9, *)` can share `g`'s type and generated code, not its captured `a`. Reusing `g` to form another partial must not mutate `g`. Code reuse additionally requires compatible targets, mappings and capture layouts. Reuse closure conversion and capture analysis where practical, not as a correctness requirement. One or more environment records can carry lexical captures, the original callable's context and supplied arguments. Eliminate, flatten or stack-allocate them only when lifetime and escape analysis permit it. Heap avoidance is an optimization.
+
+### Logical tuples survive physical decomposition
+
+```tuppence
+A = type(i: Int, s: String)
+f3 = fn(i: Int, s: String) []A {
+    A[it, it, it]
+}
+```
+
+The entire input here is the logical tuple `(i, s)` in formal order, excluding hidden context. It remains available as `it` even if the ABI splits the arguments. At each array position construct the required `A` from those values under ordinary tuple construction rules. This does not equate an anonymous tuple with a nominal type. A backend may assemble a struct or initialize element fields directly; the result has three logical elements, no dependency on a dead parameter frame and no repeated argument evaluations. Handle `String` according to the chosen ownership plan. A projection-only use need never assemble a struct. Tuppence selects its C interface; the target ABI and C compiler determine actual register and stack use.
+
+**Choose representation per use.** One semantic type may be inline in a field, passed indirectly, split among locals and stored inline or indirectly in an array. Consider size, alignment, union siblings, array stride, escape and calling convention. Prefer inline small immutable values when feasible. Do not turn a storage choice into a different overload, nominal identity or source-level ownership rule.
+
+**Recursive values require both termination and indirection.** A direct recursive field needs a nonrecursive alternative such as `Nil` or a leaf, and the recursive alternative is indirect. Apply this to each participating link in mutual recursion. A slice such as `children: []Node` already provides both an empty case and indirection; no nilable element is required. A positive fixed-length inline array does not supply that escape. Check termination of the concrete type graph, not just the presence of a union token. A pointer alone cannot establish finite construction.
+
+**Runtime type indices are dense.** After specialization, close the set of fully resolved types needed by tags, runtime metadata and their dependencies. Assign deterministic consecutive indices to that set, translating from semantic identities; never allocate by the largest compiler ID. A union slot stores `(runtimeIndex << 1) | isReference`. Right shift recovers the table index. The low bit describes the payload, not ownership, allocation region or calling convention. A stack-backed reference is legal only within its lifetime. Layout and escape rules are in [IR_OWNERSHIP §§5–7](IR_OWNERSHIP.md#5-type-table-and-layout-descriptors).
+
+## 5. Eliminate dependencies, not individual table entries
 
 | Decision | Replace with | Do not carry forward |
 | --- | --- | --- |
@@ -148,12 +180,18 @@ The key assumes a given declaration and arguments uniquely determine its require
 
 **Trust boundary:** validate lexical links, source correspondence and chosen adaptations while both sides exist. Public lowering of externally supplied source and IR must still independently verify their correspondence or reject; a source span alone proves nothing. Retiring the syntax early in a trusted batch build is not permission to trust externally supplied graphs. Verify concrete closure, SSA dominance/edges/effects and storage obligations at their respective boundaries. Compiler invariant failures are not user type errors.
 
-**Physical disposal:** organize temporary data by task, body, module and build lifetime. Do not let a surviving small slice, token, diagnostic closure or persistent map root pin a discarded arena. Use structural sharing for still-live components, not a linked list of worlds. A private transient builder is acceptable if old inputs remain observationally unchanged and no borrowed slice escapes. Measure retained bytes after dropping previous roots as well as allocation traffic; a logically dead table still reachable in memory has not been discarded.
+**Reclamation policy.** “Drop” in §2 means the next representation no longer depends on that information, not that the transform must free it. After folding `6 * 7` to `42`, return the constant without a link to the old expression. Ordinary reachability handles pointer-based nodes. In an indexed arena the unused rows can remain untouched until the entire arena is released. No placeholders, per-row deletion, renumbering or last-use accounting are required. IDs are valid within their owning table's lifetime. A new table may use new IDs; translate live references before retiring the old table. This tolerance for unused compiler rows does not apply to emitted runtime type tables.
+
+Group storage by natural body, module or build lifetimes. Keep recipes and indexes while any phase can request another specialization; an empty queue alone is insufficient until all producers have closed. Retaining them through the build is acceptable. Avoid accidentally pinning an old arena through a diagnostic closure, borrowed slice or chain of prior worlds. Measure retained memory before introducing finer reclamation. A private transient builder is acceptable if old inputs remain observationally unchanged and no borrowed slice escapes.
 
 ## 6. Review gates before a migration plan
 
 | Counterexample | Required result |
 | --- | --- |
+| Five-slot chain above, branch twice from `g`, vary or remove defaults | Reuse equivalent residual types, distinguish changed defaults, preserve each context and allow explicit overrides at completion. |
+| `f3` with aggregate and split inputs; return the array beyond the frame | Same three `A` values, field order and lifetimes under both conventions. No mandatory temporary struct. |
+| Direct or mutual recursion without a leaf; then add a leaf or use a slice | Reject unguarded links; accept finite alternatives and empty child slices. No infinite inline layout. |
+| Sparse compiler identities; same type inline and via a borrowed stack reference | Dense runtime entries, same decoded index, opposite low bits. No dangling pointer or release based on the bit alone. |
 | Inner generic with unmet contract, viable outer function; then remove the fallback | Select the outer function without registering the inner instance. With no fallback, diagnose at the call and identify the missing requirement. A caller-only provider cannot change either answer. |
 | Mutually inferred results with no anchor; then add a sufficient annotation | First report the indeterminate cycle without allocating instances. Then establish headers before body recursion. |
 | Unread resource in one loop arm, early exit in the other | Preserve ordered cleanup on the owning path only, including iteration exits; dead-value removal cannot erase it. |

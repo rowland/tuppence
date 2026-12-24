@@ -106,7 +106,7 @@ versions, and diagnostics; executable SSA follows once a small typed subset work
 | Types | Only internal primitives have hard-coded type identities. Standard types are language-defined, although the compiler may know their roles. |
 | Placement | One semantic type may have stack or heap storage in different contexts. Heap references in stack values still carry ownership obligations. |
 | Layout | Logical member order is distinct from physical order. Ordinary layouts sort physical members by decreasing storage size, then name or logical slot, respecting alignment; `@cstruct` follows declared order and target C ABI alignment and padding. Full C ABI support is not guaranteed. |
-| Runtime tags | Program type IDs identify concrete union alternatives; a representation flag may distinguish inline payloads from heap pointers. Encoding remains provisional. |
+| Runtime tags | `tag >> 1` is a dense runtime type index. The low bit distinguishes a reference payload (including a stack borrow) from an inline value. It says nothing about ownership. Tag width remains open. |
 | Future layout | Separate array tag regions and struct-of-arrays are stretch goals. Logical array elements need not have contiguous storage. |
 
 ## 3. Pipeline and stage guarantees
@@ -569,9 +569,10 @@ resolved form. Defaults retain their declaration environment and source origins.
 Separate a tuple's structural type identity from its construction schema: two
 schemas can produce the same structural value type while supplying different
 defaults. This permits anonymous type interning without merging distinct default
-behavior. Whether parameter names/default availability affect callable type
-compatibility still needs a rule; retaining schemas prevents their accidental
-erasure. In particular, calls through function references must have a defined way
+behavior. For callable types implied by partial application, the remaining
+defaults are part of type identity. Different defaults or none give distinct
+types. General callable compatibility is a separate question. In particular,
+calls through function references must have a defined way
 to select defaults, not assume a directly named declaration is always available.
 
 For named tuple types, source declaration order defines logical slots for ordinal
@@ -1153,9 +1154,11 @@ For `foo = fn(a: Int, b: Int = 2) ...` (schematic default notation), partial
 application of `a` produces a captured tuple `(a: Int)` and a remaining schema
 `(b: Int = 2)`. The latter retains a default; it does not fill `b` at partial
 application time. This notation illustrates schemas, not a proposed syntax change.
-Repeated partial application composes the slot mappings. Equivalent generated
-shapes may share types; schemas with distinct defaults/environments must not be
-conflated. Neither tuple necessarily requires a heap allocation.
+Repeated partial application composes the slot mappings. Derive and reuse
+equivalent remaining callable types on demand, preserving the bound defaults,
+result and effect. Share generated code only when mappings, target handling and
+capture layouts permit. Captured argument values belong to the instance, not
+the type. Neither tuple necessarily requires a heap allocation.
 
 Normalize a trailing callable argument to an anonymous generic function at
 its lexical definition site. Give it its own identity, parameter scope and
@@ -1196,7 +1199,9 @@ environment tuple plus code reference. Every function reference carries a contex
 field, including references to noncapturing functions; a hidden context parameter is
 passed only when the referenced function's invocation requires it. Empty context
 representation and ownership/lifetime remain open. A captured `fx` callable is data
-until invoked. Partial applications are a structured instance of this closure model.
+until invoked. Prefer shared capture and conversion machinery for closures and
+partial applications where practical. One or more context records may be
+flattened, stack-allocated or eliminated if escape and lifetime rules permit.
 
 ### Compile-time elaboration
 
@@ -1523,7 +1528,11 @@ convention for indirect targets. The universal context field on a function refer
 does not imply a hidden argument for every call; the referenced function determines
 whether its context is passed. Context lifetime, ownership, empty representation,
 and hidden-parameter ABI remain open. Compile-time effect tokens are separate from
-these actual runtime context values.
+these actual runtime context values. Split parameters still denote one logical
+tuple. When the full tuple is needed, as in `A[it, it, it]` in the
+[representation plan](REPRESENTATIONS.md#logical-tuples-survive-physical-decomposition),
+assemble it from incoming values or construct each destination in place.
+The target ABI and C compiler ultimately determine register and stack use.
 
 C interop annotations, foreign ownership, callbacks, panic behavior, and platform
 resource APIs need a separate ABI design before implementation. They are not
