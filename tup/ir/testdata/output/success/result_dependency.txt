@@ -1,0 +1,19 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Box[a] = type(value: a)
+# => Box[t]: value: t
+# => Box[Word | Problem]: value: Word | Problem
+# => Box[Word]: value: Word
+makebox[t] = fn(v: t) Box[t] { (value: v) }
+run = fx(w: Word) {
+  Box(fetch(w))
+  # => step 1: fetch(Word) -> Word | Problem
+  # => Box(step 1) -> Box[Word | Problem]
+  makebox(fetch(w))
+  # => step 2: fetch(Word) -> Word | Problem
+  # => makebox[Word | Problem](step 2)
+  Box(w)
+  # => Box(Word) -> Box[Word]
+}
+fetch = fn(w: Word) (Word | Problem) { w }

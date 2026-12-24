@@ -102,10 +102,10 @@ func applyASTTypeConstructorCallSiteSelectors(p IndexedProgram, scope ScopeID, c
 
 // recordCallExpr installs a call after optional AST overload brackets are resolved to TypeIDs.
 func (p *IndexedProgram) recordCallExpr(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall) bool {
-	return p.recordCallExprWithIndexPayload(call, astCall, astCtor, 0, "")
+	return p.recordCallExprWithIndexPayload(call, astCall, astCtor, parsedCallSite{}, "")
 }
 
-func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, payload TypeID, shadowedProducer string) bool {
+func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *ast.FunctionCall, astCtor *ast.TypeConstructorCall, site parsedCallSite, shadowedProducer string) bool {
 	valid := call.Valid()
 	if !valid && (astCall == nil || !p.knownCallBoundary(call)) {
 		if astCall != nil && astCall.ParameterTypes == nil && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
@@ -130,7 +130,7 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 			p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(call.Origin, "PARSED_CALL_LOCAL_UNSUPPORTED", "parameter shadows call head "+shadowedProducer))
 			return false
 		}
-		if payload.Valid() && !p.acceptsIndexConsumer(call, payload) {
+		if payload := site.indexPayload; payload.Valid() && !p.acceptsIndexConsumer(call, payload) {
 			p.Diagnostics = append(p.Diagnostics, unsupportedCallArguments(call.Origin, callLabel(call), astCall.ParameterTypes != nil))
 			return false
 		}
@@ -143,9 +143,15 @@ func (p *IndexedProgram) recordCallExprWithIndexPayload(call CallExpr, astCall *
 	}
 	// Only a deferred selector can carry its owner's open terms. Preserve
 	// the resolution diagnostic that would otherwise require a stored row.
-	if !call.DeferredOwner.Valid() && !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
-		p.diagnoseRejectedCall(call)
-		return false
+	if !call.DeferredOwner.Valid() {
+		switch p.callDomain(call) {
+		case invalidTerms:
+			p.diagnoseRejectedCall(call)
+			return false
+		case pendingErrors:
+			site.suspend()
+			return false
+		}
 	}
 	p.appendCall(call)
 	return true

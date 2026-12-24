@@ -14,7 +14,7 @@ func (p IndexedProgram) tupleArgumentsMatch(call CallExpr, fn Function) bool {
 
 // Collect explicit arguments and result context first. Typed fields constrain
 // the remaining slots before any literal is allowed to choose a default.
-func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeConstructorCall, enclosing FunctionID, direct bool) bool {
+func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeConstructorCall, enclosing FunctionID, site parsedCallSite) bool {
 	qualifier, name, ok := parsedTypeConstructorHead(node.TypeReference)
 	if !ok || qualifier != "" {
 		return false
@@ -37,6 +37,9 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 	// whole expression span, both for containment and for its own consumer.
 	span := parsedFunctionOriginNode(node, p.SourceFiles)
 	args, curry, ok := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
+		if local, ok := site.templates[parsedBareName(expr)]; ok && local.computedFor(enclosing) {
+			return CallArgument{Type: local.computed}, true
+		}
 		if nestedBodyCall(expr) {
 			if linked, ok := p.nestedCallArgument(scope, expr, true); ok {
 				return linked, true
@@ -44,6 +47,13 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		}
 		return p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
 	})
+	if p.argumentDomain(args) == pendingErrors {
+		if _, d := p.overloadSelectorsForASTTypeConstructor(scope, node, p.SourceFiles); d != nil {
+			p.Diagnostics = append(p.Diagnostics, *d)
+		}
+		site.suspend()
+		return true
+	}
 	if !ok || curry || node.FunctionBlock != nil {
 		return reject("expected complete constructor arguments")
 	}
@@ -67,7 +77,7 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		}
 	}
 	owner, _ := p.Functions.Find(enclosing)
-	if direct && owner.Result.Valid() {
+	if site.direct && owner.Result.Valid() {
 		result, _ := p.Types.Find(owner.Result)
 		if a := result.Application; a != nil && a.Base == id {
 			for i, actual := range a.Arguments {

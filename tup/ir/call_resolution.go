@@ -60,7 +60,7 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 		}
 	}
 	function, ok := p.findFunction(functionID)
-	if !ok || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if !ok || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || p.callDomain(call) != boundTerms {
 		return ResolvedCallPlan{}, false
 	}
 	declaration, ok := p.findDeclaration(function.Declaration)

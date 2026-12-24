@@ -184,9 +184,9 @@ func (env templateEnvironment) after(p *IndexedProgram, stmt ast.Statement, owne
 	if env == nil {
 		return nil
 	}
-	// Branch declarations cannot escape into the surrounding scope.
+	// Neither call form binds names, and branch declarations stay local.
 	switch stmt.(type) {
-	case *ast.FunctionCall, *ast.IfExpression:
+	case *ast.FunctionCall, *ast.TypeConstructorCall, *ast.IfExpression:
 		return env
 	}
 	bind, ok := stmt.(*ast.Assignment)

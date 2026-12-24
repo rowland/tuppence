@@ -7,18 +7,11 @@ import (
 
 // HasOpenError reports whether a union includes the inferred error set.
 func (types TypeTable) HasOpenError(u Type) bool {
-	if u.Kind != TypeUnion {
-		return false
-	}
-	for _, id := range u.Elements {
-		if t, ok := types.Find(id); ok && t.Kind == TypeOpenError {
-			return true
-		}
-	}
-	return false
+	return (IndexedProgram{Types: types}).errorMarker(u) >= 0
 }
 
-// FalliblePayload recognizes exactly one success alternative and the open error set.
+// FalliblePayload recognizes a union with exactly one success alternative,
+// before or after resolving its error set. Plain success types do not qualify.
 func (p IndexedProgram) FalliblePayload(u Type) TypeID {
 	return p.falliblePayload(u, nil)
 }
@@ -29,7 +22,7 @@ func (p IndexedProgram) unflattenedUnionMember(parent, member Type) bool {
 
 // The open member and the payload can come from different signature batches.
 func (p IndexedProgram) falliblePayload(u Type, pending TypeTable) TypeID {
-	if u.Kind != TypeUnion || !u.Valid() || len(u.Elements) != 2 {
+	if u.Kind != TypeUnion || !u.Valid() {
 		return 0
 	}
 	var payload TypeID
@@ -38,10 +31,10 @@ func (p IndexedProgram) falliblePayload(u Type, pending TypeTable) TypeID {
 		if !ok {
 			member, ok = p.findType(id)
 		}
-		if !ok || !member.Valid() || member.IsError || id == u.ID || p.unflattenedUnionMember(u, member) {
+		if !ok || !member.Valid() || id == u.ID || p.unflattenedUnionMember(u, member) {
 			return 0
 		}
-		if member.Kind == TypeOpenError {
+		if member.Kind == TypeOpenError || member.IsError {
 			continue
 		}
 		if payload.Valid() {
@@ -123,7 +116,7 @@ func (p IndexedProgram) unionCoverage(actual, expected TypeID) (bool, bool) {
 	}
 	// An error declaration satisfies the open error alternative, but it
 	// is not identical to the open set in a signature or generic binding.
-	if p.Types.HasOpenError(dst) {
+	if p.errorMarker(dst) >= 0 {
 		var rest []TypeID
 		for _, id := range members {
 			if t, ok := p.findType(id); !ok || !t.IsError {

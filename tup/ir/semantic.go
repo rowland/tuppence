@@ -1011,42 +1011,60 @@ func (p IndexedProgram) Valid() bool {
 // recursive edges. A zero owner disallows generic terms. Queries over partial
 // snapshots may treat unknown IDs as opaque types.
 func (p IndexedProgram) validTypeForGenericOwner(id TypeID, owner DeclID, seen map[TypeID]bool, allowOpaque bool) bool {
-	if seen[id] {
+	check := typeCheck{owner: owner, seen: seen, allowOpaque: allowOpaque}
+	return check.accepts(p, id)
+}
+
+// The same structural walk that checks generic ownership also detects
+// provisional errors, including in phantom arguments and callable results.
+// These are valid signature terms, but cannot identify a specialization.
+type typeCheck struct {
+	owner       DeclID
+	seen        map[TypeID]bool
+	allowOpaque bool
+	openError   bool
+}
+
+func (c *typeCheck) accepts(p IndexedProgram, id TypeID) bool {
+	if c.seen[id] {
 		return true
 	}
-	seen[id] = true
+	c.seen[id] = true
 	typ, ok := p.findType(id)
 	if !ok {
-		return allowOpaque
+		return c.allowOpaque
+	}
+	if typ.Kind == TypeOpenError {
+		c.openError = true
 	}
 	if typ.Template != nil {
 		return false
 	}
 	if typ.Application != nil {
 		for _, arg := range typ.Application.Arguments {
-			if !p.validTypeForGenericOwner(arg, owner, seen, allowOpaque) {
+			if !c.accepts(p, arg) {
 				return false
 			}
 		}
 	}
-	if typ.Kind == TypeProjectionTerm || typ.Kind == TypeGenericParameter && (!owner.Valid() || typ.Declaration != owner) {
+	if typ.Kind == TypeProjectionTerm || typ.Kind == TypeGenericParameter && (!c.owner.Valid() || typ.Declaration != c.owner) {
 		return false
 	}
 	if typ.Kind == TypeCallable {
-		if typ.Callable == nil || !p.validTypeForGenericOwner(typ.Callable.Result, owner, seen, allowOpaque) {
+		if typ.Callable == nil || !c.accepts(p, typ.Callable.Result) {
 			return false
 		}
 		for _, arg := range typ.Callable.Parameters {
-			if !p.validTypeForGenericOwner(arg.Type, owner, seen, allowOpaque) {
+			if !c.accepts(p, arg.Type) {
 				return false
 			}
 		}
 	}
-	if typ.Element.Valid() && !p.validTypeForGenericOwner(typ.Element, owner, seen, allowOpaque) {
+	if typ.Element.Valid() && !c.accepts(p, typ.Element) {
 		return false
 	}
 	for _, element := range typ.Elements {
-		if !p.validTypeForGenericOwner(element, owner, seen, allowOpaque) {
+		if !c.accepts(p, element) {
 			return false
 		}
 	}

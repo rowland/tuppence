@@ -28,7 +28,7 @@ Other = type(internal.I32)
 Choice = Word | Other
 named = fn(x: Choice) !Choice { x }
 maybe = fn(x: Word) ?Word { x }
-read = fn(x: Word) !Word { x }`)
+read = fn(x: Word) !Word { read(x) }`)
 	if !p.Valid() || len(d.Diagnostics) != 0 {
 		t.Fatal(d.Formatted)
 	}
@@ -65,7 +65,7 @@ read = fn(x: Word) !Word { x }`)
 
 func TestUnionLeafIntegrity(t *testing.T) {
 	p, d := buildSelectiveFunctions(t, "lib", "", `Word = type(internal.I64)
-a = fn(x: Word) !Word {x}
+a = fn(x: Word) !Word {a(x)}
 b = fn(x: Word) ?Word {x}
 bare = fn(x: Word) error {bare(x)}
 Problem = error ()`)

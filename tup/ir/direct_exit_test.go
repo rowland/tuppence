@@ -122,24 +122,11 @@ Box(w) }
 					if order == "consumerFirst" {
 						caller, producer = producer, caller
 					}
-					p, mod, decl := exitHeaders(t, exitBase+producer+caller)
+					p, d := buildSelectiveFunctions(t, "lib", "", exitBase+producer+caller)
+					if len(d.Diagnostics) != 0 {
+						t.Fatal(d.Formatted)
+					}
 					fn, _ := functionByName(p, "fetch")
-					inferred, diag := p.Query().program.directErrorResult(fn, decl)
-					if !inferred.Valid() || diag != nil {
-						t.Fatal(inferred, diag)
-					}
-					// Only feed a completed candidate into the real call collectors. Production
-					// publication waits for the dependency graph and all signature readers.
-					for i := range p.Types {
-						if p.Types[i].ID == fn.Result {
-							p.Types[i] = inferred
-							break
-						}
-					}
-					pending, reads := p.collectParsedOverloadBracketCallSites(map[ModuleID]*ast.Module{1: mod}, map[ModuleID]map[string]int{1: parsedModuleDeclaredNames(mod)})
-					selected, _ := p.appendRecordedCallOverloadDiagnostics(reads)
-					p.publishCheckedBodies(pending, selected)
-					p.index = nil
 					if !p.Valid() {
 						t.Fatal(p.Dump())
 					}
@@ -206,57 +193,4 @@ func TestIndependentExitResults(t *testing.T) {
 			}
 		}
 	}
-}
-
-// directErrorResult is a private analysis of a single exit, not a signature
-// update. No prefix or nested expression is assumed to be free of transfers.
-// Return no candidate for incomplete evidence; only a proven mismatch owns a
-// diagnostic. The caller supplies the matched declaration and its bound header.
-func (p IndexedProgram) directErrorResult(fn Function, decl *ast.FunctionDeclaration) (Type, *Diagnostic) {
-	if fn.Generic || fn.ResultPending {
-		return Type{}, nil
-	}
-	u, ok := p.findType(fn.Result)
-	if !ok || u.Kind != TypeUnion {
-		return Type{}, nil
-	}
-	marker := slices.IndexFunc(u.Elements, func(id TypeID) bool { v, _ := p.findType(id); return v.Kind == TypeOpenError })
-	if marker < 0 {
-		return Type{}, nil
-	}
-	node, _, ok := statementFreeBodyExpression(decl)
-	if !ok {
-		return Type{}, nil
-	}
-	expr, ok := node.(ast.Expression)
-	if !ok {
-		return Type{}, nil
-	}
-	reads := bodyReads{p: &p, fn: &fn}
-	actual, d := p.checkReturnValue(fn.Result, reads.returnOperand(expr, 0), nil)
-	if !actual.Valid() {
-		return Type{}, d
-	}
-	src, _ := p.findType(actual)
-	ids := []TypeID{actual}
-	if src.Kind == TypeUnion {
-		ids = src.Elements
-	}
-	// Preserve explicit alternatives and declaration order. Removing the marker
-	// never changes a singleton union to the identity of its sole member.
-	members := slices.Delete(slices.Clone(u.Elements), marker, marker+1)
-	for _, id := range ids {
-		v, ok := p.findType(id)
-		if !ok || v.Kind == TypeOpenError {
-			return Type{}, nil
-		}
-		if v.IsError && !slices.Contains(members, id) {
-			members = append(members, id)
-		}
-	}
-	if len(members) == 0 {
-		return Type{}, nil
-	}
-	u.Elements = members
-	return u, nil
 }

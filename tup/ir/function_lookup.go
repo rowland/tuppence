@@ -204,7 +204,7 @@ func (p IndexedProgram) FindCallCandidates(call CallExpr) []FunctionID {
 // Also report whether the best applicable route precedes lexical lookup.
 func (p IndexedProgram) findCallCandidates(call CallExpr) (CallCandidateResult, bool) {
 	result := CallCandidateResult{Call: call}
-	if call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || call.Name == "" || p.callDomain(call) != boundTerms {
 		return result, false
 	}
 	bestDistance := int(^uint(0) >> 1)
@@ -322,13 +322,7 @@ candidates:
 // Call queries allow opaque type IDs in partial snapshots but have no caller
 // function owner with which to interpret known generic terms.
 func (p IndexedProgram) callArgumentsHaveNoGenericTypes(arguments []CallArgument) bool {
-	seen := make(map[TypeID]bool)
-	for _, argument := range arguments {
-		if argument.Type.Valid() && !p.validTypeForGenericOwner(argument.Type, 0, seen, true) {
-			return false
-		}
-	}
-	return true
+	return p.argumentDomain(arguments) != invalidTerms
 }
 
 // Partial snapshots can contain cycles. Visit each reachable scope at most once.

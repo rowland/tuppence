@@ -19,11 +19,15 @@ run = fn(x: Word) ` + tc[1] + ` { makeit(x) }`
 			for _, v := range []IndexedProgram{p, p.Query().program} {
 				id, _ := v.resolvedCallResult(p.Calls[0], true)
 				u, _ := v.findType(id)
-				if open.Kind != TypeUnion || len(open.Elements) != 2 || u.Kind != TypeUnion || len(u.Elements) != 2 || u.Elements[0] != run.Parameters[0].Type || u.Elements[1] != open.Elements[1] || !v.exactValueType(id, run.Result) {
+				want := 2
+				if tc[0] == "!t" {
+					want = 1
+				}
+				if open.Kind != TypeUnion || len(open.Elements) != want || u.Kind != TypeUnion || len(u.Elements) != want || u.Elements[0] != run.Parameters[0].Type || want == 2 && u.Elements[1] != open.Elements[1] || !v.exactValueType(id, run.Result) {
 					t.Fatalf("not the same union: %v %v", open.Elements, u.Elements)
 				}
-				if !u.SwitchRequiresElse(u.Elements[:1]) {
-					t.Fatal("dropped alternative")
+				if u.SwitchRequiresElse(u.Elements[:1]) != (want == 2) {
+					t.Fatal("incorrect residual alternatives")
 				}
 			}
 		})

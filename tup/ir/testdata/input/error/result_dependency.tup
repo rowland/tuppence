@@ -1,0 +1,10 @@
+Word = type(internal.I64)
+Problem = error ()
+Box[a] = type(value: a)
+makebox[t] = fn(v: t) Box[t] { (value: v) }
+run = fx(w: Word) {
+  Box(fetch(w))
+  makebox(fetch(w))
+  Box(w)
+}
+fetch = fn(w: Word) error { w }

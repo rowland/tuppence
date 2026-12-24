@@ -1,6 +1,6 @@
 # Resolving returned errors before type specialization
 
-Design and acceptance tests, not implemented. Baseline `5bb1990`. This is the
+Partial implementation: single exits and simple forwarding. Baseline `5bb1990`. This is the
 [entry gate for B2](TYPE_CUTOVER.md#b2-entry-checks-after-b1), not a second
 function-body checker. See [union results](SPECIFICATION.md#union-declarations)
 and the [pre-header dependency rule](REPRESENTATIONS.md).
@@ -129,22 +129,28 @@ applications, constructors and indexes. A failed use cannot claim `FirstUse`.
 Preserve unrelated valid siblings and the original error cause. B1 still owns
 constructor publication. No partial executable body after failure.
 
-## Direct-exit experiment (not production publication)
+## Implemented boundary: producer-first single exits
 
-The shared return check now yields the actual admitted type rather than a
-boolean. `TestSingleExitInference` uses that fact only for a statement-free
-parameter read, implicit or explicit. A mismatch has a diagnostic; incomplete
-evidence has neither a type nor a diagnostic from that check. Neither closes a
-result. `TestIndependentExitResults` keeps identical written signatures apart.
-`TestDirectErrorExit` supplies the inferred row to the call collectors **in the
-test only**, before either consumer runs. Retire this test harness in favor of
-the normal builder at cutover; do not add another syntax walk to production.
+The normal builder closes statement-free parameter returns, including an
+explicitly returned generic binder already present in the written union.
+It probes simple top-level forwarding calls with bare arguments in one private
+pass using the ordinary collector. A queue keyed by the producer result row
+releases waiting forwarders when their input closes. The ordinary body pass
+then publishes calls, diagnostics and specialization first uses in source
+order, including the forwarders. Inference changes only the copied type table;
+source result IDs stay stable and the shared placeholder itself never changes.
+`TestDirectErrorExit` uses the normal builder. `TestAcyclicErrorResults`
+checks both declaration orders through 64 forwarding edges. The unchanged
+`TestUnionResultForward` requires the final mismatch through `keep`.
 
-A private eager-publication trial still let `Box(fetch(w,e))` install a
-constructor when `fetch` declared bare `error` but returned `w: Word`.
-Withholding a successful row is insufficient: the old provisional row is
-still usable. Require that rejection to leave no dependent product, with the
-original mismatch and a valid sibling intact, before enabling publication.
+An incomplete or rejected producer cannot supply a generic specialization
+or inferred tuple constructor in these paths. Keep independent selectors,
+siblings and producer diagnostics. Suspend mixed overload families rather
+than promoting a fallback. Fixed-only calls retain ordinary coverage checks.
+This is not general resumption: cycles, nested forwarding operands, `try`,
+handlers, multiple exits and substitution-dependent inference still need
+body evidence. An unsupported body is not proof of an empty error set.
+B2 remains stopped.
 
 ## Implementation order and stops
 

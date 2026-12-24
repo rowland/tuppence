@@ -159,6 +159,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			}
 		}
 	}
+	p.resolveErrorExits(bodies)
 	for _, body := range bodies {
 		if p.Functions[body.index].loop != nil || p.Functions[body.index].selection != nil || p.Functions[body.index].StraightLine != nil || p.Functions[body.index].Conditional != nil {
 			continue
@@ -592,6 +593,7 @@ func (p IndexedProgram) functionForParsedDeclaration(groups map[scopedFunctionNa
 }
 
 type parsedCallSite struct {
+	blocked         *bool       // consumer waiting on a provisional result
 	arrayShift      *ArrayShift // Resolved terminal array parameter update.
 	arrayScope      arrayNames
 	indexPayload    TypeID    // only the direct consumer of a guarded index
@@ -918,6 +920,7 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		call := head
 		call.ID, call.Arguments, call.Curry = id, arguments, operands.curry
 		call.LocalTemplates, call.arrayShift = uses, site.arrayShift
+
 		if call.hasReceiver() {
 			if receiver != "" && !producer.Valid() && len(uses) > 0 && uses[0].Argument == 0 && arguments[0].Literal == LiteralString {
 				literal := uses[0]
@@ -946,14 +949,14 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 		if shadowedHead && !genericBody && !chained && !site.result {
 			shadowedProducer = localHead
 		}
-		if p.recordCallExprWithIndexPayload(call, node, nil, site.indexPayload, shadowedProducer) {
+		if p.recordCallExprWithIndexPayload(call, node, nil, site, shadowedProducer) {
 			// A nested result is computed even when its only local input
 			// was a literal template. Keep the use link on this call alone.
 			site.recordResult(id, readsComputed)
 			p.prepareCallLiterals(p.Calls[len(p.Calls)-1])
 		}
 	case *ast.TypeConstructorCall:
-		if p.recordTupleConstructor(scope, node, enclosing, site.direct) {
+		if p.recordTupleConstructor(scope, node, enclosing, site) {
 			return
 		}
 		if !site.bracketOverload {

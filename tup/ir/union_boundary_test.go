@@ -10,7 +10,7 @@ func TestUnionCoverage(t *testing.T) {
 		src, dst string
 		accept   bool
 	}{
-		{"t", "?Word", true}, {"?t", "(Nil | Word)", true}, {"?t", "(Other | Nil | Word)", true}, {"(t | Other)", "(Nil | Other | Word)", true}, {"(t | Other)", "?Word", false}, {"!t", "?Word", false}, {"?t", "(Other | Word)", false}, {"!t", "(Word | Other)", false},
+		{"t", "?Word", true}, {"?t", "(Nil | Word)", true}, {"?t", "(Other | Nil | Word)", true}, {"(t | Other)", "(Nil | Other | Word)", true}, {"(t | Other)", "?Word", false}, {"!t", "?Word", true}, {"?t", "(Other | Word)", false}, {"!t", "(Word | Other)", true}, {"!t", "?Other", false},
 	} {
 		t.Run(tc.src+"-"+tc.dst, func(t *testing.T) {
 			for _, body := range []string{"take(produce(x))", "a = produce(x)\n b = a\n take(b)"} {
@@ -53,7 +53,7 @@ func TestUnionReturnCoverage(t *testing.T) {
 	for _, tc := range []struct {
 		src, dst string
 		ok       bool
-	}{{"?t", "(Nil | Other | Word)", true}, {"?t", "(Other | Word)", false}, {"!t", "Word | Other | error", true}, {"!t", "?Word", false}, {"t", "?Word", true}, {"t", "?Other", false}, {"(t | Other)", "?Word", false}} {
+	}{{"?t", "(Nil | Other | Word)", true}, {"?t", "(Other | Word)", false}, {"!t", "Word | Other | error", true}, {"!t", "?Word", true}, {"!t", "?Other", false}, {"t", "?Word", true}, {"t", "?Other", false}, {"(t | Other)", "?Word", false}} {
 		for _, body := range []string{"makeit(x)", "return makeit(x)", "a = makeit(x)\n b = a\n b"} {
 			src := `Word = type(internal.I64)
 Other = type(internal.I64)

@@ -1,5 +1,10 @@
 # Reviewing semantic changes
 
+Compare [a closed union result](output/success/result_dependency.txt) with
+[a rejected producer](output/error/result_dependency.txt). In the latter
+[snapshot](snapshot/error/result_dependency.txt), only the independent
+`Box(w)` installs a concrete constructor.
+
 Compare [equal array unions](output/success/array_union_identity.txt) with
 [a changed extent](output/error/array_union_identity.txt). Alternative order
 is immaterial; replacing a dynamic array with a fixed one changes the type.

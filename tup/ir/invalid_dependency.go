@@ -87,7 +87,12 @@ func (r bodyReads) call(site parsedCallSite, visit func(parsedCallSite)) bool {
 		return false
 	}
 	first, before := len(r.p.Calls), len(r.p.Diagnostics)
+	var blocked bool
+	site.blocked = &blocked
 	visit(site)
+	if blocked {
+		return true
+	}
 	for _, d := range r.p.Diagnostics[before:] {
 		if d.Severity == SeverityError {
 			return true

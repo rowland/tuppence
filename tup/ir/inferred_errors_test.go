@@ -9,7 +9,7 @@ func TestApplyInferredErrorTypes(t *testing.T) {
 	p, d := buildSelectiveFunctions(t, "lib", "", `Word = type(internal.I64)
 Problem = error(code: Word)
 Chain = error(next: Chain)
-read = fn(x: Word) !Word { x }
+read = fn(x: Word) !Word { read(x) }
 maybe[t] = fn(x: t) ?t { x }
 pair = fn(x: (Word, Word)) Word { x.0 }`)
 	if !p.Valid() || len(d.Diagnostics) != 0 {

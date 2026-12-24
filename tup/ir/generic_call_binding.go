@@ -30,7 +30,7 @@ func (m genericArgumentMatch) bindings() GenericCallBindings {
 // literals or specialize functions.
 func (p IndexedProgram) BindGenericCallArguments(call CallExpr, id FunctionID) (GenericCallBindings, bool) {
 	function, ok := p.Functions.Find(id)
-	if !ok || !function.Generic || len(function.GenericParameters) == 0 || !call.Valid() || !p.callArgumentsHaveNoGenericTypes(call.Arguments) {
+	if !ok || !function.Generic || len(function.GenericParameters) == 0 || !call.Valid() || p.argumentDomain(call.Arguments) != boundTerms {
 		return GenericCallBindings{}, false
 	}
 	match, ok := p.matchGenericCallArguments(call, function)

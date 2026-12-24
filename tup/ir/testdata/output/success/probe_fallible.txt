@@ -1,6 +1,6 @@
 Item = type()
 Other = type()
 shorthand = fn(x: Item) !Item { x }
-# => result: Item | error
+# => result: union(Item)
 combined = fn(x: Item) Item | Other | error { x }
-# => result: Item | Other | error
+# => result: Item | Other

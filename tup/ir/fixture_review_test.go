@@ -248,7 +248,9 @@ func (r reviewFile) typeName(id TypeID, seen map[TypeID]bool) string {
 			names = append(names, name)
 		}
 		if t.Kind == TypeUnion {
-
+			if len(names) == 1 {
+				return "union(" + names[0] + ")"
+			}
 			return strings.Join(names, " | ")
 		}
 		return "(" + strings.Join(names, ", ") + ")"
@@ -515,7 +517,7 @@ func (r reviewFile) annotate() {
 			r.note(at, "["+strings.Join(fn.GenericParameters, ", ")+"] ("+r.types(args)+") -> "+r.typ(fn.Result))
 		} else if fn.ResultPending {
 			r.note(at, "result pending")
-		} else if fn.Result.Valid() && (strings.HasSuffix(strings.TrimSpace(header), "_") || fn.DeclaredArrayUnion || fn.ArrayTail.Valid() || r.Types.HasOpenError(resultType)) {
+		} else if fn.Result.Valid() && (strings.HasSuffix(strings.TrimSpace(header), "_") || fn.DeclaredArrayUnion || fn.ArrayTail.Valid() || r.Types.HasOpenError(resultType) || resultType.Kind == TypeUnion && (strings.Contains(header, "!") || strings.Contains(header, "| error"))) {
 			r.note(at, "result: "+r.typ(fn.Result))
 		}
 		for _, req := range fn.Requirements {
