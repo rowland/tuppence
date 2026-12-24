@@ -170,29 +170,11 @@ func (p IndexedProgram) boundParameterType(fn Function, match genericArgumentMat
 	return id
 }
 
-// Type arguments can be anonymous arrays interned in different modules.
-// Unlike call adaptation, matching them requires identity, not just shape.
-func (p IndexedProgram) sameGenericTypeArgument(a, b TypeID) bool {
-	if p.exactValueType(a, b) {
-		return true
-	}
-	x, ok := p.findType(a)
-	if !ok || x.Kind != TypeArray {
-		return false
-	}
-	seen := make(map[TypeID]bool)
-	if !p.concreteProjectionType(a, seen) || !p.concreteProjectionType(b, seen) {
-		return false
-	}
-	equal, known := p.compareValueTypes(a, b, make(map[[2]TypeID]bool))
-	return known && equal
-}
-
 // Preserve the original binding (including an explicit selector), even
 // when a later occurrence has an equivalent module-local ID.
 func (p IndexedProgram) bindArgumentType(m *genericArgumentMatch, slot int, id TypeID) bool {
 	if previous := m.TypeArguments[slot]; previous.Valid() {
-		return p.sameGenericTypeArgument(previous, id)
+		return p.exactValueType(previous, id)
 	}
 	m.TypeArguments[slot] = id
 	return true
@@ -210,7 +192,7 @@ func (p IndexedProgram) bindTuplePattern(formal, actual Type, fn Function, m *ge
 	}
 	a, b := formal.Application, actual.Application
 	if a == nil {
-		return p.sameGenericTypeArgument(formal.ID, actual.ID)
+		return p.exactValueType(formal.ID, actual.ID)
 	}
 	if b == nil || a.Base != b.Base || len(a.Arguments) != len(b.Arguments) {
 		return false

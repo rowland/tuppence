@@ -2,26 +2,33 @@ package ir
 
 import "slices"
 
-// Structural signatures can have distinct local IDs. Keep opaque IDs,
-// arrays and conversions on their existing paths. An unclassified pair
-// is not evidence for an exact argument match.
+// exactValueType compares semantic identities, not call eligibility or
+// conversion. Preserve a shared opaque ID; distinct IDs need closed terms
+// and the same structural proof here as inside a type application.
 func (p IndexedProgram) exactValueType(a, b TypeID) bool {
 	if a == b {
-		return true
+		return a.Valid()
 	}
+	// Reject unrelated heads before walking their component graphs.
 	x, ok := p.findType(a)
-	if !ok || x.Kind != TypeTuple && x.Kind != TypeUnion && x.Kind != TypeCallable {
+	if !ok || x.Kind == TypeNominal {
 		return false
 	}
-	y, ok := p.findType(b)
-	if !ok || y.Kind != x.Kind || !p.typedCallValue(a) || !p.typedCallValue(b) {
+	if y, found := p.findType(b); !found || x.Kind != y.Kind {
+		return false
+	}
+	seen := make(map[TypeID]bool)
+	if !p.concreteProjectionType(a, seen) || !p.concreteProjectionType(b, seen) {
 		return false
 	}
 	equal, known := p.compareValueTypes(a, b, make(map[[2]TypeID]bool))
 	return known && equal
 }
 
-func (p IndexedProgram) exactArgumentType(actual, formal TypeID) bool {
+// A shape-compatible array argument still passes without conversion, even
+// when a declared array and an inline array have distinct identities. Never
+// use this call rule for repeated binders or structural children.
+func (p IndexedProgram) passesUnchanged(actual, formal TypeID) bool {
 	return p.exactValueType(actual, formal) || p.sameArrayShape(actual, formal)
 }
 

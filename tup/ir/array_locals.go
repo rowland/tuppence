@@ -43,7 +43,7 @@ func (p IndexedProgram) sameArrayShape(a, b TypeID) bool {
 	y, found := p.Types.Find(b)
 	return ok && found && x.Kind == TypeArray && y.Kind == TypeArray &&
 		x.FixedLength == y.FixedLength && x.Length == y.Length &&
-		p.sameGenericTypeArgument(x.Element, y.Element)
+		p.exactValueType(x.Element, y.Element)
 }
 
 func (p *IndexedProgram) bindArray(owner FunctionID, local ArrayLocal) {

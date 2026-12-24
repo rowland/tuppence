@@ -1024,7 +1024,7 @@ func (p IndexedProgram) argumentMatchesParameter(argument CallArgument, paramete
 		return argument.Type.Valid() || argument.Literal.Valid()
 	}
 	if argument.Type.Valid() {
-		return p.exactArgumentType(argument.Type, parameter.Type) || p.fitsUnion(argument.Type, parameter.Type) || p.fixedToSlice(argument.Type, parameter.Type)
+		return p.passesUnchanged(argument.Type, parameter.Type) || p.fitsUnion(argument.Type, parameter.Type) || p.fixedToSlice(argument.Type, parameter.Type)
 	}
 	if !argument.Literal.Valid() {
 		return false

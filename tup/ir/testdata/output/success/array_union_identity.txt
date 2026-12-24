@@ -1,0 +1,5 @@
+Word = type(internal.I64)
+Other = type(internal.I64)
+take = fn(x: ([]Word | []Other)) Word { 0 }
+run = fn(x: ([]Other | []Word)) Word { take(x) }
+# => take([]Other | []Word) -> Word

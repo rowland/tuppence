@@ -1,0 +1,5 @@
+Word = type(internal.I64)
+Other = type(internal.I64)
+take = fn(x: ([]Word | []Other)) Word { 0 }
+run = fn(x: ([2]Other | []Word)) Word { take(x) }
+# => main.tup:4:41: error[BODY_CALL_UNRESOLVED]: no applicable overload of "take" accepts these arguments

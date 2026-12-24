@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+Compare [equal array unions](output/success/array_union_identity.txt) with
+[a changed extent](output/error/array_union_identity.txt). Alternative order
+is immaterial; replacing a dynamic array with a fixed one changes the type.
+
 Compare [bound and inline call results](output/success/call_value.txt) with
 [incompatible nominal consumers](output/error/call_value.txt). Both wrappers
 use U8 storage; only the inline argument has a nested producer edge.
