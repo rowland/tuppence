@@ -118,7 +118,7 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 	if len(unions) > 0 {
 		b := p.bodyTupleBuilder()
 		for _, slot := range unions {
-			id := p.boundUnionFormal(function, bindings, slot.formal, b, call)
+			id := boundUnionFormal(p, function, bindings, slot.formal, b, call)
 			trial := p
 			trial.Types = append(slices.Clip(p.Types), (*b.extra)...)
 			if !id.Valid() || !trial.fitsUnion(slot.actual, id) {

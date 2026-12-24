@@ -275,25 +275,46 @@ type tupleBuilder struct {
 	err   *Diagnostic
 }
 
-func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int) TypeID {
-	if b.err != nil {
-		return 0
-	}
-	base, _ := b.base.Find(id)
-	t := base.Template
-	if t == nil || len(args) != len(t.Parameters) {
-		b.err = tupleError(origin, "TYPE_ARGUMENTS", "wrong type arguments for %s", base.Name)
-		return 0
-	}
-	for _, table := range []TypeTable{b.base, *b.extra} {
+func (t *TupleTemplate) acceptsArity(n int) bool {
+	return t != nil && len(t.Parameters) == n
+}
+
+// Both replay and construction compare the original ordered argument IDs.
+func findApplication(base, staged TypeTable, id TypeID, args []TypeID) TypeID {
+	for _, table := range []TypeTable{base, staged} {
 		for _, v := range table {
 			if a := v.Application; a != nil && a.Base == id && slices.Equal(a.Arguments, args) {
 				return v.ID
 			}
 		}
 	}
-	if b.add == nil { // Read-only replay cannot intern a missing application.
+	return 0
+}
+
+func (f frozenResults) application(id TypeID, args []TypeID, _ Origin) TypeID {
+	base, _ := TypeTable(f).Find(id)
+	if !base.Template.acceptsArity(len(args)) {
 		return 0
+	}
+	return findApplication(TypeTable(f), nil, id, args)
+}
+
+func (b *tupleBuilder) application(id TypeID, args []TypeID, origin Origin) TypeID {
+	return b.apply(id, args, origin, 0)
+}
+
+func (b *tupleBuilder) apply(id TypeID, args []TypeID, origin Origin, depth int) TypeID {
+	if b.err != nil {
+		return 0
+	}
+	base, _ := b.base.Find(id)
+	t := base.Template
+	if !t.acceptsArity(len(args)) {
+		b.err = tupleError(origin, "TYPE_ARGUMENTS", "wrong type arguments for %s", base.Name)
+		return 0
+	}
+	if found := findApplication(b.base, *b.extra, id, args); found.Valid() {
+		return found
 	}
 	if depth >= 64 {
 		b.err = tupleError(origin, "TYPE_EXPANSION", "type application expands too deeply")

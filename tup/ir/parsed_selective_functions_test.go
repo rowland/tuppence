@@ -11,7 +11,7 @@ import (
 	"github.com/rowland/tuppence/tup/source"
 )
 
-func buildSelectiveFunctions(t *testing.T, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
+func buildSelectiveFunctions(t testing.TB, provider, library, consumer string) (IndexedProgram, DiagnosticReport) {
 	t.Helper()
 	names := []string{provider, "main"}
 	slices.Sort(names)

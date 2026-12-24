@@ -99,7 +99,7 @@ func (p IndexedProgram) planArguments(call CallExpr, function Function, generic 
 		if function.Generic && len(function.GenericParameters) > 0 {
 			formal, _ := p.findType(function.Parameters[index].Type)
 			if formal.Kind == TypeUnion {
-				parameter.Type = p.boundUnionFormal(function, generic, formal.ID, nil, call)
+				parameter.Type = boundUnionFormal(p, function, generic, formal.ID, frozenResults(p.Types), call)
 				if !parameter.Type.Valid() {
 					return false
 				}

@@ -96,6 +96,28 @@ run = fn(x: Word,y: Other,z: Third) Word { makebox(x) }`
 		if !id.Valid() || len(trial.Types) != len(v.Types)+2 {
 			t.Fatal("missing trial result")
 		}
+		outer, _ := trial.findType(id)
+		a := outer.Application
+		if a == nil || len(a.Arguments) != 1 {
+			t.Fatal("missing outer application")
+		}
+		deep := v.bodyTupleBuilder()
+		if deep.apply(a.Base, a.Arguments, c.Origin, 64).Valid() || deep.err == nil || deep.err.Code != "TYPE_EXPANSION" || len(*deep.extra) != 0 {
+			t.Fatal("missing expansion failure", deep.err)
+		}
+		if got := frozenResults(v.Types).application(a.Base, a.Arguments, c.Origin); got.Valid() {
+			t.Fatal("trial leaked into frozen lookup", got)
+		}
+		if got := frozenResults(trial.Types).application(a.Base, a.Arguments, c.Origin); got != id {
+			t.Fatal("missing trial application", got)
+		}
+		tx := trial.bodyTupleBuilder()
+		if got := tx.apply(a.Base, a.Arguments, c.Origin, 64); got != id || tx.err != nil || len(*tx.extra) != 0 {
+			t.Fatal("hit must precede depth check", got, tx.err)
+		}
+		if tx.apply(a.Base, nil, c.Origin, 64).Valid() || tx.err == nil || tx.err.Code != "TYPE_ARGUMENTS" || len(*tx.extra) != 0 {
+			t.Fatal("arity must precede depth check", tx.err)
+		}
 		trial.installCallResult(c)
 		if len(trial.Types) != len(v.Types)+2 {
 			t.Fatal("duplicate application")
@@ -112,8 +134,31 @@ run = fn(x: Word,y: Other,z: Third) Word { makebox(x) }`
 			t.Fatal("sibling overwrote trial result")
 		}
 		v.publishProbe(trial)
-		if !v.Valid() {
-			t.Fatal("invalid published result")
+		if replay, _ := v.resolvedCallResult(c, true); replay != id || !v.Valid() {
+			t.Fatal("invalid published result", replay)
+		}
+		if replay, _ := p.resolvedCallResult(c, true); replay.Valid() {
+			t.Fatal("publication changed prior snapshot")
+		}
+		for _, corrupt := range []func(*Type){
+			func(x *Type) { x.HomeModule = 0 },
+			func(x *Type) { x.Elements = []TypeID{run.Parameters[0].Type} },
+			func(x *Type) {
+				copyApp := *x.Application
+				copyApp.Arguments = []TypeID{run.Parameters[0].Type}
+				x.Application = &copyApp
+			},
+		} {
+			bad := v
+			bad.Types = append(TypeTable(nil), v.Types...)
+			for i := range bad.Types {
+				if bad.Types[i].ID == id {
+					corrupt(&bad.Types[i])
+				}
+			}
+			if bad.Valid() {
+				t.Fatal("accepted corrupted published application")
+			}
 		}
 	}
 }
