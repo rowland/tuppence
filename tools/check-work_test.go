@@ -10,6 +10,8 @@ import (
 	"github.com/rowland/tuppence/tup/ir"
 )
 
+const extraSites = 8
+
 type workload struct {
 	name                                  string
 	hidden, miss, grow, distinct, private bool
@@ -24,7 +26,7 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	src.WriteString("Word = type(internal.I64)\n")
 	// Keep signatures fixed even when the number of materialized owners changes.
 	if w.distinct {
-		for i := range 8 {
+		for i := range extraSites {
 			fmt.Fprintf(&src, "Extra%d = type(internal.I64)\n", i)
 		}
 	}
@@ -52,22 +54,32 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	for i := range w.depth {
 		fmt.Fprintf(&src, "outer%d = fn(y: Word) Word {\n", i)
 	}
-	src.WriteString("run = fx(x: Word) Word {\n")
-	site := "take(x)\n"
+	// Keep the same eight signatures at both use counts. Return each
+	// binding in its own body so consuming it adds no calls.
+	fixtures := 0
 	if w.grow {
-		site = "Word(1)\n"
-	}
-	for i := range uses - 1 {
-		if w.distinct {
-			fmt.Fprintf(&src, "v%d = Extra%d(1)\n", i, i)
-			continue
+		fixtures = extraSites
+		for i := range extraSites {
+			owner := "Word"
+			if w.distinct {
+				owner = fmt.Sprintf("Extra%d", i)
+			}
+			fmt.Fprintf(&src, "slot%d = fx(x: %s) %s {\n", i, owner, owner)
+			if i < uses-1 {
+				fmt.Fprintf(&src, "v%d = %s(1)\nv%d\n", i, owner, i)
+			} else {
+				src.WriteString("x\n")
+			}
+			src.WriteString("}\n")
 		}
-		if w.grow {
-			fmt.Fprintf(&src, "v%d = ", i)
-		}
-		src.WriteString(site)
 	}
-	src.WriteString(site + "}\n" + strings.Repeat("y\n}\n", w.depth))
+	src.WriteString("run = fx(x: Word) Word {\n")
+	if w.grow {
+		src.WriteString("Word(1)\n")
+	} else {
+		src.WriteString(strings.Repeat("take(x)\n", uses))
+	}
+	src.WriteString("}\n" + strings.Repeat("y\n}\n", w.depth))
 	if err := os.WriteFile(target.PrimaryPath+".tup", []byte(src.String()), 0600); err != nil {
 		t.Fatal(err)
 	}
@@ -86,14 +98,19 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 	if w.distinct {
 		want += uses - 1
 	}
-	if len(p.Functions) != want || len(p.Calls) != uses || len(ir.Winners) != uses || !p.Valid() {
-		t.Fatalf("functions=%d want=%d calls=%d resolved=%v", len(p.Functions), want, len(p.Calls), ir.Winners)
+	// Count the fixed fixture signatures in setup, not in the scan budgets.
+	wantFunctions := want + fixtures
+	if len(p.Functions) != wantFunctions || len(p.Calls) != uses || len(ir.Winners) != uses || !p.Valid() {
+		t.Fatalf("functions=%d want=%d calls=%d resolved=%v", len(p.Functions), wantFunctions, len(p.Calls), ir.Winners)
 	}
 	var id ir.FunctionID
 	owners := map[string]ir.FunctionID{}
 	hidden := 0
 	for _, fn := range p.Functions {
 		d, _ := p.Declarations.Find(fn.Declaration)
+		if (d.Name == "run" || strings.HasPrefix(d.Name, "slot")) && w.grow && (fn.StraightLine == nil || fn.StraightLine.Unsupported.Valid()) {
+			t.Fatal("unsupported constructor fixture", d.Name, fn.StraightLine)
+		}
 		if d.Name == "take" {
 			s, _ := p.Scopes.Find(d.Scope)
 			if !s.Initial {
@@ -143,7 +160,7 @@ func (w workload) check(t *testing.T, n, uses int) ir.CheckCounts {
 		t.Errorf("identity scans grew beyond budget: %d rows for %d functions", c.Rows, want)
 	}
 	// Validate the base and nominal union, then build one nonempty body view.
-	if c.Builds != 3 || c.Nonempty != 1 || c.Setup != want-c.Installs || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
+	if c.Builds != 3 || c.Nonempty != 1 || c.Setup != wantFunctions-c.Installs || c.Queries < uses || c.Scan != 0 || c.Linear != 0 {
 		t.Errorf("unexpected checker work: %+v", c)
 	}
 	if w.grow {
@@ -178,7 +195,7 @@ func TestProductionCheckWork(t *testing.T) {
 				if t.Failed() {
 					t.FailNow()
 				}
-				b := w.check(t, n, 9)
+				b := w.check(t, n, 1+extraSites)
 				slope := ir.CheckCounts{Queries: b.Queries - a.Queries, Direct: b.Direct - a.Direct, Owned: b.Owned - a.Owned, Parents: b.Parents - a.Parents, Comparisons: b.Comparisons - a.Comparisons, Rows: b.Rows - a.Rows, Delta: b.Delta - a.Delta}
 				if n == 0 {
 					base = slope
