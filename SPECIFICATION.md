@@ -1309,7 +1309,17 @@ If the return type has only one non-error member, the shorthand `!T` may be used
 
     get_value = fn() !Int { ... }
 
-`!Int` lowers to `Int | error`. Likewise, `?Int` lowers to `Int | Nil`.
+`!Int` means `Int | error`. Here `error` requests inference of the error
+alternatives returned or propagated by this function. Unlike `_`, which requests
+inference of the whole result, it leaves the explicitly declared alternatives
+in place. For example, if the only possible errors are `ErrOverflow` and
+`ErrDivisionByZero`, the resolved result is `Int | ErrOverflow | ErrDivisionByZero`.
+If none are possible, the result is `Int`. Callers and tools see the resolved
+result, and a switch can cover it exhaustively. The placeholder is not a value
+type, a tuple field type or a catch-all runtime error tag. This use is distinct
+from declaring an error type.
+
+`?Int` means `Int | Nil`.
 These spellings do not introduce distinct types. A union argument may be
 passed to a union parameter that accepts every alternative of the argument,
 regardless of member order. It cannot be passed directly to a parameter
@@ -1729,7 +1739,9 @@ previous value.
 
 ## Union Declarations
 
-Unions describe values that may belong to one of several types:
+A union is a static constraint on a cell, such as a parameter, result, tuple
+field or array element. Each value in the cell has one actual member type.
+The union describes what may be stored and what is known on a read. For example:
 
     Result = []Byte | HttpError
 
@@ -1756,8 +1768,24 @@ unions flattens their member sets, duplicate members occur only once, and member
 order does not change the set. Aliases denote their target identity; distinct
 nominal types do not become the same member merely because their shapes match.
 This describes semantic membership, not a requirement to discard source order
-from diagnostics or metadata. An `error` placeholder remains open to the error
-types inferred for it; it is not an ordinary concrete member type.
+from diagnostics or metadata.
+
+`any` is the universal union. It admits every value type without enumerating
+them. It is a resolved static type, not a request for inference. An array of
+type `[]any` can contain an `Int`, a `Float` and a `String`. The array itself
+has type `[]any` and can in turn occupy a cell constrained by `any`.
+
+Admitting a member to a union or widening a union to a superset preserves the
+actual member's identity. A cell constrained by `Int | Float` holding an `Int`
+still supplies an `Int` when copied into a cell constrained by `any`. Neither
+an anonymous nor a named union adds another layer of values. In contrast, a
+nominal tuple containing a union field is itself a distinct value type.
+
+Generic inference uses the static type at the use site, including any proven
+narrowing. Given `Box[a] = type(value: a)` and
+`makebox[t] = fn(v: t) Box[t] { (value: v) }`, if all that is known about `x`
+is `any`, both `Box(x)` and `makebox(x)` produce `Box[any]`. Neither chooses a
+specialization by inspecting the actual member at runtime.
 
 For a conditional, combine the possible values of normally completing branches
 by taking the union of their member sets. A singleton result has that member's
@@ -2073,11 +2101,36 @@ its `break` expressions; distinct types form a union.
 Cases may match:
 
 - constants
-- comma-separated lists of constants and ranges
 - type names
+- comma-separated lists of match elements, including type names, constants and ranges
 - tuple patterns
 - labeled tuple patterns
 - array patterns
+
+To match several types in one case without naming a union, list the types
+separated by commas. For example, with `elem` drawn from `[]any`:
+
+    switch elem {
+        Int, Float { |n| print_number(n) }
+        String { |s| print(s) }
+        else { print("Unexpected type") }
+    }
+
+The compiler infers `Int | Float` for `n` and `String` for `s`. The comma
+separates alternatives for **one** binding. A named union pattern such as
+`IntOrFloat` tests membership in its alternatives, not whether the value
+previously occupied a cell declared `IntOrFloat`.
+
+For a case listing types, intersect the types still possible on entry with
+the union of the listed member sets. Infer the whole-value block parameter's
+type from that intersection, not from uses in the block. If `elem` instead
+has static type `Int | String`, the first case above binds `n` as `Int`.
+Likewise, after an earlier case handles all `Int` values, an `Int, Float`
+case can bind only `Float` if that type remains possible. Matching a particular
+integer constant does not eliminate all `Int` values from subsequent cases.
+
+A finite list of individual types cannot exhaust `any`. Use `else` for the
+remaining values. A catch-all establishes no additional type restriction.
 
 Patterns may destructure the matched value through block parameters:
 

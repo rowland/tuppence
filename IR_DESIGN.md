@@ -101,7 +101,7 @@ versions, and diagnostics; executable SSA follows once a small typed subset work
 | Storage descriptors | Internal descriptors such as `I8`, `I64`, `U8`, and `F64` are declarations in the compiler's `runtime` module, not compiler-global names. Library code refers to them through `runtime.I8` or an ordinary local alias such as `I8 = runtime.I8` (or a runtime export list). Literal applicability consults the resolved storage descriptor on an ordinary constructor signature; it never special-cases names such as `Int8` or `Int`. |
 | Generic environment | Specializations retain the generic declaration's home module and lexical environment. Caller-local functions are not injected into that environment. |
 | Contracts | Compile-time requirements, including requirements inferred from operations on generic parameters. No runtime interface or method tables. |
-| Unions | Finite unions may dispatch by generated switches when all alternatives have applicable calls. `any` and `error` are open unions; switches over them require an `else`. |
+| Unions | Finite unions may dispatch by generated switches when all alternatives have applicable calls. `any` is universal; a finite enumeration of concrete members cannot exhaust it. A return `error` placeholder is resolved by inference; check coverage against the resulting types. |
 | Return inference | Infer when unambiguous; require annotations when recursion or other dependencies make inference indeterminate. |
 | Types | Only internal primitives have hard-coded type identities. Standard types are language-defined, although the compiler may know their roles. |
 | Placement | One semantic type may have stack or heap storage in different contexts. Heap references in stack values still carry ownership obligations. |
@@ -400,7 +400,8 @@ unused bindings from a failed analysis or publish a partial execution plan.
 ### Type model
 
 Represent primitive, nominal, anonymous tuple, array, callable, finite union,
-open union (`any`/`error`), and generic type terms explicitly. A contract is a
+universal union (`any`), and generic type terms explicitly. Keep unresolved
+return and error inference outside sealed types. A contract is a
 constraint object, not an existential runtime object with a method table.
 
 ```go
@@ -629,10 +630,11 @@ The conditional is not a reusable literal template. Explicit constructions in
 the branches select another type. Typed-result conversion and the precise boundary
 for folding and reuse of untyped constant expressions are separate work.
 
-"Concrete" here does not require a singleton static type: a fully resolved finite
-union, `any`, or `error` is a valid known static type. Each runtime member has a
-concrete identity, while a generic type variable or pending inference variable
-does not belong in executable SSA.
+A fully resolved finite union or `any` is a valid static constraint in
+executable SSA. The actual member supplies the runtime identity. Resolve `_`
+and the return `error` placeholder before sealing the signature. Only the
+inferred alternatives, not the placeholder, may enter executable SSA. Unbound
+generic parameters and other pending inference variables are likewise excluded.
 
 Internal primitives have reserved compiler/runtime identities. Standard types are
 ordinary declarations. Numeric and string literal defaults are inserted source
@@ -950,8 +952,11 @@ admits non-integer constants, ranges, type and structured matches; a case
 uses a function block, not just a value. Extend pattern checks with their
 binding environments before checking those bodies, including the switch's
 shadowable `it`. Keep exhaustiveness separate from dispatch: `else` is
-optional syntax, but this path requires it for `Int`. Open error placeholders
-cannot be covered by enumerating known members. Mixed result types, case
+optional syntax, but this path requires it for `Int`. While error inference is pending,
+do not claim coverage from the errors seen so far. Once complete, no placeholder
+remains. For a list of types (`Int, Float`), infer the case parameter from
+reachable members of the list before checking the body. This is the target
+rule, not a claim of general case-parameter support in this integer path. Mixed result types, case
 parameters, statements and nonlocal transfers still need shared block support.
 Only normally completing paths should supply a value to a join.
 
@@ -1028,9 +1033,11 @@ Non-generic overloads of that name still participate in the normal candidate tie
 
 Multiple finite union arguments may yield a Cartesian product of cases. A compiler
 limit must produce a useful diagnostic or retain a correct compact dispatch tree;
-it must not silently change overload choice. `any` and `error` never become finite
-just because the current executable happens to contain finitely many types. Their
-dispatch needs an applicable fallback, or explicit source narrowing with `else`.
+it must not silently change overload choice. `any` never becomes finite merely because the
+current executable contains finitely many types. Its dispatch needs an applicable
+fallback or explicit narrowing with `else`. An inferred error set, by contrast,
+is determined by the function's return paths, not by the set of error declarations
+in the program. A match on `error` tests the actual member's error classification.
 
 Return selectors disambiguate calls whose inputs are insufficient. Whether an
 expected result without an explicit selector can select such an overload remains
@@ -1212,8 +1219,9 @@ the member values themselves may still require runtime evaluation. Generic bodie
 may defer this expansion until specialization.
 
 Fold `typeof` when static information determines the answer; otherwise lower it
-to the union tag and runtime metadata as appropriate. Do not treat an open union's
-static descriptor as the concrete dynamic member descriptor by accident.
+to the actual member tag and runtime metadata as appropriate. A union descriptor
+is never the payload tag. A named union pattern tests membership, not equality
+with a union descriptor. See [the representation rules](REPRESENTATIONS.md).
 
 Meta file/environment inputs must be recorded as compilation dependencies and
 their evaluated results frozen in the snapshot. Their evaluation policy and any
@@ -1600,7 +1608,7 @@ Review these in small rounds rather than deciding the entire queue at once.
 | Later | Tag width, layout heuristics, split tags, SoA | Keep abstract; measure after a baseline implementation. |
 
 Documentation reconciliation after acceptance: reconcile literal categories
-with the specification; formalize open unions and
+with the specification; formalize universal-union dispatch and
 overload ranking; clarify purity in examples that call printing from `fn`; keep
 logical/physical order and context-parameter notes aligned with chosen layouts.
 The existing AST README mentions traversal APIs not present in the current node
