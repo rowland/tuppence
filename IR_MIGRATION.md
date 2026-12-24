@@ -40,6 +40,8 @@ The numbers are review checkpoints, not commits. Each step has a finite responsi
 
 **How to cut over without running two compilers.** M1 replaces one capability boundary at all its callers. M2 preserves source-use identities by mapping them to a distinct product, not rewriting source IDs. During M3–M4, migrate one producer and all its direct readers together. Typed generic bodies can produce recipes while concrete demand expansion is still absent: retain the existing generic path for an operation family until its replacement can consume the recipe. Do not publish a recipe as a concrete body. If a slice would require reconstructing old semantic facts from the new result, move its reader into the slice or combine the dependent cuts before landing. No permanent compatibility mirror. M5 changes region forms from the inside out: shared operand/exit rules, straight-line, branches and joins, then loop backedges. M6 does not require new runtime functionality.
 
+M1 landed at `9db8dd3`. See [Concrete type inventory](TYPE_INVENTORY.md) for the proposed M2 identity, ownership and cutover decisions. The M1 description below refers to its original baseline.
+
 ## 3. M1: first independently testable change
 
 ### Why here
