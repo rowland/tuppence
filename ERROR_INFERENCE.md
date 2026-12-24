@@ -147,8 +147,20 @@ An incomplete or rejected producer cannot supply a generic specialization
 or inferred tuple constructor in these paths. Keep independent selectors,
 siblings and producer diagnostics. Suspend mixed overload families rather
 than promoting a fallback. Fixed-only calls retain ordinary coverage checks.
-This is not general resumption: cycles, nested forwarding operands, `try`,
-handlers, multiple exits and substitution-dependent inference still need
+
+For a statement-free terminal `try f(x)` or `f(x) || w` (bare arguments,
+typed parameter fallback), the same selected edge supplies both inference
+and return checking. At terminal `try`, errors return early and successes
+continue directly to the return, even when false. At `||`, `PlanTruthTest`
+partitions members: only possibly true inputs survive and a possibly false
+input makes the fallback reachable. Check that read independently, including
+any errors it returns. `Nil` can be false without being an error. The ordinary
+pass records one call, not a straight-line executable handler. Tests cover
+explicit returns, both consumers and source orders, delayed and cyclic
+inputs, false payloads, nil and error-valued fallback.
+
+This is not general resumption: cycles, nested forwarding operands, nonterminal
+`try`, handler expressions, multiple exits and substitution-dependent inference still need
 body evidence. An unsupported body is not proof of an empty error set.
 B2 remains stopped.
 

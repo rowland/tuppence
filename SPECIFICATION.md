@@ -1797,6 +1797,14 @@ still supplies an `Int` when copied into a cell constrained by `any`. Neither
 an anonymous nor a named union adds another layer of values. In contrast, a
 nominal tuple containing a union field is itself a distinct value type.
 
+Assignment, argument passing and return compare the possible members of unions
+recursively, including named unions nested inside other unions. For example,
+if `Choice = Word | Other` and `Twin = Word | Other`, a `Choice` can occupy
+a `Twin` or `?Twin` cell. A `?Choice` cannot occupy a `Twin` cell because
+`Nil` is not covered. `Choice` and `Twin` remain distinct types for exact
+matching, overload selection and specialization: `Box[Choice]` is not
+`Box[Twin]`. Admission does not change the source's static type.
+
 Generic inference uses the static type at the use site, including any proven
 narrowing. Given `Box[a] = type(value: a)` and
 `makebox[t] = fn(v: t) Box[t] { (value: v) }`, if all that is known about `x`

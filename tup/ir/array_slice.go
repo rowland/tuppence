@@ -13,18 +13,25 @@ func (p IndexedProgram) fixedToSlice(source, target TypeID) bool {
 	return ok && b.Kind == TypeArray && !b.FixedLength && a.Element == b.Element
 }
 
-func (p IndexedProgram) needsSlice(call CallExpr, fn Function) bool {
-	view := false
+func (p IndexedProgram) needsBoundaryAdaptation(call CallExpr, fn Function) bool {
+	adapted := false
 	mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, i int) bool {
-		view = view || p.fixedToSlice(arg.Type, fn.Parameters[i].Type)
-		return true
+		target := fn.Parameters[i].Type
+		formal, _ := p.findType(target)
+		switch formal.Kind {
+		case TypeArray:
+			adapted = p.fixedToSlice(arg.Type, target)
+		case TypeUnion:
+			adapted = arg.Type.Valid() && !p.passesUnchanged(arg.Type, target) && p.fitsUnion(arg.Type, target)
+		}
+		return !adapted
 	})
-	return view
+	return adapted
 }
 
-// Among otherwise applicable concrete overloads, prefer an exact shape.
-// Two candidates needing views remain tied, regardless of source order.
-func (p IndexedProgram) preferExactArrays(call CallExpr, ids []FunctionID) []FunctionID {
+// Among applicable concrete overloads, prefer a match that needs neither
+// union admission nor a slice view. Do not count or order adaptations.
+func (p IndexedProgram) preferExactArguments(call CallExpr, ids []FunctionID) []FunctionID {
 	if len(ids) < 2 {
 		return ids
 	}
@@ -35,7 +42,7 @@ func (p IndexedProgram) preferExactArrays(call CallExpr, ids []FunctionID) []Fun
 		if fn.Generic || fn.Any {
 			continue
 		}
-		if p.needsSlice(call, fn) {
+		if p.needsBoundaryAdaptation(call, fn) {
 			adapted = append(adapted, id)
 		} else {
 			exact = true

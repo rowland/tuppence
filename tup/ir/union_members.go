@@ -48,6 +48,16 @@ func (p IndexedProgram) falliblePayload(u Type, pending TypeTable) TypeID {
 // A binder can itself stand for a union. Expand only anonymous unions, keeping
 // declaration identity and first occurrence order for diagnostics and replay.
 func (p IndexedProgram) unionMembers(ids []TypeID, extra TypeTable) []TypeID {
+	return p.expandMembers(ids, extra, p.anonymousValueMember)
+}
+
+// Coverage concerns possible values, not the nominal spelling of a union.
+// Never replace a written type or generic argument with this projection.
+func (p IndexedProgram) valueMembers(ids []TypeID) []TypeID {
+	return p.expandMembers(ids, nil, func(Type) bool { return true })
+}
+
+func (p IndexedProgram) expandMembers(ids []TypeID, extra TypeTable, expand func(Type) bool) []TypeID {
 	seen := make(map[TypeID]bool)
 	var out []TypeID
 	var add func(TypeID)
@@ -60,7 +70,7 @@ func (p IndexedProgram) unionMembers(ids []TypeID, extra TypeTable) []TypeID {
 		if !ok {
 			t, ok = extra.Find(id)
 		}
-		if ok && t.Kind == TypeUnion && p.anonymousValueMember(t) {
+		if ok && t.Kind == TypeUnion && expand(t) {
 			for _, m := range t.Elements {
 				add(m)
 			}
@@ -104,16 +114,19 @@ func (p IndexedProgram) unionCoverage(actual, expected TypeID) (bool, bool) {
 	if !ok || dst.Kind != TypeUnion || !p.typedCallValue(expected) || !p.typedCallValue(actual) {
 		return false, false
 	}
+	return p.coversReturnType(actual, dst)
+}
+
+// A checked union can contribute individual leaves (including implicit Nil)
+// which are not themselves callable result types.
+func (p IndexedProgram) coversReturnType(actual TypeID, dst Type) (bool, bool) {
 	// A declared union can itself be a member (Choice in ?Choice).
 	// Check its identity before considering coverage of individual variants.
 	if slices.Contains(dst.Elements, actual) {
 		return true, true
 	}
-	src, _ := p.findType(actual)
-	members := []TypeID{actual}
-	if src.Kind == TypeUnion {
-		members = src.Elements
-	}
+	members := p.valueMembers([]TypeID{actual})
+	allowed := p.valueMembers(dst.Elements)
 	// An error declaration satisfies the open error alternative, but it
 	// is not identical to the open set in a signature or generic binding.
 	if p.errorMarker(dst) >= 0 {
@@ -125,7 +138,7 @@ func (p IndexedProgram) unionCoverage(actual, expected TypeID) (bool, bool) {
 		}
 		members = rest
 	}
-	return p.unionSubset(members, dst.Elements, make(map[[2]TypeID]bool))
+	return p.unionSubset(members, allowed, make(map[[2]TypeID]bool))
 }
 func (p IndexedProgram) fitsUnion(actual, expected TypeID) bool {
 	fits, known := p.unionCoverage(actual, expected)

@@ -1257,6 +1257,13 @@ to the actual member tag and runtime metadata as appropriate. A union descriptor
 is never the payload tag. A named union pattern tests membership, not equality
 with a union descriptor. See [the representation rules](REPRESENTATIONS.md).
 
+For value admission, recursively compare the sets of possible members on
+both sides of a union boundary. For identity, retain named unions as declared.
+In particular, a compatible union argument can require `AdaptUnion` even if
+the two member sets coincide. Within the same concrete overload tier prefer
+an exact match over such an adaptation; never use coverage to unify repeated
+generic binders or merge specializations.
+
 Meta file/environment inputs must be recorded as compilation dependencies and
 their evaluated results frozen in the snapshot. Their evaluation policy and any
 compile-time interpreter are separate decisions. Unsupported meta operations must

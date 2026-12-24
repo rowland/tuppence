@@ -26,7 +26,7 @@ type parsedCallBody struct {
 type pendingCallBody struct {
 	body       *CheckedBody
 	first, end int
-	terminal   returnValue
+	terminal   terminalExit
 }
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module, declared map[ModuleID]map[string]int) ([]pendingCallBody, map[ExprID]bool) {
@@ -203,7 +203,7 @@ func controlPrefix(stmt ast.Statement) bool {
 	return false
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *returnValue) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *terminalExit) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -502,6 +502,27 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		// admitting a new executable conditional shape.
 		reads().checkGuardArms(branch, checkedPredicates{}, true, true)
 	}
+	if _, ordinary := tail.(*ast.FunctionCall); !ordinary && checkReturn && len(prefix) == 0 {
+		if call, mode, rhs := exitCall(tail); call != nil && mode != forwardExit {
+			// This call is an operand, never an executable straight-line return.
+			r := reads()
+			r.consumed = true
+			var id ExprID
+			invalid := r.walk(call, func(site parsedCallSite) {
+				if site.expr == call {
+					site.recorded = &id
+				}
+				visit(site)
+			}, nil)
+			if rhs != nil && r.invalid(rhs, nil) {
+				invalid = true
+			}
+			if !invalid && id.Valid() && len(p.Diagnostics) == beforeTail {
+				*terminal = terminalExit{returnValue: r.returnOperand(call, id), mode: mode, fallback: r.returnOperand(rhs, 0)}
+			}
+			return nil
+		}
+	}
 	var root ExprID
 	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
@@ -516,7 +537,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	})
 	if checkReturn && tail != nil && len(p.Diagnostics) == beforeTail {
-		*terminal = reads().returnOperand(tail, root)
+		terminal.returnValue = reads().returnOperand(tail, root)
 	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {

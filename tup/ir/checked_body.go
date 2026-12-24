@@ -449,6 +449,18 @@ func (r bodyReads) returnOperand(expr ast.Expression, root ExprID) returnValue {
 	return value
 }
 
+func (p IndexedProgram) returnType(value returnValue, selected map[ExprID]CallCandidateResult) TypeID {
+	if !value.call.Valid() {
+		return value.typ
+	}
+	r, ok := selected[value.call]
+	if !ok || !r.Call.completeResultCall() || r.Call.Indirect != nil {
+		return 0
+	}
+	actual, _ := p.selectedCallResult(r.Call, r, true)
+	return actual
+}
+
 // Return the actual exit type, not its destination: widening must not erase
 // which errors escaped. A missing operand proves neither match nor mismatch.
 func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, selected map[ExprID]CallCandidateResult) (TypeID, *Diagnostic) {
@@ -458,20 +470,19 @@ func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, sel
 	if !p.typedCallValue(expected) {
 		return 0, nil
 	}
-	actual := value.typ
-	if value.call.Valid() {
-		r, ok := selected[value.call]
-		if !ok || !r.Call.completeResultCall() || r.Call.Indirect != nil {
-			return 0, nil
-		}
-		actual, _ = p.selectedCallResult(r.Call, r, true)
-	}
+	actual := p.returnType(value, selected)
 	if !p.typedCallValue(actual) {
 		return 0, nil
 	}
+	return p.admitReturn(expected, actual, value.at)
+}
+
+// Both operands have already been validated, either directly or as part
+// of a closed result union at a transfer boundary.
+func (p IndexedProgram) admitReturn(expected, actual TypeID, at Origin) (TypeID, *Diagnostic) {
 	var equal, known bool
 	if target, _ := p.findType(expected); target.Kind == TypeUnion {
-		equal, known = p.unionCoverage(actual, expected)
+		equal, known = p.coversReturnType(actual, target)
 	} else {
 		equal, known = p.compareValueTypes(actual, expected, make(map[[2]TypeID]bool))
 	}
@@ -481,7 +492,7 @@ func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, sel
 	if equal {
 		return actual, nil
 	}
-	d := parsedCallDiagnostic(value.at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
+	d := parsedCallDiagnostic(at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
 	return 0, &d
 }
 
@@ -489,7 +500,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 	for i, sites := range pending {
 		fn := &p.Functions[i]
 		p.checkSelectedEffects(*fn, p.Calls[sites.first:sites.end], selected, 0)
-		if _, d := p.checkReturnValue(fn.Result, sites.terminal, selected); d != nil {
+		if _, d := p.checkTerminal(fn.Result, sites.terminal, selected); d != nil {
 			p.Diagnostics = append(p.Diagnostics, *d)
 			continue
 		}

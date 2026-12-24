@@ -56,21 +56,16 @@ func (p IndexedProgram) directErrorResult(fn Function, decl *ast.FunctionDeclara
 	return p.closedErrorResult(u, marker, actual), nil
 }
 
-func (p IndexedProgram) closedErrorResult(u Type, marker int, actual TypeID) Type {
-	src, _ := p.findType(actual)
-	ids := []TypeID{actual}
-	if src.Kind == TypeUnion && !slices.Contains(u.Elements, actual) {
-		ids = src.Elements
-	}
-	// Preserve explicit alternatives and declaration order. Removing the marker
-	// never changes a singleton union to the identity of its sole member.
+func (p IndexedProgram) closedErrorResult(u Type, marker int, exits ...TypeID) Type {
+	// Keep the union even when only one alternative survives.
 	members := slices.Delete(slices.Clone(u.Elements), marker, marker+1)
-	for _, id := range ids {
+	written := p.valueMembers(members)
+	for _, id := range p.valueMembers(exits) {
 		v, ok := p.findType(id)
 		if !ok || v.Kind == TypeOpenError {
 			return Type{}
 		}
-		if v.IsError && !slices.Contains(members, id) {
+		if v.IsError && !slices.Contains(written, id) {
 			members = append(members, id)
 		}
 	}
@@ -111,21 +106,11 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 			continue
 		}
 		node, _, ok := statementFreeBodyExpression(b.declaration)
-		call, yes := node.(*ast.FunctionCall)
-		if !ok || !yes || call == nil || call.FunctionBlock != nil {
-			continue
-		}
-		_, _, head := parsedCallExpressionHead(call.Function)
-		simple := head
-		visitArgumentExpressions(call.Arguments, func(e ast.Expression) {
-			if parsedBareName(e) == "" {
-				simple = false
-			}
-		})
-		if simple {
+		if call, _, _ := exitCall(node); ok && call != nil {
 			forwards = append(forwards, b)
 		}
 	}
+
 	if len(forwards) == 0 {
 		return
 	}
@@ -138,14 +123,14 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	type edge struct {
 		target Type
 		marker int
-		actual TypeID
+		exit   terminalExit
 	}
 	var ready []edge
 	waiting := map[TypeID][]edge{}
 	for _, b := range forwards {
 		fn := p.Functions[b.index]
 		first, before := len(probe.Calls), len(probe.Diagnostics)
-		var terminal returnValue
+		var terminal terminalExit
 		probe.collectBodyCalls(b, &returns, prefixes, computed, &terminal)
 		if len(probe.Diagnostics) != before || len(probe.Calls) != first+1 || !terminal.call.Valid() {
 			continue
@@ -168,7 +153,8 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		}
 		u, _ := p.findType(fn.Result)
 		src, _ := probe.findType(actual)
-		e := edge{u, p.errorMarker(u), actual}
+		terminal.returnValue = returnValue{at: terminal.at, typ: actual}
+		e := edge{u, p.errorMarker(u), terminal}
 		if probe.errorMarker(src) >= 0 {
 			waiting[actual] = append(waiting[actual], e)
 		} else {
@@ -180,13 +166,14 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		// Read newly closed producers from the builder. Only instantiated
 		// results absent from its signature table need the private suffix.
 		view := p
-		if _, ok := p.findType(e.actual); !ok {
+		if _, ok := p.findType(e.exit.typ); !ok {
 			view = &probe
 		}
-		if fits, known := view.unionCoverage(e.actual, e.target.ID); !fits || !known {
+		exits, _ := view.checkTerminal(e.target.ID, e.exit, nil)
+		if len(exits) == 0 {
 			continue
 		}
-		result := view.closedErrorResult(e.target, e.marker, e.actual)
+		result := view.closedErrorResult(e.target, e.marker, exits...)
 		if !result.Valid() || slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok }) {
 			continue
 		}

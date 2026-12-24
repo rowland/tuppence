@@ -415,7 +415,7 @@ func (p *IndexedProgram) tryArrayCall(call CallExpr, site parsedCallSite, owner 
 		if !valid {
 			continue
 		}
-		view := trial.needsSlice(probe, candidate)
+		view := trial.needsBoundaryAdaptation(probe, candidate)
 		rest := candidate.hasRest() && !call.Curry
 		// Rank before committing any contextual literal types. An inapplicable
 		// fixed candidate must never suppress a successful rest probe.
