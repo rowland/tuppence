@@ -1541,6 +1541,9 @@ compiler-owned runtime without establishing the public foreign interface.
 
 ## 11. Implementation sequence and acceptance criteria
 
+The outline below describes the original build sequence. For migration of the
+existing implementation, use [IR_MIGRATION.md](IR_MIGRATION.md).
+
 1. **Semantic foundation.** Add IDs, spans, immutable tables/builders, scopes,
    declarations, binding versions, deterministic dumps, and diagnostics. Test
    same-scope rebinding, inner shadowing, right-hand-side lookup, and snapshot

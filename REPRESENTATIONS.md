@@ -205,6 +205,6 @@ Group storage by natural body, module or build lifetimes. Keep recipes and index
 
 **Proposed decisions:** use one concrete product inventory per module, separate from source lookup; use compact recipes only while generic demands can arise; lower structured concrete values directly to SSA without a second call-plan IR. Reject a permanent history of invocation decisions. Do not settle runtime module projection of specializations, symbol encoding, full defaulting, closure ABI or ARC here. Those are distinct language or runtime decisions, not reasons to preserve old compiler records.
 
-**Stop:** review these representations and disposal rules first. Only then map current subsystems to keep, replace or delete, and choose the first independently testable migration. This document does not authorize code changes.
+The [migration plan](IR_MIGRATION.md) maps current subsystems to these contracts and proposes the first independently testable change. This document does not authorize code changes.
 
 Sources: [SPECIFICATION](SPECIFICATION.md) §§ module values (329–344), generic declarations (1237–1242), function references (1371–1392); [IR_DESIGN](IR_DESIGN.md) §§2–4, 7–9; [IR_OWNERSHIP](IR_OWNERSHIP.md) §§1, 4–5. These specify constraints and earlier proposals, not evidence that the current compiler implements this design. The compiler namespace is `internal`.

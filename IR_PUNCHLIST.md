@@ -1,5 +1,8 @@
 # IR implementation punch list
 
+For the proposed order of architectural changes and their exit criteria, see
+[IR_MIGRATION.md](IR_MIGRATION.md). This checklist tracks coverage, not priority.
+
 - [x] [Trace call-result identity](CALL_VALUES.md) through checking and SSA;
   compare native repeated reads with separate calls and record the gaps.
 - [x] Separate ordinary concrete nominal call-result typing from execution
