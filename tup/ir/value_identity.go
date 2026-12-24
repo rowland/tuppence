@@ -89,7 +89,7 @@ func (p IndexedProgram) compareValueTypes(a, b TypeID, seen map[[2]TypeID]bool) 
 			return false, true
 		}
 		return p.compareValueList(x.Elements, y.Elements, seen)
-	case TypeOpenError, TypeImplicitNil:
+	case TypeAny, TypeOpenError, TypeImplicitNil:
 		return true, true
 	case TypeNominal:
 		return false, true

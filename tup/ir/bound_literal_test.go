@@ -47,22 +47,34 @@ wide = fn(a:Warm,b:Wide) Warm {a}
 	}
 }
 
-func TestMixedCallOpenGenericLiteral(t *testing.T) {
-	for _, formal := range []string{"t", "any"} {
+func TestMixedCallAnyGenericLiteral(t *testing.T) {
+	for _, tc := range []struct {
+		formal, literal string
+		accept          bool
+	}{
+		{"any", "255", true}, {"any", "256", false}, {"t", "255", false}, {"t", "256", false},
+	} {
 		src := `Octet = type(internal.U8)
-pick[t] = fn(a:t,b:t,c:` + formal + `) t {a}
-run = fn(x:Octet,y:any) Octet {pick(x,256,y)}`
+pick[t] = fn(a:t,b:t,c:` + tc.formal + `) t {a}
+run = fn(x:Octet,y:any) Octet {pick(x,` + tc.literal + `,y)}`
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
-		if !p.Valid() || len(p.Calls) != 1 || len(d.Diagnostics) != 0 {
-			t.Errorf("c:%s: %v", formal, d.Formatted)
-			continue
+		if !p.Valid() || len(p.Calls) != 1 {
+			t.Fatal(tc, d.Formatted)
 		}
-		call := p.Calls[0]
-		for _, v := range []IndexedProgram{p, p.Query().program} {
-			r := v.FindCallCandidatesWithResolution(call)
-			if len(r.Functions) != 1 || len(r.GenericBindings) != 1 || !r.GenericBindings[0].Deferred || r.GenericBindings[0].TypeArguments[0] != call.Arguments[0].Type {
-				t.Errorf("c:%s: want deferred Octet candidate, got %v %v", formal, r.Functions, r.GenericBindings)
-				break
+		c := p.Calls[0]
+		for _, q := range []IndexedProgram{p, p.Query().program} {
+			r := q.FindCallCandidatesWithResolution(c)
+			if !tc.accept {
+				if len(r.Functions) != 0 || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "BODY_CALL_UNRESOLVED" {
+					t.Fatal(tc, d.Formatted, r.Functions)
+				}
+				continue
+			}
+			if len(d.Diagnostics) != 0 || len(r.Functions) != 1 || len(r.GenericBindings) != 1 || r.GenericBindings[0].TypeArguments[0] != c.Arguments[0].Type {
+				t.Fatal(tc, d.Formatted, r.GenericBindings)
+			}
+			if _, ok := q.ResolveCallPlan(c, r.Functions[0]); !ok {
+				t.Fatal(tc, "missing plan")
 			}
 		}
 	}

@@ -48,6 +48,9 @@ func (p IndexedProgram) checkDirectField(function Function, requirement FieldPro
 		return FieldProjectionEvidence{}, "", ""
 	}
 	receiver, ok := p.Types.Find(receiverID)
+	if ok && receiver.Kind == TypeAny && receiver.Valid() {
+		return FieldProjectionEvidence{}, "GENERIC_FIELD_MISSING", fmt.Sprintf("any does not guarantee required field %q", requirement.Name)
+	}
 	if !ok || receiver.Kind != TypeTuple || !receiver.Valid() {
 		return FieldProjectionEvidence{}, "", ""
 	}
@@ -63,7 +66,7 @@ func (p IndexedProgram) checkDirectField(function Function, requirement FieldPro
 	if !ok {
 		return FieldProjectionEvidence{}, "", ""
 	}
-	if expected.Valid() && expected != actual {
+	if expected.Valid() && !p.exactValueType(expected, actual) {
 		return FieldProjectionEvidence{}, "GENERIC_FIELD_TYPE_MISMATCH", fmt.Sprintf("tuple field %q has a different type than required", requirement.Name)
 	}
 	evidence := FieldProjectionEvidence{Candidate: function.ID, Receiver: receiver.ID, Slot: uint32(slot), Type: actual}
@@ -81,7 +84,7 @@ func (p IndexedProgram) concreteProjectionType(id TypeID, seen map[TypeID]bool) 
 		return true
 	}
 	typ, ok := p.findType(id)
-	if !ok || !typ.Valid() || typ.Kind == TypeAny || typ.Kind == TypeGenericParameter || typ.Kind == TypeProjectionTerm {
+	if !ok || !typ.Valid() || typ.Kind == TypeGenericParameter || typ.Kind == TypeProjectionTerm {
 		return false
 	}
 	seen[id] = true

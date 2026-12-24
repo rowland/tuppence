@@ -3,6 +3,10 @@
 For the proposed order of architectural changes and their exit criteria, see
 [IR_MIGRATION.md](IR_MIGRATION.md). This checklist tracks coverage, not priority.
 
+- [x] [B2 prerequisite](TYPE_CUTOVER.md#b2-entry-checks-after-b1): bind a
+  known `any` constraint in generic signatures and tuple constructors without
+  guessing a member. `TestAnySpecialization` checks result reuse and nested
+  calls; this does not implement runtime union storage or product sharing.
 - [x] [M2b B1](TYPE_CUTOVER.md): publish a tuple application, field and
   literal constructors only with its accepted call. `TestTupleTransaction`
   compares rejected sites with clean controls; `BenchmarkTupleTransaction`

@@ -43,7 +43,8 @@ Other = type(internal.I64)
 first[t] = fn(a: t, b: t) t {a}
 `
 	for _, tc := range []struct{ src, code string }{
-		{`run = fn(x: Word, y: any) Word {first(x,y)}`, ""},
+		{`run = fn(x: Word, y: any) Word {first(x,y)}`, "BODY_CALL_UNRESOLVED"},
+		{`run = fn(x: Word, y: any) Word {first(y,x)}`, "BODY_CALL_UNRESOLVED"},
 		{`run = fn(x: Word) Word {first(x,*)}`, ""},
 		{`first = fn(a: Word, b: Other) Word {a}
 run = fn(x: Word,y: Other) Word {first(x,y)}`, ""},

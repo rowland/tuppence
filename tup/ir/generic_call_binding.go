@@ -24,8 +24,8 @@ func (m genericArgumentMatch) bindings() GenericCallBindings {
 
 // BindGenericCallArguments matches arguments against the given generic
 // candidate's signature, independently of lookup and ranking. It binds direct
-// type parameters from concrete argument types and detects contradictory bindings.
-// Open any arguments, missing formal types, literals, generic structural patterns,
+// type parameters from static argument types (including any) and rejects conflicts.
+// Missing formal types, literals, generic structural patterns,
 // and omitted curry arguments can defer matching; this query does not default
 // literals or specialize functions.
 func (p IndexedProgram) BindGenericCallArguments(call CallExpr, id FunctionID) (GenericCallBindings, bool) {
@@ -68,16 +68,16 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 			return true
 		}
 		// A missing actual record is still usable as an opaque TypeID; a
-		// known any record cannot supply a concrete type.
+		// known any argument supplies the universal type, not its runtime member.
 		actual, _ := p.Types.Find(argument.Type)
-		hasConcreteActual := argument.Type.Valid() && actual.Kind != TypeAny
+		hasTypedActual := argument.Type.Valid()
 		hasLiteral = hasLiteral || argument.Literal.Valid()
 
 		if elem, pattern := p.Types.arrayBinder(formal, function); pattern {
 			if argument.Literal.Valid() {
 				return false
 			}
-			if !hasConcreteActual {
+			if !hasTypedActual {
 				bindings.ArgumentsDeferred = true
 				return true
 			}
@@ -85,9 +85,9 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 				return false
 			}
 			value, found := p.Types.Find(actual.Element)
-			return found && value.Kind != TypeAny && p.bindTuplePattern(elem, value, function, &bindings)
+			return found && p.bindTuplePattern(elem, value, function, &bindings)
 		}
-		if formal.Application != nil && hasConcreteActual {
+		if formal.Application != nil && hasTypedActual {
 			return p.bindTuplePattern(formal, actual, function, &bindings)
 		}
 		if formal.Kind == TypeGenericParameter {
@@ -95,17 +95,17 @@ func (p IndexedProgram) matchGenericCallArguments(call CallExpr, function Functi
 			if formal.Declaration != function.Declaration || slot < 0 {
 				return false
 			}
-			if !hasConcreteActual {
+			if !hasTypedActual {
 				bindings.ArgumentsDeferred = true
 				return true
 			}
-			return p.bindArgumentType(&bindings, slot, argument.Type)
+			return p.bindArgumentType(bindings.TypeArguments, slot, argument.Type)
 		}
-		if formal.Kind == TypeUnion && hasConcreteActual && !p.concreteProjectionType(formal.ID, make(map[TypeID]bool)) {
+		if formal.Kind == TypeUnion && hasTypedActual && !p.concreteProjectionType(formal.ID, make(map[TypeID]bool)) {
 			unions = append(unions, unionSlot{argument.Type, formal.ID})
 			return true
 		}
-		if !hasConcreteActual || !p.validTypeForGenericOwner(parameter.Type, 0, make(map[TypeID]bool), true) {
+		if !hasTypedActual || !p.validTypeForGenericOwner(parameter.Type, 0, make(map[TypeID]bool), true) {
 			bindings.ArgumentsDeferred = true
 			return true
 		}
@@ -172,11 +172,11 @@ func (p IndexedProgram) boundParameterType(fn Function, match genericArgumentMat
 
 // Preserve the original binding (including an explicit selector), even
 // when a later occurrence has an equivalent module-local ID.
-func (p IndexedProgram) bindArgumentType(m *genericArgumentMatch, slot int, id TypeID) bool {
-	if previous := m.TypeArguments[slot]; previous.Valid() {
+func (p IndexedProgram) bindArgumentType(slots []TypeID, slot int, id TypeID) bool {
+	if previous := slots[slot]; previous.Valid() {
 		return p.exactValueType(previous, id)
 	}
-	m.TypeArguments[slot] = id
+	slots[slot] = id
 	return true
 }
 
@@ -188,7 +188,7 @@ func (p IndexedProgram) bindTuplePattern(formal, actual Type, fn Function, m *ge
 		if i < 0 || formal.Declaration != fn.Declaration {
 			return false
 		}
-		return p.bindArgumentType(m, i, actual.ID)
+		return p.bindArgumentType(m.TypeArguments, i, actual.ID)
 	}
 	a, b := formal.Application, actual.Application
 	if a == nil {

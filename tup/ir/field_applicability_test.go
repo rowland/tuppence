@@ -48,7 +48,11 @@ func TestGenericFieldChainChecksEachHop(t *testing.T) {
 		!slices.Equal(got.OperationEvidence, []GenericOperationEvidence{{Candidate: combined.ID, Operation: 108}}) {
 		t.Fatalf("the concrete addition should satisfy the projected requirement: %+v", got)
 	}
-	for hop, receiver := range []TypeID{103, 104} {
+	for _, tc := range []struct {
+		receiver TypeID
+		hop      int
+	}{{103, 0}, {104, 1}, {105, 0}, {106, 1}} {
+		receiver, hop := tc.receiver, tc.hop
 		call.Arguments[0].Type = receiver
 		got := program.FindCallCandidatesWithResolution(call)
 		if len(got.Functions) != 0 || len(got.FieldEvidence) != 0 || len(got.GenericBindings) != 0 || len(got.RequirementFailures) != 1 {
@@ -58,11 +62,6 @@ func TestGenericFieldChainChecksEachHop(t *testing.T) {
 		if failure.Diagnostic.Code != "GENERIC_FIELD_MISSING" || failure.Diagnostic.Origin.Primary != call.Origin.Primary || failure.RequiredAt.Primary != f.FieldRequirements[hop].Origin.Primary {
 			t.Fatalf("incorrect provenance for hop %d: %+v", hop, failure)
 		}
-	}
-	call.Arguments[0].Type = 106
-	got = program.FindCallCandidatesWithResolution(call)
-	if !slices.Equal(got.Functions, []FunctionID{f.ID}) || len(got.RequirementFailures) != 0 || len(got.FieldEvidence) != 1 || got.FieldEvidence[0].Type != 105 || len(got.GenericBindings) != 1 || !got.GenericBindings[0].Deferred {
-		t.Fatalf("an open intermediate should defer its dependent hop: %+v", got)
 	}
 	program.Declarations = append(program.Declarations, Declaration{ID: 107, Scope: 1, Name: "get", Kind: DeclFunction, Origin: testOrigin()})
 	program.Functions = append(program.Functions, Function{ID: 107, Declaration: 107, Any: true, Effect: EffectPure, Origin: testOrigin(), Parameters: []FunctionParameter{{Name: "a", Type: 105}}})
@@ -152,18 +151,18 @@ same[t] = fn(v: t) t { v.id }
 	}
 	program.Functions[getIndex] = get
 
-	// Evidence is about the declared field, not a concrete result binding.
+	// Universal constraints are resolved even inside arrays. Opaque IDs are not.
 	program.Types = append(program.Types,
 		Type{ID: 101, Kind: TypeAny, Origin: testOrigin()},
 		Type{ID: 102, Kind: TypeArray, Element: 101, Origin: testOrigin()},
 		Type{ID: 103, Kind: TypeArray, Element: 99, Origin: testOrigin()},
 		Type{ID: 104, Kind: TypeArray, Element: 1, Origin: testOrigin()},
 	)
-	want.ResultBinder = 0
 	for _, fieldType := range []TypeID{101, 99, 102, 103, 104} {
 		program.Types[1].Elements[1] = fieldType
 		want.Type = fieldType
-		if fieldType == 104 {
+		want.ResultBinder = 0
+		if fieldType == 101 || fieldType == 102 || fieldType == 104 {
 			want.ResultBinder = get.Result
 		}
 		if got := program.FindCallCandidatesWithResolution(call); !slices.Equal(got.Functions, []FunctionID{get.ID}) || !slices.Equal(got.FieldEvidence, []FieldProjectionEvidence{want}) {

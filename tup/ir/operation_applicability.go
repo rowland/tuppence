@@ -30,6 +30,9 @@ func (p IndexedProgram) checkDirectOperation(function Function, requirement Oper
 		return p.concreteSignatureTerm(function, bindings.TypeArguments, projectedResult, id)
 	}
 	display := func(typ Type) string {
+		if typ.Kind == TypeAny {
+			return "any"
+		}
 		if typ.Name != "" {
 			return typ.Name
 		}

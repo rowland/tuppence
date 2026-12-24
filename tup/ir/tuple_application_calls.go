@@ -33,11 +33,21 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		p.Diagnostics = append(p.Diagnostics, *tupleError(origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: %s", name, reason))
 		return true
 	}
-	args, curry, ok := p.parsedCallArgumentsFromAST(scope, origin, node.Arguments, enclosing)
+	// The head locates diagnostics and first use. A producer edge needs the
+	// whole expression span, both for containment and for its own consumer.
+	span := parsedFunctionOriginNode(node, p.SourceFiles)
+	args, curry, ok := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
+		if nestedBodyCall(expr) {
+			if linked, ok := p.nestedCallArgument(scope, expr, true); ok {
+				return linked, true
+			}
+		}
+		return p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
+	})
 	if !ok || curry || node.FunctionBlock != nil {
 		return reject("expected complete constructor arguments")
 	}
-	call := CallExpr{ID: p.nextCallExprID(), Name: name, Scope: scope, Origin: origin, Arguments: args}
+	call := CallExpr{ID: p.nextCallExprID(), Name: name, Scope: scope, Origin: span, Arguments: args}
 
 	slots := make([]TypeID, len(t.Parameters))
 	if node.ParameterTypes != nil {
@@ -61,10 +71,9 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		result, _ := p.Types.Find(owner.Result)
 		if a := result.Application; a != nil && a.Base == id {
 			for i, actual := range a.Arguments {
-				if slots[i] != 0 && slots[i] != actual {
+				if !p.bindArgumentType(slots, i, actual) {
 					return reject("type arguments conflict with result type")
 				}
-				slots[i] = actual
 			}
 		} else if result.Kind != TypeAny && result.Kind != TypeUnion {
 			return reject("constructor does not match result type")
@@ -82,11 +91,9 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 				return true
 			}
 			if arg.Type.Valid() {
-				if slots[slot] != 0 && slots[slot] != arg.Type {
-					return false
-				}
-				slots[slot] = arg.Type
-			} else if defaults && slots[slot] == 0 {
+				return p.bindArgumentType(slots, slot, arg.Type)
+			}
+			if defaults && slots[slot] == 0 {
 				v, ok := p.defaultLiteralType(scope, arg)
 				if !ok {
 					return false
@@ -109,14 +116,14 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		p.Diagnostics = append(p.Diagnostics, *b.err)
 		return true
 	}
-	p.commitTupleCall(call, *b.extra)
+	p.commitTupleCall(call, *b.extra, origin)
 	return true // recognized, including rejected constructions
 }
 
 // The builder owns its tables. Until recordCallExpr accepts the call, only
 // the private suffix and the constructor delta are writable. Recording a
 // constructed call does not request a second result from installCallResult.
-func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable) {
+func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable, head Origin) {
 	trial := *p
 	trial.delta = p.constructorSuffix(extra)
 	// Sibling trials can append at the same offset. A top-level commit
@@ -134,7 +141,7 @@ func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable) {
 		trial.provideCallLiterals(call, fn.Parameters)
 	}
 	if !ok || !trial.tupleArgumentsMatch(call, fn) {
-		p.Diagnostics = append(trial.Diagnostics, *tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: arguments do not match specialized fields", call.Name))
+		p.Diagnostics = append(trial.Diagnostics, *tupleError(head, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: arguments do not match specialized fields", call.Name))
 		return
 	}
 	if !trial.recordCallExpr(call, nil, nil) {

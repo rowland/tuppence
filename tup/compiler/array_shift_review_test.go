@@ -40,6 +40,18 @@ func TestArrayShiftOrdinaryRHS(t *testing.T) {
 						if int(at.Start) != start || int(at.End) != start+1 {
 							t.Fatal(at)
 						}
+					} else if rhs == "open" {
+						// The Byte provider cannot consume any without narrowing.
+						// Report the shift, not a dependent take.
+						if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "ARRAY_SHIFT_MISMATCH" {
+							t.Fatal(d.Formatted)
+						}
+						at := d.Diagnostics[0].Origin.Primary
+						shift := left + " << " + rhs
+						start := len(scalarTypes) + strings.Index(src, shift)
+						if int(at.Start) != start || int(at.End) != start+len(shift) {
+							t.Fatal(at)
+						}
 					} else if start := strings.Index(src, "take("); start >= 0 {
 						if len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "PARSED_CALL_ARGS_UNSUPPORTED" {
 							t.Fatal(d.Formatted)

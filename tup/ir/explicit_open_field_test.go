@@ -37,7 +37,7 @@ func TestExplicitOpenFieldDeterminesResultPerCall(t *testing.T) {
 		call := CallExpr{ID: 1, Scope: 1, Name: "get", Arguments: []CallArgument{{Name: "v", Type: 110}}, Origin: testOrigin()}
 		got := p.FindCallCandidatesWithResolution(call)
 		want, deferred := field, false
-		if field >= 102 {
+		if field == 199 {
 			want, deferred = 0, true
 		}
 		if !slices.Equal(got.Functions, []FunctionID{f.ID}) || len(got.FieldEvidence) != 1 || got.FieldEvidence[0].Type != field || len(got.GenericBindings) != 1 ||

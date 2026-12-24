@@ -101,7 +101,7 @@ func TestTupleTransactionPreflight(t *testing.T) {
 		decl, fn := nextDeclarationID(p.Declarations), nextFunctionID(p.Functions)
 		c, extra := stageBox(t, p, seed)
 		c.ID = 0
-		p.commitTupleCall(c, extra)
+		p.commitTupleCall(c, extra, c.Origin)
 		if len(p.Diagnostics) != 0 || len(p.Calls) != 0 || p.nextCallExprID() != before || len(p.Types) != len(base.Types) || len(p.Functions) != len(base.Functions) || len(p.Declarations) != len(base.Declarations) || !reflect.DeepEqual(p.Scopes, base.Scopes) {
 			t.Fatal("silent rejection published state")
 		}
@@ -113,7 +113,7 @@ func TestTupleTransactionPreflight(t *testing.T) {
 		p.Types = p.Types[:len(base.Types)]
 		left, right := p.constructorProbe(), p.constructorProbe()
 		a, extra := stageBox(t, left, seed)
-		left.commitTupleCall(a, extra)
+		left.commitTupleCall(a, extra, a.Origin)
 		if len(left.Calls) != 1 {
 			t.Fatal("lost inner commit")
 		}
@@ -121,7 +121,7 @@ func TestTupleTransactionPreflight(t *testing.T) {
 		other.Origin.Primary.Start++
 		b, extra := stageBox(t, right, other)
 		b.Arguments = append([]CallArgument(nil), seed.Arguments...)
-		right.commitTupleCall(b, extra)
+		right.commitTupleCall(b, extra, b.Origin)
 		if len(right.Calls) != 1 || left.Types[len(base.Types)].Application.FirstUse.Primary != a.Origin.Primary || right.Types[len(base.Types)].Application.FirstUse.Primary != b.Origin.Primary || !reflect.DeepEqual(left.Calls[0], a) || len(p.Calls) != 0 || len(p.Types) != len(base.Types) || len(p.Functions) != len(base.Functions) {
 			t.Fatal("sibling or parent was overwritten")
 		}

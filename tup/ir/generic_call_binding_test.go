@@ -102,8 +102,8 @@ func TestGenericCallDoesNotTreatFixedFormalAsWildcard(t *testing.T) {
 		t.Fatalf("fixed formal should reject a different concrete type: candidates = %v", got)
 	}
 	call.Arguments[2].Type = program.Functions[1].Parameters[2].Type // any
-	if got, ok := program.BindGenericCallArguments(call, function.ID); !ok || !got.Deferred {
-		t.Fatalf("fixed formal should defer matching an any actual: %+v, %t", got, ok)
+	if got, ok := program.BindGenericCallArguments(call, function.ID); ok {
+		t.Fatalf("fixed formal must reject an any actual: %+v, %t", got, ok)
 	}
 }
 
@@ -123,37 +123,29 @@ func TestGenericCallDefersMissingFormalType(t *testing.T) {
 	}
 }
 
-func TestGenericCallDefersAnyActualTypes(t *testing.T) {
-	program := genericCallBindingFixture(t)
-	function := program.Functions[0].ID
-	anyLeft := program.Functions[1].Parameters[0].Type
-	anyRight := program.Functions[1].Parameters[1].Type
-	if anyLeft == anyRight {
-		t.Fatal("expected distinct TypeIDs for parsed any formals")
+func TestGenericCallAnyActual(t *testing.T) {
+	p := genericCallBindingFixture(t)
+	fn, fallback := p.Functions[0], p.Functions[1]
+	x, y := fallback.Parameters[0].Type, fallback.Parameters[1].Type
+	if x == y {
+		t.Fatal("need independent any rows")
 	}
-	for _, test := range []struct {
-		name        string
-		left, right TypeID
-		want        TypeID
-		deferred    bool
-	}{
-		{"distinct any types", anyLeft, anyRight, 0, true},
-		{"any before concrete", anyLeft, 100, 100, true},
-		{"any after concrete", 100, anyRight, 100, true},
-		{"opaque actual stays bindable", 200, 200, 200, false},
-	} {
-		t.Run(test.name, func(t *testing.T) {
-			call := CallExpr{ID: 1, Scope: 1, Name: "pick", Origin: testOrigin(), Arguments: []CallArgument{
-				{Type: test.left}, {Type: test.right}, {Type: 101},
-			}}
-			got, ok := program.BindGenericCallArguments(call, function)
-			want := []TypeID{test.want, 101}
-			if !ok || got.Deferred != test.deferred || !slices.Equal(got.TypeArguments, want) {
-				t.Errorf("want substitution %v (deferred=%t): %+v, %t", want, test.deferred, got, ok)
+	for _, tc := range []struct{ left, right, want TypeID }{{x, y, x}, {y, x, y}, {x, 100, 0}, {100, y, 0}, {200, 200, 200}} {
+		c := CallExpr{ID: 1, Scope: 1, Name: "pick", Origin: testOrigin(), Arguments: []CallArgument{{Type: tc.left}, {Type: tc.right}, {Type: 101}}}
+		for _, q := range []IndexedProgram{p, p.Query().program} {
+			got, ok := q.BindGenericCallArguments(c, fn.ID)
+			winner := fn.ID
+			if tc.want == 0 {
+				winner = fallback.ID
+				if ok {
+					t.Fatal("conflicting bindings", tc, got)
+				}
+			} else if !ok || got.Deferred || !slices.Equal(got.TypeArguments, []TypeID{tc.want, 101}) {
+				t.Fatal(tc, got)
 			}
-			if got := program.FindCallCandidatesWithResolution(call).Functions; !slices.Equal(got, []FunctionID{function}) {
-				t.Errorf("expected generic candidate: %v", got)
+			if ids := q.FindCallCandidatesWithResolution(c).Functions; !slices.Equal(ids, []FunctionID{winner}) {
+				t.Fatal(tc, ids)
 			}
-		})
+		}
 	}
 }

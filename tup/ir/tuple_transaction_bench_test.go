@@ -54,7 +54,7 @@ func BenchmarkTupleTransaction(b *testing.B) {
 							c.ID = p.nextCallExprID()
 							tx := p.bodyTupleBuilder()
 							c.Constructed = tx.apply(box, []TypeID{octet}, c.Origin, 0)
-							p.commitTupleCall(c, *tx.extra)
+							p.commitTupleCall(c, *tx.extra, c.Origin)
 						}
 						b.StopTimer()
 						calls, defs := 0, 0
