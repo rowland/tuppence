@@ -107,6 +107,8 @@ Use [the inventory cost gates](TYPE_INVENTORY.md) for both cuts. For B1 measure 
 
 ## B2 entry checks after B1
 
+See [error-result inference](ERROR_INFERENCE.md) for the producer dependency, baseline and cutover tests.
+
 B1 landed in `bfb5a12`. Keep its transactional boundary. Before sharing definitions, reconcile the following observed differences between current IR and [the union rules](SPECIFICATION.md#union-declarations):
 
 - **Known universal constraint.** At the B1 baseline with `x: any`, `Box(x)` has a generated constructor and call plan, but `makebox(x)` selects a candidate without a completed plan. Bind an unconstrained `t` to the known static `any` in both paths. Test independent `any` source IDs, repeated binders and nested applications. Preserve the distinction between an actual argument of known type `any`, a formal accepting anything, an untyped literal and a genuinely unresolved operand. Do not let `any` prove a more restrictive bound or satisfy a concrete parameter by guessing a member.

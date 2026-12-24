@@ -1,0 +1,176 @@
+# Resolving returned errors before type specialization
+
+Design and acceptance tests, not implemented. Baseline `5bb1990`. This is the
+[entry gate for B2](TYPE_CUTOVER.md#b2-entry-checks-after-b1), not a second
+function-body checker. See [union results](SPECIFICATION.md#union-declarations)
+and the [pre-header dependency rule](REPRESENTATIONS.md).
+
+**Infer what can leave a function, not what it calls.** A caller returning a
+callee's result forwards its error alternatives. A caller handling every error
+and returning a success forwards none. Both may contain the very same call.
+Counting calls, scanning error declarations or inspecting emitted code cannot
+answer this question.
+
+## Reproducer and expected results
+
+```tuppence
+Word = type(internal.I64)
+Problem = error ()
+Box[a] = type(value: a)
+makebox[t] = fn(v: t) Box[t] { (value: v) }
+run = fx(w: Word,e: Problem) { Box(fetch(w,e)) }
+fetch = fn(w: Word,e: Problem) !Word { fail(e) }
+fail = fn(e: Problem) !Word { e }
+```
+
+Vary the body of `fetch`, the outer call (`Box` or `makebox`), and put `run`
+before or after both producers. The table lists **members of a union**, even
+when the row has only one. `Word` remains because it is explicitly declared;
+we are not inferring the whole result from the body.
+
+| Body | Members | Evidence required |
+|---|---|---|
+| `w` | Word | Complete success-only exit |
+| `e` | Word, Problem | Direct error value |
+| `fail(e)` or `return fail(e)` | Word, Problem | Selected result flows out |
+| `try fail(e)` | Word, Problem | Error exits here; success continues |
+| `fail(e) \|\| w` | Word | Error handled; fallback contributes Word |
+| `fetch(w,e)` | No independent return evidence | Cycle control, never assume successful empty inference from silence |
+
+Private parser-to-snapshot probe on the baseline: all 28 combinations had a
+valid snapshot and no diagnostics. Both raw and indexed reads found the outer
+application with the provisional result as argument and a generated constructor.
+`fail(e)` was recorded once in each forwarding body but not at all under `try`
+or fallback. **No recorded error exits is not proof of no errors.** These are
+observations about semantic collection, not evidence of execution.
+
+## One writer per decision
+
+1. **Signature collection** binds explicit alternatives and creates an obligation
+   for the producer, not for a shared union row. Key it by declaration and, for
+   a specialization, the established enclosing and local substitutions in
+   definition order. Distinct callable inputs that affect the result must have
+   resolved signatures. Never use a provisional result to key its own producer.
+   A selector or contract spelling `!a` is a pattern to check against a producer,
+   not a body from which to infer errors. Keep `_` inference separate.
+2. **Body analysis** supplies typed exits and dependencies from the same bound
+   expressions used for return checking. Use the selected declaration, original
+   binding environment, source order and producer links. A call needed before
+   its result exists suspends its consumer; it does not supply a wildcard type.
+   Each path ends in normal completion, a transfer to its actual target, or a
+   recorded failure. Do not silently count a declined lowering as completion.
+3. **Result resolution** solves these dependencies, checks all exits against
+   the declaration and produces an ordinary closed signature. Publish it once,
+   before dependent calls can commit. A caller sees the declared constraint
+   after substitution, not a narrower guess from a callee's implementation.
+4. **Consumers** use the same result for direct construction, generic binding,
+   ordinary calls, immutable reads, selectors, contracts, tools and exhaustiveness.
+   Discard worklists, predecessor links and partial sets after resolution. Keep
+   source anchors for diagnostics, not a permanent fallibility flag or a second
+   signature table. A frozen query cannot finish inference.
+
+The transient states are `Waiting(dependencies)`, `Resolved(signature)` and
+`Failed(cause)`. A solved empty error contribution differs from waiting. Only
+an explicitly result-less `fx` may omit a value. Never use a missing type ID,
+`any`, fabricated error or singleton member as a substitute for an obligation.
+
+## Exit accounting
+
+- Include explicit returns and the implicit final expression on each normally
+  completing path. Evaluate once. An alias is a read, not another invocation.
+  An inner function owns its own returns. A `break` supplies a loop result,
+  not a function result; only propagate it if that result flows out.
+- At an exit, use the possible alternatives at **that use**, after narrowing.
+  Admit error declarations from the escaping portion; check all other members
+  by ordinary directional coverage against the written alternatives. Preserve
+  existing explicit alternatives, including explicitly named errors. Deduplicate
+  by semantic identity, not spelling or storage. Never infer a new success type
+  to repair a mismatch. `Nil` is not an inferred error. `any` alone cannot prove
+  that every non-error member fits a narrower destination.
+- Split `try` at its actual expression boundary, including propagation points
+  in chains. Route error members to the enclosing function and continue only
+  with non-errors. For fallback, guards and cases, use the existing language
+  truth and narrowing rules; do not equate falsehood with error. A handled
+  error contributes only if returned again. A fallback can itself propagate.
+  Do not specialize on constant inputs or optimize away declared alternatives.
+- Seal the union of written members and solved errors. Keep a singleton union
+  distinct from its member. Bare `error` needs at least one error and every
+  normal exit must satisfy the result. An invalid exit keeps its own diagnostic;
+  do not follow it with a derivative empty-result or dependent-call error.
+
+## Ordering, recursion and rollback
+
+`program_build.go` currently collects calls before `publishCheckedBodies` checks
+terminal values. `appendCall` already invokes `installCallResult`; direct tuple
+construction can commit even earlier. A pass after body publication is too late.
+Move the dependency boundary **before the first consumer needs the result**.
+Bind heads after declarations and imports are available. Reuse existing candidate
+selection and typed return analysis, factoring out their inputs rather than
+walking syntax a second time. If ranking depends on an unfinished result, keep
+the decision pending, not a premature fallback winner. Never infer backwards
+from a destination. Resume from the bound use once its prerequisites are met.
+Keep independent diagnostics in source/phase order, not worklist order.
+
+For acyclic edges resolve producers first. Within a recursive component with
+known transfers, propagate new error identities along forwarding edges until
+stable. For example, mutually forwarding functions with independent `Problem`
+and `Other` exits each acquire both. A handled edge is not a forwarding edge.
+Do not decide an overload, negative fact or exhaustive match from a partial set.
+Seal a component together only when all exit paths are accounted for, external
+dependencies are resolved and the return constraints are justified. If a
+choice still depends on itself with no determining evidence, report the
+pre-header cycle once with its dependency sites and where to annotate. Do not
+invent a result for a pure self-call. General nontermination analysis is not
+part of this work.
+
+Commit successful producer facts independently of any failed use. Discard
+failed component reservations, speculative candidate facts and dependent
+applications, constructors and indexes. A failed use cannot claim `FirstUse`.
+Preserve unrelated valid siblings and the original error cause. B1 still owns
+constructor publication. No partial executable body after failure.
+
+## Implementation order and stops
+
+1. **Direct exits first.** Start with `w` and `e` above, then an error-valued
+   parameter union with two distinct declarations, bare `error`, an invalid
+   success and two producers with identical written signatures but different
+   exits. Test both source orders and both consumers. Require exact members,
+   linked operands, result IDs, generated constructors and raw/indexed agreement.
+   Prove the singleton is not `Word`. First demonstrate privately that the
+   shared exit collector distinguishes complete from incomplete bodies. Do not
+   land a syntax-specific shortcut or change publication for only one reader.
+2. **Forwarding and handling.** Cross the remaining nonrecursive rows with
+   aliases, explicit early returns, a second independent error, nested `try`,
+   fallback that fails, imported providers with private helpers, same-spelled
+   errors from different modules and generic substitutions. Test omission of
+   a branch, forged result edges and stale projections. A missing body or
+   unsupported transfer blocks closure; it is not an empty set. No new backend.
+3. **Cycles and cutover.** Test seeded recursion, stalled dependencies and
+   rejected siblings in both orders. Compare sealed signatures by meaning,
+   preserving deterministic source presentation independently of traversal.
+   Replace the marker-preserving `ApplyInferredErrorTypes` path and migrate its
+   integrity tests. Verify `!T` selectors, duplicate signatures, operation
+   providers and checked arithmetic before removing provisional readers. Keep
+   inferred error identity out of overload search until known; do not change
+   operator lookup or invent new ranking. Stop before B2 until all gates pass.
+
+**Specific dependency to settle before cutover.** `FalliblePayload` currently
+recognizes a payload plus an open marker. Its users include contract checking,
+guards, intrinsics and executable provider validation. A resolved union instead
+needs a check for the required success alternatives and actual error members,
+including zero errors, never a plain success type. Core checked operations such
+as `internal.checked_add` need authoritative semantic error declarations per
+operation. A backend failure bit cannot supply those identities. Inventory the
+existing providers first; where no mapping exists, agree on the declarations
+and ownership before sealing those results. Names in specification examples
+are not an intrinsic registry. Likewise require actual result information for
+bodyless sources; do not infer from a missing implementation.
+
+**Work gates.** Measure chains and shared diamonds at 8 and 64 producers, with
+8 and 512 unrelated signatures. After indexing: zero full-table rescans per
+request, one body collection per demanded producer instance, one publication
+per successful instance, zero on failed groups and zero inference on frozen
+reads. Track forwarded additions per (edge, error identity) at most once for
+fixed forwarding edges. Measure setup separately. Compare existing call-work
+and checked arithmetic controls; require the parsed-call regression group for
+traversal changes and the primary final gate on the reviewed implementation.

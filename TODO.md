@@ -286,6 +286,32 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 - [x] uppercase_letter
 - [x] negatable_expression
 
+## Language design agenda (not specification changes)
+
+- [ ] **Union equality — before generating `eq?` or lowering union comparisons.**
+  Decide static comparability before generating any dispatch. For `A` covering
+  `Int8 | Int16` and `B` covering `Float | String`, should `a == b` be rejected
+  absent an applicable cross-type comparison? Do not assume universal equality,
+  bitwise equality, reflexivity (NaN), or that handles and buffers are comparable.
+  Test equal, overlapping, disjoint and singleton domains, `any`, partial pair
+  coverage, reversed operands and explicit mixed numeric overloads. Decide
+  separately which pairs are illegal, always unequal or invoke a provider.
+  Tags alone cannot decide equality if unlike types can compare equal. Keep
+  runtime value comparison separate from compiler type identity. Coordinate
+  `a == b` versus `a.eq?(b)` with the operator lookup decision below.
+- [ ] **Operator lookup — before expanding operator providers or prolog imports.**
+  Compare current lexical `mul(a,b)` with proposed UFCS `a.mul(b)` (applicable
+  left-home providers first, then lexical fallback). Test importing only the
+  `BigInt` type: `b * 9` versus `9 * b`, also with a typed left `Int`, explicit
+  reverse-provider import, nearer shadows, ambiguity, and a noncommutative
+  operator. An untyped literal has no established home: decide how to discover
+  candidates without premature defaulting. Evaluate right-home lookup as a
+  separate choice, never silently swap operands. Preserve evaluation order.
+  Include generic definition-site providers, anonymous unions without a home,
+  and explicit unqualified calls. Keep compiler-only operators and constant
+  folding distinct. Reconcile the spec, IR design and lookup tests together
+  before changing the current rule.
+
 ## Punchlist
 
 - [x] continue_expression
