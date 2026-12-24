@@ -129,6 +129,23 @@ applications, constructors and indexes. A failed use cannot claim `FirstUse`.
 Preserve unrelated valid siblings and the original error cause. B1 still owns
 constructor publication. No partial executable body after failure.
 
+## Direct-exit experiment (not production publication)
+
+The shared return check now yields the actual admitted type rather than a
+boolean. `TestSingleExitInference` uses that fact only for a statement-free
+parameter read, implicit or explicit. A mismatch has a diagnostic; incomplete
+evidence has neither a type nor a diagnostic from that check. Neither closes a
+result. `TestIndependentExitResults` keeps identical written signatures apart.
+`TestDirectErrorExit` supplies the inferred row to the call collectors **in the
+test only**, before either consumer runs. Retire this test harness in favor of
+the normal builder at cutover; do not add another syntax walk to production.
+
+A private eager-publication trial still let `Box(fetch(w,e))` install a
+constructor when `fetch` declared bare `error` but returned `w: Word`.
+Withholding a successful row is insufficient: the old provisional row is
+still usable. Require that rejection to leave no dependent product, with the
+original mismatch and a valid sibling intact, before enabling publication.
+
 ## Implementation order and stops
 
 1. **Direct exits first.** Start with `w` and `e` above, then an error-valued

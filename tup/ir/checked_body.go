@@ -449,25 +449,25 @@ func (r bodyReads) returnOperand(expr ast.Expression, root ExprID) returnValue {
 	return value
 }
 
-// A known match lets a private exit probe retain ownership even when no
-// executable plan exists. An unknown type proves neither match nor mismatch.
-func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, selected map[ExprID]CallCandidateResult) (bool, *Diagnostic) {
+// Return the actual exit type, not its destination: widening must not erase
+// which errors escaped. A missing operand proves neither match nor mismatch.
+func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, selected map[ExprID]CallCandidateResult) (TypeID, *Diagnostic) {
 	if !value.at.Valid() {
-		return false, nil
+		return 0, nil
 	}
 	if !p.typedCallValue(expected) {
-		return false, nil
+		return 0, nil
 	}
 	actual := value.typ
 	if value.call.Valid() {
 		r, ok := selected[value.call]
 		if !ok || !r.Call.completeResultCall() || r.Call.Indirect != nil {
-			return false, nil
+			return 0, nil
 		}
 		actual, _ = p.selectedCallResult(r.Call, r, true)
 	}
 	if !p.typedCallValue(actual) {
-		return false, nil
+		return 0, nil
 	}
 	var equal, known bool
 	if target, _ := p.findType(expected); target.Kind == TypeUnion {
@@ -475,11 +475,14 @@ func (p IndexedProgram) checkReturnValue(expected TypeID, value returnValue, sel
 	} else {
 		equal, known = p.compareValueTypes(actual, expected, make(map[[2]TypeID]bool))
 	}
-	if equal || !known {
-		return equal, nil
+	if !known {
+		return 0, nil
+	}
+	if equal {
+		return actual, nil
 	}
 	d := parsedCallDiagnostic(value.at, "BODY_RESULT_MISMATCH", "returned value does not match the declared result type")
-	return false, &d
+	return 0, &d
 }
 
 func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selected map[ExprID]CallCandidateResult) {
