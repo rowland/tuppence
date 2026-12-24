@@ -614,14 +614,25 @@ result union may accept a subset; SSA edges may need explicit union injection to
 make their block argument types equal. Named-versus-structural adaptation is also
 distinct from numeric conversion and should appear in resolved call plans.
 
-For a conditional result, set-union the semantic members of normally completing
-branches, flattening nested unions and removing duplicates; use the member type
-for a singleton. Include the implicit `Nil` member for a missing `else`, and keep
+Keep the common type of identical normally completing branches. Otherwise
+join their semantic member sets, flattening nested unions and removing
+duplicates. Do not erase a union constraint because only one member remains.
+Narrowing to a single member gives the branch binding the member type; this
+is a proof at that use, not a global identity or conversion rule.
+Include the implicit `Nil` member for a missing `else`, and keep
 function-return values in the function's return analysis instead. Canonical set
 membership must preserve distinct nominal identities and aliases' target
 identities; source-order metadata is separate. Keep error placeholders open during
-inference rather than treating `error` as a fabricated concrete member. These are
-design requirements, not a claim that conditional result inference is implemented.
+inference rather than treating `error` as a fabricated concrete member.
+
+Resolve each producer's returned and propagated errors before dependent
+specialization. Substitute the inferred set (possibly empty) into the declared
+union and remove the placeholder, not the union. Reject an empty result;
+only result-less `fx` permits no value. Never synthesize an error declaration.
+No separate fallibility bit participates in callable identity. A singleton
+union requires the same admission, widening, narrowing and exhaustiveness
+rules as any other union. These are design requirements, not a claim that
+conditional result or error inference is implemented.
 
 For a runtime-valued conditional, default untyped numeric branch results using
 their ordinary lexical `Int` or `Float` construction before joining their types;

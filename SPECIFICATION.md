@@ -1177,7 +1177,8 @@ constructs a value and fixes the type of `target` only.
 
 ### Program entry and exit status
 
-An `fx` declaration may omit the result type when it returns no value.
+Only an `fx` declaration without a result type may return no value. All other
+functions must return a value satisfying their result type on every normal exit.
 Omission is distinct from `_`, which asks for result inference.
 
 The primary module's entry point is a non-generic `main` with no parameters.
@@ -1314,16 +1315,31 @@ alternatives returned or propagated by this function. Unlike `_`, which requests
 inference of the whole result, it leaves the explicitly declared alternatives
 in place. For example, if the only possible errors are `ErrOverflow` and
 `ErrDivisionByZero`, the resolved result is `Int | ErrOverflow | ErrDivisionByZero`.
-If none are possible, the result is `Int`. Callers and tools see the resolved
-result, and a switch can cover it exhaustively. The placeholder is not a value
-type, a tuple field type or a catch-all runtime error tag. This use is distinct
-from declaring an error type.
+If none are possible, the result is a **union with one member, `Int`**, not
+`Int`. The inferred error set may be empty without a diagnostic. The result
+set may not be empty: a function returning bare `error` must return an error
+value. With one inferred error type its result is a union of that one type.
+The placeholder is not a value type, a tuple field type or a catch-all runtime
+error tag. This use is distinct from declaring an error type.
+
+For example, given `fetch = fn() !Int { 42 }` and `consume = fn(n: Int) Int { n }`,
+`consume(fetch())` is invalid. `consume(fetch() || 0)` is valid even when the
+fallback is currently unnecessary. A switch covering just `Int` is exhaustive
+now; if a later change adds an error, the switch must handle it. An `else`
+accepts the remaining alternatives even if there are none today.
 
 `?Int` means `Int | Nil`.
 These spellings do not introduce distinct types. A union argument may be
 passed to a union parameter that accepts every alternative of the argument,
 regardless of member order. It cannot be passed directly to a parameter
-requiring just one concrete member. The same rule applies to return values.
+requiring just one concrete member, even if that is its only member. The
+same rule applies to assignment and return. An `Int` can occupy a singleton
+union of `Int`; going the other way requires narrowing. A union result carries
+the actual member's type tag and value, never a tag for the union itself.
+
+Fallibility is not a separate property of a callable. Different resolved
+result unions give different signatures. Widening a returned value to a
+covering union does not make the signatures identical.
 
 ##### Optional Parentheses for Clarity
 
@@ -1787,9 +1803,16 @@ narrowing. Given `Box[a] = type(value: a)` and
 is `any`, both `Box(x)` and `makebox(x)` produce `Box[any]`. Neither chooses a
 specialization by inspecting the actual member at runtime.
 
-For a conditional, combine the possible values of normally completing branches
-by taking the union of their member sets. A singleton result has that member's
-type rather than requiring a one-member union. A missing `else` contributes
+A singleton union and its member are distinct generic arguments. For example,
+`Box(fetch())` specializes on the union, while `Box(fetch() || 0)` specializes
+on `Int`. The ordinary union rules apply after specialization.
+
+Distinguish forming a union from narrowing it or joining equal branch types.
+A test that narrows to a single member gives the branch binding that member's
+type. If both branches produce `Int`, the conditional produces `Int`; if both
+produce the same singleton union, that is their common type. For different
+normally completing branch types, combine their member sets without treating
+the join itself as a narrowing test. A missing `else` contributes
 `Nil`, as described under *Conditional Tests*. Function-return values are
 analyzed separately and are not added to the conditional's result set.
 
@@ -2297,7 +2320,8 @@ are not implicit casts. Type aliases use the same constructors as their targets.
 
 A checked operation in `Numeric` returns `!a`, where `a` is the success
 value type. For example, `checked_add = fn(a, a) !a` requires a provider
-returning `!Int8` when `a` is `Int8`. A plain `Int8` result does not satisfy
+returning `!Int8` when `a` is `Int8`. Even with no inferred errors, the result
+is a union. A plain `Int8` result does not satisfy
 this requirement, nor does a fallible result satisfy a plain requirement.
 
 ### Explicit numeric conversion to Int
