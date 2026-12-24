@@ -102,12 +102,6 @@ func row[T any, K comparable](rows []T, m map[K]int, k K) (T, bool) {
 	return zero, false
 }
 func (p IndexedProgram) findDeclaration(id DeclID) (Declaration, bool) {
-	if p.index == nil {
-		if p.builderRows != nil {
-			return row(p.Declarations, p.builderRows.declarations, id)
-		}
-		return p.Declarations.Find(id)
-	}
 	if p.delta != nil {
 		for _, r := range p.delta.rows {
 			if r.decl.ID == id {
@@ -115,15 +109,15 @@ func (p IndexedProgram) findDeclaration(id DeclID) (Declaration, bool) {
 			}
 		}
 	}
+	if p.index == nil {
+		if p.builderRows != nil {
+			return row(p.Declarations, p.builderRows.declarations, id)
+		}
+		return p.Declarations.Find(id)
+	}
 	return row(p.Declarations, p.index.declarations, id)
 }
 func (p IndexedProgram) findFunction(id FunctionID) (Function, bool) {
-	if p.index == nil {
-		if p.builderRows != nil {
-			return row(p.Functions, p.builderRows.functions, id)
-		}
-		return p.Functions.Find(id)
-	}
 	if p.delta != nil {
 		for _, r := range p.delta.rows {
 			if r.fn.ID == id {
@@ -131,9 +125,20 @@ func (p IndexedProgram) findFunction(id FunctionID) (Function, bool) {
 			}
 		}
 	}
+	if p.index == nil {
+		if p.builderRows != nil {
+			return row(p.Functions, p.builderRows.functions, id)
+		}
+		return p.Functions.Find(id)
+	}
 	return row(p.Functions, p.index.functions, id)
 }
 func (p IndexedProgram) findType(id TypeID) (Type, bool) {
+	if p.delta != nil && len(p.delta.types) > 0 {
+		if v, ok := p.delta.types.Find(id); ok {
+			return v, true
+		}
+	}
 	if p.index == nil {
 		if b := p.builderRows; b != nil && b.types != nil {
 			if v, ok := row(p.Types, b.types, id); ok {

@@ -83,7 +83,11 @@ func (p IndexedProgram) functionPositions(bucket []int) iter.Seq[int] {
 		return slices.Values(bucket)
 	}
 	return func(yield func(int) bool) {
-		for i := range p.Functions {
+		n := len(p.Functions)
+		if p.delta != nil {
+			n += len(p.delta.rows)
+		}
+		for i := range n {
 			if !yield(i) {
 				return
 			}

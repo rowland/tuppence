@@ -11,7 +11,16 @@ type constructorRow struct {
 }
 
 type constructorDelta struct {
-	rows []constructorRow
+	types TypeTable // reserved application rows during tuple call validation
+	rows  []constructorRow
+}
+
+func (p IndexedProgram) constructorSuffix(extra TypeTable) *constructorDelta {
+	delta := &constructorDelta{types: extra}
+	if p.delta != nil {
+		delta.rows = slices.Clip(p.delta.rows)
+	}
+	return delta
 }
 
 func (p IndexedProgram) functionAt(i int) Function {
@@ -43,7 +52,8 @@ func (p *IndexedProgram) publishProbe(trial IndexedProgram) {
 	p.delta = nil
 	p.indexBodyTypes()
 	for _, r := range rows {
-		p.installConstructor(r, p.index.scopes[r.decl.Scope])
+		scope, _ := p.scopeIndex(r.decl.Scope)
+		p.installConstructor(r, scope)
 	}
 }
 
@@ -91,10 +101,35 @@ func (p *IndexedProgram) installConstructor(r constructorRow, scope int) {
 	p.Scopes[scope].Entries = append(p.Scopes[scope].Entries, entry)
 }
 
-func (p *IndexedProgram) provideStorage(target TypeID, floor DeclID) {
-	x := p.index
-	if x.storage[target] {
-		return
+func (p IndexedProgram) nextConstructorIDs() (DeclID, FunctionID) {
+	if p.delta != nil && len(p.delta.rows) > 0 {
+		last := p.delta.rows[len(p.delta.rows)-1]
+		return last.decl.ID + 1, last.fn.ID + 1
+	}
+	if p.index != nil {
+		return p.index.nextDecl, p.index.nextFn
+	}
+	return nextDeclarationID(p.Declarations), nextFunctionID(p.Functions)
+}
+
+func (p *IndexedProgram) ensureStorageConstructorFrom(target TypeID, floor DeclID) {
+	if p.index != nil {
+		if p.index.storage[target] {
+			return
+		}
+	} else {
+		for _, f := range p.Functions {
+			if f.Result == target && f.Storage.Valid() {
+				return
+			}
+		}
+	}
+	if p.delta != nil {
+		for _, r := range p.delta.rows {
+			if r.fn.Result == target && r.fn.Storage.Valid() {
+				return
+			}
+		}
 	}
 	v, ok := p.findType(target)
 	if !ok || !v.Representation.Valid() {
@@ -104,19 +139,11 @@ func (p *IndexedProgram) provideStorage(target TypeID, floor DeclID) {
 	if !ok {
 		return
 	}
-	i, ok := x.scopes[d.Scope]
+	i, ok := p.scopeIndex(d.Scope)
 	if !ok {
 		return
 	}
-	decl, fn := x.nextDecl, x.nextFn
-	if p.delta != nil {
-		for _, r := range p.delta.rows {
-			if r.fn.Result == target && r.fn.Storage.Valid() {
-				return
-			}
-			decl, fn = r.decl.ID+1, r.fn.ID+1
-		}
-	}
+	decl, fn := p.nextConstructorIDs()
 	decl = max(decl, floor)
 	if !decl.Valid() || !fn.Valid() {
 		return

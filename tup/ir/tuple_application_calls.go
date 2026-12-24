@@ -109,22 +109,41 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		p.Diagnostics = append(p.Diagnostics, *b.err)
 		return true
 	}
-	p.publishBodyTuples(*b.extra)
-	result, _ := p.Types.Find(call.Constructed)
-	fn, ok := p.functionByDeclaration(result.DefaultConstructor)
+	p.commitTupleCall(call, *b.extra)
+	return true // recognized, including rejected constructions
+}
+
+// The builder owns its tables. Until recordCallExpr accepts the call, only
+// the private suffix and the constructor delta are writable. Recording a
+// constructed call does not request a second result from installCallResult.
+func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable) {
+	trial := *p
+	trial.delta = p.constructorSuffix(extra)
+	// Sibling trials can append at the same offset. A top-level commit
+	// instead consumes the builder's spare capacity without copying its prefix.
+	if p.delta != nil {
+		trial.Calls = slices.Clip(p.Calls)
+		trial.Diagnostics = slices.Clip(p.Diagnostics)
+	}
+	if len(extra) > 0 {
+		trial.installAppliedConstructors(extra)
+	}
+	result, _ := trial.findType(call.Constructed)
+	fn, ok := trial.functionByDeclaration(result.DefaultConstructor)
 	if ok {
-		mapCallArgumentSlots(call, fn.Parameters, func(arg CallArgument, i int) bool {
-			if arg.Literal.Valid() {
-				p.ensureStorageConstructor(fn.Parameters[i].Type)
-			}
-			return true
-		})
+		trial.provideCallLiterals(call, fn.Parameters)
 	}
-	if !ok || !p.tupleArgumentsMatch(call, fn) {
-		return reject("arguments do not match specialized fields")
+	if !ok || !trial.tupleArgumentsMatch(call, fn) {
+		p.Diagnostics = append(trial.Diagnostics, *tupleError(call.Origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: arguments do not match specialized fields", call.Name))
+		return
 	}
-	p.recordCallExpr(call, nil, nil)
-	return true
+	if !trial.recordCallExpr(call, nil, nil) {
+		p.Diagnostics = trial.Diagnostics
+		return
+	}
+	trial.Types = append(trial.Types, extra...)
+	trial.delta.types = nil
+	p.publishProbe(trial)
 }
 
 // Constructors and selected call results share the same staging area and
@@ -150,9 +169,6 @@ func (p *IndexedProgram) publishBodyTuples(extra TypeTable) {
 	if len(extra) > 0 {
 		p.Types = append(p.Types, extra...)
 		p.indexBodyTypes()
-		p.installAppliedConstructors()
-		if p.index == nil {
-			p.assignGeneratedConstructorOverloadSelectors()
-		}
+		p.installAppliedConstructors(p.Types[len(p.Types)-len(extra):])
 	}
 }

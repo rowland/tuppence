@@ -50,8 +50,8 @@ with tempfile.TemporaryDirectory() as tmp:
     ]:
         after('query_functions.go', anchor, f'Measured.{field}++')
     for file, anchor in [('query_functions.go','for i, fn := range p.Functions {'),
-                         ('query_functions.go','for i := range p.Functions {'),
-                         ('result_type_constructors.go','for _, fn := range p.Functions {')]:
+                         ('query_functions.go','for i := range n {'),
+                         ('query_growth.go','for _, f := range p.Functions {')]:
         after(file, anchor, 'Measured.Scan++')
     # Negative control: force the real compatibility scan in the overlay only.
     if '--mutate' in sys.argv:

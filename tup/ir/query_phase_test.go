@@ -10,7 +10,7 @@ func TestBodyTypeGrowth(t *testing.T) {
 	if _, ok := trial.findType(v.ID); !ok {
 		t.Fatal("trial type not visible")
 	}
-	trial.addTupleConstructor(v, 7, 1, 0, 1, 1)
+	trial.addTupleConstructor(&trial.Types[1], 7, 1, 0, 1, 1)
 	if _, ok := base.findType(v.ID); ok || len(base.Scopes[0].Entries) != 0 {
 		t.Fatal("trial leaked")
 	}

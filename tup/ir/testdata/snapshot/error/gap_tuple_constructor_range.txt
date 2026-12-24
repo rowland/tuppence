@@ -15,18 +15,16 @@ type_references:
 constructors:
 scopes:
   2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
-  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Small:2,Range:3,limits:4,new:5,new:6]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Small:2,Range:3,limits:4,new:5]
 declarations:
   2 scope=1 kind=3 name=Small owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
   3 scope=1 kind=3 name=Range owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=55 declaration_origin_derived_from=[]
   4 scope=1 kind=2 name=limits owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=56 declaration_origin_end=101 declaration_origin_derived_from=[]
   5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=55 declaration_origin_derived_from=[]
-  6 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
 bindings:
 functions:
   1 declaration=4 parameters=[] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379840] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[{"lo" 2 storage=0 default=0} {"hi" 2 storage=0 default=0}] result=1929379840 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[1929379840 2 2] generic_parameters=[] any=false cast=false storage=0
-  3 declaration=6 parameters=[{"" 0 storage=1 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=1
 aliases:
 expressions:
 defaults:

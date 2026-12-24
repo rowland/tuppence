@@ -51,7 +51,7 @@ func (p IndexedProgram) FindCastFunctions(scope ScopeID, source TypeID, target T
 		bucket = p.index.casts[castPair{source, target}]
 	}
 	for i := range p.functionPositions(bucket) {
-		function := p.Functions[i]
+		function := p.functionAt(i)
 		if !function.Cast || function.Effect != EffectPure || len(function.Parameters) != 1 || function.Parameters[0].Type != source || function.Result != target {
 			continue
 		}

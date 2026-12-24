@@ -3,6 +3,10 @@
 For the proposed order of architectural changes and their exit criteria, see
 [IR_MIGRATION.md](IR_MIGRATION.md). This checklist tracks coverage, not priority.
 
+- [x] [M2b B1](TYPE_CUTOVER.md): publish a tuple application, field and
+  literal constructors only with its accepted call. `TestTupleTransaction`
+  compares rejected sites with clean controls; `BenchmarkTupleTransaction`
+  separates setup and table growth from cold failures and repeated hits.
 - [x] [M2a](TYPE_INVENTORY.md): use one exact type comparison for closed
   arguments, including array unions directly and inside applications. Preserve
   source IDs and distinguish unchanged array passing from binder equality.

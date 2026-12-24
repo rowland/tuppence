@@ -172,7 +172,7 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 	program.lowerParsedValueBodyReferences(bodies)
 	program.lowerParsedPositionalTupleBodies(tupleBodies)
 	program.reconcileParsedPositionalTupleBodies(parsed)
-	program.installAppliedConstructors()
+	program.installAppliedConstructors(program.Types)
 	program.installAnonymousResultConstructorsAndAttachBodies()
 	program.assignGeneratedConstructorOverloadSelectors()
 	program.lowerTupleReturnsToConstructorCalls()

@@ -80,7 +80,7 @@ func (p IndexedProgram) concreteProjectionType(id TypeID, seen map[TypeID]bool) 
 	if seen[id] {
 		return true
 	}
-	typ, ok := p.Types.Find(id)
+	typ, ok := p.findType(id)
 	if !ok || !typ.Valid() || typ.Kind == TypeAny || typ.Kind == TypeGenericParameter || typ.Kind == TypeProjectionTerm {
 		return false
 	}

@@ -34,7 +34,7 @@ func anonymousTypeOwnerName(typ Type) string {
 	return "$tuple_" + strconv.FormatUint(uint64(typ.ID), 16)
 }
 
-func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleScope ScopeID, scopeIndex int, ctorDecl DeclID, ctorFn FunctionID) {
+func (p *IndexedProgram) addTupleConstructor(typ *Type, ownerID DeclID, moduleScope ScopeID, scopeIndex int, ctorDecl DeclID, ctorFn FunctionID) {
 	const ctorName = "new"
 	parameters := make([]FunctionParameter, len(typ.Elements))
 	for i, element := range typ.Elements {
@@ -55,11 +55,9 @@ func (p *IndexedProgram) addTupleConstructor(typ Type, ownerID DeclID, moduleSco
 		ID: ctorFn, Declaration: ctorDecl, Parameters: parameters, Result: typ.ID,
 		Effect: EffectPure, GeneratedConstructor: true, Origin: typ.Origin,
 	}
-	if p.index != nil {
-		f.OverloadSelectors = canonicalOverloadSelectors(f)
-	}
+	f.OverloadSelectors = canonicalOverloadSelectors(f)
 	p.installConstructor(constructorRow{d, f}, scopeIndex)
-	p.Types[typTableIndex(p.Types, typ.ID)].DefaultConstructor = ctorDecl
+	typ.DefaultConstructor = ctorDecl
 }
 
 // Isolate the tables that on-demand storage constructors append to.
@@ -67,13 +65,11 @@ func (p IndexedProgram) constructorProbe() IndexedProgram {
 	// Sibling candidates can materialize different applications at the same ID.
 	p.Types = slices.Clip(p.Types)
 	if p.index != nil {
-		var delta constructorDelta
-		if p.delta != nil {
-			delta.rows = slices.Clip(p.delta.rows)
-		}
-		p.delta = &delta
+		p.delta = p.constructorSuffix(nil)
 		return p
 	}
+	p.Calls = slices.Clip(p.Calls)
+	p.Diagnostics = slices.Clip(p.Diagnostics)
 	p.Functions = slices.Clip(p.Functions)
 	p.Declarations = slices.Clip(p.Declarations)
 	p.Scopes = slices.Clone(p.Scopes)
@@ -90,43 +86,9 @@ func (p *IndexedProgram) ensureStorageConstructor(target TypeID) {
 	p.ensureStorageConstructorFrom(target, 0)
 }
 
-func (p *IndexedProgram) ensureStorageConstructorFrom(target TypeID, floor DeclID) {
-	if p.index != nil {
-		p.provideStorage(target, floor)
-		return
-	}
-	for _, fn := range p.Functions {
-		if fn.Result == target && fn.Storage.Valid() {
-			return
-		}
-	}
-	nextDecl := max(floor, nextDeclarationID(p.Declarations))
-	nextFn := nextFunctionID(p.Functions)
-	for _, v := range p.Types {
-		if v.ID != target || !v.Representation.Valid() {
-			continue
-		}
-		d, ok := p.typeDeclaration(v)
-		if !ok {
-			continue
-		}
-		index, ok := p.scopeIndex(d.Scope)
-		if !ok {
-			continue
-		}
-		p.installConstructor(storageRow(v, d, nextDecl, nextFn), index)
-		nextDecl++
-		nextFn++
-	}
-}
-func (p *IndexedProgram) installAppliedConstructors() {
-	nextDecl := nextDeclarationID(p.Declarations)
-	nextFn := nextFunctionID(p.Functions)
-	if p.delta != nil && len(p.delta.rows) > 0 {
-		last := p.delta.rows[len(p.delta.rows)-1]
-		nextDecl, nextFn = last.decl.ID+1, last.fn.ID+1
-	}
-	for _, v := range p.Types {
+func (p *IndexedProgram) installAppliedConstructors(types TypeTable) {
+	nextDecl, nextFn := p.nextConstructorIDs()
+	for i, v := range types {
 		if v.Application == nil || v.DefaultConstructor.Valid() || !p.validTypeForGenericOwner(v.ID, 0, map[TypeID]bool{}, false) {
 			continue
 		}
@@ -135,7 +97,7 @@ func (p *IndexedProgram) installAppliedConstructors() {
 		if !ok {
 			continue
 		}
-		p.addTupleConstructor(v, d.ID, d.Scope, index, nextDecl, nextFn)
+		p.addTupleConstructor(&types[i], d.ID, d.Scope, index, nextDecl, nextFn)
 		nextDecl++
 		nextFn++
 	}
@@ -178,7 +140,8 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 	if !scopeOK {
 		return nextDecl
 	}
-	for _, typ := range p.Types {
+	for i := range p.Types {
+		typ := &p.Types[i]
 		if !resultTypes[typ.ID] || typ.Kind != TypeTuple || typ.Declaration.Valid() || typ.DefaultConstructor.Valid() {
 			continue
 		}
@@ -192,7 +155,7 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 		if _, ok := decls[ownerID]; !ok {
 			decls[ownerID] = len(p.Declarations)
 			p.Declarations = append(p.Declarations, Declaration{
-				ID: ownerID, Scope: moduleScope, Name: anonymousTypeOwnerName(typ), Kind: DeclType, Origin: typ.Origin,
+				ID: ownerID, Scope: moduleScope, Name: anonymousTypeOwnerName(*typ), Kind: DeclType, Origin: typ.Origin,
 			})
 		}
 		p.addTupleConstructor(typ, ownerID, moduleScope, scopeIndex, nextDecl, nextFn)
@@ -204,6 +167,10 @@ func (p *IndexedProgram) installAnonymousFunctionResultConstructors(moduleScope 
 }
 
 func (p IndexedProgram) scopeIndex(scope ScopeID) (int, bool) {
+	if p.index != nil {
+		i, ok := p.index.scopes[scope]
+		return i, ok
+	}
 	for i, candidate := range p.Scopes {
 		if candidate.ID == scope {
 			return i, true

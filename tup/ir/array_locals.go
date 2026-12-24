@@ -39,8 +39,8 @@ func (f Function) arrayLocal(offset uint32) *ArrayLocal {
 }
 
 func (p IndexedProgram) sameArrayShape(a, b TypeID) bool {
-	x, ok := p.Types.Find(a)
-	y, found := p.Types.Find(b)
+	x, ok := p.findType(a)
+	y, found := p.findType(b)
 	return ok && found && x.Kind == TypeArray && y.Kind == TypeArray &&
 		x.FixedLength == y.FixedLength && x.Length == y.Length &&
 		p.exactValueType(x.Element, y.Element)
