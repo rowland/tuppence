@@ -508,6 +508,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			exit := reads().bindTransfer(operands, propagate, visit)
 			if !failedPrefix && len(p.Diagnostics) == beforeTail {
 				*terminal = exit
+				if await == nil && !propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
+					return reads().observeFallback(operands, exit)
+				}
 			}
 			return nil
 		}

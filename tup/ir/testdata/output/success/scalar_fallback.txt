@@ -1,0 +1,12 @@
+@bool
+Int = type(internal.I64)
+@bool
+Bool = type(internal.BOOL)
+true?[Bool,Bool] = fn(b:Bool) Bool { b }
+lt? = fn(a:Int,b:Int) Bool { internal.lt?(a.0,b.0) }
+# => internal.lt?(a: I64, b: I64) -> BOOL
+true?[Bool,Int] = fn(x:Int) Bool { lt?(x,0) }
+# => lt?(Int, literal) -> Bool
+trace = fx(x:Int) Int { x }
+choose = fx(a:Int,b:Int,c:Int) Int { a || b || trace(c) }
+# => trace(Int) -> Int

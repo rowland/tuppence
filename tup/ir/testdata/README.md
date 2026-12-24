@@ -1,5 +1,10 @@
 # Reviewing semantic changes
 
+[Scalar fallbacks](output/success/scalar_fallback.txt) retain two tests in
+[the checked body](snapshot/success/scalar_fallback.txt). The last call
+supplies its result without testing it. [A pure caller](output/error/scalar_fallback.txt)
+cannot hide an effectful call in the fallback.
+
 Compare [a closed union result](output/success/result_dependency.txt) with
 [a rejected producer](output/error/result_dependency.txt). In the latter
 [snapshot](snapshot/error/result_dependency.txt), only the independent

@@ -267,6 +267,9 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	if fn.Conditional != nil {
 		return l.conditional(fn, b)
 	}
+	if tests := body.FallbackTests(); tests != nil {
+		return l.fallback(fn, b, tests)
+	}
 	var blocks []ir.SSABlock
 	if err := l.operations(b, body.Operations, &blocks); err != nil {
 		return err

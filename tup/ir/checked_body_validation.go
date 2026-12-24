@@ -93,6 +93,9 @@ func (p IndexedProgram) validCheckedBodyStructure(fn Function, b *CheckedBody) b
 		return false
 	}
 	owner := fn.Origin.Primary
+	if (b.fallbackStart != 0 || b.fallback != nil) && !p.validFallback(fn, b) {
+		return false
+	}
 	if b.UnsupportedCall.Valid() {
 		call, ok := p.findCall(b.UnsupportedCall)
 		if !ok || call.Scope != b.Scope || call.Origin.Primary != b.Unsupported {
@@ -214,7 +217,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 				}
 				continue
 			}
-			if i+1 != b.Result || fn.ResultPending && !b.isEntry() || !fn.ResultPending && fn.Result != op.Result || op.Effect != EffectPure {
+			if !b.resultOperand(i) || fn.ResultPending && !b.isEntry() || !fn.ResultPending && fn.Result != op.Result || op.Effect != EffectPure {
 				return false
 			}
 			if !p.checkedScalar(op.Result) && !(op.Integer == nil && len(op.Uses) == 1 && p.checkedIdentity(fn, b.Scope, i, op.Uses[0].Name)) {

@@ -173,6 +173,14 @@ chain's type; its written calls and names still undergo ordinary checking.
 `TestFallbackFinalValue` cover both consumers, call order, aliases, delayed
 and cyclic operands, producer diagnostics and final-value narrowing.
 
+Execution is narrower than inference. A concrete scalar helper returning
+`a || b || c` can use the ordinary checked operations when each operand has
+the same supported integer type. `FallbackTests` separates unconditional
+bindings from the terminal suffix. A reached producer runs even for a
+constant truth test. For `@bool` the branch consumes `true?`'s result but
+returns the saved operand on success. Only the false edge reaches the next
+operand. This does not supply a runtime layout for unions or lower `try`.
+
 This is not general resumption: recursive solving, nested call arguments,
 nonterminal `try`, transfers in initializers, multiple exits and arbitrary
 handler expressions still need body evidence. An unsupported body is not

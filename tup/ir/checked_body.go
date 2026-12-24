@@ -13,6 +13,7 @@ import (
 // CheckedBody is local to one function. Positions and links are one-based;
 // zero means absent. Unsupported identifies a failed attempt, never a prefix
 // that a consumer could execute. Result is the final operation's position.
+// For a terminal fallback, consult FallbackTests before scheduling operations.
 type CheckedBody struct {
 	Owner             FunctionID
 	Scope             ScopeID
@@ -21,7 +22,9 @@ type CheckedBody struct {
 	EntrySourceSHA256 [sha256.Size]byte // primary main only; no source buffers in IR
 	Operations        []BodyOperation
 	Result            int
-	BareReturn        bool // terminal entry return without a result operation
+	BareReturn        bool        // terminal entry return without a result operation
+	fallbackStart     int         // first operand, one-based; losing the tests must not turn a chain into statements
+	fallback          []TruthPlan // non-final tests of the terminal suffix, never prefix statements
 	namedOperands     []bodyOperand
 	aliases           []bodyAlias
 }
@@ -533,7 +536,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 			if ok && indexed {
 				ok = indexConsumerPlan(f, plan, b.Operations[j-1].Result)
 			}
-			if ok && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
+			if ok && len(b.fallback) == 0 && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
 				// Keep non-scalar conversions on their existing analysis path.
 				if p.checkedScalar(fn.Result) && (p.checkedScalar(f.Result) || indexed) {
 					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_RESULT_MISMATCH", "returned call does not match the declared result type"))
@@ -557,8 +560,13 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 				}
 			}
 		}
-		if d := b.scalarResultError(*fn); d != nil {
-			p.Diagnostics = append(p.Diagnostics, *d)
+		// checkTerminal owns reachability and all return checks for ||.
+		if len(b.fallback) == 0 {
+			if d := b.scalarResultError(*fn); d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
+			}
+		} else if b.Unsupported.Valid() {
+			continue
 		}
 		if b.Unsupported.Valid() {
 			if !attempted {
@@ -759,7 +767,7 @@ func (b *CheckedBody) unusedError(consumers ...BodyOperation) *Diagnostic {
 			d := parsedCallDiagnostic(Origin{Primary: op.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", op.Name))
 			return &d
 		}
-		if op.Name == "" && !used[i+1] && i+1 != b.Result && op.Effect == EffectPure {
+		if op.Name == "" && !used[i+1] && !b.resultOperand(i) && op.Effect == EffectPure {
 			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_UNUSED_PURE_CALL", "unused result of a pure call")
 			return &d
 		}
@@ -777,6 +785,9 @@ func (b CheckedBody) dump(out *strings.Builder) {
 	}
 	if b.UnsupportedCall.Valid() {
 		fmt.Fprintf(out, "    unsupported_call=%d\n", b.UnsupportedCall)
+	}
+	for i, plan := range b.fallback {
+		fmt.Fprintf(out, "    fallback operand=%d truth=%d predicate=%d\n", b.fallbackStart+i, plan.Mode, plan.Predicate)
 	}
 	dumpBodyOperations(out, b.Operations)
 }
