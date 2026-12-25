@@ -100,8 +100,8 @@ func TestConstructorTransferBoundary(t *testing.T) {
 			{"v = Problem.new()\n try v", "", "", true},
 			{"id(try C(*))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try C(*))", false},
 			{"try Unknown.new(missing)", "PARSED_CALL_ARGS_UNSUPPORTED", "Unknown.new(missing)", false},
-			{"try Box.new(missing)", "PARSED_CALL_ARGS_UNSUPPORTED", "Box.new(missing)", false},
-			{"w || Box.new(missing)", "PARSED_CALL_ARGS_UNSUPPORTED", "Box.new(missing)", false},
+			{"try Box.new(missing)", "TUPLE_CONSTRUCTOR_ARGUMENTS", "Box", false},
+			{"w || Box.new(missing)", "TUPLE_CONSTRUCTOR_ARGUMENTS", "Box", false},
 		} {
 			body := strings.ReplaceAll(tc.body, "C(", head+"(")
 			src := exitBase + `Pair = type(x:Word)

@@ -831,7 +831,7 @@ func (site parsedCallSite) recordResult(id ExprID, readsComputed bool) {
 }
 
 func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site parsedCallSite, fallbackOrigin Origin, enclosing FunctionID, genericBody bool) {
-	if p.recordConcreteConstructor(scope, site, enclosing, genericBody) {
+	if p.recordConcreteConstructor(scope, site, enclosing, genericBody) || p.recordTupleConstructor(scope, enclosing, site) {
 		return
 	}
 	switch node := site.expr.(type) {
@@ -1016,9 +1016,6 @@ func (p *IndexedProgram) recordParsedCallSiteExpression(scope ScopeID, site pars
 			p.prepareCallLiterals(p.Calls[len(p.Calls)-1])
 		}
 	case *ast.TypeConstructorCall:
-		if p.recordTupleConstructor(scope, node, enclosing, site) {
-			return
-		}
 		if !site.bracketOverload {
 			return
 		}

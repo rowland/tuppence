@@ -228,7 +228,19 @@ siblings, stopped paths, temporaries and pending intermediate producers.
 `TestArgumentTransferBoundary` cover typed reads and simple producer calls,
 selection, withheld consumers and diagnostics. This does not add contextual
 literal typing, transfer arguments inside conditionally reached calls,
-generic template construction or an executable schedule.
+or an executable schedule.
+
+Generic tuple constructors use the same continuing types. For `read(e)`
+returning `Word | Problem` and `o: Other` (an error), `Box(try read(e))`
+constructs `Box[Word]` and propagates `Problem`. `Box(read(e) || o)` stores
+`Word | Other` without propagating either error. `Box.new(try read(e) || o)`
+constructs `Box[Word]` and propagates `Other`. Unqualified template heads and
+unselected type-owned `new` share field binding and transactional publication;
+`Box[Word](...)` supplies type arguments, not function overload selectors.
+An open field suspends specialization. No result link is available until
+construction commits. `TestGenericConstructorTransfer`,
+`TestGenericConstructorProducts` and `TestGenericConstructorSibling` check
+source order, reuse, first use, rejected products and pending fields.
 
 Concrete constructors participate through their existing resolver. Both
 `Pair(try read(e) || o)` and `Pair.new(try read(e) || o)` pass only the

@@ -107,8 +107,8 @@ func TestArgumentTransferBoundary(t *testing.T) {
 		{"!Word", "missing || Pair.new(w)", "BODY_UNDEFINED_IDENTIFIER", "missing"},
 		{"!Word", "w || wrong(e) || Pair.new(w)", "BODY_CALL_UNRESOLVED", "wrong(e)"},
 		{"!Word", "w || Pair.new(w) || wrong(e)", "BODY_CALL_UNRESOLVED", "wrong(e)"},
-		{"!Word", "id(Box(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
-		{"!Word", "id(Box.new(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
+		{"!Word", "id(Unknown(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
+		{"!Word", "id(Unknown.new(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
 		{"!Word", "id(id(try Pair(w)))", "BODY_RESULT_MISMATCH", "id(id(try Pair(w)))"},
 		{"!Word", "id(id(try Pair.new(w)))", "BODY_RESULT_MISMATCH", "id(id(try Pair.new(w)))"},
 	} {

@@ -12,31 +12,75 @@ func (p IndexedProgram) tupleArgumentsMatch(call CallExpr, fn Function) bool {
 	})
 }
 
-// Collect explicit arguments and result context first. Typed fields constrain
-// the remaining slots before any literal is allowed to choose a default.
-func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeConstructorCall, enclosing FunctionID, site parsedCallSite) bool {
-	qualifier, name, ok := parsedTypeConstructorHead(node.TypeReference)
-	if !ok || qualifier != "" {
-		return false
+// Resolve only the template owner. Explicit new selectors are overload
+// selectors, not type arguments on a shorthand constructor.
+type tupleHead struct {
+	name  string
+	base  Type
+	head  ast.Node
+	args  *ast.FunctionArguments
+	types *ast.FunctionParameterTypes
+}
+
+func (p IndexedProgram) tupleHead(scope ScopeID, expr ast.Expression) (tupleHead, bool) {
+	var h tupleHead
+	var name string
+	switch n := expr.(type) {
+	case *ast.TypeConstructorCall:
+		q, v, ok := parsedTypeConstructorHead(n.TypeReference)
+		if !ok || q != "" {
+			return h, false
+		}
+		name = v
+		h.head = n.TypeReference
+		h.args = n.Arguments
+		h.types = n.ParameterTypes
+	case *ast.FunctionCall:
+		m, ok := n.Function.(*ast.MemberAccess)
+		if !ok || parsedBareName(m.Member) != "new" || n.ParameterTypes != nil || n.FunctionBlock != nil {
+			return h, false
+		}
+		if ref, ok := m.Object.(*ast.TypeReference); ok && ref != nil && len(ref.Identifiers) > 0 {
+			return h, false
+		}
+		name, ok = parsedCallTypeOwnerQualifier(m.Object)
+		if !ok {
+			return h, false
+		}
+		h.head = m.Object
+		h.args = n.Arguments
+	default:
+		return h, false
 	}
 	id, ok := p.ResolveTypeName(scope, name)
 	if !ok {
+		return h, false
+	}
+	h.name = name
+	h.base, _ = p.findType(id)
+	return h, h.base.Template != nil
+}
+
+// Collect explicit arguments and result context first. Typed fields constrain
+// the remaining slots before any literal is allowed to choose a default.
+func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, enclosing FunctionID, site parsedCallSite) bool {
+	h, ok := p.tupleHead(scope, site.expr)
+	if !ok {
 		return false
 	}
-	base, _ := p.Types.Find(id)
-	t := base.Template
-	if t == nil {
-		return false
-	}
-	origin := parsedFunctionOriginNode(node.TypeReference, p.SourceFiles)
+	id, name, t := h.base.ID, h.name, h.base.Template
+	origin := parsedFunctionOriginNode(h.head, p.SourceFiles)
 	reject := func(reason string) bool {
 		p.Diagnostics = append(p.Diagnostics, *tupleError(origin, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: %s", name, reason))
 		return true
 	}
 	// The head locates diagnostics and first use. A producer edge needs the
 	// whole expression span, both for containment and for its own consumer.
-	span := parsedFunctionOriginNode(node, p.SourceFiles)
-	args, curry, ok := lowerArguments(node.Arguments, func(expr ast.Expression) (CallArgument, bool) {
+	span := parsedFunctionOriginNode(site.expr, p.SourceFiles)
+	args, curry, ok := lowerArguments(h.args, func(expr ast.Expression) (CallArgument, bool) {
+		if v, ok := site.transferred[expr]; ok {
+			return CallArgument{Type: v}, true
+		}
 		if local, ok := site.templates[parsedBareName(expr)]; ok && local.computedFor(enclosing) {
 			return CallArgument{Type: local.computed}, true
 		}
@@ -48,23 +92,27 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		return p.parsedCallArgumentFromExpression(scope, origin, expr, enclosing)
 	})
 	if p.argumentDomain(args) == pendingErrors {
-		if _, d := p.overloadSelectorsForASTTypeConstructor(scope, node, p.SourceFiles); d != nil {
-			p.Diagnostics = append(p.Diagnostics, *d)
+		if node, short := site.expr.(*ast.TypeConstructorCall); short && h.types != nil {
+			if _, d := p.overloadSelectorsForASTTypeConstructor(scope, node, p.SourceFiles); d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
+			}
 		}
-		site.suspend()
+		if !p.suspendOpenArgument(site, args) {
+			site.suspend()
+		}
 		return true
 	}
-	if !ok || curry || node.FunctionBlock != nil {
+	if node, short := site.expr.(*ast.TypeConstructorCall); !ok || curry || short && node.FunctionBlock != nil {
 		return reject("expected complete constructor arguments")
 	}
 	call := CallExpr{ID: p.nextCallExprID(), Name: name, Scope: scope, Origin: span, Arguments: args}
 
 	slots := make([]TypeID, len(t.Parameters))
-	if node.ParameterTypes != nil {
-		if len(node.ParameterTypes.Parameters) != len(slots) {
+	if h.types != nil {
+		if len(h.types.Parameters) != len(slots) {
 			return reject("wrong number of type arguments")
 		}
-		for i, a := range node.ParameterTypes.Parameters {
+		for i, a := range h.types.Parameters {
 			ref, ok := a.(*ast.TypeReference)
 			if !ok {
 				return reject("expected a named type argument")
@@ -126,14 +174,16 @@ func (p *IndexedProgram) recordTupleConstructor(scope ScopeID, node *ast.TypeCon
 		p.Diagnostics = append(p.Diagnostics, *b.err)
 		return true
 	}
-	p.commitTupleCall(call, *b.extra, origin)
+	if p.commitTupleCall(call, *b.extra, origin) && site.transferValue {
+		site.recordResult(call.ID, true)
+	}
 	return true // recognized, including rejected constructions
 }
 
 // The builder owns its tables. Until recordCallExpr accepts the call, only
 // the private suffix and the constructor delta are writable. Recording a
 // constructed call does not request a second result from installCallResult.
-func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable, head Origin) {
+func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable, head Origin) bool {
 	trial := *p
 	trial.delta = p.constructorSuffix(extra)
 	// Sibling trials can append at the same offset. A top-level commit
@@ -152,15 +202,16 @@ func (p *IndexedProgram) commitTupleCall(call CallExpr, extra TypeTable, head Or
 	}
 	if !ok || !trial.tupleArgumentsMatch(call, fn) {
 		p.Diagnostics = append(trial.Diagnostics, *tupleError(head, "TUPLE_CONSTRUCTOR_ARGUMENTS", "%s: arguments do not match specialized fields", call.Name))
-		return
+		return false
 	}
 	if !trial.recordCallExpr(call, nil, nil) {
 		p.Diagnostics = trial.Diagnostics
-		return
+		return false
 	}
 	trial.Types = append(trial.Types, extra...)
 	trial.delta.types = nil
 	p.publishProbe(trial)
+	return true
 }
 
 // Constructors and selected call results share the same staging area and

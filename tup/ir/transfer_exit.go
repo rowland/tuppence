@@ -30,7 +30,10 @@ func (s transferSyntax) callArguments(expr ast.Expression) (*ast.FunctionArgumen
 		_, _, ok := parsedCallExpressionHead(n.Function)
 		return n.Arguments, ok
 	case *ast.TypeConstructorCall:
-		if n != nil {
+		if n != nil && n.FunctionBlock == nil {
+			if h, ok := s.p.tupleHead(s.scope, n); ok {
+				return h.args, true
+			}
 			_, args, ok := s.p.concreteCallHead(s.scope, n)
 			return args, ok
 		}
@@ -49,6 +52,9 @@ func (s transferSyntax) argumentCall(expr ast.Expression) (*ast.FunctionArgument
 		if head, member := n.Function.(*ast.MemberAccess); member && parsedBareName(head.Member) == "new" {
 			if q, owned := parsedCallTypeOwnerQualifier(head.Object); owned {
 				_, ok = s.p.constructorTarget(CallExpr{Scope: s.scope, Qualifier: q, Name: "new"})
+				if !ok {
+					_, ok = s.p.tupleHead(s.scope, n)
+				}
 			}
 		}
 	}

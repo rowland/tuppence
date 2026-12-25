@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Generic constructor transfers](output/success/generic_transfer.txt)
+share a `Box[Word]` product after propagation. [Rejected fields and type
+arguments](output/error/generic_transfer.txt) block construction.
+
 [Concrete constructor transfers](output/success/constructor_transfer.txt)
 compare `Pair(...)` and `Pair.new(...)`. [Without propagation](output/error/constructor_transfer.txt)
 both reject the remaining union and withhold dependent specializations.

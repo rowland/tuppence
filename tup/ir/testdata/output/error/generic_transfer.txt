@@ -1,0 +1,9 @@
+Word = type(internal.I64)
+Problem = error ()
+Other = error ()
+Box[a] = type(value: a)
+read = fn(e: Problem) !Word { e }
+short = fn(e: Problem, o: Other) !Box[Word] { Box[Other](try read(e) || o) }
+# => main.tup:6:47: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Box: wrong field names, count or conflicting types
+long = fn(e: Problem, o: Other) !Box[Word] { Box.new(bad: try read(e) || o) }
+# => main.tup:7:46: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Box: wrong field names, count or conflicting types

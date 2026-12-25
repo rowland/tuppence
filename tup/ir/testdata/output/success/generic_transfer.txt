@@ -1,0 +1,17 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Other = error ()
+# => Other: always false
+Box[a] = type(value: a)
+# => Box[Word]: value: Word
+read = fn(e: Problem) !Word { e }
+# => result: Word | Problem
+short = fn(e: Problem, o: Other) !Box[Word] { Box(try read(e) || o) }
+# => result: Box[Word] | Other
+# => read(Problem) -> Word | Problem
+# => Box(Word) -> Box[Word]
+long = fn(e: Problem, o: Other) !Box[Word] { Box.new(try read(e) || o) }
+# => result: Box[Word] | Other
+# => read(Problem) -> Word | Problem
+# => Box(Word) -> Box[Word]
