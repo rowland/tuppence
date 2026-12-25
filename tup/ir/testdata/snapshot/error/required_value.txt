@@ -1,0 +1,85 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  4 kind=1 name=Bool declaration=4 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=true? storage=BOOL
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=5 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=false error_type=true element_defaults=[]
+  1929379840 kind=10 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 3] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[3] error_placeholder=false fixed_length=false length=0
+  1929379843 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 1929379840] error_placeholder=true fixed_length=false length=0
+  1929379844 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 1929379840] error_placeholder=true fixed_length=false length=0
+  1929379845 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 1929379840] error_placeholder=true fixed_length=false length=0
+type_references:
+  1610612736 scope=1 name=Bool type=4 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Bool type=4 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Bool type=4 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612746 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612747 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612748 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612749 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612750 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,Problem:3,Bool:4,new:5,true?:6,keep:7,read:8,fail:9,choose:10,bound:11,direct:12]
+declarations:
+  2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Problem owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=44 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Bool owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=51 declaration_origin_end=77 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=42 declaration_origin_end=44 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=true? owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=78 declaration_origin_end=108 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=keep owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=109 declaration_origin_end=138 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=read owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=139 declaration_origin_end=172 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=fail owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=173 declaration_origin_end=206 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=choose owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=207 declaration_origin_end=310 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=bound owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=311 declaration_origin_end=371 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=direct owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=372 declaration_origin_end=425 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=2 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 105 106} return="b" definition=0 parameter=1 result=4 effect=1
+  2 declaration=6 parameters=[{"b" 4 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4 4] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 135 136} return="x" definition=0 parameter=1 result=2 effect=1
+  3 declaration=7 parameters=[{"x" 2 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=8 parameters=[{"e" 3 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 3] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=9 parameters=[{"e" 3 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379842 3] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=10 parameters=[{"b" 4 storage=0 default=0} {"w" 2 storage=0 default=0} {"e" 3 storage=0 default=0}] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379843 4 2 3] generic_parameters=[] any=false cast=false storage=0
+  7 declaration=11 parameters=[{"e" 3 storage=0 default=0}] result=1929379844 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379844 3] generic_parameters=[] any=false cast=false storage=0
+  8 declaration=12 parameters=[{"e" 3 storage=0 default=0}] result=1929379845 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379845 3] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=3 target=3
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=fail curry=false overload_selectors=[] arguments=[:3:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=fail curry=false overload_selectors=[] arguments=[:3:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=BODY_INITIALIZER_NO_VALUE message=conditional initializer produces no value: every reachable path exits the function origin_file=1 origin_path=main.tup origin_start=263 origin_end=298 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_INITIALIZER_NO_VALUE message=initializer produces no value: every reachable path exits the function origin_file=1 origin_path=main.tup origin_start=348 origin_end=359 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=BODY_ARGUMENT_NO_VALUE message=argument produces no value: every reachable path exits the function origin_file=1 origin_path=main.tup origin_start=411 origin_end=422 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:10:7: error[BODY_INITIALIZER_NO_VALUE]: conditional initializer produces no value: every reachable path exits the function
+main.tup:14:7: error[BODY_INITIALIZER_NO_VALUE]: initializer produces no value: every reachable path exits the function
+main.tup:18:8: error[BODY_ARGUMENT_NO_VALUE]: argument produces no value: every reachable path exits the function

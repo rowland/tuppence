@@ -1,7 +1,6 @@
 package ir
 
 import (
-	"slices"
 	"testing"
 )
 
@@ -21,7 +20,7 @@ func TestInitializerStopped(t *testing.T) {
 		{"return w || keep(o)", "BODY_CALL_UNRESOLVED", "keep(o)", true},
 		{"keep(o)", "BODY_CALL_UNRESOLVED", "keep(o)", true},
 		{"b = missing\n w", "BODY_UNDEFINED_IDENTIFIER", "missing", false},
-		{"b = try o\n o", "", "", false},
+		{"b = try o\n o", "BODY_INITIALIZER_NO_VALUE", "try o", false},
 		{"b = w || o\n keep(b)", "", "", true},
 		{"b = e || o\n keep(b)", "BODY_CALL_UNRESOLVED", "keep(b)", true},
 	} {
@@ -39,16 +38,15 @@ base = fn(o:Other) !Bad { o }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
-			fail := tc.code != ""
-			if !p.Valid() || f.StraightLine != nil || fail != p.Types.HasOpenError(u) || !fail && !slices.Equal(u.Elements, []TypeID{f.Parameters[0].Type, f.Parameters[1].Type}) {
-				t.Error(tc, outer, u.Elements, d.Formatted)
+			if !p.Valid() || f.StraightLine != nil || !p.Types.HasOpenError(u) || len(d.Diagnostics) == 0 || d.Diagnostics[0].Code != "BODY_INITIALIZER_NO_VALUE" {
+				t.Fatal(tc, d.Formatted)
 			}
-			if fail && len(d.Diagnostics) == 1 {
-				s := d.Diagnostics[0].Origin.Primary
-				if d.Diagnostics[0].Code != tc.code || src[s.Start:s.End] != tc.span {
+			if tc.code != "" && len(d.Diagnostics) == 2 {
+				at := d.Diagnostics[1].Origin.Primary
+				if d.Diagnostics[1].Code != tc.code || src[at.Start:at.End] != tc.span {
 					t.Error(tc, d.Formatted)
 				}
-			} else if fail || len(d.Diagnostics) > 0 {
+			} else if tc.code != "" || len(d.Diagnostics) != 1 {
 				t.Error(tc, d.Formatted)
 			}
 			var calls, dependent, sibling int
@@ -64,7 +62,7 @@ base = fn(o:Other) !Bad { o }`
 					}
 				}
 			}
-			if (calls == 1) != tc.keep || calls > 1 || sibling != 1 || fail && dependent != 0 || !fail && dependent != 1 {
+			if (calls == 1) != tc.keep || calls > 1 || sibling != 1 || dependent != 0 {
 				t.Error(tc, outer, calls, dependent, sibling)
 			}
 		}

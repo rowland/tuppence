@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Required values](output/success/required_value.txt) contrast with
+[no-value bindings and arguments](output/error/required_value.txt): compare
+`try read(e)` with `try fail(e)` and one returning arm with two.
+
 [Inline conditionals](output/success/conditional_argument.txt) pass only
 continuing values to the consumer. [Word-only failures](output/error/conditional_argument.txt)
 reject an error-valued arm and an implicit `Nil`. A conditional with no

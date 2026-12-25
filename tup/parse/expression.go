@@ -70,7 +70,10 @@ func (ctx *parserContext) TryExpression(tokens []tok.Token) (expr *ast.TryExpres
 		return nil, remainder, err
 	}
 
-	return ast.NewTryExpression(expression), remainder, nil
+	first, last := ctx.binarySpan(tokens, remainder)
+	expr = ast.NewTryExpression(expression)
+	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
+	return expr, remainder, nil
 }
 
 // binary_expression = chained_expression .

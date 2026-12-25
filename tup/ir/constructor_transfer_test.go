@@ -45,6 +45,10 @@ run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o)) }
 					}
 					p, d := buildSelectiveFunctions(t, "lib", "", exitBase+"Pair = type(x:Word)\n"+src)
 					f, _ := functionByName(p, "fetch")
+					if tc.calls == "fail" {
+						checkNoArgumentValue(t, p, d, strings.Replace(names, " fetch Box", " fetch", 1))
+						return
+					}
 					if !p.Valid() || len(d.Diagnostics) > 0 || f.StraightLine != nil {
 						t.Fatal(d.Formatted)
 					}
@@ -90,12 +94,12 @@ func TestConstructorTransferBoundary(t *testing.T) {
 			{"C(read(e) || o)", "TUPLE_CONSTRUCTOR_ARGUMENTS", "C(read(e) || o)", false},
 			{"C(try cycle(e))", "", "", false},
 			{"C(try missing)", "BODY_UNDEFINED_IDENTIFIER", "missing", false},
-			{"id(C(try fail(e)))", "", "", true},
-			{"v = try read(e)\n id(C(id(try fail(e))))", "", "", true},
+			{"id(C(try fail(e)))", "BODY_ARGUMENT_NO_VALUE", "try fail(e)", false},
+			{"v = try read(e)\n id(C(id(try fail(e))))", "BODY_ARGUMENT_NO_VALUE", "try fail(e)", false},
 			{"C(w || wrong(e))", "BODY_CALL_UNRESOLVED", "wrong(e)", false},
 			{"C(try read(e))", "BODY_RESULT_MISMATCH", "C(try read(e))", false},
-			{"id(id(try Problem()))", "", "", true},
-			{"id(id(try Problem.new()))", "", "", true},
+			{"id(id(try Problem()))", "BODY_ARGUMENT_NO_VALUE", "try Problem()", false},
+			{"id(id(try Problem.new()))", "BODY_ARGUMENT_NO_VALUE", "try Problem.new()", false},
 			{"v = Problem()\n try v", "", "", true},
 			{"v = Problem.new()\n try v", "", "", true},
 			{"id(try C(*))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try C(*))", false},

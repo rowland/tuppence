@@ -186,6 +186,12 @@ as terminal chains. For `value = read(e) || other`, a reached `other` is a
 normal value, even if it is an error. `word = try value` instead contributes
 its error members immediately to the enclosing result and binds only the
 non-errors, including false non-errors. An all-error `try` has no continuation.
+A proven empty normal result at a required value site is an error:
+`BODY_INITIALIZER_NO_VALUE` for immutable bindings, `BODY_ARGUMENT_NO_VALUE`
+for arguments. Apply this to both `try` and conditional joins. Point to the
+whole expression, not a nested producer. A branch tail need not supply a
+value by itself. A failed child does not prove an empty enclosing join;
+preserve independent diagnostics and withhold dependent specialization.
 Only admitted early exits and the reachable tail determine the result.
 
 A read reuses the definition's type. Preserve an intact named alternative;

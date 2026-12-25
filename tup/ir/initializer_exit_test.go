@@ -90,7 +90,7 @@ func TestInitializerBoundary(t *testing.T) {
 		{"!Word", "v = first(e) || cycle(e)\n v", "", "", true},
 		{"!Word", "v = w || cycle(e)\n keep(v)", "", "", false},
 		{"!Word", "v = try missing\n keep(v)", "BODY_UNDEFINED_IDENTIFIER", "missing", true},
-		{"!Word", "v = try fail(e)\n o", "", "", false},
+		{"!Word", "v = try fail(e)\n o", "BODY_INITIALIZER_NO_VALUE", "try fail(e)", true},
 	} {
 		src := exitBase + `Bad = type(internal.I64)
 first = fn(e:Problem) !Word { e }
@@ -113,9 +113,6 @@ run = fx(w:Word,e:Problem,o:Other,bad:Bad) { Box(fetch(w,e,o,bad))
 			if src[s.Start:s.End] != tc.span {
 				t.Error(tc, src[s.Start:s.End])
 			}
-		}
-		if strings.Contains(tc.body, "try fail") && !slices.Equal(u.Elements, []TypeID{f.Parameters[0].Type, f.Parameters[1].Type}) {
-			t.Error("unreachable tail", u.Elements)
 		}
 		if strings.HasSuffix(tc.body, "\n o") && strings.Contains(tc.body, "try first") && !slices.Equal(u.Elements, []TypeID{f.Parameters[0].Type, f.Parameters[1].Type, f.Parameters[2].Type}) {
 			t.Error("missing early or final exit", u.Elements)

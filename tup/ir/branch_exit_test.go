@@ -29,7 +29,6 @@ func TestBranchExit(t *testing.T) {
 			{"x = if b { if c { return e } }\n x || w", []int{2}},
 			{"if b { x = if c { w }\n return x || w }\n o", []int{3}},
 			{"x = if b { e }\n try x || o", []int{3}},
-			{"x = if w { return e }\n cycle(o)", []int{2}},
 			{"x = if b { return e } else if c { o } else { w }\n x || w", []int{2}},
 			{"x = if b { try e } else { w }\n keep(x)", []int{2}},
 			{"x = if b { w || cycle(o) } else { w }\n keep(x)", nil},
@@ -40,7 +39,6 @@ func TestBranchExit(t *testing.T) {
 			{"if e { t = try cycle(o)\n x = if b { y = t\n y } else { w }\n x } else { w }", nil},
 			{"if e { t = try cycle(o)\n x = if b { y = t\n w || y } else { w }\n keep(x) } else { w }", nil},
 			{"if e { x = if b { return o } else { w }\n keep(x) } else { w }", nil},
-			{"x = if b { return o } else { try e }\n y = if b { cycle(o) } else { w }\n y", []int{3, 2}},
 			{"x = if b { w } else { return o }\n if c { return e }\n x", []int{3, 2}},
 			{"v = try first(e)\n x = if b { v } else { return o }\n keep(x)", []int{2, 3}},
 			{"if b { x = if c { w } else { return o }\n return x }\n e", []int{3, 2}},
@@ -51,7 +49,6 @@ func TestBranchExit(t *testing.T) {
 			{"x = if b { w } else { e }\n x || w", nil},
 			{"x = if b { w } else { return e }\n x || w", []int{2}},
 			{"x = if b { w } else { return e }\n keep(x)", []int{2}},
-			{"x = if b { return e } else { return o }\n w", []int{2, 3}},
 			{"x = if b { try first(e) } else { o }\n x || w", []int{2}},
 			{"x = if b { first(e) } else { w }\n try x", []int{2}},
 			{"x = if b { first(e) } else { w }\n x || w", nil},
@@ -65,15 +62,11 @@ func TestBranchExit(t *testing.T) {
 			{"if b { x = first(e)\n return x }\n o", []int{2, 3}},
 			{"if b { x = try first(e)\n if c { x } else { o } } else { w }", []int{2, 3}},
 			{"if b { e } else { x = try second(o)\n x }", []int{2, 3}},
-			{"if b { x = try e\n o } else { w }", []int{2}},
-			{"if b { x = try e\n w } else { x = try o\n w }", []int{2, 3}},
 			{"if e { x = try cycle(o)\n x } else { w }", nil},
 			{"if e { x = try cycle(o)\n a = x\n a } else { w }", nil},
 			{"if e { x = try cycle(o)\n a = x || w\n z = a\n z } else { w }", nil},
 			{"if e { x = try cycle(o)\n a = w || x\n keep(a) } else { w }", nil},
 			{"if e { x = try cycle(o)\n a = w || cycle(o)\n keep(a) } else { w }", nil},
-			{"if b { stop = try e\n x = try cycle(o)\n y = x\n a = e || w || y\n keep(a) } else { w }", []int{2}},
-			{"if b { stop = try e\n x = try cycle(o)\n a = x\n a } else { w }", []int{2}},
 			{"if e { x = try cycle(o)\n x || w } else { w }", nil},
 			{"if e { x = try cycle(o)\n if x { return o }\n w } else { w }", nil},
 			{"if b { x = first(e)\n if c { return x }\n v = try second(o)\n v } else { w }", []int{2, 3}},
@@ -194,12 +187,19 @@ run = fx(w:Word,b:Bool,e:Problem,bad:Bad) { Box(fetch(w,b,e,bad))
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
 		f, _ := functionByName(p, "fetch")
 		u, _ := p.findType(f.Result)
-		if !p.Valid() || !p.Types.HasOpenError(u) || !(tc.code == "" && len(d.Diagnostics) == 0 || len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == tc.code) {
+		diags := d.Diagnostics
+		if strings.Contains(tc.body, " = try e\n") || strings.HasPrefix(tc.body, "x = if b { return e } else { return w }") {
+			if len(diags) < 1 || diags[0].Code != "BODY_INITIALIZER_NO_VALUE" {
+				t.Fatal(tc, d.Formatted)
+			}
+			diags = diags[1:]
+		}
+		if !p.Valid() || !p.Types.HasOpenError(u) || !(tc.code == "" && len(diags) == 0 || len(diags) == 1 && diags[0].Code == tc.code) {
 			t.Error(tc, d.Formatted, u.Elements)
 			continue
 		}
 		if tc.code != "" {
-			at := d.Diagnostics[0].Origin.Primary
+			at := diags[0].Origin.Primary
 			if strings.TrimSpace(src[at.Start:at.End]) != tc.at {
 				t.Error(tc, at)
 			}

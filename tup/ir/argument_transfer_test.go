@@ -49,6 +49,10 @@ run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o)) }
 					}
 					p, d := buildSelectiveFunctions(t, "lib", "", exitBase+src)
 					f, _ := functionByName(p, "fetch")
+					if tc.calls == "fail" {
+						checkNoArgumentValue(t, p, d, strings.Replace(names, " fetch Box", " fetch", 1))
+						return
+					}
 					if !p.Valid() || len(d.Diagnostics) != 0 || f.StraightLine != nil {
 						t.Fatal(d.Formatted)
 					}
@@ -128,12 +132,19 @@ run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o))
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
 		f, _ := functionByName(p, "fetch")
 		u, _ := p.findType(f.Result)
-		if !p.Valid() || f.StraightLine != nil || tc.result == "!Word" && !p.Types.HasOpenError(u) || !(tc.code == "" && len(d.Diagnostics) == 0 || len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == tc.code) {
+		diags := d.Diagnostics
+		if strings.HasPrefix(tc.body, "both(") && strings.Contains(tc.body, "try fail(e)") {
+			if len(diags) < 1 || diags[0].Code != "BODY_ARGUMENT_NO_VALUE" {
+				t.Fatal(tc, d.Formatted)
+			}
+			diags = diags[1:]
+		}
+		if !p.Valid() || f.StraightLine != nil || tc.result == "!Word" && !p.Types.HasOpenError(u) || !(tc.code == "" && len(diags) == 0 || len(diags) == 1 && diags[0].Code == tc.code) {
 			t.Error(tc, d.Formatted, u.Elements)
 			continue
 		}
 		if tc.code != "" {
-			s := d.Diagnostics[0].Origin.Primary
+			s := diags[0].Origin.Primary
 			if src[s.Start:s.End] != tc.span {
 				t.Error(tc, src[s.Start:s.End])
 			}

@@ -478,8 +478,9 @@ conditional expression. Only paths that complete normally contribute values to
 the evaluated type of the block or conditional.
 
 If no reachable path completes normally, the conditional produces no value
-and has no result type. Such a conditional cannot be supplied as a call
-argument, even for a generic parameter. For example, `f(if b { return x }
+and has no result type. Such a conditional cannot initialize a binding or
+supply a call argument, even for a generic parameter. It can still stand
+alone to return from the function. For example, `f(if b { return x }
 else { return y })` is an error. In `f(if b { x } else { return y })` only
 `x` contributes to the argument type. A reachable unmatched path in an
 `if` without `else` contributes `Nil`, not an absence of a value.
@@ -2213,6 +2214,11 @@ Tuppence provides `try` for propagating error-like return values:
 
 `try expression` evaluates the expression and returns early from the current function when the result is
 an `error` member. Otherwise it yields the non-error value.
+If every possible result of the operand is an error, `try` cannot initialize
+a binding or supply an argument: it has no non-error value to yield. It may
+still propagate the error directly from the function. An arm that only
+propagates an error contributes no value to a conditional's result, but
+another arm can supply one.
 
 `try` takes a full expression, including when it appears as an operand of a binary
 operator. For example, `sum + try read_value() + extra` groups as

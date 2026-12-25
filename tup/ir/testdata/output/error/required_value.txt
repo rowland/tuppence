@@ -1,0 +1,22 @@
+Word = type(internal.I64)
+Problem = error ()
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+keep = fn(x: Word) Word { x }
+read = fn(e: Problem) !Word { e }
+fail = fn(e: Problem) error { e }
+choose = fn(b: Bool, w: Word, e: Problem) !Word {
+  x = if b { return w } else { return e }
+  # => main.tup:10:7: error[BODY_INITIALIZER_NO_VALUE]: conditional initializer produces no value: every reachable path exits the function
+  keep(x)
+}
+bound = fn(e: Problem) !Word {
+  x = try fail(e)
+  # => main.tup:14:7: error[BODY_INITIALIZER_NO_VALUE]: initializer produces no value: every reachable path exits the function
+  keep(x)
+}
+direct = fn(e: Problem) !Word {
+  keep(try fail(e))
+  # => main.tup:18:8: error[BODY_ARGUMENT_NO_VALUE]: argument produces no value: every reachable path exits the function
+}

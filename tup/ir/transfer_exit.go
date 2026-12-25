@@ -212,9 +212,9 @@ func (r bodyReads) argumentValue(expr ast.Expression, plan argumentTransfer, vis
 	}
 	exit := r.bindTransfer(plan.operands, plan.propagate, visit)
 	if r.branches != nil {
-		return r.branches.continuation(r, exit, "")
+		return r.branches.continuation(r, exit, valueUse{expr: expr})
 	}
-	return r.p.continuingType(r.fn.Result, exit, r.flow, "")
+	return r.continuingType(exit, valueUse{expr: expr})
 }
 
 // Bind syntax in source order, even for a short-circuited operand. These

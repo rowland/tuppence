@@ -41,6 +41,10 @@ run = fx(w:Word,e:Problem,o:Other) { makebox(fetch(w,e,o)) }
 					}
 					p, d := buildSelectiveFunctions(t, "lib", "", exitBase+src)
 					f, _ := functionByName(p, "fetch")
+					if tc.calls == "fail" {
+						checkNoArgumentValue(t, p, d, strings.Replace(names, " fetch makebox", " fetch", 1))
+						return
+					}
 					if !p.Valid() || len(d.Diagnostics) > 0 || f.StraightLine != nil {
 						t.Fatal(d.Formatted)
 					}
@@ -83,7 +87,7 @@ func TestGenericConstructorProducts(t *testing.T) {
 			{"take(C(read(e) || o),w)", "", 2, 0},
 			{"take(C(try read(e) || o),w)", "", 1, 2},
 			{"v = C(read(e) || o)\n take(v,w)", "", 2, 0},
-			{"take(C(try fail(e)),w)", "", 0, 1},
+			{"take(C(try fail(e)),w)", "BODY_ARGUMENT_NO_VALUE", 0, -1},
 			{"take(C(try cycle(e)),w)", "", 0, -1},
 			{"take(C(try missing),w)", "BODY_UNDEFINED_IDENTIFIER", 0, -1},
 			{"take(C(bad: try read(e)),w)", "TUPLE_CONSTRUCTOR_ARGUMENTS", 0, -1},

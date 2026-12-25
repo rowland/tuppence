@@ -55,6 +55,14 @@ run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o)) }
 					}
 					p, d := buildSelectiveFunctions(t, "lib", "", exitBase+src)
 					f, _ := functionByName(p, "fetch")
+					if tc.stop {
+						expected := "base fail fetch"
+						if rev {
+							expected = "fail fetch base"
+						}
+						checkNoArgumentValue(t, p, d, expected)
+						continue
+					}
 					if !p.Valid() || len(d.Diagnostics) != 0 || f.StraightLine != nil {
 						t.Fatal(body, d.Formatted)
 					}
@@ -84,7 +92,7 @@ run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o)) }
 								}
 							}
 						}
-						if !slices.Equal(want, u.Elements) || products != 1 || reads != strings.Count(body, "read(")+strings.Count(body, "fail(") || tc.stop && n != 0 || !tc.stop && n != depth {
+						if !slices.Equal(want, u.Elements) || products != 1 || reads != strings.Count(body, "read(")+strings.Count(body, "fail(") || n != depth {
 							t.Fatal(body, want, u.Elements, products, reads, n)
 						}
 					}
@@ -124,6 +132,12 @@ run = fx(w:Word,e:Problem,o:Other) { makebox(fetch(w,e,o)) }`
 		var names []string
 		for _, c := range p.Calls {
 			names = append(names, c.Name)
+		}
+		if strings.Contains(tc.body, "try fail(") {
+			if !p.Valid() || !p.Types.HasOpenError(u) || len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "BODY_ARGUMENT_NO_VALUE" || strings.Join(names, " ") != tc.calls+" fetch" {
+				t.Error(tc.body, d.Formatted, names)
+			}
+			continue
 		}
 		if !p.Valid() || len(d.Diagnostics) > 0 || !slices.Equal(want, u.Elements) || strings.Join(names, " ") != tc.calls+" fetch makebox" {
 			t.Error(tc.body, d.Formatted, want, u.Elements, names)

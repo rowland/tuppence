@@ -193,10 +193,13 @@ type branchJoin struct {
 	pending TypeID
 }
 
-func (c *branchCollector) continuation(r bodyReads, exit terminalExit, name string) TypeID {
+func (c *branchCollector) continuation(r bodyReads, exit terminalExit, use valueUse) TypeID {
+	name := use.name
 	if c.diagnostic != nil && !r.flow.stopped {
 		var local initializerFlow
-		id := r.p.continuingType(r.fn.Result, exit, &local, "")
+		probe := r
+		probe.flow = &local
+		id := probe.continuingType(exit, use)
 		if local.await.Valid() {
 			if name == "" {
 				c.diagnostic.pending = local.await
@@ -205,9 +208,12 @@ func (c *branchCollector) continuation(r bodyReads, exit terminalExit, name stri
 			}
 		}
 		r.flow.stopped = local.stopped
+		if local.stopped && use.expr != nil {
+			c.complete = false
+		}
 		return id
 	}
-	id := r.p.continuingType(r.fn.Result, exit, r.flow, name)
+	id := r.continuingType(exit, use)
 	for _, escaped := range r.flow.escaped {
 		c.exits = append(c.exits, terminalExit{returnValue: returnValue{at: exit.at, typ: escaped}})
 	}
@@ -224,7 +230,7 @@ func (c *branchCollector) tail(r bodyReads, expr ast.Expression, live bool, join
 	if live && !r.flow.stopped {
 		if join == nil {
 			c.exits = append(c.exits, exit)
-		} else if id := c.continuation(r, exit, ""); id.Valid() {
+		} else if id := c.continuation(r, exit, valueUse{}); id.Valid() {
 			join.normal = append(join.normal, id)
 		} else if !r.flow.stopped {
 			join.invalid = true
@@ -308,7 +314,7 @@ func (c *branchCollector) block(r bodyReads, body *ast.BlockBody, start int, dec
 			}
 			invalid = !exit.at.Valid()
 			if deferredAlias || v.propagate || len(v.operands) > 1 {
-				continuing = c.continuation(r, exit, write.name)
+				continuing = c.continuation(r, exit, valueUse{rhs, write.name})
 				invalid = !continuing.Valid()
 			}
 		}
@@ -368,15 +374,22 @@ func (c *branchCollector) initializer(r bodyReads, n *ast.IfExpression, write lo
 		return 0
 	}
 	if len(j.normal) == 0 {
-		// No normal path is different from a pending or invalid value.
-		// A call requires a typed argument, even for an unconstrained binder.
-		if write.name == "" {
-			at := parsedFunctionOriginNode(n, r.p.SourceFiles)
-			r.p.Diagnostics = append(r.p.Diagnostics, parsedCallDiagnostic(at, "BODY_ARGUMENT_NO_VALUE", "conditional argument produces no value: every reachable path exits the function"))
-			c.complete = false
+		// Explicit returns bypass the local join. Require their reachable
+		// operands before diagnosing it, but leave return compatibility to
+		// the function checker, which still sees each independent exit.
+		for _, exit := range target.exits {
+			for {
+				step, ok := r.transferOperandStep(exit, write.name)
+				if !ok {
+					return 0
+				}
+				if !step.more {
+					break
+				}
+				exit = exit.next()
+			}
 		}
-		r.flow.stopped = true
-		return 0
+		return r.noContinuation(valueUse{n, write.name})
 	}
 	return r.p.joinContinuations(parsedFunctionOriginNode(n, r.p.SourceFiles), j.normal)
 }

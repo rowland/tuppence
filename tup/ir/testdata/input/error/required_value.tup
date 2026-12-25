@@ -1,0 +1,19 @@
+Word = type(internal.I64)
+Problem = error ()
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+keep = fn(x: Word) Word { x }
+read = fn(e: Problem) !Word { e }
+fail = fn(e: Problem) error { e }
+choose = fn(b: Bool, w: Word, e: Problem) !Word {
+  x = if b { return w } else { return e }
+  keep(x)
+}
+bound = fn(e: Problem) !Word {
+  x = try fail(e)
+  keep(x)
+}
+direct = fn(e: Problem) !Word {
+  keep(try fail(e))
+}

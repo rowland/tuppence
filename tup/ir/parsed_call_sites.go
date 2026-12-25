@@ -427,7 +427,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			comparison, _ := original.(*ast.RelationalComparison)
 			if binding, ok := plan[original]; ok {
 				exit := deps.bindTransfer(binding.operands, binding.propagate, visit)
-				continuing = p.continuingType(irFn.Result, exit, flow, write.name)
+				continuing = deps.continuingType(exit, valueUse{original, write.name})
 				invalid = !continuing.Valid()
 			} else {
 				invalid = deps.walk(e, func(site parsedCallSite) {

@@ -11,32 +11,68 @@ type initializerFlow struct {
 	deferred map[string]TypeID // after an unconditional exit, wait only on a read
 }
 
+// A branch tail contributes to a join but need not produce its own value.
+// A binding or argument, in contrast, must supply one at the written site.
+type valueUse struct {
+	expr ast.Expression
+	name string // empty for an argument
+}
+
+func (r bodyReads) noContinuation(use valueUse) TypeID {
+	r.flow.stopped = true
+	if use.expr == nil {
+		return 0
+	}
+	if r.branches != nil {
+		r.branches.complete = false
+	}
+	p := r.p
+	code, what := "BODY_ARGUMENT_NO_VALUE", "argument"
+	if use.name != "" {
+		code, what = "BODY_INITIALIZER_NO_VALUE", "initializer"
+	}
+	if _, ok := use.expr.(*ast.IfExpression); ok {
+		what = "conditional " + what
+	}
+	at := parsedFunctionOriginNode(use.expr, p.SourceFiles)
+	p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(at, code, what+" produces no value: every reachable path exits the function"))
+	return 0
+}
+
+// Resolve only the current operand. The transfer step decides whether a
+// fallback needs evidence, independently of checking its written syntax.
+func (r bodyReads) transferOperandStep(exit terminalExit, name string) (transferStep, bool) {
+	p, flow := r.p, r.flow
+	if !exit.at.Valid() {
+		return transferStep{}, false
+	}
+	id := exit.typ
+	if exit.call.Valid() {
+		call, ok := p.findCall(exit.call)
+		if !ok || call.Indirect != nil {
+			return transferStep{}, false
+		}
+		id, _ = p.resolvedCallResult(call, true)
+	}
+	if src, ok := p.findType(id); ok && p.errorMarker(src) >= 0 {
+		if flow.stopped && name != "" {
+			flow.deferBinding(name, id)
+		} else if !flow.await.Valid() {
+			flow.await = id
+		}
+		return transferStep{}, false
+	}
+	return p.transferStep(id, len(exit.rest) > 0, exit.propagate)
+}
+
 // Bindings and arguments share the normal join and the enclosing exit.
 // An argument has no local name and is needed immediately for selection.
-func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow *initializerFlow, name string) TypeID {
+func (r bodyReads) continuingType(exit terminalExit, use valueUse) TypeID {
+	p, flow := r.p, r.flow
 	var normal []TypeID
 	at := exit.at
 	for {
-		if !exit.at.Valid() {
-			return 0
-		}
-		id := exit.typ
-		if exit.call.Valid() {
-			call, ok := p.findCall(exit.call)
-			if !ok || call.Indirect != nil {
-				return 0
-			}
-			id, _ = p.resolvedCallResult(call, true)
-		}
-		if src, ok := p.findType(id); ok && p.errorMarker(src) >= 0 {
-			if flow.stopped && name != "" {
-				flow.deferBinding(name, id)
-			} else if !flow.await.Valid() {
-				flow.await = id
-			}
-			return 0
-		}
-		step, ok := p.transferStep(id, len(exit.rest) > 0, exit.propagate)
+		step, ok := r.transferOperandStep(exit, use.name)
 		if !ok {
 			return 0
 		}
@@ -44,7 +80,7 @@ func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow
 		// but none of their transfers can leave this function.
 		if !flow.stopped {
 			for _, id := range step.escaping {
-				got, d := p.admitReturn(expected, id, exit.at)
+				got, d := p.admitReturn(r.fn.Result, id, exit.at)
 				if d != nil {
 					p.Diagnostics = append(p.Diagnostics, *d)
 				}
@@ -61,8 +97,7 @@ func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow
 		exit = exit.next()
 	}
 	if len(normal) == 0 {
-		flow.stopped = true
-		return 0
+		return r.noContinuation(use)
 	}
 	return p.joinContinuations(at, normal)
 }
