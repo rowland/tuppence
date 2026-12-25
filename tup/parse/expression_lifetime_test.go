@@ -31,7 +31,7 @@ func TestMultilineRestoresOuterExpressionCache(t *testing.T) {
 		t.Fatal(err)
 	}
 	ctx := &parserContext{expressions: make(map[rangeKey]expressionResult)}
-	key := rangeKey{&tokens[0], len(tokens), cap(tokens)}
+	key := rangeKey{&tokens[0], len(tokens), cap(tokens), false}
 	ctx.expressions[key] = expressionResult{}
 	_, rest, err := ctx.MultiLineStringLiteral(tokens)
 	if err != nil || len(rest) != 1 {

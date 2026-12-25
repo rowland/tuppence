@@ -17,7 +17,7 @@ func (ctx *parserContext) Expression(tokens []tok.Token) (expr ast.Expression, r
 	if len(tokens) == 0 {
 		return ctx.expressionUncached(tokens)
 	}
-	key := rangeKey{&tokens[0], len(tokens), cap(tokens)}
+	key := rangeKey{&tokens[0], len(tokens), cap(tokens), ctx.controlHeader}
 	if result, ok := ctx.expressions[key]; ok {
 		return result.expression, result.remainder, nil
 	}
@@ -807,7 +807,7 @@ func (ctx *parserContext) indexedAccessTail(object ast.Expression, tokens []tok.
 	}
 
 	var index ast.Expression
-	if index, remainder, err = ctx.Expression(remainder); err != nil {
+	if index, remainder, err = ctx.nested().Expression(remainder); err != nil {
 		return nil, remainder, err
 	}
 
@@ -845,7 +845,7 @@ func (ctx *parserContext) parenthesizedExpression(tokens []tok.Token) (expr ast.
 		return nil, remainder, ErrNoMatch
 	}
 
-	expression, remainder, err := ctx.Expression(remainder)
+	expression, remainder, err := ctx.nested().Expression(remainder)
 	if err != nil {
 		return nil, remainder, err
 	}

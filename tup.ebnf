@@ -84,6 +84,9 @@ compound_assignment = identifier compound_assignment_op expression .
 compound_assignment_op = plus_eq_op | minus_eq_op | mul_eq_op | div_eq_op | pow_eq_op | shift_left_eq_op | shift_right_eq_op .
 
 condition = expression .
+(* At the outer level of if, else if, switch, for and inline for headers,
+   calls omit optional trailing closures. Parenthesize a call with its closure.
+   Operators preserve this rule. Nested delimiters restore ordinary syntax. *)
 
 constant = literal
          | scoped_identifier .

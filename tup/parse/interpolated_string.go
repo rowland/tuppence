@@ -183,7 +183,7 @@ func (ctx *parserContext) parseInterpolationExpression(original *source.Source, 
 		}
 	}
 
-	expression, remainder, err := ctx.Expression(tokens)
+	expression, remainder, err := ctx.nested().Expression(tokens)
 	if err != nil {
 		return nil, err
 	}

@@ -45,7 +45,7 @@ func TestSwitchSubjectBoundaries(t *testing.T) {
 	for _, subject := range []string{
 		"switch f() { 1 { 2 } }", "(bump(base))", "Int(base)", "array(Int, 2)",
 		"f() # hi\n", "Int(x) # hi\n", "array(Int, 2) # hi\n",
-		"base + bump(base)", "f() { |x| x }.next()", "Int(base) { it }", "array(Int, 2) { it }",
+		"base + bump(base)", "(f() { |x| x }).next()", "(Int(base) { it })", "(array(Int, 2) { it })",
 	} {
 		input := "switch " + subject + " { 3 { 4 } } trailing"
 		tokens, err := tok.Tokenize([]byte(input), "test.tup")
@@ -100,9 +100,9 @@ func TestSwitchCallSubject(t *testing.T) {
 		{"bump(base)", "2 { 1 }", false},
 		{"obj.bump[Int](base)", "2 { 1 }", false},
 		{"bump(inner() { |x| x })", "2 { 1 }", false},
-		{"bump(base) { 4 }.next()", "2 { 1 }", false},
-		{"bump(base) { |x| x }", "2 { 1 }", true},
-		{"bump(base) { 2 { 1 } }", "8 { 0 }", true},
+		{"(bump(base) { 4 }).next()", "2 { 1 }", false},
+		{"(bump(base) { |x| x })", "2 { 1 }", true},
+		{"(bump(base) { 2 { 1 } })", "8 { 0 }", true},
 	} {
 		swText := "switch " + tc.subject + " { " + tc.cases + " }"
 		t.Run(swText, func(t *testing.T) {
@@ -120,7 +120,11 @@ func TestSwitchCallSubject(t *testing.T) {
 			if (call.FunctionBlock != nil) != tc.block || len(sw.Cases) != 1 {
 				t.Fatalf("unexpected switch: %s", sw)
 			}
-			for node, want := range map[ast.Node]string{sw: swText, call: tc.subject} {
+			callText := tc.subject
+			if tc.block { // Grouping parentheses are not part of the call span.
+				callText = callText[1 : len(callText)-1]
+			}
+			for node, want := range map[ast.Node]string{sw: swText, call: callText} {
 				if got := input[node.Pos().Offset:node.End().Offset]; got != want {
 					t.Errorf("span %q, want %q", got, want)
 				}

@@ -8,7 +8,7 @@ import (
 // condition = expression .
 
 func (ctx *parserContext) Condition(tokens []tok.Token) (ast.Expression, []tok.Token, error) {
-	return ctx.Expression(tokens)
+	return ctx.header().Expression(tokens)
 }
 
 // else_block = "else" block .

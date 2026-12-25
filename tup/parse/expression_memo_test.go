@@ -34,7 +34,7 @@ func TestExpressionMemoScopeAndKeys(t *testing.T) {
 	}
 	keys := map[rangeKey]bool{}
 	for _, input := range inputs {
-		keys[rangeKey{&input[0], len(input), cap(input)}] = true
+		keys[rangeKey{&input[0], len(input), cap(input), false}] = true
 	}
 	if len(ctx.expressions) != len(keys) {
 		t.Fatalf("entries %d, want %d", len(ctx.expressions), len(keys))

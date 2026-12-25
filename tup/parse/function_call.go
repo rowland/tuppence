@@ -6,8 +6,8 @@ import (
 )
 
 func (ctx *parserContext) optionalFunctionBlock(tokens []tok.Token) (*ast.FunctionBlock, []tok.Token, error) {
-	if ctx.switches != nil {
-		ctx.switchBrace(tokens)
+	if ctx.controlHeader {
+		return nil, tokens, ErrNoMatch
 	}
 	return ctx.FunctionBlock(tokens)
 }

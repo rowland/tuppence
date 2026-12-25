@@ -82,7 +82,7 @@ func (ctx *parserContext) ArrayMembers(tokens []tok.Token) (members []ast.Expres
 
 	for {
 		var expression ast.Expression
-		if expression, remainder, err = ctx.Expression(remainder); err != nil {
+		if expression, remainder, err = ctx.nested().Expression(remainder); err != nil {
 			if err != ErrNoMatch {
 				return nil, remainder, err
 			}

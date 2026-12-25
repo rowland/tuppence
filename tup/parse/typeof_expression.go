@@ -21,7 +21,7 @@ func (ctx *parserContext) TypeofExpression(tokens []tok.Token) (expr *ast.Typeof
 	}
 
 	var expression ast.Expression
-	if expression, remainder, err = ctx.Expression(remainder); err != nil {
+	if expression, remainder, err = ctx.nested().Expression(remainder); err != nil {
 		return nil, remainder, err
 	}
 

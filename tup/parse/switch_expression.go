@@ -5,105 +5,30 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-// The same block can be visited first as an optional call block and then
-// as switch cases. Share failed nested switches as well as the ordinary
-// expression successes, so malformed nesting does not double work per level.
-type switchParse struct {
-	boundaries map[*tok.Token]bool
-	failures   map[rangeKey]switchFailure
-}
-
-type switchFailure struct {
-	rest []tok.Token
-	err  error
-}
-
-// Record only locations actually reached by the optional call-block or
-// switch-case-list productions. In particular, an arbitrary block expression
-// after a bare return, break or continue is not a switch boundary.
-func (ctx *parserContext) switchBrace(tokens []tok.Token) ([]tok.Token, bool) {
-	rest, ok := OpenBrace(tokens)
-	if ok {
-		ctx.switches.boundaries[&ctx.skipComments(tokens)[0]] = true
-	}
-	return rest, ok
-}
-
 // switch_expression = "switch" expression "{" switch_case { switch_case } [ switch_else_block ] "}" .
 
-func (ctx parserContext) SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
+func (ctx *parserContext) SwitchExpression(tokens []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
 	remainder := ctx.skipTrivia(tokens)
 	if ctx.peek(remainder).Type != tok.TokKwSwitch {
 		return nil, tokens, ErrNoMatch
 	}
-	// A private context copy scopes this state to the outer switch.
-	if ctx.switches == nil {
-		ctx.switches = &switchParse{boundaries: make(map[*tok.Token]bool), failures: make(map[rangeKey]switchFailure)}
-		// A cached subject must have its matching optional-block records.
-		ctx.expressions = make(map[rangeKey]expressionResult)
-	}
-	key := rangeKey{&remainder[0], len(remainder), cap(remainder)}
-	if failure, ok := ctx.switches.failures[key]; ok {
-		return nil, failure.rest, failure.err
-	}
-	sw, rest, err := ctx.parseSwitch(remainder)
-	if err != nil {
-		ctx.switches.failures[key] = switchFailure{rest, err}
-	}
-	return sw, rest, err
-}
-
-func (ctx *parserContext) parseSwitch(remainder []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
 	first := remainder[0]
 	remainder = remainder[1:]
 
-	subject, rest, err := ctx.Expression(remainder)
+	subject, remainder, err := ctx.header().Expression(remainder)
 	if err == ErrNoMatch {
-		return nil, rest, ctx.errorExpecting("expression", rest)
+		return nil, remainder, ctx.errorExpecting("expression", remainder)
+	} else if err != nil {
+		return nil, remainder, err
 	}
-	var failed []tok.Token
-	if err == nil {
-		expr, tail, e := ctx.switchCases(first, subject, rest)
-		if e == nil {
-			return expr, tail, nil
-		}
-		if _, ok := OpenBrace(rest); ok {
-			failed = tail
-		}
-		err = e
-	}
-	// Prefer the longest complete subject, but only if its following
-	// block is a case list, not a later call's optional function block.
-	starts := ctx.switchBoundaries(remainder[:len(remainder)-len(rest)])
-	for i := len(starts) - 1; i >= 0; i-- {
-		start := starts[i]
-		bounded, tail, e := ctx.Expression(remainder[:start])
-		if e != nil || len(ctx.skipComments(tail)) != 0 {
-			continue
-		}
-		sw, tail, e := ctx.switchCases(first, bounded, remainder[start:])
-		if e == nil {
-			return sw, tail, nil
-		}
-		if failed == nil {
-			failed, err = tail, e
-		}
-	}
-	if failed != nil {
-		rest = failed
-	}
-	return nil, rest, err
-}
 
-func (ctx *parserContext) switchCases(first tok.Token, subject ast.Expression, remainder []tok.Token) (*ast.SwitchExpression, []tok.Token, error) {
-
-	// A nested switch can itself have taken the enclosing case block
-	// after accepting an optional block on its subject.
 	var found bool
-	if remainder, found = ctx.switchBrace(remainder); !found {
+	if remainder, found = OpenBrace(remainder); !found {
 		return nil, remainder, ctx.errorExpectingTokenType(tok.TokOpenBrace, remainder)
 	}
 
+	// The case list is inside braces, even when this switch is a condition.
+	ctx = ctx.nested()
 	remainder = ctx.skipTrivia(remainder)
 
 	firstCase, remainder, err := ctx.SwitchCase(remainder)
@@ -146,25 +71,6 @@ func (ctx *parserContext) switchCases(first tok.Token, subject ast.Expression, r
 	expr := ast.NewSwitchExpression(subject, cases, elseBlock)
 	expr.SetPos(first.File, first.Offset, last.Offset+last.Length-first.Offset)
 	return expr, remainder, nil
-}
-
-// Exclude optional blocks inside arguments and case bodies. Each bounded
-// expression retry has its own memo key.
-func (ctx *parserContext) switchBoundaries(tokens []tok.Token) []int {
-	depth := 0
-	var starts []int
-	for i, token := range tokens {
-		switch token.Type {
-		case tok.TokOpenBrace, tok.TokOpenParen, tok.TokOpenBracket:
-			if depth == 0 && ctx.switches.boundaries[&tokens[i]] {
-				starts = append(starts, i)
-			}
-			depth++
-		case tok.TokCloseBrace, tok.TokCloseParen, tok.TokCloseBracket:
-			depth--
-		}
-	}
-	return starts
 }
 
 // switch_case = match_condition function_block .

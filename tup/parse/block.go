@@ -35,7 +35,7 @@ func (ctx *parserContext) Block(tokens []tok.Token) (expr *ast.Block, remainder 
 func (ctx *parserContext) BlockBody(tokens []tok.Token) (expr *ast.BlockBody, remainder []tok.Token, err error) {
 	// fmt.Println("BlockBody", tok.Types(tokens))
 	var statements []ast.Statement
-	if statements, remainder, err = ctx.Statements(tokens); err != nil && err != ErrNoMatch {
+	if statements, remainder, err = ctx.nested().Statements(tokens); err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
 

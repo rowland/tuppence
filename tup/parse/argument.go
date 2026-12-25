@@ -18,7 +18,7 @@ func (ctx *parserContext) Argument(tokens []tok.Token) (arg *ast.Argument, remai
 	remainder, spread = SpreadOp(tokens)
 
 	var expression ast.Expression
-	if expression, remainder, err = ctx.Expression(remainder); err == nil {
+	if expression, remainder, err = ctx.nested().Expression(remainder); err == nil {
 		return ast.NewArgument(expression, spread), remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err

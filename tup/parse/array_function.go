@@ -27,7 +27,7 @@ func (ctx *parserContext) ArrayFunctionCall(tokens []tok.Token) (expr *ast.Array
 
 	var sizeArg ast.Expression
 	if remainder2, found := Comma(remainder); found {
-		if sizeArg, remainder, err = ctx.Expression(remainder2); err != nil {
+		if sizeArg, remainder, err = ctx.nested().Expression(remainder2); err != nil {
 			return nil, remainder, err
 		}
 	}

@@ -42,7 +42,7 @@ func (ctx *parserContext) tupleUpdateTail(object ast.Expression, tokens []tok.To
 		if !found {
 			return nil, rest, ctx.errorExpectingTokenType(tok.TokColon, rest)
 		}
-		value, rest, err := ctx.Expression(rest)
+		value, rest, err := ctx.nested().Expression(rest)
 		if err == ErrNoMatch {
 			return nil, rest, ctx.errorExpecting("expression", rest)
 		}

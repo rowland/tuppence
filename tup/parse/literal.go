@@ -56,7 +56,7 @@ func (ctx *parserContext) Literal(tokens []tok.Token) (item ast.Literal, remaind
 		return nil, tokens, err
 	}
 
-	tupleLiteral, remainder, err := ctx.TupleLiteral(remainder)
+	tupleLiteral, remainder, err := ctx.nested().TupleLiteral(remainder)
 	if err == nil {
 		return tupleLiteral, remainder, nil
 	} else if err != ErrNoMatch {

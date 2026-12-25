@@ -1,0 +1,33 @@
+# direct and chained conditions
+run = fn(x: Word) Word {
+    if f(x) {
+        return x
+    } else if x.ready?() {
+        g(x)
+    } else {
+        x
+    }
+}
+
+# a parenthesized call with its own closure
+_ = if (f(x) { |v| v }) {
+    y
+} else {
+    z
+}
+
+# loop predicate and step
+_ = for i = start(x); ready?(i); next(i) {
+    i
+}
+
+# iterable call
+_ = inline for i in items(x) {
+    i
+}
+
+# switch subject
+_ = switch f(x) {
+  1 { x }
+  else { y }
+}

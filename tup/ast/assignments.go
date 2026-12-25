@@ -30,13 +30,17 @@ func NewAssignment(left AssignmentLHS, mut bool, right Expression) *Assignment {
 }
 
 func (a *Assignment) String() string {
+	return a.stringWithRight(a.Right.String())
+}
+
+func (a *Assignment) stringWithRight(right string) string {
 	var builder strings.Builder
 	builder.WriteString(a.Left.String())
 	builder.WriteString(" = ")
 	if a.Mut {
 		builder.WriteString("mut ")
 	}
-	builder.WriteString(a.Right.String())
+	builder.WriteString(right)
 	return builder.String()
 }
 

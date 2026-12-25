@@ -55,7 +55,7 @@ func NewInitializer(assignment *Assignment) *Initializer {
 }
 
 func (i *Initializer) String() string {
-	return i.Assignment.String()
+	return i.Assignment.stringWithRight(controlHeaderString(i.Assignment.Right))
 }
 
 // step_expression = expression .
@@ -73,7 +73,7 @@ func NewStepExpression(expression Expression) *StepExpression {
 }
 
 func (s *StepExpression) String() string {
-	return s.Expression.String()
+	return controlHeaderString(s.Expression)
 }
 
 // iterable = expression .
@@ -91,7 +91,7 @@ func NewIterable(expression Expression) *Iterable {
 }
 
 func (i *Iterable) String() string {
-	return i.Expression.String()
+	return controlHeaderString(i.Expression)
 }
 
 type ForExpressionHeader interface {
@@ -126,7 +126,7 @@ func (f *ForHeader) String() string {
 
 	if f.Condition != nil {
 		builder.WriteString("; ")
-		builder.WriteString(f.Condition.String())
+		builder.WriteString(controlHeaderString(f.Condition))
 
 		if f.StepExpr != nil {
 			builder.WriteString("; ")

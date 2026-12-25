@@ -490,6 +490,39 @@ function boundary. A [trailing closure](#trailing-closures) does. The role of
 the block, not the use of braces or a parameter list, determines which rules
 apply.
 
+## Calls in control headers
+
+A call can be used directly as a condition. The following block belongs
+to the `if`, not to the call. If the call itself takes a [trailing
+closure](#trailing-closures), put the call **and its closure** inside
+parentheses:
+
+    if f(x) { y }                 # test the result of f(x)
+    if (f(x) { |v| v }) { y }     # pass a closure to f, then test the result
+    if (f(x)) { y }               # same as the first example
+
+Writing `if f(x) { |v| v } { y }` does not pass a closure to `f`.
+The first `{` starts the `if` body, where `|v|` is not a parameter list.
+Neither a second block nor the signature of `f` changes that interpretation.
+
+**Grammar rule.** At the outer level of a control header, omit the optional
+`function_block` in `function_call_tail`, `type_constructor_call`, and
+`array_function_call`. This applies to each `if` and `else if` condition,
+the subject of a `switch`, and the initializer, condition, iterable and
+step expressions present in `for` and `inline for` headers. Operators,
+including `try`, do not introduce a new level.
+
+Within parentheses, argument lists, indexes and block bodies, ordinary
+call syntax applies again. A nested control expression has its own header
+and follows the same rule. For example:
+
+    if ready(f(x) { |v| v }) { y }    # the closure is inside an argument list
+    if a || f(x) { y }                # the block belongs to if
+    if a || (f(x) { |v| v }) { y }    # the closure belongs to f
+
+This distinction is syntactic. It does not require name lookup, overload
+resolution or a truth test during parsing.
+
 ## Conditional Tests
 
 Every expression can be tested in a conditional. Logical operations use the same
@@ -1463,6 +1496,9 @@ otherwise change overload selection, generic binding, defaults, or currying.
 
 ### Trailing closures
 
+In a [control header](#calls-in-control-headers), enclose the call and its
+trailing closure together in parentheses: `if (apply(x) { |v| v * 2 }) > 0 { y }`.
+
 A block supplied as the final callable argument of a call is an anonymous
 generic closure. This syntax is not specific to rest parameters. If a rest
 parameter precedes the callable, the closure is not part of the rest arguments.
@@ -1988,6 +2024,10 @@ introduced it. For example, an argument of type `T` without a suitable
 
 ## For Loops
 
+In `for item in items(x) { use(item) }`, the block is the loop body.
+See [Calls in control headers](#calls-in-control-headers) for how to supply
+a trailing closure to a call in the header.
+
 A `for` body is loop control flow, not a trailing closure. Its iteration
 bindings, carried values, steps, and `break` results follow the loop rules
 below. A `return` inside the loop exits the function containing it. If that
@@ -2127,6 +2167,10 @@ is supplied. The loop's result type includes `Nil` and the types supplied by
 its `break` expressions; distinct types form a union.
 
 ## Switch and Pattern Matching
+
+In `switch f(x) { 1 { y } else { z } }`, the braces after `f(x)` enclose
+the cases. If `f` takes a trailing closure, write the subject as
+`(f(x) { |v| v })`; see [Calls in control headers](#calls-in-control-headers).
 
 `switch` evaluates an expression and compares it against one or more case patterns:
 
@@ -2720,6 +2764,9 @@ To check if a value is an instance of a type:
     }
 
 ## Inline `for` Loops
+
+The same [control header rule](#calls-in-control-headers) applies to
+`inline for` as to `for`.
 
 Inline `for` loops in Tuppence allow compile-time iteration over fixed-size structures, such as tuples. These loops are fully unrolled at compile time and enable operations like tuple transformation, filtering, or field-based computations.
 

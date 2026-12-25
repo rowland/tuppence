@@ -23,14 +23,14 @@ func (i *IfExpression) String() string {
 
 	// First condition and block (if)
 	builder.WriteString("if ")
-	builder.WriteString(i.Conditions[0].String())
+	builder.WriteString(controlHeaderString(i.Conditions[0]))
 	builder.WriteString(" ")
 	builder.WriteString(i.Blocks[0].String())
 
 	// Else if conditions and blocks
 	for j := 1; j < len(i.Conditions); j++ {
 		builder.WriteString(" else if ")
-		builder.WriteString(i.Conditions[j].String())
+		builder.WriteString(controlHeaderString(i.Conditions[j]))
 		builder.WriteString(" ")
 		builder.WriteString(i.Blocks[j].String())
 	}
@@ -97,7 +97,7 @@ func NewSwitchExpression(expression Expression, cases []*SwitchCase, elseBlock *
 func (s *SwitchExpression) String() string {
 	var builder strings.Builder
 	builder.WriteString("switch ")
-	builder.WriteString(s.Expression.String())
+	builder.WriteString(controlHeaderString(s.Expression))
 	builder.WriteString(" {")
 
 	for _, caseBlock := range s.Cases {

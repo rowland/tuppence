@@ -14,7 +14,7 @@ func (ctx *parserContext) ForBlock(tokens []tok.Token) (*ast.ForBlock, []tok.Tok
 		return nil, tokens, ErrNoMatch
 	}
 
-	statements, remainder, err := ctx.Statements(remainder)
+	statements, remainder, err := ctx.nested().Statements(remainder)
 	if err != nil && err != ErrNoMatch {
 		return nil, remainder, err
 	}
@@ -70,6 +70,7 @@ func (ctx *parserContext) StepExpression(tokens []tok.Token) (*ast.StepExpressio
 // for_header = initializer [ ";" condition [ ";" step_expression ] ] .
 
 func (ctx *parserContext) ForHeader(tokens []tok.Token) (*ast.ForHeader, []tok.Token, error) {
+	ctx = ctx.header()
 	initializer, remainder, err := ctx.Initializer(tokens)
 	if err != nil {
 		return nil, remainder, err
@@ -129,6 +130,7 @@ func (ctx *parserContext) IterableHeader(tokens []tok.Token) (*ast.IterableHeade
 //               | ( assignment_lhs "in" iterable ) .
 
 func (ctx *parserContext) ForInHeader(tokens []tok.Token) (*ast.ForInHeader, []tok.Token, error) {
+	ctx = ctx.header()
 	if initializer, remainder, err := ctx.Initializer(tokens); err == nil {
 		if remainder2, found := SemiColon(remainder); found {
 			iterableHeader, remainder3, err := ctx.IterableHeader(remainder2)
