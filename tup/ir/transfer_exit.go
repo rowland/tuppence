@@ -59,14 +59,23 @@ func transferOperands(tail ast.Expression) ([]ast.Expression, bool) {
 	}
 }
 
-func simpleExitPrefix(stmts []ast.Statement) bool {
+// Include only immutable, straight-line prefixes. A transfer initializer
+// also permits an ordinary continuation (a read or a direct call).
+func exitPrefix(stmts []ast.Statement) (simple, transfers bool) {
 	for _, stmt := range stmts {
 		name, rhs := immutableBinding(stmt)
-		if name == nil || parsedBareName(rhs) == "" && !simpleExitCall(rhs) {
-			return false
+		if name == nil {
+			return false, false
 		}
+		if parsedBareName(rhs) != "" || simpleExitCall(rhs) {
+			continue
+		}
+		if ops, _ := transferOperands(rhs); len(ops) == 0 {
+			return false, false
+		}
+		transfers = true
 	}
-	return true
+	return true, transfers
 }
 
 // Bind syntax in source order, even for a short-circuited operand. These
@@ -98,48 +107,70 @@ func (r bodyReads) bindTransfer(operands []ast.Expression, propagate bool, visit
 	return exit
 }
 
-// Consume one reachable operand. The final operand contributes its value
-// unchanged (including errors) unless explicitly narrowed by terminal try.
-func (p IndexedProgram) checkExitOperand(expected TypeID, exit terminalExit, selected map[ExprID]CallCandidateResult) ([]TypeID, bool, *Diagnostic) {
-	actual := p.returnType(exit.returnValue, selected)
+// A transfer operand contributes a value, an early return, or paths to
+// both. Only a false non-final member can reach the next operand.
+type transferStep struct {
+	normal, escaping []TypeID
+	more             bool
+}
+
+func (p IndexedProgram) transferStep(actual TypeID, tested, propagate bool) (transferStep, bool) {
 	src, ok := p.findType(actual)
-	if !ok || !exit.at.Valid() || !p.typedCallValue(expected) || !p.typedCallValue(actual) || p.errorMarker(src) >= 0 {
-		return nil, false, nil
+	if !ok || !p.typedCallValue(actual) || p.errorMarker(src) >= 0 {
+		return transferStep{}, false
 	}
-	if len(exit.rest) == 0 && !exit.propagate {
-		id, d := p.admitReturn(expected, actual, exit.at)
-		if !id.Valid() {
-			return nil, false, d
-		}
-		return []TypeID{id}, false, nil
+	if !tested && !propagate {
+		return transferStep{normal: []TypeID{actual}}, true
 	}
-	ids := p.valueMembers([]TypeID{actual})
-	var out []TypeID
-	useFallback := false
-	for _, id := range ids {
-		v, ok := p.findType(id)
-		if !ok || v.Kind == TypeAny || v.Kind == TypeOpenError {
-			return nil, false, nil
-		}
-		if len(exit.rest) > 0 {
-			plan, known := p.PlanTruthTest(id)
-			if !known || plan.Mode == TruthRuntime {
-				return nil, false, nil
+	var step transferStep
+	// Retain an intact declared alternative for later exact generic binding.
+	// Only a partially filtered alternative needs its surviving leaf types.
+	for _, member := range p.unionMembers([]TypeID{actual}, nil) {
+		start := len(step.normal)
+		leaves := p.valueMembers([]TypeID{member})
+		for _, id := range leaves {
+			v, ok := p.findType(id)
+			if !ok || v.Kind == TypeAny || v.Kind == TypeOpenError {
+				return transferStep{}, false
 			}
-			useFallback = useFallback || plan.Mode != TruthTrue
-			if plan.Mode == TruthFalse {
+			if tested {
+				plan, known := p.PlanTruthTest(id)
+				if !known || plan.Mode == TruthRuntime {
+					return transferStep{}, false
+				}
+				step.more = step.more || plan.Mode != TruthTrue
+				if plan.Mode == TruthFalse {
+					continue
+				}
+			} else if v.IsError {
+				step.escaping = append(step.escaping, id)
 				continue
 			}
+			step.normal = append(step.normal, id)
 		}
-		// At a terminal try, errors return immediately and every non-error
-		// continues straight to the same return. Neither path discards false values.
-		got, d := p.admitReturn(expected, id, exit.at)
-		if !got.Valid() {
+		if len(leaves) > 1 && len(step.normal)-start == len(leaves) {
+			step.normal = append(step.normal[:start], member)
+		}
+	}
+	return step, true
+}
+
+// A terminal continuation returns immediately. Both paths must be admitted.
+func (p IndexedProgram) checkExitOperand(expected TypeID, exit terminalExit, selected map[ExprID]CallCandidateResult) ([]TypeID, bool, *Diagnostic) {
+	if !exit.at.Valid() || !p.typedCallValue(expected) {
+		return nil, false, nil
+	}
+	step, ok := p.transferStep(p.returnType(exit.returnValue, selected), len(exit.rest) > 0, exit.propagate)
+	if !ok {
+		return nil, false, nil
+	}
+	values := append(step.normal, step.escaping...)
+	for _, id := range values {
+		if got, d := p.admitReturn(expected, id, exit.at); !got.Valid() {
 			return nil, false, d
 		}
-		out = append(out, got)
 	}
-	return out, useFallback, nil
+	return values, step.more, nil
 }
 
 func (exit terminalExit) next() terminalExit {

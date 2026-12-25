@@ -203,7 +203,7 @@ func controlPrefix(stmt ast.Statement) bool {
 	return false
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *terminalExit, await *TypeID) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *terminalExit, probe *initializerFlow) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -269,11 +269,21 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	block := declaration.Body.Body
-
+	simple, transfers := exitPrefix(block.Statements)
+	transfers = transfers && terminal != nil && !genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
+	flow := probe
+	if flow == nil {
+		flow = &initializerFlow{}
+	}
+	if transfers {
+		// Binding a value does not make an early return or a conditional
+		// operand executable as part of a straight-line prefix.
+		pending = nil
+	}
 	operands := make(operandResults)
 	reads := func() bodyReads {
 		return bodyReads{
-			prefix: pending, operands: operands,
+			prefix: pending, operands: operands, probe: probe,
 			p: p, fn: &irFn, scope: callScope, locals: locals, env: templates,
 			computed: computedReads, moduleNames: body.moduleNames,
 			complete: prefixes != nil && templates != nil && !outer.partial,
@@ -282,7 +292,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	var recorded ExprID
 	hasConstructor := genericBody && slices.ContainsFunc(irFn.Requirements, func(op OperationRequirement) bool { return op.Name == "new" })
 	visit := func(site parsedCallSite) {
-		site.await = await
+		if probe != nil {
+			site.await = &probe.await
+		}
 		if site.result && pending != nil && len(pending.Operations) > 0 {
 			if last := pending.Operations[len(pending.Operations)-1]; last.Index != nil {
 				site.indexPayload = last.Result
@@ -379,18 +391,30 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			continue
 		}
 		invalid := false
+		var continuing TypeID
 		_, blockStatement := stmt.(*ast.Block)
 		if e, ok := current.(ast.Expression); ok && !genericBody && !blockStatement {
 			deps := reads()
 			deps.consumed = write.name != ""
 			_, original := immutableBinding(block.Statements[index])
 			comparison, _ := original.(*ast.RelationalComparison)
-			invalid = deps.walk(e, func(site parsedCallSite) {
-				if site.expr == e {
-					site.comparison = comparison
-				}
-				visit(site)
-			}, nil)
+			var ops []ast.Expression
+			var propagate bool
+			if transfers {
+				ops, propagate = transferOperands(original)
+			}
+			if len(ops) > 0 {
+				exit := deps.bindTransfer(ops, propagate, visit)
+				continuing = p.initializerResult(irFn.Result, exit, flow, write.name)
+				invalid = !continuing.Valid()
+			} else {
+				invalid = deps.walk(e, func(site parsedCallSite) {
+					if site.expr == e {
+						site.comparison = comparison
+					}
+					visit(site)
+				}, nil)
+			}
 		} else {
 			walkParsedCallSites(stmt, visit)
 		}
@@ -398,6 +422,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			continue
 		}
 		if reads().failedWrite(write, invalid) {
+			// A stopped path still owns written calls and diagnostics. Only
+			// an incomplete reachable initializer stops private collection.
+			if transfers && probe != nil && !flow.stopped {
+				return nil
+			}
 			// The failed binding blocks reads but does not erase earlier
 			// definitions needed to check independent operands. Guard publication
 			// cannot rely on a diagnostic that may await overload resolution.
@@ -426,7 +455,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				computed = templates
 			}
 			p.installLocal(write, block, index, irFn, callScope, locals, p.Diagnostics[before:], computed)
-			if alias.computed.Valid() {
+			if continuing.Valid() && templates != nil {
+				templates[write.name] = localTemplate{owner: irFn.ID, computed: continuing}
+			} else if alias.computed.Valid() {
 				templates[write.name] = alias
 			}
 			if indexed && pending.Operations[index].Index != nil {
@@ -496,19 +527,20 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	// The semantic return operand is the same with or without `return`.
 	// Keep the executable observer's entry-only rule separate.
-	checkReturn := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
-		!entry && p.typedCallValue(irFn.Result) && !slices.ContainsFunc(prefix, controlPrefix)
+	checkTail := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
+		!entry && p.typedCallValue(irFn.Result) && (transfers || !slices.ContainsFunc(prefix, controlPrefix))
+	checkReturn := checkTail && !flow.stopped
 	if branch, ok := tail.(*ast.IfExpression); ok && checkReturn && branch != nil && branch.HasElse {
 		// With a prefix or explicit return, diagnose the result arms without
 		// admitting a new executable conditional shape.
 		reads().checkGuardArms(branch, checkedPredicates{}, true, true)
 	}
-	if checkReturn {
-		if operands, propagate := transferOperands(tail); len(operands) > 0 && simpleExitPrefix(prefix) {
+	if checkTail {
+		if operands, propagate := transferOperands(tail); len(operands) > 0 && simple {
 			exit := reads().bindTransfer(operands, propagate, visit)
-			if !failedPrefix && len(p.Diagnostics) == beforeTail {
+			if checkReturn && (transfers || !failedPrefix) && len(p.Diagnostics) == beforeTail {
 				*terminal = exit
-				if await == nil && !propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
+				if probe == nil && !failedPrefix && !propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
 					return reads().observeFallback(operands, exit)
 				}
 			}

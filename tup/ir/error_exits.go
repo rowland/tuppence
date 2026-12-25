@@ -76,7 +76,7 @@ func (p IndexedProgram) closedErrorResult(u Type, marker int, exits ...TypeID) T
 	return u
 }
 
-// Infer complete single exits before their consumers, but leave publication
+// Infer complete exits before their consumers, but leave publication
 // of calls, diagnostics and specializations to the source-order body pass.
 func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	var forwards []parsedCallBody
@@ -118,7 +118,8 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 			forwards = append(forwards, b)
 			continue
 		}
-		if operands, _ := transferOperands(tail); len(operands) > 0 && simpleExitPrefix(block.Statements) {
+		simple, transfers := exitPrefix(block.Statements)
+		if operands, _ := transferOperands(tail); simple && (len(operands) > 0 || transfers && (parsedBareName(tail) != "" || simpleExitCall(tail))) {
 			forwards = append(forwards, b)
 		}
 	}
@@ -139,24 +140,25 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	}
 	var ready []edge
 	waiting := map[TypeID][]edge{}
-	// A call cannot even be selected until its arguments close. Keep
-	// these unbound bodies separate from already selected result edges.
+	// Selection needs closed arguments; a binding likewise needs a closed
+	// initializer before its continuation can be typed. Neither has a
+	// selected terminal edge to resume yet.
 	arguments := map[TypeID][]parsedCallBody{}
 	bind := func(b parsedCallBody) {
 		fn := p.Functions[b.index]
 		first, before := len(probe.Calls), len(probe.Diagnostics)
 		var terminal terminalExit
-		var await TypeID
-		probe.collectBodyCalls(b, &returns, prefixes, computed, &terminal, &await)
-		if await.Valid() {
-			arguments[await] = append(arguments[await], b)
+		var flow initializerFlow
+		probe.collectBodyCalls(b, &returns, prefixes, computed, &terminal, &flow)
+		if flow.await.Valid() {
+			arguments[flow.await] = append(arguments[flow.await], b)
 			return
 		}
-		if len(probe.Diagnostics) != before || !terminal.at.Valid() || !probe.bindExitTypes(fn, probe.Calls[first:], &terminal) {
+		if len(probe.Diagnostics) != before || !flow.stopped && !terminal.at.Valid() || !probe.bindExitTypes(fn, probe.Calls[first:], &terminal) {
 			return
 		}
 		u, _ := p.findType(fn.Result)
-		ready = append(ready, edge{target: u, marker: p.errorMarker(u), exit: terminal})
+		ready = append(ready, edge{target: u, marker: p.errorMarker(u), exit: terminal, admitted: flow.escaped})
 	}
 	for _, b := range forwards {
 		bind(b)
@@ -166,27 +168,29 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	for i := 0; i < len(ready); i++ {
 		e := ready[i]
 		for {
-			view := p
-			id := e.exit.typ
-			if _, ok := p.findType(id); !ok {
-				view = &probe
-			}
-			src, _ := view.findType(id)
-			if view.errorMarker(src) >= 0 {
-				waiting[id] = append(waiting[id], e)
-				break
-			}
-			values, more, d := view.checkExitOperand(e.target.ID, e.exit, nil)
-			if d != nil || !more && len(values) == 0 {
-				break
-			}
-			if view == &probe {
-				values = view.valueMembers(values)
-			}
-			e.admitted = append(e.admitted, values...)
-			if more {
-				e.exit = e.exit.next()
-				continue
+			if e.exit.at.Valid() {
+				view := p
+				id := e.exit.typ
+				if _, ok := p.findType(id); !ok {
+					view = &probe
+				}
+				src, _ := view.findType(id)
+				if view.errorMarker(src) >= 0 {
+					waiting[id] = append(waiting[id], e)
+					break
+				}
+				values, more, d := view.checkExitOperand(e.target.ID, e.exit, nil)
+				if d != nil || !more && len(values) == 0 {
+					break
+				}
+				if view == &probe {
+					values = view.valueMembers(values)
+				}
+				e.admitted = append(e.admitted, values...)
+				if more {
+					e.exit = e.exit.next()
+					continue
+				}
 			}
 			result := p.closedErrorResult(e.target, e.marker, e.admitted...)
 			if !result.Valid() || slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok }) {

@@ -1,0 +1,86 @@
+package ir
+
+// Private body analysis retries only while waiting on an unresolved type.
+// A stopped continuation has no binding, not a fabricated success type.
+type initializerFlow struct {
+	await    TypeID
+	escaped  []TypeID
+	stopped  bool
+	deferred map[string]TypeID // after an unconditional exit, wait only on a read
+}
+
+func (p *IndexedProgram) initializerResult(expected TypeID, exit terminalExit, flow *initializerFlow, name string) TypeID {
+	var normal []TypeID
+	at := exit.at
+	for {
+		if !exit.at.Valid() {
+			return 0
+		}
+		id := exit.typ
+		if exit.call.Valid() {
+			call, ok := p.findCall(exit.call)
+			if !ok || call.Indirect != nil {
+				return 0
+			}
+			id, _ = p.resolvedCallResult(call, true)
+		}
+		if src, ok := p.findType(id); ok && p.errorMarker(src) >= 0 {
+			if flow.stopped {
+				if flow.deferred == nil {
+					flow.deferred = make(map[string]TypeID)
+				}
+				flow.deferred[name] = id
+			} else if !flow.await.Valid() {
+				flow.await = id
+			}
+			return 0
+		}
+		step, ok := p.transferStep(id, len(exit.rest) > 0, exit.propagate)
+		if !ok {
+			return 0
+		}
+		// Continue typing independent bindings after an unconditional exit,
+		// but none of their transfers can leave this function.
+		if !flow.stopped {
+			for _, id := range step.escaping {
+				got, d := p.admitReturn(expected, id, exit.at)
+				if d != nil {
+					p.Diagnostics = append(p.Diagnostics, *d)
+				}
+				if !got.Valid() {
+					return 0
+				}
+				flow.escaped = append(flow.escaped, got)
+			}
+		}
+		normal = append(normal, step.normal...)
+		if !step.more {
+			break
+		}
+		exit = exit.next()
+	}
+	if len(normal) == 0 {
+		flow.stopped = true
+		return 0
+	}
+	// Equal normal paths keep their original type. Once a join is needed,
+	// flattening cannot turn an untested singleton union into a concrete value.
+	same := true
+	for _, id := range normal[1:] {
+		if !p.exactValueType(normal[0], id) {
+			same = false
+			break
+		}
+	}
+	if same {
+		return normal[0]
+	}
+	members := p.unionMembers(normal, nil)
+	b := p.bodyTupleBuilder()
+	id := b.shape(*p, Type{Kind: TypeUnion, Elements: members, Origin: at})
+	if b.err != nil || !id.Valid() {
+		return 0
+	}
+	p.publishBodyTuples(*b.extra)
+	return id
+}

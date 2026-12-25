@@ -181,9 +181,25 @@ constant truth test. For `@bool` the branch consumes `true?`'s result but
 returns the saved operand on success. Only the false edge reaches the next
 operand. This does not supply a runtime layout for unions or lower `try`.
 
-This is not general resumption: recursive solving, nested call arguments,
-nonterminal `try`, transfers in initializers, multiple exits and arbitrary
-handler expressions still need body evidence. An unsupported body is not
+Immutable initializers in simple prefixes use the same operand partition
+as terminal chains. For `value = read(e) || other`, a reached `other` is a
+normal value, even if it is an error. `word = try value` instead contributes
+its error members immediately to the enclosing result and binds only the
+non-errors, including false non-errors. An all-error `try` has no continuation.
+Only admitted early exits and the reachable tail determine the result.
+
+A read reuses the definition's type. Preserve an intact named alternative;
+join different paths through the ordinary anonymous type builder, not the
+consumer's expected type. An untested singleton union is still a union.
+A pending initializer blocks dependent selection until the producer closes;
+failed reads block cascades without hiding independent diagnostics. No
+initializer transfer supplies an executable straight-line schedule.
+
+`TestInitializerExit`, `TestInitializerBoundary`, `TestInitializerIdentity`
+and `TestInitializerSibling` cover immutable reads, simple calls with bare
+arguments, successive transfers, and ordinary or transfer tails. This is not
+general resumption: recursive solving, arbitrary nested arguments, mutable
+bindings and branching bodies still need body evidence. An unsupported body is not
 proof of an empty error set.
 B2 remains stopped.
 

@@ -1,0 +1,11 @@
+Word = type(internal.I64)
+Problem = error ()
+Other = error ()
+Box[a] = type(value: a)
+read = fn(e: Problem) !Word { e }
+keep = fn(w: Word) Word { w }
+fetch = fn(e: Problem, other: Other) !Word {
+  value = read(e) || other
+  keep(value)
+}
+run = fx(e: Problem, other: Other) { Box(fetch(e, other)) }

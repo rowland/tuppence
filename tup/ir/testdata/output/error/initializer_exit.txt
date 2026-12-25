@@ -1,0 +1,12 @@
+Word = type(internal.I64)
+Problem = error ()
+Other = error ()
+Box[a] = type(value: a)
+read = fn(e: Problem) !Word { e }
+keep = fn(w: Word) Word { w }
+fetch = fn(e: Problem, other: Other) !Word {
+  value = read(e) || other
+  keep(value)
+  # => main.tup:9:3: error[BODY_CALL_UNRESOLVED]: no applicable overload of "keep" accepts these arguments
+}
+run = fx(e: Problem, other: Other) { Box(fetch(e, other)) }

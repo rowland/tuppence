@@ -1,5 +1,10 @@
 # Reviewing semantic changes
 
+[Initializer transfers](output/success/initializer_exit.txt) distinguish a
+handled `Problem` from the `Other` returned by the fallback. `try` propagates
+`Other` and binds a `Word`. [Without narrowing](output/error/initializer_exit.txt),
+`keep` rejects the union and the dependent constructor is withheld.
+
 [Scalar fallbacks](output/success/scalar_fallback.txt) retain two tests in
 [the checked body](snapshot/success/scalar_fallback.txt). The last call
 supplies its result without testing it. [A pure caller](output/error/scalar_fallback.txt)
