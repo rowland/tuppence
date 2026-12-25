@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Omitted else](output/success/nil_initializer.txt) shows `observe[Word | Nil]`
+versus `observe[Nil]` after an explicit return. A [Word-only consumer](output/error/nil_initializer.txt)
+rejects both arguments before fallback.
+
 [Conditional initializers](output/success/conditional_initializer.txt) show
 `observe[Word | Problem]` versus `observe[Word]` for an error value versus
 an explicit return. [Concrete consumer](output/error/conditional_initializer.txt)

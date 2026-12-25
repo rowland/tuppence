@@ -273,7 +273,7 @@ its own immutable aliases, simple calls and transfers. An initializer's
 propagated errors enter the ordered exit list at that statement. A stopped
 arm cannot suppress a sibling, and only fallthrough reaches the next guard.
 A nested guard without an `else` can fall through; a conditional supplying a
-result must be complete. `TestBranchExitDepth` checks shadowing through 64
+function result directly must be complete in this collector. `TestBranchExitDepth` checks shadowing through 64
 levels. This does not model mutable branch bindings, narrowing via `it`,
 arbitrary predicates, correlated tests, loops or switches, or produce an
 executable branch schedule.
@@ -299,9 +299,28 @@ x || w                       # x: Word; result: Word | Problem
 ```
 
 These are separate bodies. The `conditional_initializer` fixtures also
-observe the binding through generic and concrete calls. Conditionals without
-`else` as values (implicit `Nil`), literal defaulting and inline conditional
-arguments are outside this slice.
+observe the binding through generic and concrete calls. Literal defaulting and inline
+conditional arguments are outside this slice.
+
+### Omitted else in an immutable initializer
+
+In this same subset an unmatched, reachable path contributes `Nil` to the
+binding, including through nested conditional values. A guard instead falls
+through. An explicit return contributes only to the function. For example:
+
+```
+x = if b { w }          # Word | Nil
+x || w                  # function result: union(Word)
+
+x = if b { return e }   # Nil
+x || w                  # function result: Word | Problem
+```
+
+With an always-true `w`, `x = if w { w }` has type `Word`. With no
+continuing path there is no binding. As for `?Word`, use the lexical `Nil`
+when available and the implicit leaf otherwise. `TestBranchExitImplicitNil`,
+`TestBranchExitNilableSignature` and the `nil_initializer` fixtures check
+these boundaries. No new executable schedule is implied.
 
 ## Implementation order and stops
 

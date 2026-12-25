@@ -19,6 +19,17 @@ func TestBranchExit(t *testing.T) {
 			errors []int
 		}{
 			{"if b { return e }\n w", []int{2}},
+			{"x = if b { w }\n x || w", nil},
+			{"x = if b { return e }\n x || w", []int{2}},
+			{"x = if b { try first(e) }\n x || w", []int{2}},
+			{"x = if b { return e } else if c { return o }\n x || w", []int{2, 3}},
+			{"x = if e { cycle(o) }\n x || w", nil},
+			{"x = if w { w }\n keep(x)", nil},
+			{"x = if b { w } else if w { w }\n keep(x)", nil},
+			{"x = if b { if c { return e } }\n x || w", []int{2}},
+			{"if b { x = if c { w }\n return x || w }\n o", []int{3}},
+			{"x = if b { e }\n try x || o", []int{3}},
+			{"x = if w { return e }\n cycle(o)", []int{2}},
 			{"x = if b { return e } else if c { o } else { w }\n x || w", []int{2}},
 			{"x = if b { try e } else { w }\n keep(x)", []int{2}},
 			{"x = if b { w || cycle(o) } else { w }\n keep(x)", nil},
@@ -139,6 +150,11 @@ func TestBranchExitBoundary(t *testing.T) {
 		{"if b { x = e\n return x } else { x }", "BODY_UNDEFINED_IDENTIFIER", "x"},
 		{"if b { x = bad\n if w { return x }\n e } else { w }", "BODY_RESULT_MISMATCH", "x"},
 		{"if b { x = cycle(e)\n x } else { w }", "", ""},
+		{"x = if b { w }\n wrong(x)", "BODY_CALL_UNRESOLVED", "wrong(x)"},
+		{"x = if b { return e }\n x", "BODY_RESULT_MISMATCH", "x"},
+		{"x = if b { cycle(e) }\n x || w", "", ""},
+		{"x = if b { return bad }\n x || w", "BODY_RESULT_MISMATCH", "bad"},
+		{"x = if e { missing }\n x || w", "BODY_UNDEFINED_IDENTIFIER", "missing"},
 		{"x = if b { e } else { w }\n if b { return bad }\n x", "BODY_RESULT_MISMATCH", "bad"},
 		{"x = if b { return e } else { return w }\n wrong(e)", "BODY_CALL_UNRESOLVED", "wrong(e)"},
 		{"x = if b { w } else { cycle(e) }\n w", "", ""},
@@ -226,6 +242,105 @@ run = fx(w:Word,x:Problem,o:Other) { makebox(fetch(w,x,o)) }`
 		for _, c := range p.Calls[:depth] {
 			if c.Name != "keep" || c.Arguments[0].Type != f.Parameters[1].Type {
 				t.Fatal(depth, c)
+			}
+		}
+	}
+}
+func TestBranchExitImplicitNil(t *testing.T) {
+	for _, core := range []string{"", "@false\nNil = type()\n"} {
+		for _, tc := range []struct {
+			expr, kind string
+			escapes    bool
+		}{
+			{"if b { w }", "union", false},
+			{"if b { return e }", "nil", true},
+			{"if e { w }", "nil", false},
+			{"if w { w }", "word", false},
+			{"if b { if c { w } }", "union", false},
+			{"if b { w } else if c { return e }", "union", true},
+		} {
+			src := branchBase + core + `observe[t] = fn(x:t) t { x }
+fetch = fn(b:Bool,c:Bool,w:Word,e:Problem) !Word {
+ x = ` + tc.expr + `
+ observe(x) || w
+}
+run = fx(b:Bool,c:Bool,w:Word,e:Problem){ Box(fetch(b,c,w,e)) }`
+			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			f, _ := functionByName(p, "fetch")
+			w, e := f.Parameters[2].Type, f.Parameters[3].Type
+			if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 3 || p.Calls[0].Name != "observe" || p.Calls[2].Name != "Box" {
+				t.Error(core, tc, d.Formatted, len(p.Calls))
+				continue
+			}
+			for _, q := range []IndexedProgram{p, p.Query().program} {
+				u, _ := q.findType(f.Result)
+				want := []TypeID{w}
+				if tc.escapes {
+					want = append(want, e)
+				}
+				if !slices.Equal(u.Elements, want) {
+					t.Error(tc, u.Elements)
+				}
+				id := q.Calls[0].Arguments[0].Type
+				if tc.kind == "word" {
+					if id != w {
+						t.Error(tc, id)
+					}
+					continue
+				}
+				if tc.kind == "union" {
+					v, _ := q.findType(id)
+					if v.Kind != TypeUnion || len(v.Elements) != 2 || v.Elements[0] != w {
+						t.Error(tc, v.Elements)
+						continue
+					}
+					id = v.Elements[1]
+				}
+				v, _ := q.findType(id)
+				nilID, _ := q.ResolveTypeName(ScopeID(q.PrimaryModule), "Nil")
+				truth, ok := q.PlanTruthTest(id)
+				if !ok || truth.Mode != TruthFalse || core == "" && v.Kind != TypeImplicitNil || core != "" && id != nilID {
+					t.Error(tc, core, id, v.Kind, nilID)
+				}
+			}
+		}
+	}
+}
+func TestBranchExitNilableSignature(t *testing.T) {
+	for _, lib := range []string{"", "@false\nNil: type()\n"} {
+		imports := ""
+		if lib != "" {
+			imports = "(Nil) = import(\"lib\")\n"
+		}
+		src := imports + branchBase + `take = fn(x:?Word,w:Word) Word { w }
+fetch = fn(b:Bool,w:Word) !Word {
+ x = if b { w }
+ y = if b { x }
+ take(y,w)
+}
+run = fx(b:Bool,w:Word) { Box(fetch(b,w)) }`
+		p, d := buildSelectiveFunctions(t, "lib", lib, src)
+		f, _ := functionByName(p, "fetch")
+		take, _ := functionByName(p, "take")
+		u, _ := p.findType(f.Result)
+		if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 3 || !slices.Equal(u.Elements, []TypeID{f.Parameters[1].Type}) {
+			t.Error(lib, d.Formatted, u.Elements, len(p.Calls))
+			continue
+		}
+		for _, q := range []IndexedProgram{p, p.Query().program} {
+			actual := q.Calls[0].Arguments[0].Type
+			formal := take.Parameters[0].Type
+			if !q.exactValueType(actual, formal) {
+				t.Error(lib, actual, formal)
+			}
+			var implicit int
+			for _, v := range q.Types {
+				if v.Kind == TypeImplicitNil {
+					implicit++
+				}
+			}
+			if lib == "" && implicit != 1 || lib != "" && implicit != 0 {
+				t.Error(lib, implicit)
 			}
 		}
 	}

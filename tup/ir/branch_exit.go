@@ -13,10 +13,19 @@ type branchExits struct {
 	values argumentTransfers
 }
 
-func (s transferSyntax) branchValue(expr ast.Expression, values argumentTransfers) bool {
+// The same syntax has three distinct destinations for a missing else.
+type branchUse uint8
+
+const (
+	guardBranch   branchUse = iota // fall through
+	returnBranch                   // require a complete function result in this collector
+	bindingBranch                  // join Nil on a reachable unmatched path
+)
+
+func (s transferSyntax) branchValue(expr ast.Expression, use branchUse, values argumentTransfers) bool {
 	expr = exitExpression(expr)
 	if n, ok := expr.(*ast.IfExpression); ok {
-		return s.branchSyntax(n, true, values)
+		return s.branchSyntax(n, use, values)
 	}
 	ops, prop := s.transferOperands(expr)
 	if len(ops) == 0 {
@@ -51,9 +60,9 @@ func (s transferSyntax) branchValue(expr ast.Expression, values argumentTransfer
 }
 
 // In a guard a plain final value does not return from the function. A
-// nested guard may fall through; an implicit result requires a final else.
-func (s transferSyntax) branchSyntax(n *ast.IfExpression, result bool, values argumentTransfers) bool {
-	if n == nil || len(n.Conditions) == 0 || result && !n.HasElse {
+// nested guard may fall through; a binding can instead receive Nil.
+func (s transferSyntax) branchSyntax(n *ast.IfExpression, use branchUse, values argumentTransfers) bool {
+	if n == nil || len(n.Conditions) == 0 || use == returnBranch && !n.HasElse {
 		return false
 	}
 	count := len(n.Conditions)
@@ -76,23 +85,25 @@ func (s transferSyntax) branchSyntax(n *ast.IfExpression, result bool, values ar
 		body := arm.Body
 		for _, stmt := range body.Statements {
 			if g, ok := stmt.(*ast.IfExpression); ok {
-				if !s.branchSyntax(g, false, values) {
+				if !s.branchSyntax(g, guardBranch, values) {
 					return false
 				}
 				continue
 			}
 			name, rhs := immutableBinding(stmt)
-			if name == nil || !s.branchValue(rhs, values) {
+			if name == nil || !s.branchValue(rhs, bindingBranch, values) {
 				return false
 			}
 		}
-		returning := result || isReturnArm(body)
+		dest := use
+		if isReturnArm(body) {
+			dest = returnBranch
+		}
 		e := exitExpression(body.Expression)
-		if child, ok := e.(*ast.IfExpression); ok {
-			if !s.branchSyntax(child, returning, values) {
-				return false
-			}
-		} else if !returning || !s.branchValue(e, values) {
+		if _, child := e.(*ast.IfExpression); !child && dest == guardBranch {
+			return false
+		}
+		if !s.branchValue(e, dest, values) {
 			return false
 		}
 	}
@@ -104,7 +115,7 @@ func (s transferSyntax) branchExits(stmts []ast.Statement, tail ast.Expression) 
 	b := &branchExits{values: make(argumentTransfers)}
 	for _, stmt := range stmts {
 		if g, ok := stmt.(*ast.IfExpression); ok {
-			if !s.branchSyntax(g, false, b.values) {
+			if !s.branchSyntax(g, guardBranch, b.values) {
 				return nil
 			}
 			continue
@@ -115,14 +126,14 @@ func (s transferSyntax) branchExits(stmts []ast.Statement, tail ast.Expression) 
 		}
 		_, choice := rhs.(*ast.IfExpression)
 		if choice || len(b.values) > 0 {
-			if !s.branchValue(rhs, b.values) {
+			if !s.branchValue(rhs, bindingBranch, b.values) {
 				return nil
 			}
 			continue
 		}
 		b.prefix++
 	}
-	if (!final && len(b.values) == 0) || !s.branchValue(tail, b.values) {
+	if (!final && len(b.values) == 0) || !s.branchValue(tail, returnBranch, b.values) {
 		return nil
 	}
 	// Only validate the ordinary prefix once a branch requires this collector.
@@ -228,6 +239,15 @@ func (c *branchCollector) branch(r bodyReads, n *ast.IfExpression, live bool, jo
 			falls = true
 		}
 	}
+	if live && join != nil {
+		id := r.p.conditionalNil(r.scope, parsedFunctionOriginNode(n, r.p.SourceFiles))
+		if !id.Valid() {
+			join.invalid = true
+		} else {
+			join.normal = append(join.normal, id)
+		}
+		return false
+	}
 	return falls || live
 }
 
@@ -323,4 +343,19 @@ func (c *branchCollector) initializer(r bodyReads, n *ast.IfExpression, write lo
 		return 0
 	}
 	return r.p.joinContinuations(parsedFunctionOriginNode(n, r.p.SourceFiles), j.normal)
+}
+
+// As for ?T, prefer the lexical Nil declaration. A program without core
+// reuses the implicit leaf, even if this is the first nilable body value.
+func (p *IndexedProgram) conditionalNil(scope ScopeID, at Origin) TypeID {
+	if id, ok := p.ResolveTypeName(scope, "Nil"); ok {
+		return id
+	}
+	b := p.bodyTupleBuilder()
+	id := b.shape(*p, Type{Kind: TypeImplicitNil, Origin: at})
+	if b.err != nil || !id.Valid() {
+		return 0
+	}
+	p.publishBodyTuples(*b.extra)
+	return id
 }

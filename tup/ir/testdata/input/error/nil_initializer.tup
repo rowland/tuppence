@@ -1,0 +1,19 @@
+Word = type(internal.I64)
+Problem = error ()
+Box[a] = type(value: a)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+observe = fn(v: Word) Word { v }
+optional = fn(b: Bool, w: Word) !Word {
+  x = if b { w }
+  observe(x) || w
+}
+early = fn(b: Bool, w: Word, e: Problem) !Word {
+  x = if b { return e }
+  observe(x) || w
+}
+run = fx(b: Bool, w: Word, e: Problem) {
+  Box(optional(b, w))
+  Box(early(b, w, e))
+}

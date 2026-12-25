@@ -1,0 +1,30 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Box[a] = type(value: a)
+# => Box[union(Word)]: value: union(Word)
+# => Box[Word | Problem]: value: Word | Problem
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+observe[t] = fn(v: t) t { v }
+optional = fn(b: Bool, w: Word) !Word {
+    # => result: union(Word)
+  x = if b { w }
+  observe(x) || w
+  # => observe[Word | Nil](Word | Nil)
+}
+early = fn(b: Bool, w: Word, e: Problem) !Word {
+    # => result: Word | Problem
+  x = if b { return e }
+  observe(x) || w
+  # => observe[Nil](Nil)
+}
+run = fx(b: Bool, w: Word, e: Problem) {
+  Box(optional(b, w))
+  # => step 1: optional(Bool, Word) -> union(Word)
+  # => Box(step 1) -> Box[union(Word)]
+  Box(early(b, w, e))
+  # => step 2: early(Bool, Word, Problem) -> Word | Problem
+  # => Box(step 2) -> Box[Word | Problem]
+}
