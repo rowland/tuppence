@@ -509,7 +509,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	if branches != nil {
 		// An incomplete condition blocks inference, not diagnostics for
 		// earlier returns whose reachability was already established.
-		bound, complete := reads().bindBranchExits(branches, flow, visit)
+		bound, complete := reads().bindBranchExits(branches, block, visit)
 		if complete || probe == nil {
 			*exits = bound
 		}

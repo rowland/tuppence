@@ -274,9 +274,34 @@ propagated errors enter the ordered exit list at that statement. A stopped
 arm cannot suppress a sibling, and only fallthrough reaches the next guard.
 A nested guard without an `else` can fall through; a conditional supplying a
 result must be complete. `TestBranchExitDepth` checks shadowing through 64
-levels. This does not model mutable branch bindings, conditional initializer
-values, narrowing via `it`, arbitrary predicates, correlated tests, loops or
-switches, or produce an executable branch schedule.
+levels. This does not model mutable branch bindings, narrowing via `it`,
+arbitrary predicates, correlated tests, loops or switches, or produce an
+executable branch schedule.
+
+### Complete conditional initializers
+
+Within that same subset, an immutable binding can take a complete conditional
+as its right-hand side, including inside an arm. Only implicit values on
+normally completing paths join at the binding. Explicit returns and errors
+propagated by `try` go to the function, in source order. If all paths exit,
+there is no binding value. Later written calls still need independent checks.
+The shared fallback join preserves equal types and combines distinct ones.
+A pending reachable value blocks publication, not the checking of siblings.
+
+For `b: Bool`, `w: Word`, `e: Problem` in a helper returning `!Word`:
+
+```
+x = if b { w } else { e }
+x || w                       # x: Word | Problem; result: union(Word)
+
+x = if b { w } else { return e }
+x || w                       # x: Word; result: Word | Problem
+```
+
+These are separate bodies. The `conditional_initializer` fixtures also
+observe the binding through generic and concrete calls. Conditionals without
+`else` as values (implicit `Nil`), literal defaulting and inline conditional
+arguments are outside this slice.
 
 ## Implementation order and stops
 

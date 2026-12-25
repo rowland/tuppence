@@ -30,10 +30,7 @@ func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow
 		}
 		if src, ok := p.findType(id); ok && p.errorMarker(src) >= 0 {
 			if flow.stopped && name != "" {
-				if flow.deferred == nil {
-					flow.deferred = make(map[string]TypeID)
-				}
-				flow.deferred[name] = id
+				flow.deferBinding(name, id)
 			} else if !flow.await.Valid() {
 				flow.await = id
 			}
@@ -67,6 +64,11 @@ func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow
 		flow.stopped = true
 		return 0
 	}
+	return p.joinContinuations(at, normal)
+}
+
+// Function exits never participate in the value of a conditional or fallback.
+func (p *IndexedProgram) joinContinuations(at Origin, normal []TypeID) TypeID {
 	// Equal normal paths keep their original type. Once a join is needed,
 	// flattening cannot turn an untested singleton union into a concrete value.
 	same := true
@@ -98,4 +100,10 @@ func (r bodyReads) installBinding(write localWrite, block *ast.BlockBody, index,
 	} else if alias.computed.Valid() {
 		r.env[write.name] = alias
 	}
+}
+func (flow *initializerFlow) deferBinding(name string, id TypeID) {
+	if flow.deferred == nil {
+		flow.deferred = make(map[string]TypeID)
+	}
+	flow.deferred[name] = id
 }

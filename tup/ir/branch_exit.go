@@ -10,13 +10,14 @@ import (
 // for lexical boundaries; index only its checked transfers and return leaves.
 type branchExits struct {
 	prefix int
-	guards []ast.Statement
-	tail   ast.Expression
 	values argumentTransfers
 }
 
 func (s transferSyntax) branchValue(expr ast.Expression, values argumentTransfers) bool {
 	expr = exitExpression(expr)
+	if n, ok := expr.(*ast.IfExpression); ok {
+		return s.branchSyntax(n, true, values)
+	}
 	ops, prop := s.transferOperands(expr)
 	if len(ops) == 0 {
 		ops = []ast.Expression{expr}
@@ -99,16 +100,8 @@ func (s transferSyntax) branchSyntax(n *ast.IfExpression, result bool, values ar
 }
 
 func (s transferSyntax) branchExits(stmts []ast.Statement, tail ast.Expression) *branchExits {
-	n, final := tail.(*ast.IfExpression)
-	if !final {
-		if len(stmts) == 0 {
-			return nil
-		}
-		if _, ok := stmts[len(stmts)-1].(*ast.IfExpression); !ok {
-			return nil
-		}
-	}
-	b := &branchExits{tail: tail, values: make(argumentTransfers)}
+	_, final := tail.(*ast.IfExpression)
+	b := &branchExits{values: make(argumentTransfers)}
 	for _, stmt := range stmts {
 		if g, ok := stmt.(*ast.IfExpression); ok {
 			if !s.branchSyntax(g, false, b.values) {
@@ -116,25 +109,28 @@ func (s transferSyntax) branchExits(stmts []ast.Statement, tail ast.Expression) 
 			}
 			continue
 		}
-		if len(b.values) > 0 {
-			return nil
-		}
 		name, rhs := immutableBinding(stmt)
 		if name == nil {
 			return nil
 		}
-		if _, ok := s.transferArguments(rhs); !ok {
-			return nil
+		_, choice := rhs.(*ast.IfExpression)
+		if choice || len(b.values) > 0 {
+			if !s.branchValue(rhs, b.values) {
+				return nil
+			}
+			continue
 		}
 		b.prefix++
 	}
-	b.guards = stmts[b.prefix:]
-	if final {
-		if !s.branchSyntax(n, true, b.values) {
+	if (!final && len(b.values) == 0) || !s.branchValue(tail, b.values) {
+		return nil
+	}
+	// Only validate the ordinary prefix once a branch requires this collector.
+	for _, stmt := range stmts[:b.prefix] {
+		_, rhs := immutableBinding(stmt)
+		if _, ok := s.transferArguments(rhs); !ok {
 			return nil
 		}
-	} else if !s.branchValue(tail, b.values) {
-		return nil
 	}
 	return b
 }
@@ -146,41 +142,79 @@ type branchCollector struct {
 	visit    func(parsedCallSite)
 	exits    []terminalExit
 	complete bool
+	// In an unreachable initializer, check the local value for later written
+	// calls without making it a function exit or requiring its type eagerly.
+	diagnostic *branchJoin
 }
 
-func (r bodyReads) bindBranchExits(b *branchExits, flow *initializerFlow, visit func(parsedCallSite)) ([]terminalExit, bool) {
+func (r bodyReads) bindBranchExits(b *branchExits, body *ast.BlockBody, visit func(parsedCallSite)) ([]terminalExit, bool) {
 	c := branchCollector{values: b.values, visit: visit, complete: true}
-	live := !flow.stopped
-	for _, stmt := range b.guards {
-		live = c.branch(r, stmt.(*ast.IfExpression), live)
-	}
-	c.tail(r, b.tail, live)
+	c.block(r, body, b.prefix, r.locals, *r.fn, !r.flow.stopped, nil)
 	return c.exits, c.complete
 }
 
-func (c *branchCollector) tail(r bodyReads, expr ast.Expression, live bool) bool {
+// Only implicit tails feed a local join. Explicit returns always target the function.
+type branchJoin struct {
+	normal  []TypeID
+	invalid bool
+	pending TypeID
+}
+
+func (c *branchCollector) continuation(r bodyReads, exit terminalExit, name string) TypeID {
+	if c.diagnostic != nil && !r.flow.stopped {
+		var local initializerFlow
+		id := r.p.continuingType(r.fn.Result, exit, &local, "")
+		if local.await.Valid() {
+			if name == "" {
+				c.diagnostic.pending = local.await
+			} else {
+				r.flow.deferBinding(name, local.await)
+			}
+		}
+		r.flow.stopped = local.stopped
+		return id
+	}
+	id := r.p.continuingType(r.fn.Result, exit, r.flow, name)
+	for _, escaped := range r.flow.escaped {
+		c.exits = append(c.exits, terminalExit{returnValue: returnValue{at: exit.at, typ: escaped}})
+	}
+	r.flow.escaped = nil
+	return id
+}
+
+func (c *branchCollector) tail(r bodyReads, expr ast.Expression, live bool, join *branchJoin) bool {
 	if n, ok := expr.(*ast.IfExpression); ok {
-		return c.branch(r, n, live)
+		return c.branch(r, n, live, join)
 	}
 	v := c.values[expr]
-	exit := r.bindOperands(v.operands, v.propagate, live, c.visit)
+	exit := r.bindOperands(v.operands, v.propagate, live && c.diagnostic == nil, c.visit)
 	if live {
-		c.exits = append(c.exits, exit)
+		if join == nil {
+			c.exits = append(c.exits, exit)
+		} else if id := c.continuation(r, exit, ""); id.Valid() {
+			join.normal = append(join.normal, id)
+		} else if !r.flow.stopped {
+			join.invalid = true
+		}
 	}
 	return false
 }
 
-func (c *branchCollector) branch(r bodyReads, n *ast.IfExpression, live bool) bool {
+func (c *branchCollector) branch(r bodyReads, n *ast.IfExpression, live bool, join *branchJoin) bool {
 	falls := false
 	for i, arm := range n.Blocks {
 		reached := live
 		if i < len(n.Conditions) {
-			test := r.bindOperands([]ast.Expression{n.Conditions[i].(ast.Expression)}, false, live, c.visit)
+			test := r.bindOperands([]ast.Expression{n.Conditions[i].(ast.Expression)}, false, live && c.diagnostic == nil, c.visit)
 			if live {
 				step, ok := r.p.transferStep(test.typ, true, false)
 				if !ok {
 					if t, found := r.p.findType(test.typ); found && r.p.errorMarker(t) >= 0 && !r.flow.await.Valid() {
-						r.flow.await = test.typ
+						if c.diagnostic != nil {
+							c.diagnostic.pending = test.typ
+						} else {
+							r.flow.await = test.typ
+						}
 					}
 					c.complete = false
 				}
@@ -190,53 +224,61 @@ func (c *branchCollector) branch(r bodyReads, n *ast.IfExpression, live bool) bo
 		} else {
 			live = false
 		}
-		if c.arm(r, arm.Body, reached) {
+		if c.block(r, arm.Body, 0, localBindings{}, Function{}, reached, join) {
 			falls = true
 		}
 	}
 	return falls || live
 }
 
-func (c *branchCollector) arm(r bodyReads, body *ast.BlockBody, live bool) bool {
+func (c *branchCollector) block(r bodyReads, body *ast.BlockBody, start int, declared localBindings, owner Function, live bool, join *branchJoin) bool {
 	parent := r.flow
 	flow := initializerFlow{stopped: !live, deferred: maps.Clone(parent.deferred)}
 	r.flow = &flow
-	declared := localBindings{}
+
 	if len(body.Statements) > 0 {
 		r.env = maps.Clone(r.env)
 		r.locals = maps.Clone(r.locals)
 	}
-	for i, stmt := range body.Statements {
+	for i := start; i < len(body.Statements); i++ {
+		stmt := body.Statements[i]
 		if g, ok := stmt.(*ast.IfExpression); ok {
-			live = c.branch(r, g, live)
+			live = c.branch(r, g, live, nil)
 			flow.stopped = !live
 			continue
 		}
-		write := declared.planWrite(stmt, Function{})
+		write := declared.planWrite(stmt, owner)
 		before := len(r.p.Diagnostics)
 		rhs := write.bind.Right
-		v := c.values[rhs]
-		exit := r.bindOperands(v.operands, v.propagate, live, c.visit)
-		deferredAlias := !live && flow.deferred[parsedBareName(rhs)].Valid()
-		if !write.seen {
-			delete(flow.deferred, write.name)
-		}
 		var continuing TypeID
-		invalid := !exit.at.Valid()
-		if deferredAlias || v.propagate || len(v.operands) > 1 {
-			continuing = r.p.continuingType(r.fn.Result, exit, &flow, write.name)
-			for _, id := range flow.escaped {
-				c.exits = append(c.exits, terminalExit{returnValue: returnValue{at: exit.at, typ: id}})
-			}
-			flow.escaped = nil
+		invalid := false
+		if n, ok := rhs.(*ast.IfExpression); ok {
+			continuing = c.initializer(r, n, write, live)
 			invalid = !continuing.Valid()
 			live = !flow.stopped
+		} else {
+			v := c.values[rhs]
+			exit := r.bindOperands(v.operands, v.propagate, live && c.diagnostic == nil, c.visit)
+			deferredAlias := (!live || c.diagnostic != nil) && flow.deferred[parsedBareName(rhs)].Valid()
+			if !write.seen {
+				delete(flow.deferred, write.name)
+			}
+			invalid = !exit.at.Valid()
+			if deferredAlias || v.propagate || len(v.operands) > 1 {
+				continuing = c.continuation(r, exit, write.name)
+				invalid = !continuing.Valid()
+				live = !flow.stopped
+			}
+		}
+		if write.name == "" {
+			c.complete = false
+			continue
 		}
 		if r.p.rejectWrite(write, r.env) {
 			continue
 		}
 		if r.failedWrite(write, invalid) {
-			if live {
+			if live && !flow.deferred[write.name].Valid() {
 				c.complete = false
 			}
 		} else {
@@ -246,9 +288,39 @@ func (c *branchCollector) arm(r bodyReads, body *ast.BlockBody, live bool) bool 
 		}
 		declared[write.name] = r.locals[write.name]
 	}
-	falls := c.tail(r, exitExpression(body.Expression), live)
+	if isReturnArm(body) {
+		join = nil
+	}
+	falls := c.tail(r, exitExpression(body.Expression), live, join)
 	if !parent.await.Valid() {
 		parent.await = flow.await
 	}
 	return falls
+}
+
+func (c *branchCollector) initializer(r bodyReads, n *ast.IfExpression, write localWrite, live bool) TypeID {
+	var j branchJoin
+	target := branchCollector{values: c.values, visit: c.visit, complete: true}
+	if !live || c.diagnostic != nil {
+		target.diagnostic = &j
+	}
+	target.branch(r, n, true, &j)
+	if target.diagnostic == nil {
+		c.exits = append(c.exits, target.exits...)
+	}
+	if !write.seen {
+		delete(r.flow.deferred, write.name)
+	}
+	if j.pending.Valid() {
+		r.flow.deferBinding(write.name, j.pending)
+		return 0
+	}
+	if j.invalid || !target.complete {
+		return 0
+	}
+	if len(j.normal) == 0 {
+		r.flow.stopped = true
+		return 0
+	}
+	return r.p.joinContinuations(parsedFunctionOriginNode(n, r.p.SourceFiles), j.normal)
 }

@@ -1,5 +1,10 @@
 # Reviewing semantic changes
 
+[Conditional initializers](output/success/conditional_initializer.txt) show
+`observe[Word | Problem]` versus `observe[Word]` for an error value versus
+an explicit return. [Concrete consumer](output/error/conditional_initializer.txt)
+rejects only the union argument.
+
 [Nested returns](output/success/nested_branch_exit.txt) collect an early
 `try` error and an inner guard result in one arm. [Sibling scope](output/error/nested_branch_exit.txt)
 rejects a read of that arm's local from the other arm.
