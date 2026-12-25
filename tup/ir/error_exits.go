@@ -111,7 +111,7 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		}
 		block := decl.Body.Body
 		tail := exitExpression(block.Expression)
-		if _, _, forward := planTransfers(block.Statements, tail); forward {
+		if _, _, forward := (transferSyntax{p, b.callScope}).planTransfers(block.Statements, tail); forward {
 			forwards = append(forwards, b)
 		}
 	}

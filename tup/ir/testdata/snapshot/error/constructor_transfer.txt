@@ -1,0 +1,81 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Word declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  6 kind=1 name=Box declaration=6 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 template={Parameters:[1946157056] Fields:[{Name:value Type:1946157056 Arguments:[] Array:false Origin:{Primary:{File:1 Start:104 End:105} DerivedFrom:[]}}] Requirements:[]}
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=7 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=false error_type=true element_defaults=[]
+  4 kind=3 name= declaration=0 home_module=0 default_constructor=8 element=0 elements=[] error_placeholder=false fixed_length=false length=0 truth=false error_type=true element_defaults=[]
+  5 kind=3 name= declaration=0 home_module=0 default_constructor=9 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 element_names=["x"] element_defaults=[0]
+  1946157056 kind=7 name=a declaration=6 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379840 kind=10 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0
+  1929379841 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 3] error_placeholder=false fixed_length=false length=0
+  1929379842 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[5 1929379840] error_placeholder=true fixed_length=false length=0
+  1929379843 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[5 1929379840] error_placeholder=true fixed_length=false length=0
+  1962934272 kind=4 name= declaration=0 home_module=0 default_constructor=0 element=0 elements=[2 4] error_placeholder=false fixed_length=false length=0
+type_references:
+  1073743105 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612736 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Word type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Other type=4 origin_file=1 generic_declaration=0
+  1610612740 scope=1 name=Pair type=5 origin_file=1 generic_declaration=0
+  1610612741 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612742 scope=1 name=Other type=4 origin_file=1 generic_declaration=0
+  1610612743 scope=1 name=Pair type=5 origin_file=1 generic_declaration=0
+  1610612744 scope=1 name=Problem type=3 origin_file=1 generic_declaration=0
+  1610612745 scope=1 name=Other type=4 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Word:2,Problem:3,Other:4,Pair:5,Box:6,new:7,new:8,new:9,read:10,short:11,long:12,run:13]
+declarations:
+  2 scope=1 kind=3 name=Word owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=25 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Problem owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=26 declaration_origin_end=44 declaration_origin_derived_from=[]
+  4 scope=1 kind=3 name=Other owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=45 declaration_origin_end=61 declaration_origin_derived_from=[]
+  5 scope=1 kind=3 name=Pair owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=62 declaration_origin_end=82 declaration_origin_derived_from=[]
+  6 scope=1 kind=3 name=Box owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=83 declaration_origin_end=106 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=42 declaration_origin_end=44 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=new owner_type=4 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=59 declaration_origin_end=61 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=new owner_type=5 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=73 declaration_origin_end=82 declaration_origin_derived_from=[]
+  10 scope=1 kind=2 name=read owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=107 declaration_origin_end=140 declaration_origin_derived_from=[]
+  11 scope=1 kind=2 name=short owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=141 declaration_origin_end=202 declaration_origin_derived_from=[]
+  12 scope=1 kind=2 name=long owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=203 declaration_origin_end=267 declaration_origin_derived_from=[]
+  13 scope=1 kind=2 name=run owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=268 declaration_origin_end=339 declaration_origin_derived_from=[]
+bindings:
+functions:
+  1 declaration=7 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  2 declaration=8 parameters=[] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4] generic_parameters=[] any=false cast=false storage=0
+  3 declaration=9 parameters=[{"x" 2 storage=0 default=0}] result=5 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[5 2] generic_parameters=[] any=false cast=false storage=0
+  4 declaration=10 parameters=[{"e" 3 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379841 3] generic_parameters=[] any=false cast=false storage=0
+  5 declaration=11 parameters=[{"e" 3 storage=0 default=0} {"o" 4 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379842 3 4] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=12 parameters=[{"e" 3 storage=0 default=0} {"o" 4 storage=0 default=0}] result=1929379843 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379843 3 4] generic_parameters=[] any=false cast=false storage=0
+  7 declaration=13 parameters=[{"e" 3 storage=0 default=0} {"o" 4 storage=0 default=0}] result=0 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=3 target=3
+  declaration=4 target=4
+  declaration=5 target=5
+expressions:
+defaults:
+calls:
+  1 scope=1 callee=0 qualifier= name=read curry=false overload_selectors=[] arguments=[:3:literal=0:template=false]
+  2 scope=1 callee=0 qualifier= name=read curry=false overload_selectors=[] arguments=[:3:literal=0:template=false]
+  3 scope=1 callee=0 qualifier= name=short curry=false overload_selectors=[] arguments=[:3:literal=0:template=false,:4:literal=0:template=false]
+  4 scope=1 callee=0 qualifier= name=long curry=false overload_selectors=[] arguments=[:3:literal=0:template=false,:4:literal=0:template=false]
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Pair: no matching constructor origin_file=1 origin_path=main.tup origin_start=182 origin_end=200 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+  severity=3 code=TUPLE_CONSTRUCTOR_ARGUMENTS message=Pair.new: no matching constructor origin_file=1 origin_path=main.tup origin_start=243 origin_end=265 canonical_module=0 canonical_declaration=0 import_path= import_candidates=[] import_search_roots=[] import_resolved_path=
+
+formatted_diagnostics:
+main.tup:7:42: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair: no matching constructor
+main.tup:8:41: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair.new: no matching constructor

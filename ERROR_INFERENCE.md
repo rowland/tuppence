@@ -228,7 +228,17 @@ siblings, stopped paths, temporaries and pending intermediate producers.
 `TestArgumentTransferBoundary` cover typed reads and simple producer calls,
 selection, withheld consumers and diagnostics. This does not add contextual
 literal typing, transfer arguments inside conditionally reached calls,
-constructor argument lowering or an executable schedule.
+generic template construction or an executable schedule.
+
+Concrete constructors participate through their existing resolver. Both
+`Pair(try read(e) || o)` and `Pair.new(try read(e) || o)` pass only the
+continuing `Word` into `new`; `Other` escapes from the enclosing function.
+Without `try`, the field must accept the entire remaining union. The same
+rule applies to nested producers, aliases and written named arguments.
+An all-error argument supplies no field, so neither the constructor nor its
+dependent consumers are selected. A semantic result link is not permission
+to execute the constructor. See `TestConstructorTransfer` and its boundary
+and delayed-sibling controls.
 
 ## Implementation order and stops
 

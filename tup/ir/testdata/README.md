@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Concrete constructor transfers](output/success/constructor_transfer.txt)
+compare `Pair(...)` and `Pair.new(...)`. [Without propagation](output/error/constructor_transfer.txt)
+both reject the remaining union and withhold dependent specializations.
+
 [Nested transfers](output/success/nested_transfer.txt) retain the selected
 inner call as the next producer; a [rejected argument](output/error/nested_transfer.txt)
 blocks both the enclosing generic call and the downstream constructor.

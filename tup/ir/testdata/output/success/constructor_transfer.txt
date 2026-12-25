@@ -1,0 +1,29 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Other = error ()
+# => Other: always false
+Pair = type(x: Word)
+# => Pair: always true
+# => Pair: x: Word
+Box[a] = type(value: a)
+# => Box[Pair | Other]: value: Pair | Other
+# => Box[Pair | Other]: value: Pair | Other
+read = fn(e: Problem) !Word { e }
+# => result: Word | Problem
+short = fn(e: Problem, o: Other) !Pair { Pair(try read(e) || o) }
+# => result: Pair | Other
+# => read(Problem) -> Word | Problem
+# => Pair(Word) -> Pair
+long = fn(e: Problem, o: Other) !Pair { Pair.new(try read(e) || o) }
+# => result: Pair | Other
+# => read(Problem) -> Word | Problem
+# => Pair.new(Word) -> Pair
+run = fx(e: Problem, o: Other) {
+  Box(short(e, o))
+  # => step 1: short(Problem, Other) -> Pair | Other
+  # => Box(step 1) -> Box[Pair | Other]
+  Box(long(e, o))
+  # => step 2: long(Problem, Other) -> Pair | Other
+  # => Box(step 2) -> Box[Pair | Other]
+}

@@ -76,22 +76,14 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 	}
 	call.ID = p.nextCallExprID()
 	ordinaryStorage := !genericBody && target.Representation.Valid()
-	index := -1
-	call.Arguments, call.Curry, ok = lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
-		index++
-		if ordinaryStorage {
-			if local, seen := site.templates[parsedCallArgumentValueName(expr)]; seen {
-				if local.Name == nil {
-					return CallArgument{Type: local.computed}, local.owner == enclosing && local.computed.Valid()
-				}
-				return p.localTemplateArgument(scope, call.Origin, expr, enclosing, local, index, &call.LocalTemplates)
-			}
-			if arg, folded := p.foldInteger(expr, site.templates); folded {
-				return arg, true
-			}
-		}
-		return p.parsedCallArgumentFromExpression(scope, call.Origin, expr, enclosing)
-	})
+	if !ordinaryStorage && !site.transferValue {
+		call.Arguments, call.Curry, ok = lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
+			return p.parsedCallArgumentFromExpression(scope, call.Origin, expr, enclosing)
+		})
+	} else {
+		operands := p.ordinaryCallOperands(scope, call.Origin, enclosing, site, args, false, 0)
+		call.Arguments, call.Curry, call.LocalTemplates, ok = operands.arguments, operands.curry, operands.uses, operands.ok
+	}
 	if !ok {
 		if ordinaryStorage {
 			before := len(p.Diagnostics)
@@ -103,8 +95,11 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 		p.Diagnostics = append(p.Diagnostics, p.constructorDiagnostic(call, "expected complete constructor arguments"))
 		return true
 	}
+	if site.transferValue && p.suspendOpenArgument(site, call.Arguments) {
+		return true
+	}
 	handled := p.recordConstructorCall(call, enclosing, site)
-	if site.recorded != nil && p.checkedScalar(target.ID) && len(p.Calls) > 0 && p.Calls[len(p.Calls)-1].ID == call.ID {
+	if site.recorded != nil && (p.checkedScalar(target.ID) || site.transferValue) && len(p.Calls) > 0 && p.Calls[len(p.Calls)-1].ID == call.ID {
 		*site.recorded = call.ID
 	}
 	return handled

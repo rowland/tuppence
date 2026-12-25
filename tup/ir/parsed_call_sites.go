@@ -270,9 +270,14 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	block := declaration.Body.Body
 	resultExpr := exitExpression(block.Expression)
-	plan, simple, _ := planTransfers(block.Statements, resultExpr)
-	transfers := len(plan) > 0 && terminal != nil &&
+	syntax := transferSyntax{p, callScope}
+	plan, result, _ := syntax.planTransfers(block.Statements, resultExpr)
+	// A terminal transfer reads earlier bindings even if no initializer
+	// contains a transfer of its own. Keep scalar fallback scheduling intact.
+	typedResult := terminal != nil &&
 		!genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
+	terminalTransfer := typedResult && len(result.operands) > 0
+	transfers := typedResult && len(plan) > 0
 	flow := probe
 	if flow == nil {
 		flow = &initializerFlow{}
@@ -307,6 +312,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				site.indexPayload = last.Result
 			}
 		}
+		site.transferValue = transfers || terminalTransfer
 		site.prefix = prefix
 		site.shadows = outer.bindings
 		site.arrayScope = arrayScope
@@ -529,8 +535,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	// The semantic return operand is the same with or without `return`.
 	// Keep the executable observer's entry-only rule separate.
-	checkTail := terminal != nil && !genericBody && !irFn.Any && !irFn.ResultPending &&
-		!entry && p.typedCallValue(irFn.Result) && (transfers || !slices.ContainsFunc(prefix, controlPrefix))
+	checkTail := typedResult && (transfers || !slices.ContainsFunc(prefix, controlPrefix))
 	checkReturn := checkTail && !flow.stopped
 	if branch, ok := tail.(*ast.IfExpression); ok && checkReturn && branch != nil && branch.HasElse {
 		// With a prefix or explicit return, diagnose the result arms without
@@ -538,12 +543,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		reads().checkGuardArms(branch, checkedPredicates{}, true, true)
 	}
 	if checkTail {
-		if operands, propagate := transferOperands(tail); len(operands) > 0 && simple {
-			exit := reads().bindTransfer(operands, propagate, visit)
+		if terminalTransfer {
+			exit := reads().bindTransfer(result.operands, result.propagate, visit)
 			if checkReturn && (transfers || !failedPrefix) && len(p.Diagnostics) == beforeTail {
 				*terminal = exit
-				if probe == nil && !failedPrefix && !propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
-					return reads().observeFallback(operands, exit)
+				if probe == nil && !failedPrefix && !result.propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
+					return reads().observeFallback(result.operands, exit)
 				}
 			}
 			return nil
@@ -649,6 +654,7 @@ type parsedCallSite struct {
 	frame           *Function // Region view, including carried slots and prior step locals.
 	integerBinder   string
 	comparison      *ast.RelationalComparison // original saved comparison, before operator lowering
+	transferValue   bool                      // semantic result only, never an executable operation
 	transferred     map[ast.Expression]TypeID // continuing types for this call only
 	operands        operandResults            // checked operands of synthetic operators
 	computedReads   map[ExprID]bool           // transient provenance for overload diagnostics
@@ -1478,7 +1484,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			}
 			return true
 		}
-		return r.call(parsedCallSite{expr: node, templates: r.env, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0}, visit)
+		return r.call(parsedCallSite{expr: node, templates: r.env, transferred: transferred, bracketOverload: node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) > 0}, visit)
 	case *ast.IfExpression:
 		// Never publish arm calls as eager operands. A failed condition still
 		// leaves both arms available for independent diagnostics.

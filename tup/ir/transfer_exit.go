@@ -14,30 +14,53 @@ type terminalExit struct {
 	propagate bool
 }
 
-// Apply the argument-plan boundary to consumers and producers, even when
-// short-circuiting or an early return prevents selection. Type.new(...)
-// is a constructor like Type(...); a value-qualified new is not.
-func ordinaryArgumentCall(node ast.Node) (*ast.FunctionCall, bool) {
-	call, ok := node.(*ast.FunctionCall)
-	if !ok || call == nil || call.FunctionBlock != nil || call.Arguments == nil || call.Arguments.PartialApplication {
-		return nil, false
-	}
-	_, name, valid := parsedCallExpressionHead(call.Function)
-	if head, ok := call.Function.(*ast.MemberAccess); valid && ok && name == "new" {
-		if _, owned := parsedCallTypeOwnerQualifier(head.Object); owned {
-			return nil, false
-		}
-	}
-	return call, valid
+// Use the constructor resolver's existing distinction between concrete
+// shorthand and template applications. No overload is selected here.
+type transferSyntax struct {
+	p     *IndexedProgram
+	scope ScopeID
 }
 
-func simpleExitCall(node ast.Node) bool {
-	call, ok := node.(*ast.FunctionCall)
-	if !ok || call == nil || call.FunctionBlock != nil {
+func (s transferSyntax) callArguments(expr ast.Expression) (*ast.FunctionArguments, bool) {
+	switch n := expr.(type) {
+	case *ast.FunctionCall:
+		if n == nil || n.FunctionBlock != nil {
+			return nil, false
+		}
+		_, _, ok := parsedCallExpressionHead(n.Function)
+		return n.Arguments, ok
+	case *ast.TypeConstructorCall:
+		if n != nil {
+			_, args, ok := s.p.concreteCallHead(s.scope, n)
+			return args, ok
+		}
+	}
+	return nil, false
+}
+
+// Terminal syntax must still visit unresolved heads for diagnostics. Only
+// completed calls can supply an argument, whether it is tested or not.
+func (s transferSyntax) argumentCall(expr ast.Expression) (*ast.FunctionArguments, bool) {
+	args, ok := s.callArguments(expr)
+	if !ok || args == nil || args.PartialApplication {
+		return nil, false
+	}
+	if n, explicit := expr.(*ast.FunctionCall); explicit {
+		if head, member := n.Function.(*ast.MemberAccess); member && parsedBareName(head.Member) == "new" {
+			if q, owned := parsedCallTypeOwnerQualifier(head.Object); owned {
+				_, ok = s.p.constructorTarget(CallExpr{Scope: s.scope, Qualifier: q, Name: "new"})
+			}
+		}
+	}
+	return args, ok
+}
+
+func (s transferSyntax) simpleExitCall(node ast.Expression) bool {
+	args, simple := s.callArguments(node)
+	if !simple {
 		return false
 	}
-	_, _, simple := parsedCallExpressionHead(call.Function)
-	visitArgumentExpressions(call.Arguments, func(e ast.Expression) {
+	visitArgumentExpressions(args, func(e ast.Expression) {
 		if parsedBareName(e) == "" {
 			simple = false
 		}
@@ -47,7 +70,7 @@ func simpleExitCall(node ast.Node) bool {
 
 // A try takes a full expression. Descend only through terminal positions;
 // a try inside a tested operand would have a different continuation.
-func transferOperands(tail ast.Expression) ([]ast.Expression, bool) {
+func (s transferSyntax) transferOperands(tail ast.Expression) ([]ast.Expression, bool) {
 	var operands []ast.Expression
 	propagate := false
 	for {
@@ -71,7 +94,7 @@ func transferOperands(tail ast.Expression) ([]ast.Expression, bool) {
 			}
 			operands = append(operands, tail)
 			for _, e := range operands {
-				if parsedBareName(e) == "" && !simpleExitCall(e) {
+				if parsedBareName(e) == "" && !s.simpleExitCall(e) {
 					return nil, false
 				}
 			}
@@ -97,10 +120,8 @@ type argumentTransfer struct {
 }
 type argumentTransfers map[ast.Expression]argumentTransfer
 
-func transferArguments(root ast.Expression) (argumentTransfers, bool) {
-	// Standalone bindings and returns already have their own call rules.
-	// Restrict only paths that cross an argument boundary.
-	if simpleExitCall(root) {
+func (s transferSyntax) transferArguments(root ast.Expression) (argumentTransfers, bool) {
+	if s.simpleExitCall(root) {
 		return nil, true
 	}
 	var plan argumentTransfers
@@ -109,11 +130,13 @@ func transferArguments(root ast.Expression) (argumentTransfers, bool) {
 		if parsedBareName(expr) != "" {
 			return true
 		}
-		if ops, propagate := transferOperands(expr); len(ops) > 0 {
+		if ops, propagate := s.transferOperands(expr); len(ops) > 0 {
 			if expr != root {
 				for _, op := range ops {
-					if _, ok := ordinaryArgumentCall(op); !ok && parsedBareName(op) == "" {
-						return false
+					if parsedBareName(op) == "" {
+						if _, ok := s.argumentCall(op); !ok {
+							return false
+						}
 					}
 				}
 			}
@@ -123,11 +146,11 @@ func transferArguments(root ast.Expression) (argumentTransfers, bool) {
 			plan[expr] = argumentTransfer{ops, propagate}
 			return true
 		}
-		c, valid := ordinaryArgumentCall(expr)
+		args, valid := s.argumentCall(expr)
 		if !valid {
 			return false
 		}
-		visitArgumentExpressions(c.Arguments, func(e ast.Expression) {
+		visitArgumentExpressions(args, func(e ast.Expression) {
 			if valid {
 				valid = visit(e)
 			}
@@ -143,9 +166,9 @@ func transferArguments(root ast.Expression) (argumentTransfers, bool) {
 // Share eligibility between inference and publication. An ordinary nested
 // continuation needs no transfer of its own after a prior binding narrowed it.
 // A rejected tail never discards the checks on earlier valid bindings.
-func planTransfers(stmts []ast.Statement, tail ast.Expression) (plan argumentTransfers, simple, forward bool) {
+func (s transferSyntax) planTransfers(stmts []ast.Statement, tail ast.Expression) (plan argumentTransfers, result argumentTransfer, forward bool) {
 	include := func(root ast.Expression) bool {
-		args, ok := transferArguments(root)
+		args, ok := s.transferArguments(root)
 		if plan == nil {
 			plan = args
 		} else {
@@ -156,15 +179,15 @@ func planTransfers(stmts []ast.Statement, tail ast.Expression) (plan argumentTra
 	for _, stmt := range stmts {
 		name, rhs := immutableBinding(stmt)
 		if name == nil || !include(rhs) {
-			return nil, false, false
+			return nil, argumentTransfer{}, false
 		}
 	}
 	// Terminal transfers already have their own return continuation.
-	if ops, _ := transferOperands(tail); len(ops) > 0 {
-		return plan, true, true
+	if ops, propagate := s.transferOperands(tail); len(ops) > 0 {
+		return plan, argumentTransfer{ops, propagate}, true
 	}
 	ok := include(tail)
-	return plan, true, ok && (len(plan) > 0 || len(stmts) == 0 && simpleExitCall(tail))
+	return plan, argumentTransfer{}, ok && (len(plan) > 0 || len(stmts) == 0 && s.simpleExitCall(tail))
 }
 
 // Bind syntax in source order, even for a short-circuited operand. These

@@ -1,0 +1,12 @@
+Word = type(internal.I64)
+Problem = error ()
+Other = error ()
+Pair = type(x: Word)
+Box[a] = type(value: a)
+read = fn(e: Problem) !Word { e }
+short = fn(e: Problem, o: Other) !Pair { Pair(read(e) || o) }
+long = fn(e: Problem, o: Other) !Pair { Pair.new(read(e) || o) }
+run = fx(e: Problem, o: Other) {
+  Box(short(e, o))
+  Box(long(e, o))
+}

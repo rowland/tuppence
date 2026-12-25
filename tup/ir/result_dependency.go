@@ -43,3 +43,18 @@ func (s parsedCallSite) suspend() {
 		*s.blocked = true
 	}
 }
+
+// Selection needs the completed argument even for a fixed constructor.
+// A private probe also registers the producer that can resume this body.
+func (p IndexedProgram) suspendOpenArgument(site parsedCallSite, args []CallArgument) bool {
+	for _, arg := range args {
+		if v, ok := p.findType(arg.Type); ok && p.errorMarker(v) >= 0 {
+			if site.await != nil && !site.await.Valid() {
+				*site.await = arg.Type
+			}
+			site.suspend()
+			return true
+		}
+	}
+	return false
+}

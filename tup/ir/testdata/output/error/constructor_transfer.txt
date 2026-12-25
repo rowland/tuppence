@@ -1,0 +1,14 @@
+Word = type(internal.I64)
+Problem = error ()
+Other = error ()
+Pair = type(x: Word)
+Box[a] = type(value: a)
+read = fn(e: Problem) !Word { e }
+short = fn(e: Problem, o: Other) !Pair { Pair(read(e) || o) }
+# => main.tup:7:42: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair: no matching constructor
+long = fn(e: Problem, o: Other) !Pair { Pair.new(read(e) || o) }
+# => main.tup:8:41: error[TUPLE_CONSTRUCTOR_ARGUMENTS]: Pair.new: no matching constructor
+run = fx(e: Problem, o: Other) {
+  Box(short(e, o))
+  Box(long(e, o))
+}

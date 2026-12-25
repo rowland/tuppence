@@ -104,19 +104,13 @@ func TestArgumentTransferBoundary(t *testing.T) {
 		{"!Word", "both(keep(try fail(e)),keep(try missing))", "BODY_UNDEFINED_IDENTIFIER", "missing"},
 		{"!Word", "both(keep(try read(e)), 0)", "PARSED_CALL_ARGS_UNSUPPORTED", "keep(try read(e))"},
 		{"!Word", "x = try read(e)\n both(keep(try read(e)), 0)", "PARSED_CALL_ARGS_UNSUPPORTED", "keep(try read(e))"},
-		{"!Word", "id(Pair(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
 		{"!Word", "missing || Pair.new(w)", "BODY_UNDEFINED_IDENTIFIER", "missing"},
 		{"!Word", "w || wrong(e) || Pair.new(w)", "BODY_CALL_UNRESOLVED", "wrong(e)"},
 		{"!Word", "w || Pair.new(w) || wrong(e)", "BODY_CALL_UNRESOLVED", "wrong(e)"},
-		{"!Word", "id(id(w || Pair(w)))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(w || Pair(w))"},
-		{"!Word", "id(id(w || Pair.new(w)))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(w || Pair.new(w))"},
-		{"!Word", "id(id(try Pair(w)))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try Pair(w))"},
-		{"!Word", "id(id(try Pair.new(w)))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try Pair.new(w))"},
-		{"!Word", "id(id(try Problem()))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try Problem())"},
-		{"!Word", "id(id(try Problem.new()))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try Problem.new())"},
-		{"!Word", "id(Pair.new(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
-		{"!Word", "x = try read(e)\n id(Pair(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
-		{"!Word", "x = try read(e)\n id(Pair.new(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
+		{"!Word", "id(Box(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
+		{"!Word", "id(Box.new(id(try fail(e))))", "PARSED_CALL_ARGS_UNSUPPORTED", "id(try fail(e))"},
+		{"!Word", "id(id(try Pair(w)))", "BODY_RESULT_MISMATCH", "id(id(try Pair(w)))"},
+		{"!Word", "id(id(try Pair.new(w)))", "BODY_RESULT_MISMATCH", "id(id(try Pair.new(w)))"},
 	} {
 		src := exitBase + `read = fn(e:Problem) !Word { e }
 Pair = type(x:Word)
