@@ -118,7 +118,7 @@ func exitExpression(expr ast.Expression) ast.Expression {
 
 // Discover only transfer leaves reachable through ordinary argument lists.
 // The whole tree must qualify: a partial plan would enable unsupported
-// children under a conditional, a block or a curried application. The
+// children under a block or a curried application. The
 // ordinary postorder walk owns call selection and producer links at every depth.
 type argumentTransfer struct {
 	operands  []ast.Expression
@@ -126,7 +126,7 @@ type argumentTransfer struct {
 }
 type argumentTransfers map[ast.Expression]argumentTransfer
 
-func (s transferSyntax) transferArguments(root ast.Expression) (argumentTransfers, bool) {
+func (s transferSyntax) transferArguments(root ast.Expression, branches argumentTransfers) (argumentTransfers, bool) {
 	if s.simpleExitCall(root) {
 		return nil, true
 	}
@@ -134,6 +134,14 @@ func (s transferSyntax) transferArguments(root ast.Expression) (argumentTransfer
 	var visit func(ast.Expression) bool
 	visit = func(expr ast.Expression) bool {
 		if parsedBareName(expr) != "" {
+			return true
+		}
+		if n, ok := expr.(*ast.IfExpression); ok && expr != root && branches != nil {
+			if !s.branchSyntax(n, bindingBranch, branches) {
+				return false
+			}
+			// The AST discriminates a conditional join from a linear transfer.
+			branches[n] = argumentTransfer{}
 			return true
 		}
 		if ops, propagate := s.transferOperands(expr); len(ops) > 0 {
@@ -174,7 +182,7 @@ func (s transferSyntax) transferArguments(root ast.Expression) (argumentTransfer
 // A rejected tail never discards the checks on earlier valid bindings.
 func (s transferSyntax) planTransfers(stmts []ast.Statement, tail ast.Expression) (plan argumentTransfers, result argumentTransfer, forward bool) {
 	include := func(root ast.Expression) bool {
-		args, ok := s.transferArguments(root)
+		args, ok := s.transferArguments(root, nil)
 		if plan == nil {
 			plan = args
 		} else {
@@ -194,6 +202,19 @@ func (s transferSyntax) planTransfers(stmts []ast.Statement, tail ast.Expression
 	}
 	ok := include(tail)
 	return plan, argumentTransfer{}, ok && (len(plan) > 0 || len(stmts) == 0 && s.simpleExitCall(tail))
+}
+
+// An inline value has no binding name: selection needs its type immediately.
+// In a branch, append sibling transfers to the same ordered function exits.
+func (r bodyReads) argumentValue(expr ast.Expression, plan argumentTransfer, visit func(parsedCallSite)) TypeID {
+	if n, ok := expr.(*ast.IfExpression); ok {
+		return r.branches.initializer(r, n, localWrite{}, !r.flow.stopped)
+	}
+	exit := r.bindTransfer(plan.operands, plan.propagate, visit)
+	if r.branches != nil {
+		return r.branches.continuation(r, exit, "")
+	}
+	return r.p.continuingType(r.fn.Result, exit, r.flow, "")
 }
 
 // Bind syntax in source order, even for a short-circuited operand. These

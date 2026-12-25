@@ -5,6 +5,7 @@ import "github.com/rowland/tuppence/tup/ast"
 // A failed read depends on an already diagnosed expression. An opaque local
 // or an incomplete lexical path is not evidence of an undefined name.
 type bodyReads struct {
+	branches      *branchCollector
 	transfers     argumentTransfers // approved transfer leaves of this body
 	flow          *initializerFlow
 	comparisons   loopComparisons // prior concrete prefix slots only

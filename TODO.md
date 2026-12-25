@@ -314,6 +314,12 @@ See [compiler driver punch list](COMPILER_PUNCHLIST.md) for staged compilation.
 
 ## Punchlist
 
+- [ ] **Unreachable code warnings.** Reuse semantic reachability for provably
+  unreachable statements, arms and fallback operands. Warn once per contiguous
+  region, without blocking compilation or suppressing independent errors.
+  Do not warn on unresolved inference, a merely redundant expression or a
+  fallback that always executes. Preserve the specific `switch` policy.
+
 - [x] continue_expression
 - [x] type_qualified_declaration
 - [x] type_qualified_function_declaration

@@ -1,5 +1,10 @@
 # Reviewing semantic changes
 
+[Inline conditionals](output/success/conditional_argument.txt) pass only
+continuing values to the consumer. [Word-only failures](output/error/conditional_argument.txt)
+reject an error-valued arm and an implicit `Nil`. A conditional with no
+continuing arm has no argument type; it receives `BODY_ARGUMENT_NO_VALUE`.
+
 [Omitted else](output/success/nil_initializer.txt) shows `observe[Word | Nil]`
 versus `observe[Nil]` after an explicit return. A [Word-only consumer](output/error/nil_initializer.txt)
 rejects both arguments before fallback.

@@ -1423,8 +1423,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		}
 		visitArgumentExpressions(a, func(e ast.Expression) {
 			if plan, ok := r.transfers[e]; ok {
-				exit := operand.bindTransfer(plan.operands, plan.propagate, visit)
-				id := r.p.continuingType(r.fn.Result, exit, r.flow, "")
+				id := operand.argumentValue(e, plan, visit)
 				if !id.Valid() {
 					invalid = true
 				} else {

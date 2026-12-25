@@ -39,7 +39,15 @@ func (s transferSyntax) branchValue(expr ast.Expression, use branchUse, values a
 			continue
 		}
 		if !s.simpleExitCall(op) {
-			return false
+			if len(ops) != 1 || prop {
+				return false
+			}
+			plan, ok := s.transferArguments(op, values)
+			if !ok {
+				return false
+			}
+			maps.Copy(values, plan)
+			continue
 		}
 		args, ok := s.argumentCall(op)
 		if !ok {
@@ -110,6 +118,18 @@ func (s transferSyntax) branchSyntax(n *ast.IfExpression, use branchUse, values 
 	return true
 }
 
+// A call starts branch collection only if it contains a conditional.
+// Once inside, a bound value and its inline form use the same eager walk.
+func (s transferSyntax) branchCall(expr ast.Expression, values argumentTransfers) (bool, bool) {
+	plan, ok := s.transferArguments(expr, values)
+	if !ok || len(values) == 0 {
+		return false, ok
+	}
+	maps.Copy(values, plan)
+	values[expr] = argumentTransfer{operands: []ast.Expression{expr}}
+	return true, true
+}
+
 func (s transferSyntax) branchExits(stmts []ast.Statement, tail ast.Expression) *branchExits {
 	_, final := tail.(*ast.IfExpression)
 	b := &branchExits{values: make(argumentTransfers)}
@@ -131,17 +151,19 @@ func (s transferSyntax) branchExits(stmts []ast.Statement, tail ast.Expression) 
 			}
 			continue
 		}
+		if branch, ok := s.branchCall(rhs, b.values); !ok {
+			return nil
+		} else if branch {
+			continue
+		}
 		b.prefix++
 	}
-	if (!final && len(b.values) == 0) || !s.branchValue(tail, returnBranch, b.values) {
-		return nil
-	}
-	// Only validate the ordinary prefix once a branch requires this collector.
-	for _, stmt := range stmts[:b.prefix] {
-		_, rhs := immutableBinding(stmt)
-		if _, ok := s.transferArguments(rhs); !ok {
+	if !final && len(b.values) == 0 {
+		if branch, _ := s.branchCall(tail, b.values); !branch {
 			return nil
 		}
+	} else if !s.branchValue(tail, returnBranch, b.values) {
+		return nil
 	}
 	return b
 }
@@ -199,7 +221,7 @@ func (c *branchCollector) tail(r bodyReads, expr ast.Expression, live bool, join
 	}
 	v := c.values[expr]
 	exit := r.bindOperands(v.operands, v.propagate, live && c.diagnostic == nil, c.visit)
-	if live {
+	if live && !r.flow.stopped {
 		if join == nil {
 			c.exits = append(c.exits, exit)
 		} else if id := c.continuation(r, exit, ""); id.Valid() {
@@ -252,6 +274,8 @@ func (c *branchCollector) branch(r bodyReads, n *ast.IfExpression, live bool, jo
 }
 
 func (c *branchCollector) block(r bodyReads, body *ast.BlockBody, start int, declared localBindings, owner Function, live bool, join *branchJoin) bool {
+	r.branches = c
+	r.transfers = c.values
 	parent := r.flow
 	flow := initializerFlow{stopped: !live, deferred: maps.Clone(parent.deferred)}
 	r.flow = &flow
@@ -275,7 +299,6 @@ func (c *branchCollector) block(r bodyReads, body *ast.BlockBody, start int, dec
 		if n, ok := rhs.(*ast.IfExpression); ok {
 			continuing = c.initializer(r, n, write, live)
 			invalid = !continuing.Valid()
-			live = !flow.stopped
 		} else {
 			v := c.values[rhs]
 			exit := r.bindOperands(v.operands, v.propagate, live && c.diagnostic == nil, c.visit)
@@ -287,9 +310,9 @@ func (c *branchCollector) block(r bodyReads, body *ast.BlockBody, start int, dec
 			if deferredAlias || v.propagate || len(v.operands) > 1 {
 				continuing = c.continuation(r, exit, write.name)
 				invalid = !continuing.Valid()
-				live = !flow.stopped
 			}
 		}
+		live = !flow.stopped
 		if write.name == "" {
 			c.complete = false
 			continue
@@ -328,17 +351,30 @@ func (c *branchCollector) initializer(r bodyReads, n *ast.IfExpression, write lo
 	if target.diagnostic == nil {
 		c.exits = append(c.exits, target.exits...)
 	}
-	if !write.seen {
+	if write.name != "" && !write.seen {
 		delete(r.flow.deferred, write.name)
 	}
 	if j.pending.Valid() {
-		r.flow.deferBinding(write.name, j.pending)
+		if write.name == "" {
+			if !r.flow.await.Valid() {
+				r.flow.await = j.pending
+			}
+		} else {
+			r.flow.deferBinding(write.name, j.pending)
+		}
 		return 0
 	}
 	if j.invalid || !target.complete {
 		return 0
 	}
 	if len(j.normal) == 0 {
+		// No normal path is different from a pending or invalid value.
+		// A call requires a typed argument, even for an unconstrained binder.
+		if write.name == "" {
+			at := parsedFunctionOriginNode(n, r.p.SourceFiles)
+			r.p.Diagnostics = append(r.p.Diagnostics, parsedCallDiagnostic(at, "BODY_ARGUMENT_NO_VALUE", "conditional argument produces no value: every reachable path exits the function"))
+			c.complete = false
+		}
 		r.flow.stopped = true
 		return 0
 	}

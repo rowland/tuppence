@@ -1,0 +1,24 @@
+Word = type(internal.I64)
+Problem = error ()
+Box[a] = type(value: a)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+consume = fn(x: Word) Word { x }
+optional = fn(x: ?Word, fallback: Word) Word { fallback }
+early = fn(b: Bool, w: Word, e: Problem) !Word {
+  consume(if b { w } else { e })
+  # => main.tup:10:3: error[BODY_CALL_UNRESOLVED]: no applicable overload of "consume" accepts these arguments
+}
+maybe = fn(b: Bool, w: Word) !Word {
+  consume(if b { w })
+  # => main.tup:13:3: error[BODY_CALL_UNRESOLVED]: no applicable overload of "consume" accepts these arguments
+}
+neither = fn(b: Bool, w: Word, e: Problem) !Word {
+  consume(if b { return w } else { return e })
+  # => main.tup:16:11: error[BODY_ARGUMENT_NO_VALUE]: conditional argument produces no value: every reachable path exits the function
+}
+run = fx(b: Bool, w: Word, e: Problem) {
+  Box(early(b, w, e))
+  Box(maybe(b, w))
+}

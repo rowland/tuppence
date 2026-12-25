@@ -299,8 +299,7 @@ x || w                       # x: Word; result: Word | Problem
 ```
 
 These are separate bodies. The `conditional_initializer` fixtures also
-observe the binding through generic and concrete calls. Literal defaulting and inline
-conditional arguments are outside this slice.
+observe the binding through generic and concrete calls. Literal defaulting is outside this slice.
 
 ### Omitted else in an immutable initializer
 
@@ -321,6 +320,31 @@ continuing path there is no binding. As for `?Word`, use the lexical `Nil`
 when available and the implicit leaf otherwise. `TestBranchExitImplicitNil`,
 `TestBranchExitNilableSignature` and the `nil_initializer` fixtures check
 these boundaries. No new executable schedule is implied.
+
+### Inline conditional arguments
+
+In the same inferred-error helpers, an eager call can take a conditional
+where it would take a read of that conditional's immutable binding. Use the
+same branch collector, rather than treating the arms as eager argument calls:
+
+```
+consume(if b { w } else { return e })  # consume(Word); e exits the function
+optional(if b { w }, w)                # optional(Word | Nil, Word)
+consume(if b { w } else { e })         # not applicable for consume(Word)
+```
+
+Only continuing values participate in selection, with no producer link to
+an individual arm. If no reachable path of a conditional argument completes
+normally, report `BODY_ARGUMENT_NO_VALUE` on the conditional, not an overload
+failure. Do not select the parent or publish dependent products. A pending
+or invalid join is not proof of no value. Written siblings still receive
+independent checks. Conditional exits and sibling
+`try` errors retain written order, even for named arguments. This covers
+ordinary eager call trees, including completed tuple constructors, within
+the typed operand subset. It does not add literal inference, arbitrary
+operators, `it`, partial application or executable conditional arguments.
+See `TestConditionalArgument`, `TestConditionalArgumentBoundary`,
+`TestConditionalArgumentParity` and the `conditional_argument` fixtures.
 
 ## Implementation order and stops
 

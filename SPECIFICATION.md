@@ -477,6 +477,13 @@ return-type analysis, not to the evaluated type of an enclosing block or
 conditional expression. Only paths that complete normally contribute values to
 the evaluated type of the block or conditional.
 
+If no reachable path completes normally, the conditional produces no value
+and has no result type. Such a conditional cannot be supplied as a call
+argument, even for a generic parameter. For example, `f(if b { return x }
+else { return y })` is an error. In `f(if b { x } else { return y })` only
+`x` contributes to the argument type. A reachable unmatched path in an
+`if` without `else` contributes `Nil`, not an absence of a value.
+
 Ordinary lexical blocks, conditionals, and `for` loops do not introduce a
 function boundary. A [trailing closure](#trailing-closures) does. The role of
 the block, not the use of braces or a parameter list, determines which rules

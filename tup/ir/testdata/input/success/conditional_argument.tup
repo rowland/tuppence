@@ -1,0 +1,18 @@
+Word = type(internal.I64)
+Problem = error ()
+Box[a] = type(value: a)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+consume = fn(x: Word) Word { x }
+optional = fn(x: ?Word, fallback: Word) Word { fallback }
+early = fn(b: Bool, w: Word, e: Problem) !Word {
+  consume(if b { w } else { return e })
+}
+maybe = fn(b: Bool, w: Word) !Word {
+  optional(if b { w }, w)
+}
+run = fx(b: Bool, w: Word, e: Problem) {
+  Box(early(b, w, e))
+  Box(maybe(b, w))
+}
