@@ -19,6 +19,33 @@ func TestBranchExit(t *testing.T) {
 			errors []int
 		}{
 			{"if b { return e }\n w", []int{2}},
+			{"if b { if c { e } else { o } } else { w }", []int{2, 3}},
+			{"if b { if c { return e } }\n o", []int{2, 3}},
+			{"if b { if c { return e } else { return o } }\n w", []int{2, 3}},
+			{"if b { x = first(e)\n return x }\n o", []int{2, 3}},
+			{"if b { x = try first(e)\n if c { x } else { o } } else { w }", []int{2, 3}},
+			{"if b { e } else { x = try second(o)\n x }", []int{2, 3}},
+			{"if b { x = try e\n o } else { w }", []int{2}},
+			{"if b { x = try e\n w } else { x = try o\n w }", []int{2, 3}},
+			{"if e { x = try cycle(o)\n x } else { w }", nil},
+			{"if e { x = try cycle(o)\n a = x\n a } else { w }", nil},
+			{"if e { x = try cycle(o)\n a = x || w\n z = a\n z } else { w }", nil},
+			{"if e { x = try cycle(o)\n a = w || x\n keep(a) } else { w }", nil},
+			{"if e { x = try cycle(o)\n a = w || cycle(o)\n keep(a) } else { w }", nil},
+			{"if b { stop = try e\n x = try cycle(o)\n y = x\n a = e || w || y\n keep(a) } else { w }", []int{2}},
+			{"if b { stop = try e\n x = try cycle(o)\n a = x\n a } else { w }", []int{2}},
+			{"if e { x = try cycle(o)\n x || w } else { w }", nil},
+			{"if e { x = try cycle(o)\n if x { return o }\n w } else { w }", nil},
+			{"if b { x = first(e)\n if c { return x }\n v = try second(o)\n v } else { w }", []int{2, 3}},
+			{"if b { w = o\n return w }\n w", []int{3}},
+			{"if b { x = try first(e)\n return keep(x) } else { x = try second(o)\n keep(x) }", []int{2, 3}},
+			{"if b { x = first(e)\n if x { return o }\n x || w } else { w }", []int{3}},
+			{"x = e\n if b { x = o\n return x }\n x", []int{3, 2}},
+			{"x = e\n if b { x = first(x)\n a = x\n return a }\n x", []int{2}},
+			{"if b { x = o\n if c { x = first(e)\n return x }\n x } else { w }", []int{2, 3}},
+			{"if b { x = try first(e)\n return keep(x) }\n w", []int{2}},
+			{"if b { x = first(e) || o\n return x }\n w", []int{3}},
+			{"if b { x = e\n return x }\n if c { x = o\n return x }\n w", []int{2, 3}},
 			{"if b { e } else { o }", []int{2, 3}},
 			{"if b { return e }\n if c { return o }\n return w", []int{2, 3}},
 			{"if b { return second(o) } else if c { first(e) } else { w }", []int{3, 2}},
@@ -36,7 +63,8 @@ func TestBranchExit(t *testing.T) {
 			{"if b { return w }\n if c { return second(o) }\n first(e)", []int{3, 2}},
 		} {
 			t.Run(tc.body, func(t *testing.T) {
-				defs := `first = fn(e:Problem) !Word { base(e) }
+				defs := `keep = fn(x:Word) Word { x }
+first = fn(e:Problem) !Word { base(e) }
 base = fn(e:Problem) !Word { e }
 second = fn(o:Other) !Word { o }
 cycle = fn(o:Other) !Word { cycle(o) }
@@ -77,6 +105,18 @@ func TestBranchExitBoundary(t *testing.T) {
 	for _, tc := range []struct{ body, code, at string }{
 		{"x = cycle(e)\n if b { return bad }\n if x { return e }\n w", "BODY_RESULT_MISMATCH", "bad"},
 		{"if missing { return e }\n w", "BODY_UNDEFINED_IDENTIFIER", "missing"},
+		{"if b { x = e\n return x }\n x", "BODY_UNDEFINED_IDENTIFIER", "x"},
+		{"if b { x = w\n x = e\n return x }\n w", "BODY_DUPLICATE_BINDING", "x"},
+		{"if b { x = e\n return x } else { x }", "BODY_UNDEFINED_IDENTIFIER", "x"},
+		{"if b { x = bad\n if w { return x }\n e } else { w }", "BODY_RESULT_MISMATCH", "x"},
+		{"if b { x = cycle(e)\n x } else { w }", "", ""},
+		{"if e { x = try cycle(e)\n a = x\n wrong(a) } else { w }", "", ""},
+		{"if e { x = try cycle(e)\n a = x || w\n z = a\n wrong(z) } else { w }", "", ""},
+		{"if e { x = try cycle(e)\n a = w || x\n take(a) } else { w }", "BODY_CALL_UNRESOLVED", "take(a)"},
+		{"if e { x = try cycle(e)\n a = w || cycle(e)\n take(a) } else { w }", "BODY_CALL_UNRESOLVED", "take(a)"},
+		{"if e { x = try cycle(e)\n a = e || x\n take(a) } else { w }", "", ""},
+		{"if b { x = try e\n wrong(e) } else { w }", "BODY_CALL_UNRESOLVED", "wrong(e)"},
+		{"if b { x = missing\n return x }\n w", "BODY_UNDEFINED_IDENTIFIER", "missing"},
 		{"if b { return bad }\n e", "BODY_RESULT_MISMATCH", "bad"},
 		{"if b { return e }\n bad", "BODY_RESULT_MISMATCH", "bad"},
 		{"if w { return e }\n wrong(e)", "BODY_CALL_UNRESOLVED", "wrong(e)"},
@@ -86,6 +126,7 @@ func TestBranchExitBoundary(t *testing.T) {
 	} {
 		src := branchBase + `cycle = fn(e:Problem) !Word { cycle(e) }
 wrong = fn(w:Word) Word { w }
+take = fn(e:Problem) Problem { e }
 fetch = fn(w:Word,b:Bool,e:Problem,bad:Bad) !Word { ` + tc.body + ` }
 run = fx(w:Word,b:Bool,e:Problem,bad:Bad) { Box(fetch(w,b,e,bad))
  Box(w) }`
@@ -122,6 +163,25 @@ run = fx(b:Bool,e:Problem,o:Other) { makebox(fetch(b,e,o)) }`
 		u, _ := p.findType(f.Result)
 		if !p.Valid() || len(d.Diagnostics) > 0 || !slices.Equal(u.Elements, []TypeID{f.Parameters[1].Type, f.Parameters[2].Type}) || len(p.Calls) != 2 || p.Calls[1].Name != "makebox" || p.Calls[1].Arguments[0].Type != f.Result {
 			t.Error(body, d.Formatted, u.Elements, len(p.Calls))
+		}
+	}
+}
+func TestBranchExitDepth(t *testing.T) {
+	for _, depth := range []int{2, 8, 64} {
+		body := strings.Repeat("if w { x = keep(x)\n ", depth) + "x" + strings.Repeat(" } else { o }", depth)
+		src := branchBase + `keep[t] = fn(v:t) t { v }
+fetch = fn(w:Word,x:Problem,o:Other) !Word { ` + body + ` }
+run = fx(w:Word,x:Problem,o:Other) { makebox(fetch(w,x,o)) }`
+		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		f, _ := functionByName(p, "fetch")
+		u, _ := p.findType(f.Result)
+		if !p.Valid() || len(d.Diagnostics) > 0 || !slices.Equal(u.Elements, []TypeID{f.Parameters[0].Type, f.Parameters[1].Type}) || len(p.Calls) != depth+2 {
+			t.Fatal(depth, d.Formatted, u.Elements, len(p.Calls))
+		}
+		for _, c := range p.Calls[:depth] {
+			if c.Name != "keep" || c.Arguments[0].Type != f.Parameters[1].Type {
+				t.Fatal(depth, c)
+			}
 		}
 	}
 }

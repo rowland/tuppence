@@ -199,20 +199,37 @@ func (s transferSyntax) planTransfers(stmts []ast.Statement, tail ast.Expression
 // Bind syntax in source order, even for a short-circuited operand. These
 // semantic call sites are not an eager executable schedule.
 func (r bodyReads) bindTransfer(operands []ast.Expression, propagate bool, visit func(parsedCallSite)) terminalExit {
+	return r.bindOperands(operands, propagate, true, visit)
+}
+
+// A stopped result still checks names and calls. Only a call needs
+// deferred argument types to select an overload on that path.
+func (r bodyReads) bindOperands(operands []ast.Expression, propagate, needed bool, visit func(parsedCallSite)) terminalExit {
 	r.consumed = true
 	exit := terminalExit{propagate: propagate}
 	invalid := false
 	for i, expr := range operands {
-		var id ExprID
-		if r.walk(expr, func(site parsedCallSite) {
-			if site.expr == expr {
-				site.recorded = &id
-			}
-			visit(site)
-		}, nil) {
-			invalid = true
+		// Let continuingType encounter a deferred producer only if the
+		// fallback reaches this read. Its open type is never a binding.
+		var value returnValue
+		if !needed && r.flow != nil {
+			value.typ = r.flow.deferred[parsedBareName(expr)]
 		}
-		value := r.returnOperand(expr, id)
+		if value.typ.Valid() {
+			value.at = parsedFunctionOriginNode(expr, r.p.SourceFiles)
+		} else {
+			var id ExprID
+			if r.walk(expr, func(site parsedCallSite) {
+				site.locals = r.locals
+				if site.expr == expr {
+					site.recorded = &id
+				}
+				visit(site)
+			}, nil) {
+				invalid = true
+			}
+			value = r.returnOperand(expr, id)
+		}
 		if i == 0 {
 			exit.returnValue = value
 		} else {

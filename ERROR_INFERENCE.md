@@ -267,8 +267,15 @@ without repeating earlier arms. Only publish after all paths are admitted.
 `TestBranchExit`, `TestBranchExitBoundary` and `TestBranchExitBareError`
 cover immutable prefixes, explicit return guards, a final expression or
 complete `if`/`else if`/`else`, and simple reads, calls, `try` and fallback
-results in those arms. This does not model branch bindings, narrowing via
-`it`, arbitrary predicates, nested branches, correlated tests, loops or
+results in those arms. Arms may themselves contain such guards or nested
+conditional results. Each arm reads the enclosing bindings before installing
+its own immutable aliases, simple calls and transfers. An initializer's
+propagated errors enter the ordered exit list at that statement. A stopped
+arm cannot suppress a sibling, and only fallthrough reaches the next guard.
+A nested guard without an `else` can fall through; a conditional supplying a
+result must be complete. `TestBranchExitDepth` checks shadowing through 64
+levels. This does not model mutable branch bindings, conditional initializer
+values, narrowing via `it`, arbitrary predicates, correlated tests, loops or
 switches, or produce an executable branch schedule.
 
 ## Implementation order and stops

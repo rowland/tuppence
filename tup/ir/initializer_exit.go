@@ -1,5 +1,7 @@
 package ir
 
+import "github.com/rowland/tuppence/tup/ast"
+
 // Private body analysis retries only while waiting on an unresolved type.
 // A stopped continuation has no binding, not a fabricated success type.
 type initializerFlow struct {
@@ -85,4 +87,15 @@ func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow
 	}
 	p.publishBodyTuples(*b.extra)
 	return id
+}
+
+// Install after the RHS has been read in the preceding lexical environment.
+// Ordinary bodies and conditional arms share producer and alias evidence.
+func (r bodyReads) installBinding(write localWrite, block *ast.BlockBody, index, before int, computed templateEnvironment, continuing TypeID, alias localTemplate) {
+	r.p.installLocal(write, block, index, *r.fn, r.scope, r.locals, r.p.Diagnostics[before:], computed)
+	if continuing.Valid() && r.env != nil {
+		r.env[write.name] = localTemplate{owner: r.fn.ID, computed: continuing}
+	} else if alias.computed.Valid() {
+		r.env[write.name] = alias
+	}
 }

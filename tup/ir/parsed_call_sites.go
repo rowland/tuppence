@@ -334,7 +334,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 		if call, ok := site.expr.(*ast.FunctionCall); ok {
 			if site.recorded != nil && call.FunctionBlock == nil {
-				site.templates = templates
+				if site.templates == nil {
+					site.templates = templates
+				}
 				site.moduleValues = prefixes != nil && templates != nil && !outer.partial
 			}
 			if head, ok := call.Function.(*ast.FunctionIdentifier); ok && head != nil && head.Source == nil && pending != nil && !pending.Unsupported.Valid() {
@@ -474,12 +476,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			if recorded.Valid() && !write.bind.Mut && !write.seen {
 				computed = templates
 			}
-			p.installLocal(write, block, index, irFn, callScope, locals, p.Diagnostics[before:], computed)
-			if continuing.Valid() && templates != nil {
-				templates[write.name] = localTemplate{owner: irFn.ID, computed: continuing}
-			} else if alias.computed.Valid() {
-				templates[write.name] = alias
-			}
+			reads().installBinding(write, block, index, before, computed, continuing, alias)
 			if indexed && pending.Operations[index].Index != nil {
 				// Only the successful path reaches the next expression.
 				templates[write.name] = localTemplate{owner: irFn.ID, computed: pending.Operations[index].Result}

@@ -328,8 +328,14 @@ func (b arrayBuilder) checkArrayBindings(body *ast.BlockBody, result ast.Express
 	}
 	if name := parsedBareName(result); hidden[name] && namedParameterIndex(b.owner.Parameters, name) < 0 {
 		if _, exists := locals[name]; !exists {
-			d := parsedCallDiagnostic(parsedFunctionOriginNode(result, b.p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard")
-			return nil, &d
+			// Only defer a scalar scope error when the lexical return collector
+			// owns this body. Array guards still issue their own diagnostics.
+			target, _ := b.p.Types.Find(b.owner.Result)
+			lexical := !b.owner.Generic && !b.owner.DeclaredArrayUnion && b.p.errorMarker(target) >= 0 && (transferSyntax{b.p, b.scope}).branchExits(body.Statements, result) != nil
+			if !lexical {
+				d := parsedCallDiagnostic(parsedFunctionOriginNode(result, b.p.SourceFiles), "ARRAY_BLOCK_SCOPE", "array binding is not visible outside its guard")
+				return nil, &d
+			}
 		}
 	}
 	returned := locals.source(result)

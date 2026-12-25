@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Nested returns](output/success/nested_branch_exit.txt) collect an early
+`try` error and an inner guard result in one arm. [Sibling scope](output/error/nested_branch_exit.txt)
+rejects a read of that arm's local from the other arm.
+
 [Multiple return paths](output/success/branch_exit.txt) combine a guard
 and a complete conditional before specialization. A [mismatched reachable
 arm](output/error/branch_exit.txt) blocks the dependent product.
