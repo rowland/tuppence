@@ -5,7 +5,8 @@ import "github.com/rowland/tuppence/tup/ast"
 // A failed read depends on an already diagnosed expression. An opaque local
 // or an incomplete lexical path is not evidence of an undefined name.
 type bodyReads struct {
-	probe         *initializerFlow
+	transferRoot  ast.Expression // only a direct binding or return consumer owns argument transfers
+	flow          *initializerFlow
 	comparisons   loopComparisons // prior concrete prefix slots only
 	integerBinder string          // private Int specialization of a loop binding
 
@@ -31,8 +32,8 @@ type bodyReads struct {
 
 func (r bodyReads) failedName(name string) bool {
 	failed := r.locals[name].failed || r.env[name].diagnosed
-	if failed && r.probe != nil && !r.probe.await.Valid() {
-		r.probe.await = r.probe.deferred[name]
+	if failed && r.flow != nil && !r.flow.await.Valid() {
+		r.flow.await = r.flow.deferred[name]
 	}
 	if failed && r.failedRead != nil {
 		*r.failedRead = true

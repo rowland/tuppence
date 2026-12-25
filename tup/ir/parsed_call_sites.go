@@ -270,7 +270,9 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	block := declaration.Body.Body
 	simple, transfers := exitPrefix(block.Statements)
-	transfers = transfers && terminal != nil && !genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
+	resultExpr := exitExpression(block.Expression)
+	transfers = simple && (transfers || transferCall(resultExpr)) && terminal != nil &&
+		!genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
 	flow := probe
 	if flow == nil {
 		flow = &initializerFlow{}
@@ -282,8 +284,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	operands := make(operandResults)
 	reads := func() bodyReads {
+		var active *initializerFlow
+		if transfers {
+			active = flow
+		}
 		return bodyReads{
-			prefix: pending, operands: operands, probe: probe,
+			prefix: pending, operands: operands, flow: active,
 			p: p, fn: &irFn, scope: callScope, locals: locals, env: templates,
 			computed: computedReads, moduleNames: body.moduleNames,
 			complete: prefixes != nil && templates != nil && !outer.partial,
@@ -401,11 +407,12 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			var ops []ast.Expression
 			var propagate bool
 			if transfers {
+				deps.transferRoot = original
 				ops, propagate = transferOperands(original)
 			}
 			if len(ops) > 0 {
 				exit := deps.bindTransfer(ops, propagate, visit)
-				continuing = p.initializerResult(irFn.Result, exit, flow, write.name)
+				continuing = p.continuingType(irFn.Result, exit, flow, write.name)
 				invalid = !continuing.Valid()
 			} else {
 				invalid = deps.walk(e, func(site parsedCallSite) {
@@ -498,7 +505,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	current = tail
 	if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
-		tail = ret.Expression
+		tail = resultExpr
 		if tail == nil && pending.allowsBareReturn(irFn) {
 			pending.BareReturn = true
 		}
@@ -549,7 +556,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	var root ExprID
 
-	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
+	resultReads := reads()
+	if transfers {
+		resultReads.transferRoot = tail
+	}
+	tail, _ = resultReads.collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
 			site.arrayShift = shift
 			if site.recorded == nil && checkReturn {
@@ -561,7 +572,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			root = *site.recorded
 		}
 	})
-	if checkReturn && tail != nil && len(p.Diagnostics) == beforeTail {
+	if checkReturn && !flow.stopped && tail != nil && len(p.Diagnostics) == beforeTail {
 		terminal.returnValue = reads().returnOperand(tail, root)
 	}
 	var parameter string
@@ -647,6 +658,7 @@ type parsedCallSite struct {
 	frame           *Function // Region view, including carried slots and prior step locals.
 	integerBinder   string
 	comparison      *ast.RelationalComparison // original saved comparison, before operator lowering
+	transferred     map[ast.Expression]TypeID // continuing types for this call only
 	operands        operandResults            // checked operands of synthetic operators
 	computedReads   map[ExprID]bool           // transient provenance for overload diagnostics
 	recorded        *ExprID                   // only the ordinary direct call for this operation
@@ -756,6 +768,10 @@ func (p IndexedProgram) ordinaryCallOperands(scope ScopeID, origin Origin, enclo
 	index := offset - 1
 	out.arguments, out.curry, out.ok = lowerArguments(args, func(expr ast.Expression) (CallArgument, bool) {
 		index++
+		if id, ok := site.transferred[expr]; ok {
+			out.readsComputed = true
+			return CallArgument{Type: id}, true
+		}
 		if computed, ok := site.operands[expr]; ok {
 			out.readsComputed = true
 			return CallArgument{Type: computed.Result}, true
@@ -1378,6 +1394,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			invalid = true
 		}
 	}
+	var transferred map[ast.Expression]TypeID
 	args := func(a *ast.FunctionArguments, operator bool) {
 		// Preserve legacy standalone argument diagnostics. If lowering is
 		// blocked by an invalid operand, check the other reads ourselves.
@@ -1393,6 +1410,18 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			start = len(r.p.Diagnostics)
 		}
 		visitArgumentExpressions(a, func(e ast.Expression) {
+			if transferred != nil {
+				if ops, propagate := transferOperands(e); len(ops) > 0 {
+					exit := operand.bindTransfer(ops, propagate, visit)
+					id := r.p.continuingType(r.fn.Result, exit, r.flow, "")
+					if !id.Valid() {
+						invalid = true
+					} else {
+						transferred[e] = id
+					}
+					return
+				}
+			}
 			if operand.walk(e, visit, pending) {
 				invalid = true
 			}
@@ -1432,6 +1461,9 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		}
 		// runtimeOperators synthesizes a spanless head, not a written call.
 		head, _ := node.Function.(*ast.FunctionIdentifier)
+		if r.transferRoot == node && transferCall(node) {
+			transferred = make(map[ast.Expression]TypeID)
+		}
 		args(node.Arguments, head != nil && head.Source == nil)
 		if invalid {
 			// Written type names do not depend on the argument values.
@@ -1444,7 +1476,7 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		bracketed := node.ParameterTypes != nil && len(node.ParameterTypes.Parameters) != 0
 		// Lexical facts belong to the expression being visited, regardless
 		// of the outer operation or whether it can execute.
-		site := parsedCallSite{expr: node, bracketOverload: bracketed}
+		site := parsedCallSite{expr: node, bracketOverload: bracketed, transferred: transferred}
 		if node.FunctionBlock == nil || r.regionOK != nil {
 			site.templates = r.env
 		}

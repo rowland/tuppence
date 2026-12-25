@@ -59,6 +59,35 @@ func transferOperands(tail ast.Expression) ([]ast.Expression, bool) {
 	}
 }
 
+func exitExpression(expr ast.Expression) ast.Expression {
+	if ret, ok := expr.(*ast.ReturnExpression); ok && ret != nil {
+		return ret.Expression
+	}
+	return expr
+}
+
+// Identify a direct consumer without admitting transfers inside a tested
+// call: those would need a separate, conditional escape path.
+func transferCall(expr ast.Expression) bool {
+	c, ok := expr.(*ast.FunctionCall)
+	if !ok || c == nil || c.FunctionBlock != nil || c.Arguments == nil || c.Arguments.PartialApplication {
+		return false
+	}
+	_, _, simple := parsedCallExpressionHead(c.Function)
+	found := false
+	visitArgumentExpressions(c.Arguments, func(e ast.Expression) {
+		if parsedBareName(e) != "" || simpleExitCall(e) {
+			return
+		}
+		if ops, _ := transferOperands(e); len(ops) > 0 {
+			found = true
+		} else {
+			simple = false
+		}
+	})
+	return simple && found
+}
+
 // Include only immutable, straight-line prefixes. A transfer initializer
 // also permits an ordinary continuation (a read or a direct call).
 func exitPrefix(stmts []ast.Statement) (simple, transfers bool) {
@@ -70,7 +99,7 @@ func exitPrefix(stmts []ast.Statement) (simple, transfers bool) {
 		if parsedBareName(rhs) != "" || simpleExitCall(rhs) {
 			continue
 		}
-		if ops, _ := transferOperands(rhs); len(ops) == 0 {
+		if ops, _ := transferOperands(rhs); len(ops) == 0 && !transferCall(rhs) {
 			return false, false
 		}
 		transfers = true

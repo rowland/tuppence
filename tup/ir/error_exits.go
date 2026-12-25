@@ -110,16 +110,13 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 			continue
 		}
 		block := decl.Body.Body
-		tail := block.Expression
-		if ret, ok := tail.(*ast.ReturnExpression); ok && ret != nil {
-			tail = ret.Expression
-		}
+		tail := exitExpression(block.Expression)
 		if simpleExitCall(tail) && len(block.Statements) == 0 {
 			forwards = append(forwards, b)
 			continue
 		}
 		simple, transfers := exitPrefix(block.Statements)
-		if operands, _ := transferOperands(tail); simple && (len(operands) > 0 || transfers && (parsedBareName(tail) != "" || simpleExitCall(tail))) {
+		if operands, _ := transferOperands(tail); simple && (len(operands) > 0 || transferCall(tail) || transfers && (parsedBareName(tail) != "" || simpleExitCall(tail))) {
 			forwards = append(forwards, b)
 		}
 	}

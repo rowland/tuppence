@@ -203,6 +203,23 @@ bindings and branching bodies still need body evidence. An unsupported body is n
 proof of an empty error set.
 B2 remains stopped.
 
+### Transfer arguments
+
+In the same concrete, typed bodies, a direct function call at the tail or
+in an immutable initializer may consume these transfers as arguments.
+`keep(try read(e) || other)` and `v = try read(e) || other` followed by
+`keep(v)` share one continuing type calculation. Only the latter creates a
+binding. Neither labels a joined or narrowed argument as the original call.
+The ordinary resolver sees the continuing types in written argument order,
+including named arguments. A `try` with only errors leaves no argument and
+no parent call. Independent siblings still require checking.
+
+`TestArgumentTransfer`, `TestArgumentTransferParity` and
+`TestArgumentTransferBoundary` cover typed reads and simple producer calls,
+selection, withheld consumers and diagnostics. This does not add contextual
+literal typing, transfer arguments inside conditionally reached calls,
+constructor argument lowering or an executable schedule.
+
 ## Implementation order and stops
 
 1. **Direct exits first.** Start with `w` and `e` above, then an error-valued

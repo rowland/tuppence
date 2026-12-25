@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Argument transfers](output/success/argument_transfer.txt) pass only the
+continuing `Word` to `keep`; `Other` escapes before the call. [Without
+`try`](output/error/argument_transfer.txt) the argument still includes `Other`.
+
 [Initializer transfers](output/success/initializer_exit.txt) distinguish a
 handled `Problem` from the `Other` returned by the fallback. `try` propagates
 `Other` and binds a `Word`. [Without narrowing](output/error/initializer_exit.txt),

@@ -9,7 +9,9 @@ type initializerFlow struct {
 	deferred map[string]TypeID // after an unconditional exit, wait only on a read
 }
 
-func (p *IndexedProgram) initializerResult(expected TypeID, exit terminalExit, flow *initializerFlow, name string) TypeID {
+// Bindings and arguments share the normal join and the enclosing exit.
+// An argument has no local name and is needed immediately for selection.
+func (p *IndexedProgram) continuingType(expected TypeID, exit terminalExit, flow *initializerFlow, name string) TypeID {
 	var normal []TypeID
 	at := exit.at
 	for {
@@ -25,7 +27,7 @@ func (p *IndexedProgram) initializerResult(expected TypeID, exit terminalExit, f
 			id, _ = p.resolvedCallResult(call, true)
 		}
 		if src, ok := p.findType(id); ok && p.errorMarker(src) >= 0 {
-			if flow.stopped {
+			if flow.stopped && name != "" {
 				if flow.deferred == nil {
 					flow.deferred = make(map[string]TypeID)
 				}
