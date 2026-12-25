@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Nested transfers](output/success/nested_transfer.txt) retain the selected
+inner call as the next producer; a [rejected argument](output/error/nested_transfer.txt)
+blocks both the enclosing generic call and the downstream constructor.
+
 [Argument transfers](output/success/argument_transfer.txt) pass only the
 continuing `Word` to `keep`; `Other` escapes before the call. [Without
 `try`](output/error/argument_transfer.txt) the argument still includes `Other`.

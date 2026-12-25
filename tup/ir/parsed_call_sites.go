@@ -269,27 +269,28 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	block := declaration.Body.Body
-	simple, transfers := exitPrefix(block.Statements)
 	resultExpr := exitExpression(block.Expression)
-	transfers = simple && (transfers || transferCall(resultExpr)) && terminal != nil &&
+	plan, simple, _ := planTransfers(block.Statements, resultExpr)
+	transfers := len(plan) > 0 && terminal != nil &&
 		!genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
 	flow := probe
 	if flow == nil {
 		flow = &initializerFlow{}
 	}
+	var active *initializerFlow
 	if transfers {
+		active = flow
+
 		// Binding a value does not make an early return or a conditional
 		// operand executable as part of a straight-line prefix.
 		pending = nil
+	} else {
+		plan = nil
 	}
 	operands := make(operandResults)
 	reads := func() bodyReads {
-		var active *initializerFlow
-		if transfers {
-			active = flow
-		}
 		return bodyReads{
-			prefix: pending, operands: operands, flow: active,
+			prefix: pending, operands: operands, flow: active, transfers: plan,
 			p: p, fn: &irFn, scope: callScope, locals: locals, env: templates,
 			computed: computedReads, moduleNames: body.moduleNames,
 			complete: prefixes != nil && templates != nil && !outer.partial,
@@ -404,14 +405,8 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			deps.consumed = write.name != ""
 			_, original := immutableBinding(block.Statements[index])
 			comparison, _ := original.(*ast.RelationalComparison)
-			var ops []ast.Expression
-			var propagate bool
-			if transfers {
-				deps.transferRoot = original
-				ops, propagate = transferOperands(original)
-			}
-			if len(ops) > 0 {
-				exit := deps.bindTransfer(ops, propagate, visit)
+			if binding, ok := plan[original]; ok {
+				exit := deps.bindTransfer(binding.operands, binding.propagate, visit)
 				continuing = p.continuingType(irFn.Result, exit, flow, write.name)
 				invalid = !continuing.Valid()
 			} else {
@@ -556,11 +551,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	var root ExprID
 
-	resultReads := reads()
-	if transfers {
-		resultReads.transferRoot = tail
-	}
-	tail, _ = resultReads.collectResult(tail, current, direct == tail, func(site parsedCallSite) {
+	tail, _ = reads().collectResult(tail, current, direct == tail, func(site parsedCallSite) {
 		if site.result {
 			site.arrayShift = shift
 			if site.recorded == nil && checkReturn {
@@ -1410,17 +1401,18 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 			start = len(r.p.Diagnostics)
 		}
 		visitArgumentExpressions(a, func(e ast.Expression) {
-			if transferred != nil {
-				if ops, propagate := transferOperands(e); len(ops) > 0 {
-					exit := operand.bindTransfer(ops, propagate, visit)
-					id := r.p.continuingType(r.fn.Result, exit, r.flow, "")
-					if !id.Valid() {
-						invalid = true
-					} else {
-						transferred[e] = id
+			if plan, ok := r.transfers[e]; ok {
+				exit := operand.bindTransfer(plan.operands, plan.propagate, visit)
+				id := r.p.continuingType(r.fn.Result, exit, r.flow, "")
+				if !id.Valid() {
+					invalid = true
+				} else {
+					if transferred == nil {
+						transferred = make(map[ast.Expression]TypeID)
 					}
-					return
+					transferred[e] = id
 				}
+				return
 			}
 			if operand.walk(e, visit, pending) {
 				invalid = true
@@ -1461,9 +1453,6 @@ func (r bodyReads) walk(expr ast.Expression, visit func(parsedCallSite), deferre
 		}
 		// runtimeOperators synthesizes a spanless head, not a written call.
 		head, _ := node.Function.(*ast.FunctionIdentifier)
-		if r.transferRoot == node && transferCall(node) {
-			transferred = make(map[ast.Expression]TypeID)
-		}
 		args(node.Arguments, head != nil && head.Source == nil)
 		if invalid {
 			// Written type names do not depend on the argument values.

@@ -111,12 +111,7 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		}
 		block := decl.Body.Body
 		tail := exitExpression(block.Expression)
-		if simpleExitCall(tail) && len(block.Statements) == 0 {
-			forwards = append(forwards, b)
-			continue
-		}
-		simple, transfers := exitPrefix(block.Statements)
-		if operands, _ := transferOperands(tail); simple && (len(operands) > 0 || transferCall(tail) || transfers && (parsedBareName(tail) != "" || simpleExitCall(tail))) {
+		if _, _, forward := planTransfers(block.Statements, tail); forward {
 			forwards = append(forwards, b)
 		}
 	}

@@ -1,0 +1,21 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Other = error ()
+# => Other: always false
+Box[a] = type(value: a)
+# => Box[Word | Other]: value: Word | Other
+read = fn(e: Problem) !Word { e }
+# => result: Word | Problem
+keep = fn(w: Word) Word { w }
+identity[t] = fn(x: t) t { x }
+fetch = fn(e: Problem, other: Other) !Word {
+    # => result: Word | Other
+  identity(keep(try read(e) || other))
+  # => read(Problem) -> Word | Problem
+  # => step 1: keep(Word) -> Word
+  # => identity[Word](step 1)
+}
+run = fx(e: Problem, other: Other) { Box(fetch(e, other)) }
+# => step 2: fetch(Problem, Other) -> Word | Other
+# => Box(step 2) -> Box[Word | Other]

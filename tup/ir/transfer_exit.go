@@ -1,6 +1,10 @@
 package ir
 
-import "github.com/rowland/tuppence/tup/ast"
+import (
+	"maps"
+
+	"github.com/rowland/tuppence/tup/ast"
+)
 
 // Only the non-final operands of || are truth-tested. A terminal try
 // narrows the final success, while its errors leave by the same return.
@@ -8,6 +12,23 @@ type terminalExit struct {
 	returnValue
 	rest      []returnValue
 	propagate bool
+}
+
+// Apply the argument-plan boundary to consumers and producers, even when
+// short-circuiting or an early return prevents selection. Type.new(...)
+// is a constructor like Type(...); a value-qualified new is not.
+func ordinaryArgumentCall(node ast.Node) (*ast.FunctionCall, bool) {
+	call, ok := node.(*ast.FunctionCall)
+	if !ok || call == nil || call.FunctionBlock != nil || call.Arguments == nil || call.Arguments.PartialApplication {
+		return nil, false
+	}
+	_, name, valid := parsedCallExpressionHead(call.Function)
+	if head, ok := call.Function.(*ast.MemberAccess); valid && ok && name == "new" {
+		if _, owned := parsedCallTypeOwnerQualifier(head.Object); owned {
+			return nil, false
+		}
+	}
+	return call, valid
 }
 
 func simpleExitCall(node ast.Node) bool {
@@ -66,45 +87,84 @@ func exitExpression(expr ast.Expression) ast.Expression {
 	return expr
 }
 
-// Identify a direct consumer without admitting transfers inside a tested
-// call: those would need a separate, conditional escape path.
-func transferCall(expr ast.Expression) bool {
-	c, ok := expr.(*ast.FunctionCall)
-	if !ok || c == nil || c.FunctionBlock != nil || c.Arguments == nil || c.Arguments.PartialApplication {
-		return false
+// Discover only transfer leaves reachable through ordinary argument lists.
+// The whole tree must qualify: a partial plan would enable unsupported
+// children under a conditional, a block or a curried application. The
+// ordinary postorder walk owns call selection and producer links at every depth.
+type argumentTransfer struct {
+	operands  []ast.Expression
+	propagate bool
+}
+type argumentTransfers map[ast.Expression]argumentTransfer
+
+func transferArguments(root ast.Expression) (argumentTransfers, bool) {
+	// Standalone bindings and returns already have their own call rules.
+	// Restrict only paths that cross an argument boundary.
+	if simpleExitCall(root) {
+		return nil, true
 	}
-	_, _, simple := parsedCallExpressionHead(c.Function)
-	found := false
-	visitArgumentExpressions(c.Arguments, func(e ast.Expression) {
-		if parsedBareName(e) != "" || simpleExitCall(e) {
-			return
+	var plan argumentTransfers
+	var visit func(ast.Expression) bool
+	visit = func(expr ast.Expression) bool {
+		if parsedBareName(expr) != "" {
+			return true
 		}
-		if ops, _ := transferOperands(e); len(ops) > 0 {
-			found = true
-		} else {
-			simple = false
+		if ops, propagate := transferOperands(expr); len(ops) > 0 {
+			if expr != root {
+				for _, op := range ops {
+					if _, ok := ordinaryArgumentCall(op); !ok && parsedBareName(op) == "" {
+						return false
+					}
+				}
+			}
+			if plan == nil {
+				plan = make(argumentTransfers)
+			}
+			plan[expr] = argumentTransfer{ops, propagate}
+			return true
 		}
-	})
-	return simple && found
+		c, valid := ordinaryArgumentCall(expr)
+		if !valid {
+			return false
+		}
+		visitArgumentExpressions(c.Arguments, func(e ast.Expression) {
+			if valid {
+				valid = visit(e)
+			}
+		})
+		return valid
+	}
+	if !visit(root) {
+		return nil, false
+	}
+	return plan, true
 }
 
-// Include only immutable, straight-line prefixes. A transfer initializer
-// also permits an ordinary continuation (a read or a direct call).
-func exitPrefix(stmts []ast.Statement) (simple, transfers bool) {
+// Share eligibility between inference and publication. An ordinary nested
+// continuation needs no transfer of its own after a prior binding narrowed it.
+// A rejected tail never discards the checks on earlier valid bindings.
+func planTransfers(stmts []ast.Statement, tail ast.Expression) (plan argumentTransfers, simple, forward bool) {
+	include := func(root ast.Expression) bool {
+		args, ok := transferArguments(root)
+		if plan == nil {
+			plan = args
+		} else {
+			maps.Copy(plan, args)
+		}
+		return ok
+	}
 	for _, stmt := range stmts {
 		name, rhs := immutableBinding(stmt)
-		if name == nil {
-			return false, false
+		if name == nil || !include(rhs) {
+			return nil, false, false
 		}
-		if parsedBareName(rhs) != "" || simpleExitCall(rhs) {
-			continue
-		}
-		if ops, _ := transferOperands(rhs); len(ops) == 0 && !transferCall(rhs) {
-			return false, false
-		}
-		transfers = true
 	}
-	return true, transfers
+	// Terminal transfers already have their own return continuation.
+	if ops, _ := transferOperands(tail); len(ops) > 0 {
+		return plan, true, true
+	}
+	ok := include(tail)
+	return plan, true, ok && (len(plan) > 0 || len(stmts) == 0 && simpleExitCall(tail))
 }
 
 // Bind syntax in source order, even for a short-circuited operand. These

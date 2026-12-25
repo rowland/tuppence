@@ -205,14 +205,24 @@ B2 remains stopped.
 
 ### Transfer arguments
 
-In the same concrete, typed bodies, a direct function call at the tail or
-in an immutable initializer may consume these transfers as arguments.
+In the same concrete, typed bodies, ordinary function calls at the tail or
+in an immutable initializer may consume these transfers at any depth along
+ordinary argument lists. The transfer itself still uses typed reads and
+simple producers. The syntax pass records only transfer leaves, never call
+selections. Each qualifying expression contributes all of its leaves or
+none, so an unrelated prefix cannot enable part of an unsupported tree.
 `keep(try read(e) || other)` and `v = try read(e) || other` followed by
 `keep(v)` share one continuing type calculation. Only the latter creates a
 binding. Neither labels a joined or narrowed argument as the original call.
 The ordinary resolver sees the continuing types in written argument order,
 including named arguments. A `try` with only errors leaves no argument and
 no parent call. Independent siblings still require checking.
+
+`TestNestedTransfer` checks fixed and generic consumers through depth 64.
+In `id(keep(try read(e)))`, `keep` receives the narrowed type without a
+false link to `read`; `id` receives the exact result and call ID of `keep`.
+`TestNestedTransferOrder` and `TestNestedTransferDelayedMiddle` check named
+siblings, stopped paths, temporaries and pending intermediate producers.
 
 `TestArgumentTransfer`, `TestArgumentTransferParity` and
 `TestArgumentTransferBoundary` cover typed reads and simple producer calls,
