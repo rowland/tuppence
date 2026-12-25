@@ -199,7 +199,7 @@ initializer transfer supplies an executable straight-line schedule.
 and `TestInitializerSibling` cover immutable reads, simple calls with bare
 arguments, successive transfers, and ordinary or transfer tails. This is not
 general resumption: recursive solving, arbitrary nested arguments, mutable
-bindings and branching bodies still need body evidence. An unsupported body is not
+bindings and general control flow still need body evidence. An unsupported body is not
 proof of an empty error set.
 B2 remains stopped.
 
@@ -251,6 +251,25 @@ An all-error argument supplies no field, so neither the constructor nor its
 dependent consumers are selected. A semantic result link is not permission
 to execute the constructor. See `TestConstructorTransfer` and its boundary
 and delayed-sibling controls.
+
+### Multiple return paths
+
+For inferred error results, retain an ordered list of reachable terminal
+exits instead of one tail. The existing terminal checker applies to each.
+Guard tests are typed reads, including previously bound calls. Use the same
+truth partition as fallback: true reaches the return arm, false continues,
+and a predicate can do either. A tested error does not itself propagate.
+Check written names, calls and effects even when their results cannot escape.
+An unresolved reachable test prevents closure, not independent diagnostics.
+Once exits are selected, suspend at the first open result and resume there
+without repeating earlier arms. Only publish after all paths are admitted.
+
+`TestBranchExit`, `TestBranchExitBoundary` and `TestBranchExitBareError`
+cover immutable prefixes, explicit return guards, a final expression or
+complete `if`/`else if`/`else`, and simple reads, calls, `try` and fallback
+results in those arms. This does not model branch bindings, narrowing via
+`it`, arbitrary predicates, nested branches, correlated tests, loops or
+switches, or produce an executable branch schedule.
 
 ## Implementation order and stops
 

@@ -1,0 +1,21 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Other = error ()
+# => Other: always false
+Box[a] = type(value: a)
+# => Box[Word | Problem | Other]: value: Word | Problem | Other
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+fetch = fn(b: Bool, e: Problem, o: Other, w: Word) !Word {
+    # => result: Word | Problem | Other
+  if b { return first(e) }
+  # => first(Problem) -> Word | Problem
+  if w { o } else { w }
+}
+first = fn(e: Problem) !Word { e }
+# => result: Word | Problem
+run = fx(b: Bool, e: Problem, o: Other, w: Word) { Box(fetch(b, e, o, w)) }
+# => step 1: fetch(Bool, Problem, Other, Word) -> Word | Problem | Other
+# => Box(step 1) -> Box[Word | Problem | Other]

@@ -111,7 +111,8 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		}
 		block := decl.Body.Body
 		tail := exitExpression(block.Expression)
-		if _, _, forward := (transferSyntax{p, b.callScope}).planTransfers(block.Statements, tail); forward {
+		syntax := transferSyntax{p, b.callScope}
+		if _, _, forward := syntax.planTransfers(block.Statements, tail); forward || syntax.branchExits(block.Statements, tail) != nil {
 			forwards = append(forwards, b)
 		}
 	}
@@ -127,7 +128,7 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	type edge struct {
 		target   Type
 		marker   int
-		exit     terminalExit
+		exits    []terminalExit
 		admitted []TypeID
 	}
 	var ready []edge
@@ -139,18 +140,18 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	bind := func(b parsedCallBody) {
 		fn := p.Functions[b.index]
 		first, before := len(probe.Calls), len(probe.Diagnostics)
-		var terminal terminalExit
+		var exits []terminalExit
 		var flow initializerFlow
-		probe.collectBodyCalls(b, &returns, prefixes, computed, &terminal, &flow)
+		probe.collectBodyCalls(b, &returns, prefixes, computed, &exits, &flow)
 		if flow.await.Valid() {
 			arguments[flow.await] = append(arguments[flow.await], b)
 			return
 		}
-		if len(probe.Diagnostics) != before || !flow.stopped && !terminal.at.Valid() || !probe.bindExitTypes(fn, probe.Calls[first:], &terminal) {
+		if len(probe.Diagnostics) != before || !flow.stopped && len(exits) == 0 || !probe.bindExitTypes(fn, probe.Calls[first:], exits) {
 			return
 		}
 		u, _ := p.findType(fn.Result)
-		ready = append(ready, edge{target: u, marker: p.errorMarker(u), exit: terminal, admitted: flow.escaped})
+		ready = append(ready, edge{target: u, marker: p.errorMarker(u), exits: exits, admitted: flow.escaped})
 	}
 	for _, b := range forwards {
 		bind(b)
@@ -160,9 +161,10 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 	for i := 0; i < len(ready); i++ {
 		e := ready[i]
 		for {
-			if e.exit.at.Valid() {
+			if len(e.exits) > 0 {
+				exit := e.exits[0]
 				view := p
-				id := e.exit.typ
+				id := exit.typ
 				if _, ok := p.findType(id); !ok {
 					view = &probe
 				}
@@ -171,7 +173,7 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 					waiting[id] = append(waiting[id], e)
 					break
 				}
-				values, more, d := view.checkExitOperand(e.target.ID, e.exit, nil)
+				values, more, d := view.checkExitOperand(e.target.ID, exit, nil)
 				if d != nil || !more && len(values) == 0 {
 					break
 				}
@@ -180,9 +182,11 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 				}
 				e.admitted = append(e.admitted, values...)
 				if more {
-					e.exit = e.exit.next()
+					e.exits[0] = exit.next()
 					continue
 				}
+				e.exits = e.exits[1:]
+				continue
 			}
 			result := p.closedErrorResult(e.target, e.marker, e.admitted...)
 			if !result.Valid() || slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok }) {
@@ -209,8 +213,23 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 
 // Discard private call IDs before scheduling. Reads already carry the
 // definition-site type. Match call operands to their own selected site.
-func (p IndexedProgram) bindExitTypes(fn Function, calls []CallExpr, exit *terminalExit) bool {
-	rest := exit.rest
+func (p IndexedProgram) bindExitTypes(fn Function, calls []CallExpr, exits []terminalExit) bool {
+	// Only reachable operands need types, but every written call must be valid.
+	operands := make(map[ExprID]*returnValue)
+	for i := range exits {
+		e := &exits[i]
+		if !e.at.Valid() {
+			return false
+		}
+		if e.call.Valid() {
+			operands[e.call] = &e.returnValue
+		}
+		for j := range e.rest {
+			if v := &e.rest[j]; v.call.Valid() {
+				operands[v.call] = v
+			}
+		}
+	}
 	for _, call := range calls {
 		if call.Indirect != nil || !call.completeResultCall() {
 			return false
@@ -227,18 +246,10 @@ func (p IndexedProgram) bindExitTypes(fn Function, calls []CallExpr, exit *termi
 		if !actual.Valid() {
 			return false
 		}
-		if exit.call == call.ID {
-			exit.returnValue = returnValue{at: exit.at, typ: actual}
-			continue
-		}
-		for len(rest) > 0 && !rest[0].call.Valid() {
-			rest = rest[1:]
-		}
-		if len(rest) > 0 && rest[0].call == call.ID {
-			rest[0] = returnValue{at: rest[0].at, typ: actual}
-			rest = rest[1:]
+		if v := operands[call.ID]; v != nil {
+			*v = returnValue{at: v.at, typ: actual}
+			delete(operands, call.ID)
 		}
 	}
-
-	return !exit.call.Valid() && !slices.ContainsFunc(rest, func(v returnValue) bool { return v.call.Valid() })
+	return len(operands) == 0
 }

@@ -1,0 +1,14 @@
+Word = type(internal.I64)
+Problem = error ()
+Other = error ()
+Box[a] = type(value: a)
+@bool
+Bool = type(internal.BOOL)
+true? = fn(b: Bool) Bool { b }
+fetch = fn(b: Bool, e: Problem, o: Other, w: Word) !Word {
+  if b { return first(e) }
+  if w { b } else { w }
+  # => main.tup:10:10: error[BODY_RESULT_MISMATCH]: returned value does not match the declared result type
+}
+first = fn(e: Problem) !Word { e }
+run = fx(b: Bool, e: Problem, o: Other, w: Word) { Box(fetch(b, e, o, w)) }

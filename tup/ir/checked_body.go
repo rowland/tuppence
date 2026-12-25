@@ -503,8 +503,13 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 	for i, sites := range pending {
 		fn := &p.Functions[i]
 		p.checkSelectedEffects(*fn, p.Calls[sites.first:sites.end], selected, 0)
-		if d := p.checkTerminal(fn.Result, sites.terminal, selected); d != nil {
-			p.Diagnostics = append(p.Diagnostics, *d)
+		before := len(p.Diagnostics)
+		for _, exit := range sites.exits {
+			if d := p.checkTerminal(fn.Result, exit, selected); d != nil {
+				p.Diagnostics = append(p.Diagnostics, *d)
+			}
+		}
+		if len(p.Diagnostics) != before {
 			continue
 		}
 		b := sites.body

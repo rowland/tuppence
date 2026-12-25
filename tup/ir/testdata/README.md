@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Multiple return paths](output/success/branch_exit.txt) combine a guard
+and a complete conditional before specialization. A [mismatched reachable
+arm](output/error/branch_exit.txt) blocks the dependent product.
+
 [Generic constructor transfers](output/success/generic_transfer.txt)
 share a `Box[Word]` product after propagation. [Rejected fields and type
 arguments](output/error/generic_transfer.txt) block construction.

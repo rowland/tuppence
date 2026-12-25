@@ -26,7 +26,7 @@ type parsedCallBody struct {
 type pendingCallBody struct {
 	body       *CheckedBody
 	first, end int
-	terminal   terminalExit
+	exits      []terminalExit
 }
 
 func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[ModuleID]*ast.Module, declared map[ModuleID]map[string]int) ([]pendingCallBody, map[ExprID]bool) {
@@ -174,7 +174,7 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 		}
 		sites := &pending[body.index]
 		sites.first = first
-		sites.body = p.collectBodyCalls(body, &returns, prefixes, computedReads, &sites.terminal, nil)
+		sites.body = p.collectBodyCalls(body, &returns, prefixes, computedReads, &sites.exits, nil)
 		sites.end = len(p.Calls)
 	}
 	p.resolveArrayReturns(returns)
@@ -203,7 +203,7 @@ func controlPrefix(stmt ast.Statement) bool {
 	return false
 }
 
-func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, terminal *terminalExit, probe *initializerFlow) *CheckedBody {
+func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendingArrayReturn, prefixes map[*ast.FunctionDeclaration]templatePrefix, computedReads map[ExprID]bool, exits *[]terminalExit, probe *initializerFlow) *CheckedBody {
 	declaration, declScope, callScope := body.declaration, body.declScope, body.callScope
 	irFn := p.Functions[body.index]
 	ownerOrigin := parsedFunctionOriginNode(declaration, p.SourceFiles)
@@ -271,13 +271,25 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	block := declaration.Body.Body
 	resultExpr := exitExpression(block.Expression)
 	syntax := transferSyntax{p, callScope}
-	plan, result, _ := syntax.planTransfers(block.Statements, resultExpr)
-	// A terminal transfer reads earlier bindings even if no initializer
-	// contains a transfer of its own. Keep scalar fallback scheduling intact.
-	typedResult := terminal != nil &&
-		!genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
+	typedResult := exits != nil && !genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
+	statements := block.Statements
+	var branches *branchExits
+	if typedResult && !outer.partial && !irFn.DeclaredArrayUnion && declaration.Type.ReturnType != nil {
+		resultSyntax := declaration.Type.ReturnType
+		if ret, ok := resultSyntax.(*ast.ReturnType); ok && ret != nil {
+			resultSyntax = ret.Type
+		}
+		switch resultSyntax.(type) {
+		case *ast.InferredErrorType, *ast.UnionWithError, *ast.UnionDeclarationWithError:
+			branches = syntax.branchExits(statements, resultExpr)
+			if branches != nil {
+				statements = statements[:branches.prefix]
+			}
+		}
+	}
+	plan, result, _ := syntax.planTransfers(statements, resultExpr)
 	terminalTransfer := typedResult && len(result.operands) > 0
-	transfers := typedResult && len(plan) > 0
+	transfers := typedResult && (len(plan) > 0 || branches != nil)
 	flow := probe
 	if flow == nil {
 		flow = &initializerFlow{}
@@ -357,7 +369,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	}
 	failedPrefix := false
 	indexCandidate := pending != nil && indexConsumer(block) && indexBlockMatches(declaration)
-	for index, stmt := range block.Statements {
+	for index, stmt := range statements {
 		if pending != nil && !failedPrefix && !pending.Unsupported.Valid() {
 			if guard, ok := stmt.(*ast.IfExpression); ok && !outer.partial &&
 				!nilBodyNode(block.Expression) && declaration.Type.ReturnType != nil && !declaration.Type.InferredReturn {
@@ -496,7 +508,16 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 			locals.maskBreakout(stmt)
 		}
 	}
-	prefix = declaration.Body.Body.Statements
+	prefix = statements
+	if branches != nil {
+		// An incomplete condition blocks inference, not diagnostics for
+		// earlier returns whose reachability was already established.
+		bound, complete := reads().bindBranchExits(branches, flow, visit)
+		if complete || probe == nil {
+			*exits = bound
+		}
+		return nil
+	}
 	tail := declaration.Body.Body.Expression
 	if branch, ok := tail.(*ast.IfExpression); ok && pending != nil && len(prefix) == 0 && !outer.partial {
 		if c, handled := p.checkConditional(irFn, pending, branch, nil, nil, reads(), nil); handled {
@@ -546,7 +567,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if terminalTransfer {
 			exit := reads().bindTransfer(result.operands, result.propagate, visit)
 			if checkReturn && (transfers || !failedPrefix) && len(p.Diagnostics) == beforeTail {
-				*terminal = exit
+				*exits = []terminalExit{exit}
 				if probe == nil && !failedPrefix && !result.propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
 					return reads().observeFallback(result.operands, exit)
 				}
@@ -569,7 +590,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	})
 	if checkReturn && !flow.stopped && tail != nil && len(p.Diagnostics) == beforeTail {
-		terminal.returnValue = reads().returnOperand(tail, root)
+		*exits = []terminalExit{{returnValue: reads().returnOperand(tail, root)}}
 	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {
