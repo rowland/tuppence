@@ -1297,6 +1297,21 @@ produce diagnostics before SSA lowering rather than become opaque runtime calls.
 
 ## 8. Typed SSA
 
+### Union lowering boundary
+
+[Union lowering](UNION_LOWERING.md) applies the same checked operations to
+ordinary unions, nilability and fallibility. The type checker classifies
+immediate tuple fields after resolution and substitution, without recursively
+opening nominal wrappers. Reject mixed raw and ordinary fields before
+publishing a type product. This is a target rule, not a claim that the
+current front end accepts every homogeneous representation tuple.
+
+Keep semantic function lookup separate from compiler-private storage
+helpers. Derive neither Tuppence functions for internal descriptors nor
+memberwise behavior from their bits. Future display derivation needs its own
+lookup, contract and privacy rules. Format-specific codecs require explicit
+opt-in. Neither is a prerequisite for entry or propagation.
+
 ### Process entry
 
 Check the closed result of `main` against the prolog success identities before
@@ -1313,6 +1328,14 @@ check the remaining operations without emitting them into the returning block.
 This optimization only covers results observed for propagation, status or
 discard. Runtime-dependent alternatives and consumers of error payloads need
 general tagged-union lowering; reject unsupported bodies rather than guessing.
+
+This is the **current bridge**, not a second permanent calling convention.
+At M5 express entry as a caller of the ordinary semantic function, with a
+success partition and a silent error edge. At M6 replace `activeMember`,
+`projectReturn`, the per-function `members` map and `escaped` shortcut,
+including suffix suppression via a copied block. After cutover, known tags
+fold by ordinary control-flow simplification. Keep the legacy output-only
+API's contract separate.
 
 
 Proposed convention: use block parameters instead of separate phi instructions.

@@ -406,8 +406,13 @@ After specialization, collect fully resolved types needed at runtime, including
 metadata dependencies. Assign deterministic dense indices `0..N-1` for `N`
 entries. Translate from compiler identities when emitting references. Do not
 leave holes for unused primitives, templates, deleted rows or compiler-only
-types. Standard types receive ordinary entries. The `uint32` sketch above is
-illustrative; define unsigned tag width and reject index overflow before emission.
+types. Standard types receive ordinary entries. The logical tag is unsigned 32-bit on every target,
+including WASM32, independent of pointer width. Use 31 bits for the dense
+index and the low bit for indirection. Count in a wider domain: allow at
+most 2^31 entries, including index zero. Reject overflow before shifting,
+truncating, allocating the table or emitting code. The largest index is
+`0x7fffffff`; both `0xfffffffe` and `0xffffffff` are valid encodings for it,
+not sentinels. Test the boundary without allocating a table of that size.
 
 ```text
 tag          = (runtimeIndex << 1) | isReference
@@ -456,6 +461,14 @@ For mixed unions, reserve space for selected inline alternatives and a pointer,
 boxing alternatives that do not fit the chosen policy. Union injection/projection
 remains explicit so storage lowering can copy, box, unbox, or transfer as needed.
 Borrowed interior views must not outlive the containing union storage.
+
+A layout describes a particular use, not a property of the semantic member.
+A tag may be separate, compressed locally with a verified mapping or absent
+when redundant. Do not reserve alignment padding as part of the encoding.
+Conversion needs *both* layouts plus lifetime and ownership facts. A move
+can consume a source only on paths with no later use or second cleanup;
+borrowing an indirect payload never extends its lifetime. See the
+[transfer rules and three-boundary example](UNION_LOWERING.md#member-transfer).
 
 Array layout alternatives:
 
