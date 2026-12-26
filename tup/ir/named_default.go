@@ -1,9 +1,6 @@
 package ir
 
 import (
-	"fmt"
-	"slices"
-
 	"github.com/rowland/tuppence/tup/ast"
 )
 
@@ -72,10 +69,11 @@ func indexConstants(parsed map[ModuleID]*ast.Module, declared map[ModuleID]map[s
 // Keep the source of the template separate from the place it is defaulted.
 // In particular, neither spelling nor file need be the same.
 type constantUse struct {
-	spelling   string
-	definition Span
-	use        Span
-	text       string
+	spelling           string
+	definition         Span
+	use                Span
+	text               string
+	computed, negative bool
 }
 
 type defaultInput struct {
@@ -84,72 +82,12 @@ type defaultInput struct {
 	source *constantUse
 }
 
-// A module-only index cannot establish lexical visibility in nested or
-// generic signatures. Keep direct literals and existing enum defaults,
-// but never follow an import hidden by a type parameter.
-func (idx constantIndex) resolveFormal(p IndexedProgram, scope, root ScopeID, fn Function, node ast.Expression, at Origin) (defaultInput, Diagnostic) {
-	if scope == root && !fn.Generic {
-		return idx.resolve(p, scope, node, at)
+func (input defaultInput) literal() (CallArgument, string, bool) {
+	if c := input.source; c != nil && c.computed {
+		_, _, m, ok := integerLiteralFacts(c.text)
+		return CallArgument{Literal: LiteralInteger, LiteralTemplate: true, LiteralNegated: c.negative, LiteralApplicability: IntegerLiteralApplicabilityForMagnitude(m)}, c.text, ok
 	}
-	switch n := node.(type) {
-	case *ast.ScopedIdentifier:
-		if ref, ok := enumName(n); ok && !slices.Contains(fn.GenericParameters, ref.Qualifier) {
-			if e, issue := p.enumDefault(scope, n, at); issue.Code == "" {
-				return defaultInput{member: e}, Diagnostic{}
-			}
-		}
-	case *ast.Identifier:
-	default:
-		return defaultInput{value: node}, Diagnostic{}
-	}
-	return defaultInput{}, Diagnostic{Severity: SeverityError, Code: "CONSTANT_DEFAULT_SCOPE_UNSUPPORTED", Message: "named literal defaults require a non-generic module-level function", Origin: at}
-}
-
-func (idx constantIndex) resolve(p IndexedProgram, scope ScopeID, node ast.Expression, at Origin) (defaultInput, Diagnostic) {
-	original := defaultInput{value: node}
-	var qualifier, owner, name string
-	switch n := node.(type) {
-	case *ast.Identifier:
-		name = n.Name
-	case *ast.ScopedIdentifier:
-		if ref, ok := enumName(n); ok {
-			qualifier, owner, name = ref.Qualifier, ref.Owner, ref.Member
-		} else if len(n.Path) == 2 {
-			qualifier, name = n.Path[0].String(), n.Path[1].String()
-		}
-	default:
-		return original, Diagnostic{}
-	}
-	from := p.scopeModule(scope)
-	target := from
-	if qualifier != "" {
-		target = p.qualifiedImportTarget(scope, qualifier)
-	}
-	src, found := idx[constantKey{target, owner, name}]
-	if owner != "" {
-		scoped := node.(*ast.ScopedIdentifier)
-		e, issue := p.enumDefault(scope, scoped, at)
-		if issue.Code == "" || !found {
-			return defaultInput{member: e}, issue
-		}
-		if qualifier == "" {
-			if _, ok := p.moduleScopeTypeDeclaration(ScopeID(from), owner); !ok {
-				return defaultInput{}, issue
-			}
-		} else if len(p.findExportedModuleTypeDeclarations(target, owner)) != 1 {
-			return defaultInput{}, issue
-		}
-	}
-	if found && target.Valid() && (from == target || src.exported) {
-		if _, text, ok := fieldDefaultLiteral(src.rhs); ok {
-			def := parsedFunctionOriginNode(src.rhs, p.SourceFiles).Primary
-			module, exists := p.findModule(target)
-			if exists && slices.Contains(module.Files, def.File) && def.Valid() && def.End-def.Start == uint32(len(text)) {
-				return defaultInput{value: src.rhs, source: &constantUse{node.String(), def, at.Primary, text}}, Diagnostic{}
-			}
-		}
-	}
-	return defaultInput{}, Diagnostic{Severity: SeverityError, Code: "CONSTANT_DEFAULT_UNRESOLVED", Message: fmt.Sprintf("%s does not resolve to a visible compile-time constant", node), Origin: at}
+	return fieldDefaultLiteral(input.value)
 }
 
 func (input defaultInput) description() string {

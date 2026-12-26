@@ -272,7 +272,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 								elements = append(elements, input.member.ResolvedType)
 								break
 							}
-							argument, _, literalOK := fieldDefaultLiteral(input.value)
+							argument, _, literalOK := input.literal()
 							if !literalOK {
 								p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
 								return false
@@ -403,7 +403,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 			}
 			expression.ID = nextExpr
 		} else {
-			argument, literalText, ok := fieldDefaultLiteral(input.value)
+			argument, literalText, ok := input.literal()
 			if !ok {
 				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
 				return false
@@ -429,7 +429,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				if argument.Literal == LiteralInteger {
 					typ, _ := defaultView.Types.Find(defaultType)
 					storage := typ.Representation
-					if _, numeric := SelectLiteralStorage(LiteralInteger, []StorageKind{storage}); numeric && !argument.LiteralApplicability.Allows(false, storage) {
+					if _, numeric := SelectLiteralStorage(LiteralInteger, []StorageKind{storage}); numeric && !argument.LiteralApplicability.Allows(argument.LiteralNegated, storage) {
 						p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_OUT_OF_RANGE", Message: fmt.Sprintf("field default %s does not fit %s (%s)", literalText, typ.Name, storage.ScalarName()), Origin: pending.Origin})
 						return false
 					}
@@ -443,7 +443,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: message, Origin: pending.Origin})
 				return false
 			}
-			expression = ReferenceExpr{constant: input.source, ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+			expression = ReferenceExpr{constant: input.source, ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralNegated: argument.LiteralNegated, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
 			if argument.Literal == LiteralString {
 				expression.LiteralValue, _ = decodeStringLiteral(literalText)
 			}

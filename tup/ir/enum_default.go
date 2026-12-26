@@ -1,8 +1,6 @@
 package ir
 
 import (
-	"fmt"
-
 	"github.com/rowland/tuppence/tup/ast"
 )
 
@@ -90,17 +88,4 @@ func (p IndexedProgram) enumMember(scope ScopeID, ref EnumReference) (TypeID, En
 		}
 	}
 	return 0, EnumMember{}, false
-}
-
-func (p IndexedProgram) enumDefault(scope ScopeID, name *ast.ScopedIdentifier, origin Origin) (ReferenceExpr, Diagnostic) {
-	ref, ok := enumName(name)
-	if !ok {
-		return ReferenceExpr{}, Diagnostic{Severity: SeverityError, Code: "CONSTANT_DEFAULT_UNSUPPORTED", Message: "expected an enum type and member for this default", Origin: origin}
-	}
-	id, m, ok := p.enumMember(scope, ref)
-	if !ok {
-		return ReferenceExpr{}, Diagnostic{Severity: SeverityError, Code: "ENUM_DEFAULT_UNRESOLVED", Message: fmt.Sprintf("cannot resolve enum default %s", ref), Origin: origin}
-	}
-	ref.Definition = m.Origin.Primary
-	return ReferenceExpr{Scope: scope, Enum: ref, ResolvedType: id, Origin: origin}, Diagnostic{}
 }

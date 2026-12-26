@@ -41,6 +41,8 @@ func (a CallArgument) cloneFold() CallArgument {
 }
 
 type integerFold struct {
+	// Declaration defaults supply a definition-site resolver instead of body reads.
+	resolve     func(ast.Expression) *big.Int
 	env         templateEnvironment
 	files       SourceFileTable
 	reads       []foldRead
@@ -71,7 +73,7 @@ const maxTemplateBits = 65536
 func (f *integerFold) eval(e ast.Expression) *big.Int {
 	start := len(f.reads)
 	x := f.evaluate(e)
-	if x != nil && len(f.reads) > start && x.BitLen() > maxTemplateBits {
+	if x != nil && (f.resolve != nil || len(f.reads) > start) && x.BitLen() > maxTemplateBits {
 		f.report(e, "INTEGER_FOLD_LIMIT", "integer template expression exceeds compiler resource limit")
 		return nil
 	}
@@ -81,6 +83,12 @@ func (f *integerFold) eval(e ast.Expression) *big.Int {
 func (f *integerFold) evaluate(e ast.Expression) *big.Int {
 	if nilBodyNode(e) {
 		return nil
+	}
+	if f.resolve != nil {
+		switch e.(type) {
+		case *ast.Identifier, *ast.FunctionIdentifier, *ast.MemberAccess:
+			return f.resolve(e)
+		}
 	}
 	switch n := e.(type) {
 	case *ast.Identifier, *ast.FunctionIdentifier:

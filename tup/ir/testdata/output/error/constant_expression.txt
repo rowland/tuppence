@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+size = limit + 1
+limit = size
+choose = fn(n: limit) Int { n }
+# => main.tup:4:16: error[CONSTANT_DEFAULT_CYCLE]: cyclic dependency in named default

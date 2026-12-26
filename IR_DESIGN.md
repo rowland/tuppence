@@ -399,11 +399,18 @@ unused bindings from a failed analysis or publish a partial execution plan.
 
 Collect module and type-scoped constant candidates before installing tuple
 fields or function signatures. A candidate is not proof of constancy. Reject
-mutable, ambiguous, private cross-module and nonliteral initializers in the
-literal-backed subset. Resolve names in the declaration environment, with
+mutable, ambiguous and private cross-module references. Resolve aliases and
+untyped integer expressions on demand. Reuse the body integer evaluator
+with a definition-site lookup callback; do not execute user functions.
+Memoize dependencies within one resolution, distinguishing active edges
+from completed results. Each nested function sees an immutable prefix of
+its enclosing bindings. Resolve each local initializer against its own prior
+prefix and each module initializer in its defining module, with
 generic binders taking precedence. Discard the source index after signature
 construction. Preserve the use span for the slot and the initializer span
-for the literal; the two can differ in length and source file. Literal type
+for the initializer; the two can differ in length and source file. A folded
+magnitude and sign are not a literal spelling at the initializer span. Do
+not replay them as source literals in checked native calls. Literal type
 selection and constructor checks still belong to the default machinery.
 
 An enum is a nominal type, not an alias for its integer representation.

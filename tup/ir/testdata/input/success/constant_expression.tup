@@ -1,0 +1,17 @@
+Int = type(internal.I64)
+Fruit = enum(
+    apple
+    banana
+)
+favorite = first
+first = Fruit.apple
+base = 4
+limit = base * 2 + 1
+Box = type(n: limit, fruit: favorite)
+choose[t] = fn(x: t, n: limit) t { x }
+run = fn(i: Int) Int { choose(i) }
+outer = fn() Int {
+    size = limit + 1
+    inner = fn(x: size) Int { x }
+    inner()
+}

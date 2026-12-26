@@ -45,7 +45,10 @@ func (r ReferenceExpr) Valid() bool {
 	if !r.ID.Valid() || !r.Scope.Valid() || !r.Origin.Valid() {
 		return false
 	}
-	if c := r.constant; c != nil && (!r.InsertedDefault || !r.Literal.Valid() || c.use != r.Origin.Primary || c.text != r.LiteralText || !c.definition.Valid() || c.definition.End-c.definition.Start != uint32(len(c.text)) || c.spelling == "") {
+	if c := r.constant; c != nil && (!r.InsertedDefault || !r.Literal.Valid() || c.use != r.Origin.Primary ||
+		c.text != r.LiteralText || !c.definition.Valid() || c.negative != r.LiteralNegated ||
+		c.definition.End <= c.definition.Start || c.spelling == "" || (c.computed && r.Literal != LiteralInteger) ||
+		(!c.computed && c.definition.End-c.definition.Start != uint32(len(c.text)))) {
 		return false
 	}
 	if r.Enum != (EnumReference{}) {

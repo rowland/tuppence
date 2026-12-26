@@ -138,6 +138,30 @@ function call does not establish a compile-time constant.
     first = choose()              # 7
     second = choose(9)            # 9
 
+An immutable name can refer to another constant, including an enum member,
+or to an [untyped integer expression](#untyped-numeric-constant-expressions).
+The default itself is still a literal or a name. Put the computation in the
+initializer, not in the parameter list. A dependency cycle is an error.
+
+    favorite = Fruit.apple
+    pick = fn(fruit: favorite) Fruit { fruit }
+    base = 4
+    limit = base * 2 + 1
+    choose[t] = fn(x: t, n: limit) t { x }
+
+Generic type parameters retain their meaning in a signature. In this
+example `t` is a type and `limit` supplies the same default, 9, for every
+specialization. A nested function can also name a preceding immutable
+local constant. Resolve each initializer where it was written; later local
+bindings cannot change it. A nearer runtime binding hides an outer constant
+of the same name and cannot itself serve as a default.
+
+    outer = fn() Int {
+        size = limit + 1
+        inner = fn(x: size) Int { x }
+        inner()                    # 10
+    }
+
 For a qualified reference such as `cfg.limit` or `cfg.Options.limit`, the
 module qualifier must denote an import. Both the type, if present, and the
 constant must be visible to the declaration that uses the default. Callers

@@ -3,8 +3,7 @@ package ir
 // Default preserves a field/formal default expression together with the
 // declaration environment in which that expression was collected.
 type Default struct {
-	spelling        string
-	definition      Span // Literal initializer when the default names a constant.
+	source          *constantUse // Independent declaration evidence, not the expression's pointer.
 	ID              DefaultID
 	Expression      ExprID
 	InsertedDefault bool
@@ -56,13 +55,12 @@ func (t DefaultTable) Valid() bool {
 }
 
 func defaultRecord(id DefaultID, expr ReferenceExpr) Default {
-	var definition Span
-	var spelling string
+	var source *constantUse
 	if expr.constant != nil {
-		definition = expr.constant.definition
-		spelling = expr.constant.spelling
+		copy := *expr.constant
+		source = &copy
 	}
-	return Default{definition: definition, spelling: spelling, ID: id, Expression: expr.ID, InsertedDefault: expr.InsertedDefault, Scope: expr.Scope, Origin: expr.Origin}
+	return Default{source: source, ID: id, Expression: expr.ID, InsertedDefault: expr.InsertedDefault, Scope: expr.Scope, Origin: expr.Origin}
 }
 
 // Check declaration evidence before trusting a default at any call site.
@@ -79,7 +77,7 @@ func (p IndexedProgram) validDeclaredDefaults(fn Function) bool {
 				return false
 			}
 			if d, ok := p.Defaults.Find(param.Default); ok {
-				if e, found := p.Expressions.Find(d.Expression); found && (e.Enum != (EnumReference{}) || e.constant != nil || d.definition.Valid()) {
+				if e, found := p.Expressions.Find(d.Expression); found && (e.Enum != (EnumReference{}) || e.constant != nil || d.source != nil) {
 					return false
 				}
 			}
@@ -119,8 +117,8 @@ func (p IndexedProgram) validDeclaredDefaults(fn Function) bool {
 }
 
 func (d Default) matchesSource(e ReferenceExpr) bool {
-	if e.constant == nil {
-		return d.definition == (Span{}) && d.spelling == ""
+	if e.constant == nil || d.source == nil {
+		return d.source == nil && e.constant == nil
 	}
-	return d.definition.Valid() && d.definition == e.constant.definition && d.spelling == e.constant.spelling
+	return *d.source == *e.constant
 }

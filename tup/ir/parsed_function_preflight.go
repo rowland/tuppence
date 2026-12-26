@@ -9,6 +9,7 @@ import (
 )
 
 type scopedParsedFunction struct {
+	defaults        *defaultLexical
 	declaration     *ast.FunctionDeclaration
 	scope           ScopeID
 	exported        bool
@@ -65,23 +66,35 @@ func parsedModuleFunction(item ast.TopLevelItem) (*ast.FunctionDeclaration, bool
 // Only plain functions reached through other plain functions' direct body
 // statements have lexical scopes in this pass. Do not walk expressions here.
 func collectScopedParsedFunctions(out []scopedParsedFunction, declaration *ast.FunctionDeclaration, scope ScopeID, addBodyScope func(ScopeID, *ast.FunctionDeclaration) ScopeID) []scopedParsedFunction {
+	return collectWithDefaults(out, declaration, scope, addBodyScope, nil)
+}
+
+func collectWithDefaults(out []scopedParsedFunction, declaration *ast.FunctionDeclaration, scope ScopeID, addBodyScope func(ScopeID, *ast.FunctionDeclaration) ScopeID, env *defaultLexical) []scopedParsedFunction {
 	if declaration == nil || declaration.LHS == nil || declaration.LHS.Name == nil {
 		return out
 	}
-	out = append(out, scopedParsedFunction{declaration: declaration, scope: scope})
+	out = append(out, scopedParsedFunction{declaration: declaration, scope: scope, defaults: env})
 	if declaration.Body == nil || declaration.Body.Body == nil {
 		return out
 	}
 	var bodyScope ScopeID
-	for _, statement := range declaration.Body.Body.Statements {
+	var body defaultBody
+	statements := declaration.Body.Body.Statements
+	start := 0
+	for j, statement := range statements {
 		local, ok := statement.(*ast.FunctionDeclaration)
 		if !ok || local == nil || local.LHS == nil || local.LHS.Name == nil {
 			continue
 		}
 		if !bodyScope.Valid() {
 			bodyScope = addBodyScope(scope, declaration)
+			body = newDefaultBody(env, declaration)
 		}
-		out = collectScopedParsedFunctions(out, local, bodyScope, addBodyScope)
+		for _, stmt := range statements[start:j] {
+			body.observe(stmt)
+		}
+		start = j + 1
+		out = collectWithDefaults(out, local, bodyScope, addBodyScope, body.env)
 	}
 	return out
 }

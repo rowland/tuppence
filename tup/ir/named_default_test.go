@@ -140,15 +140,34 @@ func TestNamedDefaultEvidence(t *testing.T) {
 }
 
 func TestNamedDefaultScopeBoundary(t *testing.T) {
-	for _, decl := range []string{
-		"f[t] = fn(x: t, n: limit) t { x }",
-		"f[t] = fn(x: t, n: Int.zero) t { x }",
-		"f[cfg] = fn(x: cfg, n: cfg.limit) cfg { x }",
-		"outer = fn() Int { inner = fn(x: Int.zero) Int { x }; inner() }",
+	for _, tc := range []struct{ decl, want string }{
+		{"f[t] = fn(x: t, n: limit) t { x }", "7"},
+		{"f[t] = fn(x: t, n: Int.zero) t { x }", "0"},
+		{"f[cfg] = fn(x: cfg, n: cfg.limit) cfg { x }", ""},
+		{"outer = fn() Int { inner = fn(x: Int.zero) Int { x }; inner() }", "0"},
+		{"outer = fn() Int { inner = fn(x: limit) Int { x }; inner() }", "7"},
+		{"outer = fn() Int { size = 3; inner = fn(x: size) Int { x }; inner() }", "3"},
+		{"outer = fn() Int { limit = 2; size = limit + 3; inner = fn(x: size) Int { x }; inner() }", "5"},
+		{"outer = fn(limit: Int) Int { inner = fn(x: limit) Int { x }; inner() }", ""},
+		{"outer = fn() Int { limit = mut 2; inner = fn(x: limit) Int { x }; inner() }", ""},
+		{"outer = fn(cfg: Int) Int { inner = fn(x: cfg.limit) Int { x }; inner() }", ""},
+		{"outer = fn() Int { inner = fn(x: limit) Int { x }; limit = 5; inner() }", "7"},
+		{"outer = fn() Int { size = limit; limit = 5; inner = fn(x: size) Int { x }; inner() }", "7"},
 	} {
-		p, d := buildSelectiveFunctions(t, "cfg", "limit: 7\n", "cfg = import(\"cfg\")\nInt = type(internal.I64)\nInt.zero = 0\nlimit = 7\n"+decl)
-		if len(d.Formatted) != 1 || !strings.Contains(d.Formatted[0], "CONSTANT_DEFAULT_") || len(p.Defaults) != 0 {
-			t.Error(decl, d.Formatted, len(p.Defaults))
+		p, d := buildSelectiveFunctions(t, "cfg", "limit: 7\n", "cfg = import(\"cfg\")\nInt = type(internal.I64)\nInt.zero = 0\nlimit = 7\n"+tc.decl)
+		if tc.want == "" {
+			if len(d.Formatted) == 0 || len(p.Defaults) != 0 {
+				t.Error(tc.decl, d.Formatted, len(p.Defaults))
+			}
+			continue
+		}
+		if len(d.Formatted) != 0 || len(p.Defaults) != 1 {
+			t.Error(tc.decl, d.Formatted, len(p.Defaults))
+			continue
+		}
+		e, _ := p.Expressions.Find(p.Defaults[0].Expression)
+		if e.LiteralText != tc.want {
+			t.Error(tc.decl, e.LiteralText)
 		}
 	}
 }

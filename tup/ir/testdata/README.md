@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Constant expressions](output/success/constant_expression.txt) cover enum
+aliases, folded fields, generic and nested defaults. The [cycle](output/error/constant_expression.txt)
+must not publish a partially resolved signature.
+
 [Named defaults](output/success/named_defaults.txt) bind a forward name and
 a type member; the [negative case](output/error/named_defaults.txt) rejects
 a mutable source.

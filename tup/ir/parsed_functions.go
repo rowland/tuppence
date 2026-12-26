@@ -11,6 +11,7 @@ import (
 )
 
 type pendingFunction struct {
+	defaults      *defaultLexical
 	integerSwitch *ast.SwitchExpression
 	guardedTerm   TypeID
 	declaration   Declaration
@@ -576,6 +577,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			entry:       ScopeEntry{Name: declaration.LHS.Name.Name, Declaration: nextDecl, Offset: origin.Primary.Start},
 			parsed:      declaration,
 			invalidBody: scoped.invalidBody,
+			defaults:    scoped.defaults,
 		}
 		if scoped.declarationOnly {
 			pending = append(pending, candidate)
@@ -639,8 +641,9 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				name, node := parsedFunctionParameter(parameter)
 				rest := isRestFormal(parameter)
 				lit := formalDefaultNode(node, name)
-				if id, ok := node.(*ast.Identifier); ok && !rest && scope == rootScope && !slices.Contains(candidate.function.GenericParameters, id.Name) {
-					if _, present := constants[constantKey{module: moduleID, name: id.Name}]; present {
+				if id, ok := node.(*ast.Identifier); ok && !rest && !slices.Contains(candidate.function.GenericParameters, id.Name) {
+					_, _, local := scoped.defaults.lookup(id.Name)
+					if _, present := constants[constantKey{module: moduleID, name: id.Name}]; local || present {
 						lit = id
 					}
 				}
@@ -858,7 +861,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			if parameter.defaultValue != nil {
 				var typ TypeID
 				at := parsedFunctionOriginNode(parameter.defaultValue, files)
-				input, problem := constants.resolveFormal(staged, decl.Scope, rootScope, candidate.function, parameter.defaultValue, at)
+				input, problem := constants.bind(staged, constantEnv{scope: decl.Scope, local: candidate.defaults, binders: candidate.function.GenericParameters}, parameter.defaultValue, at)
 				if problem.Code != "" {
 					return false, []Diagnostic{problem}
 				}
@@ -866,7 +869,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 				if input.member.ResolvedType.Valid() {
 					typ = input.member.ResolvedType
 				} else {
-					arg, _, valid := fieldDefaultLiteral(input.value)
+					arg, _, valid := input.literal()
 					var ok bool
 					typ, ok = staged.defaultLiteralType(candidate.declaration.Scope, arg)
 					if !valid || !ok {
@@ -1140,7 +1143,7 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 
 // A default belongs to the declaration scope, not to the caller.
 func (p *IndexedProgram) literalFormalDefault(scope ScopeID, input defaultInput, typ TypeID, origin Origin) (DefaultID, bool) {
-	arg, text, ok := fieldDefaultLiteral(input.value)
+	arg, text, ok := input.literal()
 	if !ok {
 		return 0, false
 	}
@@ -1149,7 +1152,7 @@ func (p *IndexedProgram) literalFormalDefault(scope ScopeID, input defaultInput,
 	if !ok {
 		return 0, false
 	}
-	expr := ReferenceExpr{constant: input.source, Scope: scope, Literal: arg.Literal, LiteralText: text, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: arg.LiteralApplicability, ResolvedType: typ, Constructor: ctor, Adaptation: AdaptLiteral, Origin: origin}
+	expr := ReferenceExpr{constant: input.source, Scope: scope, Literal: arg.Literal, LiteralText: text, LiteralNegated: arg.LiteralNegated, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: arg.LiteralApplicability, ResolvedType: typ, Constructor: ctor, Adaptation: AdaptLiteral, Origin: origin}
 	if arg.Literal == LiteralString {
 		expr.LiteralValue, _ = decodeStringLiteral(text)
 	}

@@ -37,6 +37,10 @@ func (p IndexedProgram) integerDefaults(fn Function, plan ResolvedCallPlan) ([]R
 		}
 		origin := e.Origin
 		if e.constant != nil {
+			// Computed defaults have no source literal to replay.
+			if e.constant.computed {
+				return nil, false
+			}
 			origin = Origin{Primary: e.constant.definition}
 		}
 		if int(origin.Primary.End-origin.Primary.Start) != len(e.LiteralText) {
