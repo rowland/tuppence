@@ -1,6 +1,8 @@
 # Resolving returned errors before type specialization
 
-Partial implementation: single exits and simple forwarding. Baseline `5bb1990`. This is the
+Partial implementation: direct and acyclic exits, selected branches and transfers,
+and static entry results. Original baseline `5bb1990`; see the [restart evidence](TYPE_CUTOVER.md#restart-evidence)
+at `7467869`. This is the
 [entry gate for B2](TYPE_CUTOVER.md#b2-entry-checks-after-b1), not a second
 function-body checker. See [union results](SPECIFICATION.md#union-declarations)
 and the [pre-header dependency rule](REPRESENTATIONS.md).
@@ -389,11 +391,11 @@ for the narrower executable subset.
    inferred error identity out of overload search until known; do not change
    operator lookup or invent new ranking. Stop before B2 until all gates pass.
 
-**Specific dependency to settle before cutover.** `FalliblePayload` currently
-recognizes a payload plus an open marker. Its users include contract checking,
-guards, intrinsics and executable provider validation. A resolved union instead
-needs a check for the required success alternatives and actual error members,
-including zero errors, never a plain success type. Core checked operations such
+**Specific dependency to settle before cutover.** `FalliblePayload` recognizes
+one success alternative in both open and closed unions, including a singleton.
+That query alone cannot prove closure. Check the actual error alternatives
+and absence of open markers for contracts, guards, intrinsics and executable
+providers; a plain success type is not a singleton union. Core checked operations such
 as `internal.checked_add` need authoritative semantic error declarations per
 operation. A backend failure bit cannot supply those identities. Inventory the
 existing providers first; where no mapping exists, agree on the declarations

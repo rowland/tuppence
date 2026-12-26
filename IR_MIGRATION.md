@@ -4,7 +4,16 @@
 
 [Representations and their lifetimes](REPRESENTATIONS.md) specifies the destination. This document replaces earlier sequencing advice for the migration. [IR_PUNCHLIST](IR_PUNCHLIST.md) records feature coverage, not the work queue. The old [handoff examples](CALL_HANDOFF.md) are behavioral evidence, not a mandate to preserve its tables or pilot.
 
-**First decision:** separate asking whether a type exists from requesting that it be built. Start with generic tuple applications, where both behaviors and a transaction boundary already exist. Stop after that change and review whether one semantic rule now has fewer states. Do not begin by replacing the whole IR, designing a second checker, or polishing code due for removal.
+## Current checkpoint: U0
+
+At `7467869`, M1 (`9db8dd3`), M2a exact identity (`dee75664`) and M2b/B1
+transactional constructor publication (`bfb5a125`) have landed. **B2 is
+blocked.** Resume with the [indeterminate producer probe](TYPE_CUTOVER.md#restart-evidence),
+not a runtime table or parallel backend. [Error inference](ERROR_INFERENCE.md)
+supplies the entry gates. [Union lowering](UNION_LOWERING.md) supplies traces
+and a proof ledger, not a second roadmap. Review U0 before coding.
+
+**Original first decision (historical):** separate asking whether a type exists from requesting that it be built. Start with generic tuple applications, where both behaviors and a transaction boundary already exist. Stop after that change and review whether one semantic rule now has fewer states. Do not begin by replacing the whole IR, designing a second checker, or polishing code due for removal.
 
 **Finish line:** move the compiler's existing supported paths to the agreed representations, remove their superseded paths, preserve the accepted language behavior and verify the same executable subset. That is not a claim of language completeness. New execution features and the later self-hosting port need their own plans. Design the interfaces in terms of values, closed choices and transformations that the port can express.
 
@@ -36,9 +45,38 @@ The numbers are review checkpoints, not commits. Each step has a finite responsi
 | **M3. Bound values and typed expressions** | M2 | Bind reads to definitions; check concrete uses and generic recipes with existing lexical rules. Make pending, rejected and blocked analysis distinct from successful operations. Cover §4 B, D. Delete duplicate resolution for migrated callers and erase template evidence only after its last semantic consumer. |
 | **M4. Concrete functions** | M2, M3 | Expand validated demands in the defining module. Source lookup never sees generated overloads. Verify §4 F. Replace declaration-only callee keys in the existing generic execution subset. Retain the current backend admission limits. |
 | **M5. Regions and value SSA** | M3, M4 | Feed existing straight-line, guard, switch, initialized-loop, array and string paths through concrete operands and explicit region exits. Preserve obligations before optimization. Verify §4 V. Remove legacy body alternatives as their consumers migrate. |
-| **M6. Storage and emission boundary** | M5 | Express current ABI and layout choices outside semantic types; narrow C emission to verified storage inputs. Verify §4 S for the supported subset. Prove prior roots can be released and remove the last production readers of discarded evidence. **End migration.** |
+| **M6. Storage and emission boundary** | M5 | Express current ABI and layout choices outside semantic types; narrow C emission to verified storage inputs. Verify §4 S for the supported subset. Prove prior roots can be released and remove the last production readers of discarded evidence. **End core migration.** |
+| **M7. Aggregate and owned representations** | M6 | Extend transfer planning to mixed widths, fields, arrays, recursive indirection and owned payloads. Prove both directions, borrowed and consuming paths, lifetimes and cleanup counts. Remove scalar-only admission only for verified layouts. |
 
-**How to cut over without running two compilers.** M1 replaces one capability boundary at all its callers. M2 preserves source-use identities by mapping them to a distinct product, not rewriting source IDs. During M3–M4, migrate one producer and all its direct readers together. Typed generic bodies can produce recipes while concrete demand expansion is still absent: retain the existing generic path for an operation family until its replacement can consume the recipe. Do not publish a recipe as a concrete body. If a slice would require reconstructing old semantic facts from the new result, move its reader into the slice or combine the dependent cuts before landing. No permanent compatibility mirror. M5 changes region forms from the inside out: shared operand/exit rules, straight-line, branches and joins, then loop backedges. M6 does not require new runtime functionality.
+**How to cut over without running two compilers.** M1 replaces one capability boundary at all its callers. M2 preserves source-use identities by mapping them to a distinct product, not rewriting source IDs. During M3–M4, migrate one producer and all its direct readers together. Typed generic bodies can produce recipes while concrete demand expansion is still absent: retain the existing generic path for an operation family until its replacement can consume the recipe. Do not publish a recipe as a concrete body. If a slice would require reconstructing old semantic facts from the new result, move its reader into the slice or combine the dependent cuts before landing. No permanent compatibility mirror. M5 changes region forms from the inside out: shared operand/exit rules, straight-line, branches and joins, then loop backedges. M6 adds only the bounded closed-union proof below, not a general runtime.
+
+### Union acceptance gates in the existing order
+
+- **M2b.** After the inference gates, reuse closed products across signatures,
+  constructors and returned applications. Validate immediate field categories
+  after alias resolution and substitution; reject mixed fields before publication.
+  No runtime numbering yet.
+- **M3.** Bind once. Check injection, widening and proof-required projection
+  through the same rules for calls, initializers, returns and reads. Reject
+  implicit singleton extraction and invalid narrowing.
+- **M4.** Specialize on the static union argument, not the selected member.
+  Verify cross-module reuse and rollback. Keep storage helpers private and later.
+- **M5.** Build partitions and typed edges for `try`, type tests and the runtime
+  caller. Verify joins, unreachable edges, stale proofs and single evaluation
+  before optimization. No tags in value SSA.
+- **M6a–b.** Close runtime demand after specialization; test deterministic
+  indices and overflow. Plan per-use layouts and agree on ABI positions for
+  empty and `Int` payloads, including arguments and returns.
+- **M6c–d.** Plan every member transfer, lower to explicit storage operations
+  and reject unsupported conversions before emission. Verify layout and
+  lifetime evidence independently. No silent fallback to old lowering.
+- **M6e–f.** Execute the [worked program](UNION_LOWERING.md#one-value-through-the-stages),
+  `!Nil` and ordinary union controls. Compare status and both streams.
+  Replace the [entry bridge](IR_DESIGN.md#process-entry) with ordinary
+  partitioning and dead-edge elimination; remove tracking with its last reader.
+- **M7.** Demonstrate the [owned message trace](UNION_LOWERING.md#three-functions-one-owned-message).
+  Track open `any`, full switch and generic execution separately. Display
+  derivation and serialization need independent language decisions.
 
 M1 landed at `9db8dd3`. See [Concrete type inventory](TYPE_INVENTORY.md) for the proposed M2 identity, ownership and cutover decisions. The M1 description below refers to its original baseline.
 
@@ -108,4 +146,4 @@ The cases below govern the checkpoint that owns them. For unsupported future for
 - For M1 measure frozen hits and misses and transaction reuse at fixed inputs with growing unrelated inventory. Compare allocation traffic and scans to the same toolchain and baseline. No additional scans or table-size-dependent allocation. Establish test-only measurements on unchanged production code first. For later stages define their workloads and numeric limits before implementation, including retained roots where relevant. Do not transplant a `main` benchmark as proof that a helper participated.
 - `make test-call-work` had a recorded fixture failure during P0 (`growth` and `distinct`, unused `v0`). Recheck before relying on it. If still broken, repair only the fixture in a separately reviewed prerequisite for the affected scaling comparison. Never weaken a diagnostic or report an unobserved pass. M1's isolated measurements do not substitute for this broader gate.
 - Use red/green checks for each changed contract, focused tests per commit and independent review of exact candidate trees. If parsed-call traversal changes, run the repository's parsed-call regression group. Run one primary `make test-final` on the reviewed implementation candidate; include the applicable performance and native controls separately. This plan itself changes no implementation and needs no golden regeneration.
-- **Deferred work:** new closure execution, full currying, runtime module projection of specialized members, general union/array ABI, foreign calls, ARC implementation, optimization expansion and porting the compiler. Preserve design constraints; schedule these only by explicit decision. No automatic audits after M6.
+- **Deferred work:** new closure execution, full currying, runtime module projection of specialized members, general union/array ABI beyond the selected M6–M7 cases, foreign calls, ARC implementation, optimization expansion and porting the compiler. Preserve design constraints; schedule these only by explicit decision. No automatic audits after M6.

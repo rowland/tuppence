@@ -109,7 +109,9 @@ Use [the inventory cost gates](TYPE_INVENTORY.md) for both cuts. For B1 measure 
 
 See [error-result inference](ERROR_INFERENCE.md) for the producer dependency, baseline and cutover tests.
 
-B1 landed in `bfb5a12`. Keep its transactional boundary. Before sharing definitions, reconcile the following observed differences between current IR and [the union rules](SPECIFICATION.md#union-declarations):
+B1 landed in `bfb5a12`. Keep its transactional boundary. The following
+are **B1-era** observations and required checks against [the union rules](SPECIFICATION.md#union-declarations),
+not a list of failures on today's compiler. See [restart evidence](#restart-evidence).
 
 - **Known universal constraint.** At the B1 baseline with `x: any`, `Box(x)` has a generated constructor and call plan, but `makebox(x)` selects a candidate without a completed plan. Bind an unconstrained `t` to the known static `any` in both paths. Test independent `any` source IDs, repeated binders and nested applications. Preserve the distinction between an actual argument of known type `any`, a formal accepting anything, an untyped literal and a genuinely unresolved operand. Do not let `any` prove a more restrictive bound or satisfy a concrete parameter by guessing a member.
 - **Pending error inference.** Both paths currently accept a producer declared `!Word` with a provisional error marker. That is not a valid product key. Resolve the return dependency before demanding the product: test no errors (a singleton union of `Word`), one error, multiple errors and propagation. Preserve the specific errors for callers, tools and exhaustiveness. A pending dependency is neither an empty set nor a reason to silently drop a previously supported constructor. Stop before cutover if the producer cannot supply its resolved result.
@@ -117,3 +119,54 @@ B1 landed in `bfb5a12`. Keep its transactional boundary. Before sharing definiti
 - **Narrowed uses.** Specialize using the static type at the use. Inside `Int, Float { |n| ... }` on an `any` subject, `Box(n)` means `Box[Int | Float]`, not `Box[any]` or one specialization per runtime member. If only `Int` can reach that case, use `Box[Int]`. Infer this once in switch analysis, not in product lookup. General switch lowering is not a B2 prerequisite.
 
 Keep explicit union construction separate. A proposed `Choice(x)` for a member or subset should use the same admission rule as an implicit argument, with no union tag. This is not a claim of current constructor support or a decision to extend the grammar.
+
+## Restart evidence
+
+At `7467869` the focused IR controls `TestAnySpecializationNestedConstructors`,
+`TestAnyConstructorRejectedParent`, `TestAcyclicErrorResults`,
+`TestResolvedErrorUses`, `TestTransferDependencies`, `TestOrdinaryErrorExit`
+and `TestApplyInferredErrorTypes` pass. They cover different boundaries:
+acyclic resolution verifies exact arguments and generated constructors on raw
+and indexed paths; the last test still protects a marker-preserving API,
+not the desired final closure rule. Its in-tree callers are tests. Migrate
+those integrity checks rather than assuming the API seals a result.
+
+A private source probe using `buildSelectiveFunctions` and `directDeclarations`
+(`Word` backed by `internal.I64`, empty errors `Problem` and `Other`) added:
+
+```tuppence
+Bool = type(internal.BOOL)
+Box[a] = type(value: a)
+makebox[t] = fn(v: t) Box[t] { (value: v) }
+fetch = fn(w: Word, e: Problem, b: Bool) !Word { fetch(w,e,b) }
+run = fx(w: Word, e: Problem, b: Bool) {
+    Box(fetch(w,e,b))
+    makebox(fetch(w,e,b))
+}
+```
+
+Only the body of `fetch` changes below. These are snapshot observations,
+not execution claims or evidence of cross-module product reuse.
+
+| Body | Observed result | Recorded consumers |
+| --- | --- | --- |
+| `w` | closed singleton of `Word` | both resolve to the same applied type ID |
+| `e` | `Word` plus `Problem` | both resolve to the same applied type ID |
+| `if b { return e }; w` | `Word` plus `Problem` | both resolve to the same applied type ID |
+| `if b { return e }; fetch(w,e,b)` | `Word` plus `Problem` in this probe | both recorded; not proof of a general cycle solver |
+| `fetch(w,e,b)` | open marker, valid snapshot, no diagnostic | three `fetch` calls, neither outer call recorded |
+
+**Next red test:** preserve the last row as a reproducer, not a golden
+expectation. Require one indeterminate-signature diagnostic with dependency
+sites and an annotation location, no dependent product or false no-match,
+and intact independent diagnostics. Contrast an explicitly closed result,
+mutual forwarding with distinct seeds, a handled edge and a stalled sibling.
+Reverse declaration order and compare raw/indexed results. Never diagnose
+all recursion as indeterminate. Use the existing [component rules](ERROR_INFERENCE.md#ordering-recursion-and-rollback).
+
+Before B2, separately verify concrete checked-operation error declarations
+and owners (start at `lib/core-int64.tup` → `internal.checked_add`), bodyless
+providers, selector and duplicate checks, generic substitution, imported
+private helpers and narrowed uses. Record any missing language decision;
+do not invent error types. Require all inference, rollback and scaling gates
+before sharing products. The original B2 exit tests still apply.
