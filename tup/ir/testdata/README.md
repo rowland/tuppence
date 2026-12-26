@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Named defaults](output/success/named_defaults.txt) bind a forward name and
+a type member; the [negative case](output/error/named_defaults.txt) rejects
+a mutable source.
+
 [Enum defaults](output/success/enum_defaults.txt) show omission and explicit
 replacement. The [negative case](output/error/enum_defaults.txt) supplies a
 member of a different enum with the same integer value.

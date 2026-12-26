@@ -397,6 +397,15 @@ unused bindings from a failed analysis or publish a partial execution plan.
 
 ## 6. Types, literals, and constraints
 
+Collect module and type-scoped constant candidates before installing tuple
+fields or function signatures. A candidate is not proof of constancy. Reject
+mutable, ambiguous, private cross-module and nonliteral initializers in the
+literal-backed subset. Resolve names in the declaration environment, with
+generic binders taking precedence. Discard the source index after signature
+construction. Preserve the use span for the slot and the initializer span
+for the literal; the two can differ in length and source file. Literal type
+selection and constructor checks still belong to the default machinery.
+
 An enum is a nominal type, not an alias for its integer representation.
 Its ordered members own exact nonnegative integer values and definition
 spans. Preserve the written owner (including an alias) and member when

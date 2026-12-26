@@ -3,6 +3,8 @@ package ir
 // Default preserves a field/formal default expression together with the
 // declaration environment in which that expression was collected.
 type Default struct {
+	spelling        string
+	definition      Span // Literal initializer when the default names a constant.
 	ID              DefaultID
 	Expression      ExprID
 	InsertedDefault bool
@@ -54,7 +56,13 @@ func (t DefaultTable) Valid() bool {
 }
 
 func defaultRecord(id DefaultID, expr ReferenceExpr) Default {
-	return Default{ID: id, Expression: expr.ID, InsertedDefault: expr.InsertedDefault, Scope: expr.Scope, Origin: expr.Origin}
+	var definition Span
+	var spelling string
+	if expr.constant != nil {
+		definition = expr.constant.definition
+		spelling = expr.constant.spelling
+	}
+	return Default{definition: definition, spelling: spelling, ID: id, Expression: expr.ID, InsertedDefault: expr.InsertedDefault, Scope: expr.Scope, Origin: expr.Origin}
 }
 
 // Check declaration evidence before trusting a default at any call site.
@@ -71,7 +79,7 @@ func (p IndexedProgram) validDeclaredDefaults(fn Function) bool {
 				return false
 			}
 			if d, ok := p.Defaults.Find(param.Default); ok {
-				if e, found := p.Expressions.Find(d.Expression); found && e.Enum != (EnumReference{}) {
+				if e, found := p.Expressions.Find(d.Expression); found && (e.Enum != (EnumReference{}) || e.constant != nil || d.definition.Valid()) {
 					return false
 				}
 			}
@@ -94,7 +102,7 @@ func (p IndexedProgram) validDeclaredDefaults(fn Function) bool {
 			return false
 		}
 		e, ok := p.Expressions.Find(d.Expression)
-		if !ok || !d.Valid() || !e.Valid() || e.Origin.Primary != span || e.Scope != d.Scope ||
+		if !ok || !d.Valid() || !e.Valid() || !d.matchesSource(e) || e.Origin.Primary != span || e.Scope != d.Scope ||
 			e.ResolvedType != param.Type || e.InsertedDefault != d.InsertedDefault {
 			return false
 		}
@@ -108,4 +116,11 @@ func (p IndexedProgram) validDeclaredDefaults(fn Function) bool {
 		}
 	}
 	return true
+}
+
+func (d Default) matchesSource(e ReferenceExpr) bool {
+	if e.constant == nil {
+		return d.definition == (Span{}) && d.spelling == ""
+	}
+	return d.definition.Valid() && d.definition == e.constant.definition && d.spelling == e.constant.spelling
 }

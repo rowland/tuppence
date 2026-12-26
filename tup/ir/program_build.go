@@ -56,7 +56,8 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 			declaredNames[module.ID] = parsedModuleDeclaredNames(syntax)
 		}
 	}
-	blockedFunctions, batches, err := program.compileParsedModuleTypes(parsed, plan)
+	constants := indexConstants(parsed, declaredNames)
+	blockedFunctions, batches, err := program.installModuleBatches(parsed, plan, constants)
 	if err != nil {
 		return err
 	}
@@ -82,6 +83,8 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 		}
 	}
 	signatures := beginSignaturePhase(program)
+	signatures.constants = constants
+
 	compileFunctions := func(module Module) {
 		if syntax := parsed[module.ID]; syntax != nil {
 			preflight := numericTuplePreflightWithExports(syntax, program.SourceFiles, tupleExports[module.ID])
@@ -202,13 +205,18 @@ func (program *IndexedProgram) collectParsedModules(parsed map[ModuleID]*ast.Mod
 
 // Collect in inventory order to allocate stable identities, then install each
 // module's batch only after the parsed exports it actually references.
-// Only a failed module-import batch prevents lowering the module's functions.
 func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast.Module, plan *prologPlan) (map[ModuleID]bool, map[ModuleID]CollectedTypeDeclarations, error) {
+	return program.installModuleBatches(parsed, plan, indexConstants(parsed, nil))
+}
+
+func (program *IndexedProgram) installModuleBatches(parsed map[ModuleID]*ast.Module, plan *prologPlan, constants constantIndex) (map[ModuleID]bool, map[ModuleID]CollectedTypeDeclarations, error) {
 	batches := make(map[ModuleID]CollectedTypeDeclarations)
+	blockedFunctions := make(map[ModuleID]bool)
 	next := nextDeclarationID(program.Declarations)
 	for _, module := range program.Modules {
 		if syntax := parsed[module.ID]; syntax != nil {
 			batch := collectParsedModuleTypes(syntax, module.ID, ScopeID(module.ID), program.SourceFiles, next)
+			batch.constants = constants
 			batches[module.ID] = batch
 			for _, decl := range batch.Declarations {
 				next = max(next, decl.ID+1)
@@ -281,6 +289,9 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			batch.boundRejected = new(bool)
 		}
 		installed[module] = program.installParsedModuleTypes(module, batch, dependencyErrors)
+		if !installed[module] && slices.ContainsFunc(program.Diagnostics[start:], func(d Diagnostic) bool { return d.Code == "CONSTANT_DEFAULT_UNRESOLVED" }) {
+			blockedFunctions[module] = true
+		}
 		if batch.boundRejected != nil && *batch.boundRejected {
 			// Replay only failed bounds in a private transaction. This restores
 			// same-batch local types without making unrelated contract imports
@@ -318,7 +329,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 	for i := len(recoverBounds) - 1; i >= 0; i-- {
 		recoverBounds[i]()
 	}
-	blockedFunctions := make(map[ModuleID]bool)
+
 	for module, batch := range batches {
 		if batch.importRHS != nil && !installed[module] {
 			blockedFunctions[module] = true

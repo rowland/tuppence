@@ -366,6 +366,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("expressions:\n")
 	for _, expression := range p.Expressions {
 		fmt.Fprintf(&out, "  %d scope=%d declaration=%d function=%d value=%d", expression.ID, expression.Scope, expression.Declaration, expression.Function, expression.Value)
+		if c := expression.constant; c != nil {
+			fmt.Fprintf(&out, " constant=%s definition=%v", c.spelling, c.definition)
+		}
 		if expression.Enum.Member != "" {
 			fmt.Fprintf(&out, " enum=%s resolved_type=%d", expression.Enum, expression.ResolvedType)
 		}

@@ -127,6 +127,22 @@ An explicit argument must be assignable to that type and replaces the default.
     first = pick()                # Fruit.apple
     second = pick(Fruit.banana)   # Fruit.banana
 
+A literal bound to an immutable module name can also supply a default.
+The binding may occur later in the module. A mutable binding or a runtime
+function call does not establish a compile-time constant.
+
+    Int.zero = 0
+    Options = type(n: Int.zero)
+    choose = fn(n: limit) Int { n }
+    limit = 7
+    first = choose()              # 7
+    second = choose(9)            # 9
+
+For a qualified reference such as `cfg.limit` or `cfg.Options.limit`, the
+module qualifier must denote an import. Both the type, if present, and the
+constant must be visible to the declaration that uses the default. Callers
+need not import the source of a default themselves.
+
 A scoped value name consists of either ordinary identifiers separated by dots
 (`favorite`, `foods.favorite`) or a type reference followed by a dot and one
 ordinary identifier (`Fruit.apple`, `foods.Fruit.apple`). Only the penultimate

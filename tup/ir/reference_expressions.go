@@ -9,6 +9,7 @@ import "strings"
 // declaration. Resolution may additionally identify the function or value
 // identity; neither implies a copy or allocation.
 type ReferenceExpr struct {
+	constant             *constantUse
 	Enum                 EnumReference
 	ID                   ExprID
 	Scope                ScopeID
@@ -42,6 +43,9 @@ type ReferenceExpr struct {
 // provenance, and at most one resolved runtime-facing identity.
 func (r ReferenceExpr) Valid() bool {
 	if !r.ID.Valid() || !r.Scope.Valid() || !r.Origin.Valid() {
+		return false
+	}
+	if c := r.constant; c != nil && (!r.InsertedDefault || !r.Literal.Valid() || c.use != r.Origin.Primary || c.text != r.LiteralText || !c.definition.Valid() || c.definition.End-c.definition.Start != uint32(len(c.text)) || c.spelling == "") {
 		return false
 	}
 	if r.Enum != (EnumReference{}) {

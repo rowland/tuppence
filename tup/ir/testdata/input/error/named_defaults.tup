@@ -1,0 +1,3 @@
+Int = type(internal.I64)
+limit = mut 7
+choose = fn(n: limit) Int { n }

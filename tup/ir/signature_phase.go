@@ -5,9 +5,10 @@ package ir
 // insertions even on successful no-op returns. All other facts come exclusively
 // from published suffixes (including storage constructors, excluding holes).
 type signaturePhase struct {
-	families selectorPrefix
-	rows     builderPositions
-	refs     map[TypeReferenceID]bool
+	constants constantIndex
+	families  selectorPrefix
+	rows      builderPositions
+	refs      map[TypeReferenceID]bool
 
 	nextDecl  DeclID
 	nextFn    FunctionID

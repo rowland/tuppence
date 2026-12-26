@@ -339,6 +339,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		}
 		return false, reported
 	}
+	// Standalone signature collection must reject an invalid root before
+	// traversing declarations beyond the numeric preflight.
+	// The single-module fallback belongs to this invocation, never to a
+	// reusable phase (which may next see another module or a retry).
+	constants := phase.constants
+	if constants == nil {
+		constants = indexConstants(map[ModuleID]*ast.Module{moduleID: module}, nil)
+	}
 	contracts, ordered, diagnostics := resolveModuleContracts(module, files)
 	rejected := contractMemberAlreadyRejected(ordered, program.Diagnostics, files)
 	if !rejected && len(diagnostics) == 0 {
@@ -630,7 +638,13 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			for _, parameter := range declaration.Type.Parameters {
 				name, node := parsedFunctionParameter(parameter)
 				rest := isRestFormal(parameter)
-				if lit := formalDefaultNode(node, name); lit != nil {
+				lit := formalDefaultNode(node, name)
+				if id, ok := node.(*ast.Identifier); ok && !rest && scope == rootScope && !slices.Contains(candidate.function.GenericParameters, id.Name) {
+					if _, present := constants[constantKey{module: moduleID, name: id.Name}]; present {
+						lit = id
+					}
+				}
+				if lit != nil {
 					candidate.parameters = append(candidate.parameters, pendingFunctionParameter{name: name, defaultValue: lit})
 					continue
 				}
@@ -830,7 +844,8 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		parameters     []Type
 		exported       bool
 	}
-	enumDefaults := make(map[*ast.ScopedIdentifier]ReferenceExpr)
+	inputs := make(map[ast.Expression]defaultInput)
+
 	signatures := make(map[scopedName][]parsedSignature)
 	for i := range pending {
 		candidate := &pending[i]
@@ -842,19 +857,20 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 		for _, parameter := range candidate.parameters {
 			if parameter.defaultValue != nil {
 				var typ TypeID
-				if name, ok := parameter.defaultValue.(*ast.ScopedIdentifier); ok {
-					expr, issue := staged.enumDefault(decl.Scope, name, parsedFunctionOriginNode(name, files))
-					if issue.Code != "" {
-						return false, []Diagnostic{issue}
-					}
-					enumDefaults[name] = expr
-					typ = expr.ResolvedType
+				at := parsedFunctionOriginNode(parameter.defaultValue, files)
+				input, problem := constants.resolveFormal(staged, decl.Scope, rootScope, candidate.function, parameter.defaultValue, at)
+				if problem.Code != "" {
+					return false, []Diagnostic{problem}
+				}
+				inputs[parameter.defaultValue] = input
+				if input.member.ResolvedType.Valid() {
+					typ = input.member.ResolvedType
 				} else {
-					arg, _, valid := fieldDefaultLiteral(parameter.defaultValue)
+					arg, _, valid := fieldDefaultLiteral(input.value)
 					var ok bool
 					typ, ok = staged.defaultLiteralType(candidate.declaration.Scope, arg)
 					if !valid || !ok {
-						return false, []Diagnostic{{Severity: SeverityError, Code: "FUNCTION_DEFAULT_UNAVAILABLE", Message: "integer parameter default requires a visible default type", Origin: parsedFunctionOriginNode(parameter.defaultValue, files)}}
+						return false, []Diagnostic{{Severity: SeverityError, Code: "FUNCTION_DEFAULT_UNAVAILABLE", Message: input.description() + " requires a visible default type", Origin: parsedFunctionOriginNode(parameter.defaultValue, files)}}
 					}
 				}
 				signature = append(signature, Type{ID: typ})
@@ -1042,13 +1058,14 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 			}
 			// The installed function shares the staged parameter slice.
 			formal := &candidate.function.Parameters[i]
-			if name, ok := param.defaultValue.(*ast.ScopedIdentifier); ok {
-				formal.Default = staged.installFormalDefault(enumDefaults[name])
+			input := inputs[param.defaultValue]
+			if input.member.ResolvedType.Valid() {
+				formal.Default = staged.installFormalDefault(input.member)
 				continue
 			}
-			id, ok := staged.integerFormalDefault(candidate.declaration.Scope, param.defaultValue.(*ast.IntegerLiteral), formal.Type, files)
+			id, ok := staged.literalFormalDefault(candidate.declaration.Scope, input, formal.Type, parsedFunctionOriginNode(param.defaultValue, files))
 			if !ok {
-				return false, []Diagnostic{{Severity: SeverityError, Code: "FUNCTION_DEFAULT_UNAVAILABLE", Message: "integer parameter default requires an applicable constructor", Origin: parsedFunctionOriginNode(param.defaultValue, files)}}
+				return false, []Diagnostic{{Severity: SeverityError, Code: "FUNCTION_DEFAULT_UNAVAILABLE", Message: input.description() + " requires an applicable constructor", Origin: parsedFunctionOriginNode(param.defaultValue, files)}}
 			}
 			formal.Default = id
 		}
@@ -1122,8 +1139,8 @@ func compileParsedModuleFunctionDeclarations(program *IndexedProgram, module *as
 }
 
 // A default belongs to the declaration scope, not to the caller.
-func (p *IndexedProgram) integerFormalDefault(scope ScopeID, literal *ast.IntegerLiteral, typ TypeID, files SourceFileTable) (DefaultID, bool) {
-	arg, text, ok := fieldDefaultLiteral(literal)
+func (p *IndexedProgram) literalFormalDefault(scope ScopeID, input defaultInput, typ TypeID, origin Origin) (DefaultID, bool) {
+	arg, text, ok := fieldDefaultLiteral(input.value)
 	if !ok {
 		return 0, false
 	}
@@ -1132,9 +1149,13 @@ func (p *IndexedProgram) integerFormalDefault(scope ScopeID, literal *ast.Intege
 	if !ok {
 		return 0, false
 	}
-	origin := parsedFunctionOriginNode(literal, files)
-	return p.installFormalDefault(ReferenceExpr{Scope: scope, Literal: arg.Literal, LiteralText: text, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: arg.LiteralApplicability, ResolvedType: typ, Constructor: ctor, Adaptation: AdaptLiteral, Origin: origin}), true
+	expr := ReferenceExpr{constant: input.source, Scope: scope, Literal: arg.Literal, LiteralText: text, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: arg.LiteralApplicability, ResolvedType: typ, Constructor: ctor, Adaptation: AdaptLiteral, Origin: origin}
+	if arg.Literal == LiteralString {
+		expr.LiteralValue, _ = decodeStringLiteral(text)
+	}
+	return p.installFormalDefault(expr), true
 }
+
 func formalDefaultNode(node ast.Node, name string) ast.Expression {
 	switch v := node.(type) {
 	case *ast.ScopedIdentifier:
@@ -1146,6 +1167,7 @@ func formalDefaultNode(node ast.Node, name string) ast.Expression {
 	}
 	return nil
 }
+
 func (p *IndexedProgram) installFormalDefault(expr ReferenceExpr) DefaultID {
 	expr.ID = nextExpressionID(p.Expressions)
 	id := nextDefaultID(p.Defaults)

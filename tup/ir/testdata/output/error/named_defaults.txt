@@ -1,0 +1,4 @@
+Int = type(internal.I64)
+limit = mut 7
+choose = fn(n: limit) Int { n }
+# => main.tup:3:16: error[CONSTANT_DEFAULT_UNRESOLVED]: limit does not resolve to a visible compile-time constant

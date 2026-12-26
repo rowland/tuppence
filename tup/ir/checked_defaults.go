@@ -26,16 +26,23 @@ func (p IndexedProgram) integerDefaults(fn Function, plan ResolvedCallPlan) ([]R
 		d, found := p.Defaults.Find(slot.Default)
 		e, exists := p.Expressions.Find(d.Expression)
 		span := fn.defaultSpans[slot.Parameter]
-		if !found || !exists || !d.Valid() || !e.Valid() || !d.InsertedDefault || !e.InsertedDefault ||
+		if !found || !exists || !d.matchesSource(e) || !d.Valid() || !e.Valid() || !d.InsertedDefault || !e.InsertedDefault ||
 			d.Scope != decl.Scope || e.Scope != d.Scope || d.Origin.Primary != span || e.Origin.Primary != span ||
-			!fn.Origin.Primary.contains(span) || int(span.End-span.Start) != len(e.LiteralText) {
+			!fn.Origin.Primary.contains(span) {
 			return nil, false
 		}
 		if e.Literal != LiteralInteger || e.LiteralNegated || e.LiteralOutOfRange || e.LiteralAmbiguous ||
 			!e.LiteralTemplate || e.Adaptation != AdaptLiteral || e.ResolvedType != formal.Type || !p.checkedScalar(formal.Type) {
 			return nil, false
 		}
-		source, ok := integerArgumentAt(e.LiteralText, e.Origin)
+		origin := e.Origin
+		if e.constant != nil {
+			origin = Origin{Primary: e.constant.definition}
+		}
+		if int(origin.Primary.End-origin.Primary.Start) != len(e.LiteralText) {
+			return nil, false
+		}
+		source, ok := integerArgumentAt(e.LiteralText, origin)
 		if !ok || source.LiteralNegated || source.LiteralApplicability != e.LiteralApplicability {
 			return nil, false
 		}

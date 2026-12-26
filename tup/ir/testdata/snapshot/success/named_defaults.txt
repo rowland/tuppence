@@ -1,0 +1,67 @@
+modules:
+  1 name=main path=main files=[1] imports=[]
+source_files:
+  1 path=main.tup module=main constraints=[]
+primary_module:
+  id=1
+types:
+  2 kind=1 name=Int declaration=2 home_module=1 default_constructor=0 element=0 elements=[] error_placeholder=false fixed_length=false length=0 storage=I64
+  3 kind=3 name= declaration=0 home_module=0 default_constructor=5 element=0 elements=[2] error_placeholder=false fixed_length=false length=0 element_names=["n"] element_defaults=[1]
+type_references:
+  1610612736 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612737 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612738 scope=1 name=Int type=2 origin_file=1 generic_declaration=0
+  1610612739 scope=1 name=Options type=3 origin_file=1 generic_declaration=0
+constructors:
+scopes:
+  2147483649 module=1 parent=0 kind=5 initial=false origin_file=1 entries=[]
+  1 module=1 parent=2147483649 kind=1 initial=true origin_file=1 entries=[Int:2,Options:3,new:4,new:5,choose:6,first:7,second:8,empty:9,limit:10]
+declarations:
+  2 scope=1 kind=3 name=Int owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  3 scope=1 kind=3 name=Options owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=57 declaration_origin_end=84 declaration_origin_derived_from=[]
+  4 scope=1 kind=2 name=new owner_type=2 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=0 declaration_origin_end=24 declaration_origin_derived_from=[]
+  5 scope=1 kind=2 name=new owner_type=3 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=71 declaration_origin_end=84 declaration_origin_derived_from=[]
+  6 scope=1 kind=2 name=choose owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=25 declaration_origin_end=56 declaration_origin_derived_from=[]
+  7 scope=1 kind=2 name=first owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=108 declaration_origin_end=137 declaration_origin_derived_from=[]
+  8 scope=1 kind=2 name=second owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=138 declaration_origin_end=169 declaration_origin_derived_from=[]
+  9 scope=1 kind=2 name=empty owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=170 declaration_origin_end=204 declaration_origin_derived_from=[]
+  10 scope=1 kind=1 name=limit owner_type=0 exported=false declaration_origin_file=1 declaration_origin_path="main.tup" declaration_origin_start=85 declaration_origin_end=94 declaration_origin_derived_from=[] integer_literal="7" sign=1 base=10 magnitude=07 origin_file=1 origin_start=93 origin_end=94
+bindings:
+functions:
+  1 declaration=4 parameters=[{"" 0 storage=4 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=4
+  2 declaration=5 parameters=[{"n" 2 storage=0 default=1}] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 53 54} return="n" definition=0 parameter=1 result=2 effect=1
+  3 declaration=6 parameters=[{"n" 2 storage=0 default=2}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=4 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 127 135} call=3 function=3 result=2 effect=1 defaults=[{0 2}] rest=<nil>
+  4 declaration=7 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=5 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 158 167} call=4 function=3 result=2 effect=1 defaults=[] rest=<nil>
+      use=""@{1 165 166} definition=0 parameter=0 slot=0 adaptation=3 cast=0 constructor=1 storage=4 type=0 negated=false
+  5 declaration=8 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
+  6 declaration=9 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+aliases:
+  declaration=3 target=3
+expressions:
+  1 scope=1 declaration=0 function=0 value=0 constant=Int.zero definition={1 106 107} literal=1 literal_text="0" resolved_type=2 constructor=1 adaptation=3 inserted_default=true
+  2 scope=1 declaration=0 function=0 value=0 constant=limit definition={1 93 94} literal=1 literal_text="7" resolved_type=2 constructor=1 adaptation=3 inserted_default=true
+defaults:
+  inserted_default=1
+  1 expression=1 scope=1 origin_file=1 origin_start=75 origin_end=83
+  inserted_default=2
+  2 expression=2 scope=1 origin_file=1 origin_start=40 origin_end=45
+calls:
+  3 scope=1 callee=0 qualifier= name=choose curry=false overload_selectors=[] arguments=[]
+  4 scope=1 callee=0 qualifier= name=choose curry=false overload_selectors=[] arguments=[:0:literal=1:template=true:integer="9":sign=1:base=10:magnitude=09:literal_origin_file=1:literal_origin_start=165:literal_origin_end=166]
+  5 scope=1 callee=0 qualifier=Options name=new curry=false overload_selectors=[] arguments=[] shorthand=true
+import_aliases:
+literal_defaults:
+  int=0 int_constructor=0 float=0 float_constructor=0
+module_resolution:
+  program_root= search_paths=[]
+prolog:
+  enabled=false modules=[] architecture=
+diagnostics:
+
+formatted_diagnostics:

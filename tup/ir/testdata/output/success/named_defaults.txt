@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+choose = fn(n: limit) Int { n }
+Options = type(n: Int.zero)
+# => Options: n: Int = 0
+limit = 7
+Int.zero = 0
+first = fn() Int { choose() }
+# => choose() -> Int; default: n
+second = fn() Int { choose(9) }
+# => choose(literal) -> Int
+empty = fn() Options { Options() }
+# => Options() -> Options; default: n

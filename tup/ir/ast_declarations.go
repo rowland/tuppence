@@ -10,6 +10,7 @@ import (
 // CollectedTypeDeclarations contains IR declarations and scope entries derived
 // from parsed type declarations. Type bodies are resolved separately.
 type CollectedTypeDeclarations struct {
+	constants        constantIndex
 	constructorFloor DeclID // First ID beyond all pre-collected module declarations.
 	templates        []pendingTupleTemplate
 	boundRejected    *bool // installation-local signal for diagnostic recovery
@@ -235,7 +236,8 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	generatedEntries := make([]ScopeEntry, 0, len(collected.Structured))
 	generatedExpressions := make(ExpressionTable, 0, len(collected.PendingDefaults))
 	generatedDefaults := make(DefaultTable, 0, len(collected.PendingDefaults))
-	enumDefaults := make(map[*ast.ScopedIdentifier]ReferenceExpr)
+	inputs := make(map[ast.Expression]defaultInput)
+
 	seenStructuredIDs := make(map[TypeID]struct{}, len(collected.Structured))
 	for _, structured := range collected.Structured {
 		if structured.ID == 0 {
@@ -260,17 +262,17 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				if !member.Type.Valid() {
 					for _, pending := range collected.PendingDefaults {
 						if pending.StructuredType == structured.ID && pending.Element == memberIndex {
-							if name, ok := pending.Expression.(*ast.ScopedIdentifier); ok {
-								expr, issue := defaultView.enumDefault(pending.Scope, name, pending.Origin)
-								if issue.Code != "" {
-									p.Diagnostics = append(p.Diagnostics, issue)
-									return false
-								}
-								enumDefaults[name] = expr
-								elements = append(elements, expr.ResolvedType)
+							input, issue := collected.constants.resolve(defaultView, pending.Scope, pending.Expression, pending.Origin)
+							if issue.Code != "" {
+								p.Diagnostics = append(p.Diagnostics, issue)
+								return false
+							}
+							inputs[pending.Expression] = input
+							if input.member.ResolvedType.Valid() {
+								elements = append(elements, input.member.ResolvedType)
 								break
 							}
-							argument, _, literalOK := fieldDefaultLiteral(pending.Expression)
+							argument, _, literalOK := fieldDefaultLiteral(input.value)
 							if !literalOK {
 								p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
 								return false
@@ -390,14 +392,18 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		nextExpr := nextExpressionID(append(slices.Clone(p.Expressions), generatedExpressions...))
 		nextDefault := nextDefaultID(append(slices.Clone(p.Defaults), generatedDefaults...))
 		var expression ReferenceExpr
-		if name, ok := pending.Expression.(*ast.ScopedIdentifier); ok {
-			expression = enumDefaults[name]
+		input, resolved := inputs[pending.Expression]
+		if !resolved {
+			return false
+		}
+		if input.member.ResolvedType.Valid() {
+			expression = input.member
 			if expression.ResolvedType != structured.Elements[pending.Element] || expression.Scope != pending.Scope || expression.Origin.Primary != pending.Origin.Primary {
 				return false
 			}
 			expression.ID = nextExpr
 		} else {
-			argument, literalText, ok := fieldDefaultLiteral(pending.Expression)
+			argument, literalText, ok := fieldDefaultLiteral(input.value)
 			if !ok {
 				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
 				return false
@@ -437,7 +443,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: message, Origin: pending.Origin})
 				return false
 			}
-			expression = ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+			expression = ReferenceExpr{constant: input.source, ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
 			if argument.Literal == LiteralString {
 				expression.LiteralValue, _ = decodeStringLiteral(literalText)
 			}
@@ -800,6 +806,9 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 					if member.Identifier != nil {
 						memberName = member.Identifier.Name
 					}
+				}
+				if id, ok := memberType.(*ast.Identifier); ok && memberDefault == nil {
+					memberDefault = id
 				}
 				if memberDefault != nil {
 					memberOrigin := origin

@@ -1,0 +1,8 @@
+Int = type(internal.I64)
+choose = fn(n: limit) Int { n }
+Options = type(n: Int.zero)
+limit = 7
+Int.zero = 0
+first = fn() Int { choose() }
+second = fn() Int { choose(9) }
+empty = fn() Options { Options() }

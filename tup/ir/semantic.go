@@ -196,7 +196,7 @@ func (p IndexedProgram) Valid() bool {
 	for _, defaultValue := range p.Defaults {
 		expression, expressionOK := p.Expressions.Find(defaultValue.Expression)
 		scope, scopeOK := p.findScope(defaultValue.Scope)
-		if !expressionOK || !scopeOK || expression.Scope != defaultValue.Scope || expression.InsertedDefault != defaultValue.InsertedDefault ||
+		if !expressionOK || !scopeOK || !defaultValue.matchesSource(expression) || expression.Scope != defaultValue.Scope || expression.InsertedDefault != defaultValue.InsertedDefault ||
 			!owns(scope.Module, defaultValue.Origin) ||
 			!owns(scope.Module, expression.Origin) ||
 			!defaultValue.Origin.Primary.contains(expression.Origin.Primary) {
