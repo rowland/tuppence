@@ -110,11 +110,37 @@ Functions having side effects are introduced with the `fx` keyword:
 
     log = fx(s: String) { ... }
 
-Functions parameters may have default values:
+Function parameters may have default values:
 
     hello = fn(entity: "World") String { "Hello, " + entity + "!" }
     hello_world = hello() # "Hello, World!"
     hello_john = hello("John") # "Hello, John!"
+
+### Named constants as defaults
+
+A parameter or tuple field may specify a compile-time constant in place of
+its type. The constant supplies both the type and the value used on omission.
+An explicit argument must be assignable to that type and replaces the default.
+
+    pick = fn(fruit: Fruit.apple) Fruit { fruit }
+    Basket = type(fruit: Fruit.apple)
+    first = pick()                # Fruit.apple
+    second = pick(Fruit.banana)   # Fruit.banana
+
+A scoped value name consists of either ordinary identifiers separated by dots
+(`favorite`, `foods.favorite`) or a type reference followed by a dot and one
+ordinary identifier (`Fruit.apple`, `foods.Fruit.apple`). Only the penultimate
+component may be a type identifier. Thus `foods.Fruit` is a type reference,
+not a default, and `foods.Fruit.Kind.apple` is not a scoped value name.
+
+The spelling alone does not establish constancy. Resolve the name in the
+lexical environment of the declaration, not the caller. For example, `t` in
+`identity[t] = fn(value: t) t { value }` denotes a type parameter, not a
+default. A name used as a default must resolve to a visible compile-time
+constant. A runtime binding, field access on a runtime value, or function
+call cannot supply a named constant default.
+
+### Rest parameters
 
 Functions may also declare a rest parameter:
 
@@ -1795,7 +1821,9 @@ An `enum` declares a closed set of named integer constants:
     )
 
 Members may optionally specify explicit integer values. Unspecified members continue counting from the
-previous value.
+previous value. Each member is a constant of the declared enum type. For
+example, `Fruit.apple` has type `Fruit` and can be used as a
+[parameter or field default](#named-constants-as-defaults).
 
 ## Union Declarations
 

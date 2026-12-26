@@ -167,7 +167,7 @@ func (ctx *parserContext) positionalFunctionTypeParameter(tokens []tok.Token, va
 
 // parameter = annotations ( nilable_type
 //                         | type
-//                         | literal
+//                         | constant
 //                         | union_type
 //                         | union_declaration ) .
 
@@ -191,7 +191,7 @@ func (ctx *parserContext) parameter(tokens []tok.Token, value parameterValuePars
 
 // labeled_parameter = annotations identifier ":" ( nilable_type
 //                                              | type
-//                                              | literal
+//                                              | constant
 //                                              | union_type
 //                                              | union_declaration ) .
 
@@ -270,6 +270,11 @@ func (ctx *parserContext) LabeledRestParameter(tokens []tok.Token) (*ast.Labeled
 }
 
 func (ctx *parserContext) functionTypeParameterValue(tokens []tok.Token) (ast.FunctionTypeParameterType, []tok.Token, error) {
+	if name, r, e := ctx.scopedDefault(tokens); e == nil {
+		return name, r, nil
+	} else if e != ErrNoMatch {
+		return nil, r, e
+	}
 	if nilableType, remainder, err := ctx.NilableType(tokens); err == nil {
 		return nilableType, remainder, nil
 	} else if err != ErrNoMatch {

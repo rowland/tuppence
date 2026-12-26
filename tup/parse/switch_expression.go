@@ -182,20 +182,31 @@ func (ctx *parserContext) listMatchTail(first ast.MatchElement, tokens []tok.Tok
 // match_element = constant | range | inferred_error_type | type_reference .
 
 func (ctx *parserContext) MatchElement(tokens []tok.Token) (ast.MatchElement, []tok.Token, error) {
-	if rangeExpr, remainder, err := ctx.Range(tokens); err == nil {
-		return rangeExpr, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
+	// A range may start with a call or selector, so try the complete range
+	// before accepting a name. Qualified types are not field accesses and
+	// can fail in the postfix parser before it reaches the end of the name.
+	span, rest, rangeErr := ctx.Range(tokens)
+	if rangeErr == nil {
+		return span, rest, nil
 	}
-
+	if owner, r, err := ctx.TypeReference(tokens); err == nil {
+		if _, ok := Dot(r); ok {
+			member, tail, err := ctx.typeMemberName(owner, tokens, r)
+			if err != nil {
+				return nil, tail, err
+			}
+			if ctx.peek(ctx.skipTrivia(tail)).Type != tok.TokOpRange {
+				return ast.NewConstant(member), tail, nil
+			}
+		} else if ctx.peek(ctx.skipTrivia(r)).Type != tok.TokOpRange {
+			return owner, r, nil
+		}
+	}
+	if rangeErr != ErrNoMatch {
+		return nil, rest, rangeErr
+	}
 	if inferredErrorType, remainder, err := ctx.InferredErrorType(tokens); err == nil {
 		return inferredErrorType, remainder, nil
-	} else if err != ErrNoMatch {
-		return nil, remainder, err
-	}
-
-	if typeReference, remainder, err := ctx.TypeReference(tokens); err == nil {
-		return typeReference, remainder, nil
 	} else if err != ErrNoMatch {
 		return nil, remainder, err
 	}

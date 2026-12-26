@@ -50,7 +50,7 @@ func (n *LabeledTupleTypeMember) tupleTypeMemberNode() {}
 // 	                               | type
 // 	                               | union_type
 // 	                               | union_declaration
-// 	                               | literal ) .
+// 	                               | constant ) .
 
 type TupleTypeMember struct {
 	BaseNode

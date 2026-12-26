@@ -5,9 +5,14 @@ import (
 	"github.com/rowland/tuppence/tup/tok"
 )
 
-// scoped_identifier = identifier { "." identifier } .
+// scoped_identifier = identifier { "." identifier } | type_reference "." identifier .
 
 func (ctx *parserContext) ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, error) {
+	if owner, rest, err := ctx.TypeReference(tokens); err == nil {
+		return ctx.typeMemberName(owner, tokens, rest)
+	} else if err != ErrNoMatch {
+		return nil, rest, err
+	}
 	first, remainder, err := ctx.Identifier(tokens)
 	if err != nil {
 		return nil, remainder, err
@@ -31,7 +36,9 @@ func (ctx *parserContext) ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdent
 		remainder = remainder3
 	}
 
-	return ast.NewScopedIdentifier(identifiers), remainder, nil
+	name := ast.NewScopedIdentifier(identifiers)
+	ctx.setTypeSpan(name, tokens, remainder)
+	return name, remainder, nil
 }
 
 // constant = literal
@@ -84,4 +91,27 @@ func ScopedIdentifier(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, e
 
 func Constant(tokens []tok.Token) (*ast.Constant, []tok.Token, error) {
 	return (&parserContext{}).Constant(tokens)
+}
+
+// A bare name can still be a generic binder. Leave it as an Identifier
+// for lexical resolution; only dotted value names are unambiguous here.
+func (ctx *parserContext) scopedDefault(tokens []tok.Token) (*ast.ScopedIdentifier, []tok.Token, error) {
+	name, r, err := ctx.ScopedIdentifier(tokens)
+	if err == nil && len(name.Path) == 1 {
+		return nil, tokens, ErrNoMatch
+	}
+	return name, r, err
+}
+func (ctx *parserContext) typeMemberName(owner *ast.TypeReference, tokens, rest []tok.Token) (*ast.ScopedIdentifier, []tok.Token, error) {
+	after, ok := Dot(rest)
+	if !ok {
+		return nil, tokens, ErrNoMatch
+	}
+	member, tail, err := ctx.Identifier(after)
+	if err != nil {
+		return nil, after, ctx.errorExpecting("identifier", after)
+	}
+	name := ast.NewTypeMemberName(owner, member)
+	ctx.setTypeSpan(name, tokens, tail)
+	return name, tail, nil
 }

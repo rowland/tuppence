@@ -1265,16 +1265,16 @@ func (ctx *parserContext) LabeledTupleTypeMembers(tokens []tok.Token) ([]ast.Tup
 //                                 | type
 //                                 | union_type
 //                                 | union_declaration
-//                                 | literal ) .
+//                                 | constant ) .
 //
 // The parser currently implements the subset that is already in use elsewhere:
-// nilable types, tuple types, local type references, and literals.
+// nilable types, tuple types, local type references, and constants.
 
 func (ctx *parserContext) TupleTypeMember(tokens []tok.Token) (*ast.TupleTypeMember, []tok.Token, error) {
 	return ctx.tupleTypeMember(tokens, false)
 }
 
-func (ctx *parserContext) tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
+func (ctx *parserContext) tupleTypeMember(tokens []tok.Token, valueAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
 	annotations, remainder, err := ctx.Annotations(tokens)
 	if err != nil {
 		return nil, remainder, err
@@ -1282,7 +1282,7 @@ func (ctx *parserContext) tupleTypeMember(tokens []tok.Token, literalAsDefault b
 
 	var memberType ast.FunctionTypeParameterType
 	var defaultValue ast.Expression
-	if memberType, defaultValue, remainder, err = ctx.tupleTypeMemberValue(remainder, literalAsDefault); err != nil {
+	if memberType, defaultValue, remainder, err = ctx.tupleTypeMemberValue(remainder, valueAsDefault); err != nil {
 		return nil, remainder, err
 	}
 
@@ -1324,7 +1324,15 @@ func (ctx *parserContext) TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeM
 	return members, remainder, nil
 }
 
-func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, valueAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+	if name, r, e := ctx.scopedDefault(tokens); e == nil {
+		if valueAsDefault {
+			return nil, name, r, nil
+		}
+		return name, nil, r, nil
+	} else if e != ErrNoMatch {
+		return nil, nil, r, e
+	}
 	// A bare applied type here is a field type, not a literal initializer.
 	if app, rest, err := ctx.GenericType(tokens); err == nil {
 		if _, call := OpenParen(rest); !call {
@@ -1347,7 +1355,7 @@ func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, literalAsDefa
 		return nil, nil, remainder, err
 	}
 
-	if literalAsDefault {
+	if valueAsDefault {
 		if literal, remainder, err := ctx.Literal(tokens); err == nil {
 			return nil, literal, remainder, nil
 		} else if err != ErrNoMatch {
@@ -1372,7 +1380,7 @@ func (ctx *parserContext) tupleTypeMemberValue(tokens []tok.Token, literalAsDefa
 	}
 
 	if literal, remainder, err := ctx.Literal(tokens); err == nil {
-		if literalAsDefault {
+		if valueAsDefault {
 			return nil, literal, remainder, nil
 		}
 		memberType, ok := any(literal).(ast.FunctionTypeParameterType)
@@ -1581,16 +1589,16 @@ func TupleTypeMember(tokens []tok.Token) (*ast.TupleTypeMember, []tok.Token, err
 	return (&parserContext{}).TupleTypeMember(tokens)
 }
 
-func tupleTypeMember(tokens []tok.Token, literalAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
-	return (&parserContext{}).tupleTypeMember(tokens, literalAsDefault)
+func tupleTypeMember(tokens []tok.Token, valueAsDefault bool) (*ast.TupleTypeMember, []tok.Token, error) {
+	return (&parserContext{}).tupleTypeMember(tokens, valueAsDefault)
 }
 
 func TupleTypeMembers(tokens []tok.Token) ([]ast.TupleTypeMemberNode, []tok.Token, error) {
 	return (&parserContext{}).TupleTypeMembers(tokens)
 }
 
-func tupleTypeMemberValue(tokens []tok.Token, literalAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
-	return (&parserContext{}).tupleTypeMemberValue(tokens, literalAsDefault)
+func tupleTypeMemberValue(tokens []tok.Token, valueAsDefault bool) (ast.FunctionTypeParameterType, ast.Expression, []tok.Token, error) {
+	return (&parserContext{}).tupleTypeMemberValue(tokens, valueAsDefault)
 }
 
 func ContractFieldType(tokens []tok.Token) (ast.ContractFieldType, []tok.Token, error) {

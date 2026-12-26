@@ -40,29 +40,38 @@ func (i *ItExpression) String() string {
 	return "it"
 }
 
-// scoped_identifier = identifier { "." identifier } .
-
+// scoped_identifier = identifier { "." identifier } | type_reference "." identifier .
+// A type qualifier carries its module path and its original type token.
 type ScopedIdentifier struct {
 	BaseNode
-	Identifiers []*Identifier
+	Path []ScopePart
+}
+type ScopePart interface {
+	Node
+	scopePart()
 }
 
-func NewScopedIdentifier(identifiers []*Identifier) *ScopedIdentifier {
-	return &ScopedIdentifier{
-		BaseNode:    BaseNode{Type: NodeScopedIdentifier},
-		Identifiers: identifiers,
+func (*Identifier) scopePart()                           {}
+func (*TypeReference) scopePart()                        {}
+func (*ScopedIdentifier) functionTypeParameterTypeNode() {}
+func (*ScopedIdentifier) expressionNode()                {}
+func NewScopedIdentifier(parts []*Identifier) *ScopedIdentifier {
+	path := make([]ScopePart, len(parts))
+	for i, id := range parts {
+		path[i] = id
 	}
+	return &ScopedIdentifier{BaseNode: BaseNode{Type: NodeScopedIdentifier}, Path: path}
 }
-
+func NewTypeMemberName(owner *TypeReference, member *Identifier) *ScopedIdentifier {
+	return &ScopedIdentifier{BaseNode: BaseNode{Type: NodeScopedIdentifier}, Path: []ScopePart{owner, member}}
+}
 func (s *ScopedIdentifier) String() string {
-	if len(s.Identifiers) == 0 {
-		return ""
-	}
-
 	var result strings.Builder
-	result.WriteString(s.Identifiers[0].String())
-	for _, identifier := range s.Identifiers[1:] {
-		result.WriteString("." + identifier.String())
+	for i, part := range s.Path {
+		if i > 0 {
+			result.WriteByte('.')
+		}
+		result.WriteString(part.String())
 	}
 	return result.String()
 }

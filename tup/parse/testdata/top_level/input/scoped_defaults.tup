@@ -1,0 +1,8 @@
+# enum member default
+pick = fn(fruit: Fruit.apple) Fruit { fruit }
+
+# qualified constants in fields
+Basket = type(fruit: foods.Fruit.apple, size: sizes.small)
+
+# generic type name
+identity[t] = fn(value: t) t { value }

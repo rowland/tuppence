@@ -301,7 +301,7 @@ labeled_assignment_lhs = "(" ( rename_identifier | rename_type ) { "," ( rename_
 
 labeled_parameter = annotations identifier ":" ( nilable_type
                                                | type
-                                               | literal
+                                               | constant
                                                | union_type
                                                | union_declaration ) .
 
@@ -422,7 +422,7 @@ ordinal_assignment_lhs = identifier { "," identifier } [ "," rest_operator ] .
 
 parameter = annotations ( nilable_type
                         | type
-                        | literal
+                        | constant
                         | union_type 
                         | union_declaration ) .
 
@@ -513,7 +513,7 @@ safe_indexed_access_tail = "[" index "]" "!" .
 scoped_function_identifier = identifier { "." identifier } "." function_identifier
                            | function_identifier .
 
-scoped_identifier = identifier { "." identifier } .
+scoped_identifier = identifier { "." identifier } | type_reference "." identifier .
 
 shift_left_eq_op = "<<=" .
 
@@ -587,7 +587,7 @@ tuple_type_member = annotations ( nilable_type
                                 | type
                                 | union_type
                                 | union_declaration
-                                | literal ) .
+                                | constant ) .
 
 tuple_type_members = tuple_type_member { "," tuple_type_member } .
 

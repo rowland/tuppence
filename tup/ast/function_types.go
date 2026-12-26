@@ -4,7 +4,7 @@ import "strings"
 
 // parameter = annotations ( nilable_type
 //	                       | type
-//	                       | literal
+//	                       | constant
 //	                       | union_type
 //	                       | union_declaration ) .
 
@@ -78,7 +78,7 @@ func (p *Parameter) String() string {
 
 // labeled_parameter = annotations identifier ":" ( nilable_type
 //	                                              | type
-//	                                              | literal
+//	                                              | constant
 //	                                              | union_type
 //	                                              | union_declaration ) .
 
