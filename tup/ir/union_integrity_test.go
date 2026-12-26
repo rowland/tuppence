@@ -29,6 +29,7 @@ Choice = Word | Other
 named = fn(x: Choice) !Choice { x }
 maybe = fn(x: Word) ?Word { x }
 read = fn(x: Word) !Word { read(x) }`)
+	d = expectResultCycle(t, d, "read")
 	if !p.Valid() || len(d.Diagnostics) != 0 {
 		t.Fatal(d.Formatted)
 	}
@@ -69,6 +70,8 @@ a = fn(x: Word) !Word {a(x)}
 b = fn(x: Word) ?Word {x}
 bare = fn(x: Word) error {bare(x)}
 Problem = error ()`)
+	d = expectResultCycle(t, d, "a")
+	d = expectResultCycle(t, d, "bare")
 	if !p.Valid() || len(d.Diagnostics) != 0 {
 		t.Fatal(d.Formatted)
 	}

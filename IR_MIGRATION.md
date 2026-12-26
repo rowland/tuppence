@@ -8,8 +8,9 @@
 
 At `7467869`, M1 (`9db8dd3`), M2a exact identity (`dee75664`) and M2b/B1
 transactional constructor publication (`bfb5a125`) have landed. **B2 is
-blocked.** Resume with the [indeterminate producer probe](TYPE_CUTOVER.md#restart-evidence),
-not a runtime table or parallel backend. [Error inference](ERROR_INFERENCE.md)
+blocked.** The [indeterminate producer probe](TYPE_CUTOVER.md#restart-evidence)
+now has a direct forwarding diagnostic. Next verify component closure for
+seeded mutual returns and handled edges, not a runtime table or parallel backend. [Error inference](ERROR_INFERENCE.md)
 supplies the entry gates. [Union lowering](UNION_LOWERING.md) supplies traces
 and a proof ledger, not a second roadmap. Review U0 before coding.
 

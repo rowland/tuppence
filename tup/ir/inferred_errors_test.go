@@ -12,6 +12,7 @@ Chain = error(next: Chain)
 read = fn(x: Word) !Word { read(x) }
 maybe[t] = fn(x: t) ?t { x }
 pair = fn(x: (Word, Word)) Word { x.0 }`)
+	d = expectResultCycle(t, d, "read")
 	if !p.Valid() || len(d.Diagnostics) != 0 {
 		t.Fatal(d.Formatted)
 	}

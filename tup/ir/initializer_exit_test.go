@@ -102,6 +102,7 @@ fetch = fn(w:Word,e:Problem,o:Other,bad:Bad) ` + tc.result + ` { ` + tc.body + `
 run = fx(w:Word,e:Problem,o:Other,bad:Bad) { Box(fetch(w,e,o,bad))
  Box(w) }`
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		d = expectResultCycle(t, d, "cycle")
 		f, _ := functionByName(p, "fetch")
 		u, _ := p.findType(f.Result)
 		if !p.Valid() || f.StraightLine != nil || tc.open != p.Types.HasOpenError(u) || !(tc.code == "" && len(d.Diagnostics) == 0 || len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == tc.code) {

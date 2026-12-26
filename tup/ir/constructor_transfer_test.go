@@ -118,6 +118,7 @@ fetch = fn(w:Word,e:Problem,o:Other) !Word { ` + body + ` }
 run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o))
  Box(w) }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			d = expectResultCycle(t, d, "cycle")
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
 			if !p.Valid() || tc.closed == p.Types.HasOpenError(u) || !(tc.code == "" && len(d.Diagnostics) == 0 || len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == tc.code) {
@@ -167,6 +168,9 @@ later = fn(e:Problem) !Word { ` + producer + ` }
 base = fn(e:Problem) !Word { e }
 read = fn(o:Other) !Word { o }`
 				p, d := buildSelectiveFunctions(t, "lib", "", src)
+				if producer == "later(e)" {
+					d = expectResultCycle(t, d, "later")
+				}
 				f, _ := functionByName(p, "fetch")
 				u, _ := p.findType(f.Result)
 				stalled := producer == "later(e)" && strings.Contains(body, "later")

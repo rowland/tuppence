@@ -100,6 +100,21 @@ an explicitly result-less `fx` may omit a value. Never use a missing type ID,
   normal exit must satisfy the result. An invalid exit keeps its own diagnostic;
   do not follow it with a derivative empty-result or dependent-call error.
 
+## Direct forwarding cycles
+
+After draining the existing producer queue, retain a link only for a
+selected terminal dependency with no admitted value, no remaining fallback
+and no other exit to visit. The residual graph has at most one successor
+per result. Walk each path once; remove any incoming prefix before choosing
+the first declaration in the cycle. Publish `RESULT_INFERENCE_CYCLE` at its
+forwarding operand, naming the chain and where to annotate. Keep the marker
+open and withhold dependent products. Do not use the first unfinished
+operand of a conditional, fallback or argument as proof of a cycle.
+
+`TestResultCycle` and `TestResultCycleControls` exercise this boundary.
+Seeded multi-exit components, dependencies suspended before selection,
+handled transfers and general resumption still need separate proofs.
+
 ## Ordering, recursion and rollback
 
 `program_build.go` currently collects calls before `publishCheckedBodies` checks

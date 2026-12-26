@@ -1474,6 +1474,13 @@ value. With one inferred error type its result is a union of that one type.
 The placeholder is not a value type, a tuple field type or a catch-all runtime
 error tag. This use is distinct from declaring an error type.
 
+An empty inferred set requires evidence. If the only evidence for a group
+of functions is that each forwards another member's unresolved result in a
+cycle, the compiler cannot infer the error set. It reports the cycle once.
+Supply a complete result type on a function in the cycle to break that
+dependency. Recursion itself is permitted; a caller's expected type does
+not determine the producer's errors.
+
 For example, given `fetch = fn() !Int { 42 }` and `consume = fn(n: Int) Int { n }`,
 `consume(fetch())` is invalid. `consume(fetch() || 0)` is valid even when the
 fallback is currently unnecessary. A switch covering just `Int` is exhaustive

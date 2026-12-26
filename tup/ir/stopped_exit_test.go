@@ -36,6 +36,7 @@ Bad = type(internal.I32)
 late = fn(o:Other) !Bad { base(o) }
 base = fn(o:Other) !Bad { o }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			d = expectResultCycle(t, d, "cycle")
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
 			if !p.Valid() || f.StraightLine != nil || !p.Types.HasOpenError(u) || len(d.Diagnostics) == 0 || d.Diagnostics[0].Code != "BODY_INITIALIZER_NO_VALUE" {

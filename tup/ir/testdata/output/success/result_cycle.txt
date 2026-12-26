@@ -1,0 +1,8 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Status = Word | Problem
+# => Status: test active member
+# => alternatives: Word | Problem
+fetch = fn(w: Word) Status { fetch(w) }
+# => fetch(Word) -> Word | Problem

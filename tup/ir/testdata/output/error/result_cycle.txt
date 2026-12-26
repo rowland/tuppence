@@ -1,0 +1,3 @@
+Word = type(internal.I64)
+fetch = fn(w: Word) !Word { fetch(w) }
+# => main.tup:2:29: error[RESULT_INFERENCE_CYCLE]: cannot infer errors from recursive returns (fetch -> fetch); write an explicit result type on fetch

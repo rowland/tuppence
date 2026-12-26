@@ -41,6 +41,7 @@ fail = fn(e:Problem) error { e }
 read = fn(e:Problem) !Word { e }
 cycle = fn(e:Problem) !Word { cycle(e) }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			d = expectResultCycle(t, d, "cycle")
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
 			if !p.Valid() || p.Types.HasOpenError(u) != (tc.code != "") {
@@ -93,6 +94,7 @@ run = fx(w:Word,b:Bool,e:Problem,o:Other,c:Bool) { Box(fetch(w,b,e,o,c)) }
 				src = use + defs
 			}
 			p, d := buildSelectiveFunctions(t, "lib", "", branchBase+src)
+			d = expectResultCycle(t, d, "cycle")
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
 			if !p.Valid() || !p.Types.HasOpenError(u) || len(d.Diagnostics) != tc.count {

@@ -159,8 +159,11 @@ func (p *IndexedProgram) collectParsedOverloadBracketCallSites(parsed map[Module
 			}
 		}
 	}
-	p.resolveErrorExits(bodies)
+	cycles := p.resolveErrorExits(bodies)
 	for _, body := range bodies {
+		if d, ok := cycles[p.Functions[body.index].Result]; ok {
+			p.Diagnostics = append(p.Diagnostics, d)
+		}
 		if p.Functions[body.index].loop != nil || p.Functions[body.index].selection != nil || p.Functions[body.index].StraightLine != nil || p.Functions[body.index].Conditional != nil {
 			continue
 		}

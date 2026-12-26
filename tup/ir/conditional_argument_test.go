@@ -106,6 +106,7 @@ cycle = fn(e:Problem) !Word { cycle(e) }
 fetch = fn(b:Bool,w:Word,e:Problem,bad:Bad) !Word { ` + tc.body + ` }
 run = fx(b:Bool,w:Word,e:Problem,bad:Bad){ Box(fetch(b,w,e,bad)) }`
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		d = expectResultCycle(t, d, "cycle")
 		f, _ := functionByName(p, "fetch")
 		u, _ := p.findType(f.Result)
 		if !p.Valid() || !p.Types.HasOpenError(u) || !(tc.code == "" && len(d.Diagnostics) == 0 || len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == tc.code) {

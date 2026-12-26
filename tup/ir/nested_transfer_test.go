@@ -162,6 +162,9 @@ read = fn(e:Problem) !Word { e }`
 			m, _ := functionByName(p, "middle")
 			u, _ := p.findType(f.Result)
 			stalled := producer == "middle(w)"
+			if stalled {
+				d = expectResultCycle(t, d, "middle")
+			}
 			if !p.Valid() || len(d.Diagnostics) > 0 || p.Types.HasOpenError(u) != stalled {
 				t.Error(body, producer, d.Formatted, u.Elements)
 				continue

@@ -97,7 +97,15 @@ mid = fn(o: Other) error { leaf(o) }
 base = fn(w: Word,e: Problem) !Word { ` + tc.left + ` }
 leaf = fn(o: Other) error { ` + tc.right + ` }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
-			if !p.Valid() || len(d.Diagnostics) != 0 {
+			var chain string
+			switch {
+			case tc.right == "right(o)":
+				chain = "right -> mid -> leaf -> right"
+			case tc.left == "left(w,e)":
+				chain = "left -> base -> left"
+			}
+			if !p.Valid() || (chain == "" && len(d.Diagnostics) != 0) ||
+				(chain != "" && (len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "RESULT_INFERENCE_CYCLE" || !strings.Contains(d.Diagnostics[0].Message, chain))) {
 				t.Fatal(tc, d.Formatted)
 			}
 			f, _ := functionByName(p, "fetch")

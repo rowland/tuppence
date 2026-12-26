@@ -1,0 +1,2 @@
+Word = type(internal.I64)
+fetch = fn(w: Word) !Word { fetch(w) }

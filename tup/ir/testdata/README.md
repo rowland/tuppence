@@ -1,5 +1,8 @@
 # Reviewing semantic changes
 
+[Unseeded recursive forwarding](output/error/result_cycle.txt) needs an
+[explicit result](output/success/result_cycle.txt) to break the dependency.
+
 [Fallible entry](output/success/entry_result.txt) shows the error escaping a
 statement `try`; the [negative case](output/error/entry_result.txt) rejects
 a different nominal success type. Native status tests live in `compiler/entry_result_test.go`.

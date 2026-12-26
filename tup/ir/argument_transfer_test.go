@@ -48,6 +48,7 @@ run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o)) }
 						names = tc.calls + " fetch Box base cycle"
 					}
 					p, d := buildSelectiveFunctions(t, "lib", "", exitBase+src)
+					d = expectResultCycle(t, d, "cycle")
 					f, _ := functionByName(p, "fetch")
 					if tc.calls == "fail" {
 						checkNoArgumentValue(t, p, d, strings.Replace(names, " fetch Box", " fetch", 1))
@@ -130,6 +131,7 @@ fetch = fn(w:Word,e:Problem,o:Other) ` + tc.result + ` { ` + tc.body + ` }
 run = fx(w:Word,e:Problem,o:Other) { Box(fetch(w,e,o))
  Box(w) }`
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		d = expectResultCycle(t, d, "cycle")
 		f, _ := functionByName(p, "fetch")
 		u, _ := p.findType(f.Result)
 		diags := d.Diagnostics

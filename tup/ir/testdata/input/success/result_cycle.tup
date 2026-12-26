@@ -1,0 +1,4 @@
+Word = type(internal.I64)
+Problem = error ()
+Status = Word | Problem
+fetch = fn(w: Word) Status { fetch(w) }

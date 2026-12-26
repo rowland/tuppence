@@ -102,6 +102,7 @@ base = fn(e:Problem) !Word { e }
 cycle = fn(e:Problem) !Word { cycle(e) }
 fail = fn(e:Problem) error { e }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			d = expectResultCycle(t, d, "cycle")
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
 			if !p.Valid() || p.Types.HasOpenError(u) != (tc.esc < 0) || !(tc.code == "" && len(d.Diagnostics) == 0 || len(d.Diagnostics) == 1 && d.Diagnostics[0].Code == tc.code) {
@@ -159,6 +160,9 @@ later = fn(e:Problem) !Word { ` + producer + ` }
 base = fn(e:Problem) !Word { e }
 read = fn(o:Other) !Word { o }`
 			p, d := buildSelectiveFunctions(t, "lib", "", src)
+			if producer == "later(e)" {
+				d = expectResultCycle(t, d, "later")
+			}
 			f, _ := functionByName(p, "fetch")
 			u, _ := p.findType(f.Result)
 			stalled := producer == "later(e)"

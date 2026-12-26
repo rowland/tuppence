@@ -110,6 +110,7 @@ run = fx(w:Word,b:Bool,e:Problem,o:Other,c:Bool) { Box(fetch(w,b,e,o,c)) }
 					src = use + defs
 				}
 				p, d := buildSelectiveFunctions(t, "lib", "", branchBase+src)
+				d = expectResultCycle(t, d, "cycle")
 				f, _ := functionByName(p, "fetch")
 				if !p.Valid() || len(d.Diagnostics) > 0 || f.StraightLine != nil || f.Conditional != nil {
 					t.Fatal(d.Formatted)
@@ -185,6 +186,7 @@ fetch = fn(w:Word,b:Bool,e:Problem,bad:Bad) !Word { ` + tc.body + ` }
 run = fx(w:Word,b:Bool,e:Problem,bad:Bad) { Box(fetch(w,b,e,bad))
  Box(w) }`
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		d = expectResultCycle(t, d, "cycle")
 		f, _ := functionByName(p, "fetch")
 		u, _ := p.findType(f.Result)
 		diags := d.Diagnostics

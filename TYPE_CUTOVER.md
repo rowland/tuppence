@@ -156,8 +156,10 @@ not execution claims or evidence of cross-module product reuse.
 | `if b { return e }; fetch(w,e,b)` | `Word` plus `Problem` in this probe | both recorded; not proof of a general cycle solver |
 | `fetch(w,e,b)` | open marker, valid snapshot, no diagnostic | three `fetch` calls, neither outer call recorded |
 
-**Next red test:** preserve the last row as a reproducer, not a golden
-expectation. Require one indeterminate-signature diagnostic with dependency
+**Direct cycle diagnostic implemented:** `TestResultCycleRestart` covers
+the unseeded last row; the table records the prior baseline. Next,
+exercise the seeded and handled cases below through full component closure.
+Require one indeterminate-signature diagnostic with dependency
 sites and an annotation location, no dependent product or false no-match,
 and intact independent diagnostics. Contrast an explicitly closed result,
 mutual forwarding with distinct seeds, a handled edge and a stalled sibling.

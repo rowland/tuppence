@@ -122,6 +122,9 @@ fetch = fn(w: Word,e: Problem,other: Other,both: (Problem | Other)) ` + tc.resul
 relay = fn(w: Word,both: (Problem | Other)) !Word { leaf(w,both) }
 leaf = fn(w: Word,both: (Problem | Other)) !Word { ` + tc.leaf + ` }`
 		p, d := buildSelectiveFunctions(t, "lib", "", src)
+		if tc.leaf == "leaf(w,both)" {
+			d = expectResultCycle(t, d, "leaf")
+		}
 		if !p.Valid() {
 			t.Fatal(tc, d.Formatted)
 		}

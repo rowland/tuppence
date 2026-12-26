@@ -35,6 +35,9 @@ func TestPendingResultDependency(t *testing.T) {
 func checkPendingConsumer(t *testing.T, src string, bad bool) {
 	t.Helper()
 	p, d := buildSelectiveFunctions(t, "lib", "", src)
+	if !bad {
+		d = expectResultCycle(t, d, "fetch")
+	}
 	fetch, _ := functionByName(p, "fetch")
 	if !p.Valid() || bad && (len(d.Diagnostics) != 1 || d.Diagnostics[0].Code != "BODY_RESULT_MISMATCH") || !bad && len(d.Diagnostics) != 0 {
 		t.Fatal(d.Formatted)
@@ -90,6 +93,7 @@ func checkPendingConsumer(t *testing.T, src string, bad bool) {
 func TestPendingResultQueries(t *testing.T) {
 	p, d := buildSelectiveFunctions(t, "lib", "", exitBase+`fetch = fn(w: Word) !Word { fetch(w) }
 run = fx(w: Word) { makebox(w) }`)
+	d = expectResultCycle(t, d, "fetch")
 	if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 2 {
 		t.Fatal(d.Formatted)
 	}
@@ -140,6 +144,7 @@ func TestPendingResultFallback(t *testing.T) {
 fetch = fn(w: Word) !Word { fetch(w) }
 run = fx(w: Word) { makebox(fetch(w))
  makebox(w) }`)
+	d = expectResultCycle(t, d, "fetch")
 	if !p.Valid() || len(d.Diagnostics) != 0 || len(p.Calls) != 3 {
 		t.Fatal(d.Formatted, len(p.Calls))
 	}

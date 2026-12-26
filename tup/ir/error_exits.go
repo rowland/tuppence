@@ -78,7 +78,7 @@ func (p IndexedProgram) closedErrorResult(u Type, marker int, exits ...TypeID) T
 
 // Infer complete exits before their consumers, but leave publication
 // of calls, diagnostics and specializations to the source-order body pass.
-func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
+func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) map[TypeID]Diagnostic {
 	var forwards []parsedCallBody
 	copied := false
 	publish := func(u Type) {
@@ -121,7 +121,7 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		}
 	}
 	if len(forwards) == 0 {
-		return
+		return nil
 	}
 	// One private lowering phase for all edges. Its products can participate
 	// in selection and coverage, but their IDs cannot escape into signatures.
@@ -213,6 +213,18 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 			break
 		}
 	}
+	// Only a single unconditional remaining transfer with no other evidence
+	// can prove an unseeded forwarding dependency. In particular a suspended
+	// argument, a tested fallback or an unvisited exit is not such proof.
+	links := make(map[TypeID]resultLink)
+	for source, edges := range waiting {
+		for _, e := range edges {
+			if len(e.admitted) == 0 && len(e.exits) == 1 && len(e.exits[0].rest) == 0 {
+				links[e.target.ID] = resultLink{source, e.exits[0].at.Primary}
+			}
+		}
+	}
+	return p.resultCycles(forwards, links)
 }
 
 // Discard private call IDs before scheduling. Reads already carry the
