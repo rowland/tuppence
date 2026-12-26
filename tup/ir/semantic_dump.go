@@ -61,6 +61,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("types:\n")
 	for _, typ := range p.Types {
 		fmt.Fprintf(&out, "  %d kind=%d name=%s declaration=%d home_module=%d default_constructor=%d element=%d elements=%v error_placeholder=%t fixed_length=%t length=%d", typ.ID, typ.Kind, typ.Name, typ.Declaration, typ.HomeModule, typ.DefaultConstructor, typ.Element, typ.Elements, p.Types.HasOpenError(typ), typ.FixedLength, typ.Length)
+		for _, member := range typ.Members {
+			fmt.Fprintf(&out, " %s=%s", member.Name, member.Decimal)
+		}
 		if typ.Kind == TypeCallable {
 			fmt.Fprintf(&out, " signature=%+v", *typ.Callable)
 		}
@@ -363,6 +366,9 @@ func (p IndexedProgram) Dump() string {
 	out.WriteString("expressions:\n")
 	for _, expression := range p.Expressions {
 		fmt.Fprintf(&out, "  %d scope=%d declaration=%d function=%d value=%d", expression.ID, expression.Scope, expression.Declaration, expression.Function, expression.Value)
+		if expression.Enum.Member != "" {
+			fmt.Fprintf(&out, " enum=%s resolved_type=%d", expression.Enum, expression.ResolvedType)
+		}
 		if expression.Literal.Valid() {
 			fmt.Fprintf(&out, " literal=%d literal_text=%q resolved_type=%d constructor=%d adaptation=%d", expression.Literal, expression.LiteralText, expression.ResolvedType, expression.Constructor, expression.Adaptation)
 			if expression.Literal == LiteralString {
@@ -429,6 +435,9 @@ func (p IndexedProgram) Dump() string {
 				fmt.Fprintf(&out, "ordinal=%d:", *argument.Ordinal)
 			}
 			fmt.Fprintf(&out, "%s:%d:literal=%d:template=%t", argument.Name, argument.Type, argument.Literal, argument.LiteralTemplate)
+			if argument.Enum != nil {
+				fmt.Fprintf(&out, ":enum=%s", *argument.Enum)
+			}
 			for _, u := range call.LocalTemplates {
 				if u.Argument == i {
 					fmt.Fprintf(&out, ":owner=%d:local=%q@%v:initializer=%q@%v:use=%v", u.Owner, u.Name, u.Definition, u.Text, u.Initializer, u.Use)

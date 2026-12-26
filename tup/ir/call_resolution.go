@@ -83,6 +83,9 @@ func (p IndexedProgram) ResolveCallPlan(call CallExpr, functionID FunctionID) (R
 
 // Both direct and indirect calls use the same slot and conversion rules.
 func (p IndexedProgram) planArguments(call CallExpr, function Function, generic genericArgumentMatch) (ResolvedCallPlan, bool) {
+	if !p.validDeclaredDefaults(function) {
+		return ResolvedCallPlan{}, false
+	}
 	plan := ResolvedCallPlan{Function: function.ID, Arguments: make([]ResolvedCallArgument, 0, len(call.Arguments))}
 	if !mapCallArgumentSlots(call, function.Parameters, func(argument CallArgument, index int) bool {
 		parameter := function.Parameters[index]

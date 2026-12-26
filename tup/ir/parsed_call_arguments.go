@@ -196,6 +196,8 @@ func (p IndexedProgram) parsedCallArgumentFromExpression(scope ScopeID, origin O
 			}
 		}
 		return CallArgument{Type: annotated}, true
+	case *ast.MemberAccess:
+		return p.enumArgument(scope, node)
 	case *ast.TypeConstructorCall:
 		return p.nestedArrayArgument(scope, node)
 	case *ast.FunctionCall:

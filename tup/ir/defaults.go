@@ -52,3 +52,60 @@ func (t DefaultTable) Valid() bool {
 	}
 	return true
 }
+
+func defaultRecord(id DefaultID, expr ReferenceExpr) Default {
+	return Default{ID: id, Expression: expr.ID, InsertedDefault: expr.InsertedDefault, Scope: expr.Scope, Origin: expr.Origin}
+}
+
+// Check declaration evidence before trusting a default at any call site.
+// A generated constructor has the same slot provenance as a written formal.
+func (p IndexedProgram) validDeclaredDefaults(fn Function) bool {
+	if fn.defaultSpans == nil {
+		// Legacy non-enum signatures can lack declaration spans. Check both
+		// the slot and its expression so erasing one marker cannot opt in.
+		for _, param := range fn.Parameters {
+			if !param.Default.Valid() {
+				continue
+			}
+			if typ, ok := p.findType(param.Type); ok && typ.Members != nil {
+				return false
+			}
+			if d, ok := p.Defaults.Find(param.Default); ok {
+				if e, found := p.Expressions.Find(d.Expression); found && e.Enum != (EnumReference{}) {
+					return false
+				}
+			}
+		}
+		return true
+	}
+	if len(fn.defaultSpans) != len(fn.Parameters) {
+		return false
+	}
+	for i, span := range fn.defaultSpans {
+		param := fn.Parameters[i]
+		if span.Valid() != param.Default.Valid() {
+			return false
+		}
+		if !span.Valid() {
+			continue
+		}
+		d, ok := p.Defaults.Find(param.Default)
+		if !ok || d.Origin.Primary != span {
+			return false
+		}
+		e, ok := p.Expressions.Find(d.Expression)
+		if !ok || !d.Valid() || !e.Valid() || e.Origin.Primary != span || e.Scope != d.Scope ||
+			e.ResolvedType != param.Type || e.InsertedDefault != d.InsertedDefault {
+			return false
+		}
+		if e.Literal.Valid() {
+			continue
+		}
+		owner, exists := p.findDeclaration(fn.Declaration)
+		if !exists || owner.Scope != d.Scope || !fn.Origin.Primary.contains(span) ||
+			!p.validEnumReference(d.Scope, param.Type, e.Enum) {
+			return false
+		}
+	}
+	return true
+}

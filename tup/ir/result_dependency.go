@@ -24,6 +24,11 @@ func (p IndexedProgram) argumentDomain(args []CallArgument) argumentDomain {
 // Suspend the entire overload set rather than promoting a fallback when
 // specialization must wait. Fixed-only calls keep their coverage diagnostics.
 func (p IndexedProgram) callDomain(call CallExpr) argumentDomain {
+	for _, arg := range call.Arguments {
+		if !p.validEnumArgument(call.Scope, arg) {
+			return invalidTerms
+		}
+	}
 	domain := p.argumentDomain(call.Arguments)
 	if domain != pendingErrors {
 		return domain

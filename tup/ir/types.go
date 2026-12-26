@@ -69,6 +69,7 @@ func (s StorageType) Valid() bool {
 // Type describes a semantic type or a compile-time type term. For generic
 // parameters, Declaration owns the binder; projection terms belong to functions.
 type Type struct {
+	Members        []EnumMember // Only for nominal enums.
 	Application    *TupleApplication
 	Template       *TupleTemplate
 	Callable       *CallableSignature // named function reference, including its effect
@@ -94,6 +95,9 @@ type Type struct {
 
 // Valid reports whether the type has the required identity and source data.
 func (t Type) Valid() bool {
+	if t.Members != nil && (t.Kind != TypeNominal || t.Representation != 0 || t.Template != nil || t.Callable != nil || t.DefaultConstructor != 0 || !validEnumMembers(t.Members)) {
+		return false
+	}
 	if t.Truth > TruthPredicate || t.IsError && (t.Kind != TypeTuple || t.Truth != TruthFalse) {
 		return false
 	}

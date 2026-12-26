@@ -1,0 +1,10 @@
+Fruit = enum(
+    apple
+    banana
+    cantaloupe = 10
+)
+pick = fn(fruit: Fruit.apple) Fruit { fruit }
+Other = enum(
+    apple
+)
+wrong = fn() Fruit { pick(Other.apple) }

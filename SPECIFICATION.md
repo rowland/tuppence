@@ -1820,8 +1820,11 @@ An `enum` declares a closed set of named integer constants:
         cantaloupe
     )
 
-Members may optionally specify explicit integer values. Unspecified members continue counting from the
-previous value. Each member is a constant of the declared enum type. For
+Member names must be unique within the enum. The first member has value
+zero unless it specifies an integer value. Each subsequent member without
+an explicit value has the previous member's value plus one. An explicit
+value restarts the count. Equal integer values in different enum types do
+not make their members interchangeable. Each member is a constant of the declared enum type. For
 example, `Fruit.apple` has type `Fruit` and can be used as a
 [parameter or field default](#named-constants-as-defaults).
 

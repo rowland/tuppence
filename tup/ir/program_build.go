@@ -234,7 +234,7 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 			// Tuple bounds resolve signatures during type installation, before
 			// the normal import-alias pass. Their contract members are not
 			// ordinary type RHS references. Stage their providers too.
-			if names := tupleBoundImportNames(batch, program.SourceFiles); len(names) != 0 {
+			if names := earlyTypeImports(batch, program.SourceFiles); len(names) != 0 {
 				stage := func(id ModuleID) {
 					if _, present := batches[id]; present && !visiting[id] {
 						install(id)
@@ -329,6 +329,21 @@ func (program *IndexedProgram) compileParsedModuleTypes(parsed map[ModuleID]*ast
 
 // A qualified slot uses its module binding; a bare type may use a selective
 // alias. Walk expanded members only for contracts actually bound by tuples.
+// Field constants and tuple bounds both need providers before the
+// ordinary alias pass. Only stage providers named by the batch.
+func earlyTypeImports(batch CollectedTypeDeclarations, files SourceFileTable) map[string]bool {
+	names := tupleBoundImportNames(batch, files)
+	for _, field := range batch.PendingDefaults {
+		if ref, ok := enumName(field.Expression); ok && ref.Qualifier != "" {
+			if names == nil {
+				names = make(map[string]bool)
+			}
+			names[ref.Qualifier] = true
+		}
+	}
+	return names
+}
+
 func tupleBoundImportNames(batch CollectedTypeDeclarations, files SourceFileTable) map[string]bool {
 	if len(batch.templates) == 0 || batch.syntax == nil {
 		return nil

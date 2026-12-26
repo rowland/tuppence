@@ -235,6 +235,7 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 	generatedEntries := make([]ScopeEntry, 0, len(collected.Structured))
 	generatedExpressions := make(ExpressionTable, 0, len(collected.PendingDefaults))
 	generatedDefaults := make(DefaultTable, 0, len(collected.PendingDefaults))
+	enumDefaults := make(map[*ast.ScopedIdentifier]ReferenceExpr)
 	seenStructuredIDs := make(map[TypeID]struct{}, len(collected.Structured))
 	for _, structured := range collected.Structured {
 		if structured.ID == 0 {
@@ -259,6 +260,16 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 				if !member.Type.Valid() {
 					for _, pending := range collected.PendingDefaults {
 						if pending.StructuredType == structured.ID && pending.Element == memberIndex {
+							if name, ok := pending.Expression.(*ast.ScopedIdentifier); ok {
+								expr, issue := defaultView.enumDefault(pending.Scope, name, pending.Origin)
+								if issue.Code != "" {
+									p.Diagnostics = append(p.Diagnostics, issue)
+									return false
+								}
+								enumDefaults[name] = expr
+								elements = append(elements, expr.ResolvedType)
+								break
+							}
 							argument, _, literalOK := fieldDefaultLiteral(pending.Expression)
 							if !literalOK {
 								p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
@@ -373,57 +384,66 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		if structuredIndex < 0 || structuredTypes[structuredIndex].Kind != TypeTuple || pending.Element >= len(structuredTypes[structuredIndex].Elements) {
 			return false
 		}
-		argument, literalText, ok := fieldDefaultLiteral(pending.Expression)
-		if !ok {
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
-			return false
-		}
-		call := CallExpr{ID: ExprID(1), Scope: pending.Scope, Name: "new", Arguments: []CallArgument{argument}, Origin: pending.Origin}
-		defaultType, ok := defaultView.defaultLiteralType(pending.Scope, argument)
-		if !ok {
-			message := "integer field default requires a visible Int type"
-			if argument.Literal == LiteralFloat {
-				message = "float field default requires a visible Float type"
-			} else if argument.Literal == LiteralString {
-				message = "string field default requires a visible String type"
-			}
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
-			return false
-		}
-		if structured.Elements[pending.Element] != defaultType {
-			return false
-		}
-		defaultView.ensureStorageConstructorFrom(defaultType, collected.constructorFloor)
-		constructor, ok := defaultView.defaultLiteralConstructor(call, argument, defaultType)
-		if !ok {
-			if argument.Literal == LiteralInteger {
-				typ, _ := defaultView.Types.Find(defaultType)
-				storage := typ.Representation
-				if _, numeric := SelectLiteralStorage(LiteralInteger, []StorageKind{storage}); numeric && !argument.LiteralApplicability.Allows(false, storage) {
-					p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_OUT_OF_RANGE", Message: fmt.Sprintf("field default %s does not fit %s (%s)", literalText, typ.Name, storage.ScalarName()), Origin: pending.Origin})
-					return false
-				}
-			}
-			message := "configured integer field default constructor is unavailable"
-			if argument.Literal == LiteralFloat {
-				message = "configured float field default constructor is unavailable"
-			} else if argument.Literal == LiteralString {
-				message = "string field default constructor is unavailable"
-			}
-			p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: message, Origin: pending.Origin})
-			return false
-		}
 		if structuredTypes[structuredIndex].ElementDefaults == nil {
 			structuredTypes[structuredIndex].ElementDefaults = make([]DefaultID, len(structuredTypes[structuredIndex].Elements))
 		}
 		nextExpr := nextExpressionID(append(slices.Clone(p.Expressions), generatedExpressions...))
 		nextDefault := nextDefaultID(append(slices.Clone(p.Defaults), generatedDefaults...))
-		expression := ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
-		if argument.Literal == LiteralString {
-			expression.LiteralValue, _ = decodeStringLiteral(literalText)
+		var expression ReferenceExpr
+		if name, ok := pending.Expression.(*ast.ScopedIdentifier); ok {
+			expression = enumDefaults[name]
+			if expression.ResolvedType != structured.Elements[pending.Element] || expression.Scope != pending.Scope || expression.Origin.Primary != pending.Origin.Primary {
+				return false
+			}
+			expression.ID = nextExpr
+		} else {
+			argument, literalText, ok := fieldDefaultLiteral(pending.Expression)
+			if !ok {
+				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_PENDING", Message: "field default expression lowering is not yet supported", Origin: pending.Origin})
+				return false
+			}
+			call := CallExpr{ID: ExprID(1), Scope: pending.Scope, Name: "new", Arguments: []CallArgument{argument}, Origin: pending.Origin}
+			defaultType, ok := defaultView.defaultLiteralType(pending.Scope, argument)
+			if !ok {
+				message := "integer field default requires a visible Int type"
+				if argument.Literal == LiteralFloat {
+					message = "float field default requires a visible Float type"
+				} else if argument.Literal == LiteralString {
+					message = "string field default requires a visible String type"
+				}
+				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_TYPE_NOT_FOUND", Message: message, Origin: pending.Origin})
+				return false
+			}
+			if structured.Elements[pending.Element] != defaultType {
+				return false
+			}
+			defaultView.ensureStorageConstructorFrom(defaultType, collected.constructorFloor)
+			constructor, ok := defaultView.defaultLiteralConstructor(call, argument, defaultType)
+			if !ok {
+				if argument.Literal == LiteralInteger {
+					typ, _ := defaultView.Types.Find(defaultType)
+					storage := typ.Representation
+					if _, numeric := SelectLiteralStorage(LiteralInteger, []StorageKind{storage}); numeric && !argument.LiteralApplicability.Allows(false, storage) {
+						p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_OUT_OF_RANGE", Message: fmt.Sprintf("field default %s does not fit %s (%s)", literalText, typ.Name, storage.ScalarName()), Origin: pending.Origin})
+						return false
+					}
+				}
+				message := "configured integer field default constructor is unavailable"
+				if argument.Literal == LiteralFloat {
+					message = "configured float field default constructor is unavailable"
+				} else if argument.Literal == LiteralString {
+					message = "string field default constructor is unavailable"
+				}
+				p.Diagnostics = append(p.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_DEFAULT_CONSTRUCTOR_UNAVAILABLE", Message: message, Origin: pending.Origin})
+				return false
+			}
+			expression = ReferenceExpr{ID: nextExpr, Scope: pending.Scope, Literal: argument.Literal, LiteralText: literalText, LiteralTemplate: true, InsertedDefault: true, LiteralApplicability: argument.LiteralApplicability, ResolvedType: defaultType, Constructor: constructor, Adaptation: AdaptLiteral, Origin: pending.Origin}
+			if argument.Literal == LiteralString {
+				expression.LiteralValue, _ = decodeStringLiteral(literalText)
+			}
 		}
 		generatedExpressions = append(generatedExpressions, expression)
-		generatedDefaults = append(generatedDefaults, Default{ID: nextDefault, Expression: nextExpr, InsertedDefault: true, Scope: pending.Scope, Origin: pending.Origin})
+		generatedDefaults = append(generatedDefaults, defaultRecord(nextDefault, expression))
 		structuredTypes[structuredIndex].ElementDefaults[pending.Element] = nextDefault
 	}
 	// Reserve IDs after the whole collected batch. The batch's declarations are
@@ -449,16 +469,27 @@ func (p *IndexedProgram) installCollectedTypeDeclarations(module ModuleID, colle
 		nextConstructorDeclaration = constructorDeclaration + 1
 		nextConstructorFunction = constructorFunction + 1
 		parameters := make([]FunctionParameter, len(structuredTypes[i].Elements))
+		var defaultSpans []Span
 		for element, elementType := range structuredTypes[i].Elements {
 			name := ""
 			if structuredTypes[i].ElementNames != nil {
 				name = structuredTypes[i].ElementNames[element]
 			}
 			parameters[element] = FunctionParameter{Name: name, Type: elementType, Default: structuredTypes[i].ElementDefaults[element]}
+			if id := parameters[element].Default; id.Valid() {
+				if defaultSpans == nil {
+					defaultSpans = make([]Span, len(parameters))
+				}
+				value, ok := generatedDefaults.Find(id)
+				if !ok {
+					return false
+				}
+				defaultSpans[element] = value.Origin.Primary
+			}
 		}
 		structuredTypes[i].DefaultConstructor = constructorDeclaration
 		generatedDeclarations = append(generatedDeclarations, Declaration{ID: constructorDeclaration, Scope: scope.ID, Name: "new", Kind: DeclFunction, OwnerType: DeclID(structuredTypes[i].ID), Origin: structuredTypes[i].Origin})
-		generatedFunctions = append(generatedFunctions, Function{ID: constructorFunction, Declaration: constructorDeclaration, Parameters: parameters, Result: structuredTypes[i].ID, Effect: EffectPure, GeneratedConstructor: true, Origin: structuredTypes[i].Origin})
+		generatedFunctions = append(generatedFunctions, Function{ID: constructorFunction, Declaration: constructorDeclaration, Parameters: parameters, defaultSpans: defaultSpans, Result: structuredTypes[i].ID, Effect: EffectPure, GeneratedConstructor: true, Origin: structuredTypes[i].Origin})
 		generatedEntries = append(generatedEntries, ScopeEntry{Name: "new", Declaration: constructorDeclaration})
 	}
 	for _, typ := range collected.Types {
@@ -760,6 +791,9 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 				case *ast.TupleTypeMember:
 					memberType = member.Type
 					memberDefault = member.Default
+					if name, ok := memberType.(*ast.ScopedIdentifier); ok && memberDefault == nil {
+						memberDefault = name
+					}
 				case *ast.LabeledTupleTypeMember:
 					memberType = member.Type
 					memberDefault = member.Default
@@ -876,6 +910,18 @@ func collectTypeDeclarations(module ModuleID, scope ScopeID, file FileID, first 
 		var root interface{}
 		var kind TypeKind
 		switch rhs := declaration.RHS.(type) {
+		case *ast.EnumDeclaration:
+			if declaration.LHS.TypeParameters != nil {
+				result.Diagnostics = append(result.Diagnostics, Diagnostic{Severity: SeverityError, Code: "TYPE_BODY_UNSUPPORTED", Message: "parameterized enums are not supported", Origin: origin})
+				continue
+			}
+			members, issue := collectEnum(rhs, file, origin)
+			if issue.Code != "" {
+				result.Diagnostics = append(result.Diagnostics, issue)
+				continue
+			}
+			result.Types = append(result.Types, Type{ID: TypeID(irDeclaration.ID), Kind: TypeNominal, Name: irDeclaration.Name, Declaration: irDeclaration.ID, HomeModule: module, Truth: truth, Origin: origin, Members: members})
+			continue
 		case *ast.InlineImportTypeReference:
 			if rhs != nil {
 				origin.Primary.Start = uint32(rhs.Pos().Offset)
@@ -949,7 +995,7 @@ func parsedTypeDeclarationIdentity(declaration *ast.TypeDeclaration, scope Scope
 	name := declaration.LHS.Name
 	origin := Origin{Primary: Span{File: file, Start: uint32(name.StartOffset), End: uint32(name.StartOffset + name.Length)}}
 	switch declaration.RHS.(type) {
-	case *ast.TypeTuple, *ast.ErrorTuple, *ast.TypeReference:
+	case *ast.TypeTuple, *ast.ErrorTuple, *ast.TypeReference, *ast.EnumDeclaration:
 		if declaration.Source != nil {
 			origin.Primary.End = uint32(declaration.End().Offset)
 		}

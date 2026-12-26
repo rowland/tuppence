@@ -4,6 +4,7 @@ import "strings"
 
 // CallArgument describes one positional or named argument in source order.
 type CallArgument struct {
+	Enum                     *EnumReference
 	Callback                 *CallbackValue
 	FromCall                 ExprID // Already evaluated nested call, distinct from array construction.
 	Array                    *ArrayOperand
@@ -49,6 +50,9 @@ type templateSource struct {
 // Valid reports whether the argument has either a known type or a literal
 // category and, when present, a name.
 func (a CallArgument) Valid() bool {
+	if a.Enum != nil && (!a.Enum.valid() || !a.Type.Valid() || a.Callback != nil || a.Array != nil || a.FromCall != 0 || a.Literal != 0 || a.LiteralNegated) {
+		return false
+	}
 	if s := a.StringLiteral; s != nil {
 		span := s.Origin.Primary
 		if a.Literal != LiteralString || !a.LiteralTemplate || a.LiteralNegated || a.LiteralOutOfIntegerRange ||

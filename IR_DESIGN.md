@@ -397,6 +397,16 @@ unused bindings from a failed analysis or publish a partial execution plan.
 
 ## 6. Types, literals, and constraints
 
+An enum is a nominal type, not an alias for its integer representation.
+Its ordered members own exact nonnegative integer values and definition
+spans. Preserve the written owner (including an alias) and member when
+binding an enum constant. Check the owner through ordinary type visibility
+and select the member on that type, never by integer equality. A field or
+formal default references the selected member in its declaration scope;
+omission reuses the default ID. This is not a literal conversion or a
+constructor call. Storage selection, reverse lookup by integer, iteration
+and native execution are separate from this semantic representation.
+
 ### Type model
 
 Represent primitive, nominal, anonymous tuple, array, callable, finite union,

@@ -210,11 +210,14 @@ func (p IndexedProgram) Valid() bool {
 		if function.Generic {
 			callableOwners[function.Result] = function.Declaration
 		}
+		if !p.validDeclaredDefaults(function) {
+			return false
+		}
 		for _, parameter := range function.Parameters {
 			if parameter.Default.Valid() {
 				value, ok := p.Defaults.Find(parameter.Default)
 				expression, found := p.Expressions.Find(value.Expression)
-				if !ok || !found || expression.Literal.Valid() && expression.ResolvedType != parameter.Type {
+				if !ok || !found || (expression.Literal.Valid() || expression.Enum.Member != "") && expression.ResolvedType != parameter.Type {
 					return false
 				}
 			}
@@ -283,7 +286,7 @@ func (p IndexedProgram) Valid() bool {
 						expression, found := p.Expressions.Find(value.Expression)
 						// Tuple literal defaults are currently lowered as implicit constructions.
 						// Their owner context must enforce provenance even if both flags were cleared.
-						if !ok || !found || expression.Literal.Valid() &&
+						if !ok || !found || expression.Enum.Member != "" && expression.ResolvedType != typ.Elements[i] || expression.Literal.Valid() &&
 							(expression.ResolvedType != typ.Elements[i] || !value.InsertedDefault || !expression.InsertedDefault) {
 							return false
 						}
@@ -317,6 +320,22 @@ func (p IndexedProgram) Valid() bool {
 			return false
 		}
 		scope, ok := p.findScope(declaration.Scope)
+		if typ.Members != nil {
+			if typ.Name != declaration.Name || typ.Origin.Primary != declaration.Origin.Primary {
+				return false
+			}
+			last := typ.Origin.Primary.Start
+			for _, member := range typ.Members {
+				span := member.Origin.Primary
+				if !typ.Origin.Primary.contains(span) || span.Start <= last || span.End-span.Start != uint32(len(member.Name)) {
+					return false
+				}
+				last = span.End
+				if !owns(typ.HomeModule, member.Origin) {
+					return false
+				}
+			}
+		}
 		if !ok || scope.Module != typ.HomeModule || !owns(typ.HomeModule, typ.Origin) {
 			return false
 		}
@@ -644,6 +663,13 @@ func (p IndexedProgram) Valid() bool {
 		return false
 	}
 	for _, expression := range p.Expressions {
+		if expression.Enum.Member != "" {
+			scope, exists := p.findScope(expression.Scope)
+			if !exists || !owns(scope.Module, expression.Origin) || !p.validEnumReference(expression.Scope, expression.ResolvedType, expression.Enum) {
+				return false
+			}
+			continue
+		}
 		if expression.Literal.Valid() {
 			if expression.Literal != LiteralInteger && expression.LiteralApplicability != (IntegerLiteralApplicability{}) {
 				return false
@@ -879,6 +905,9 @@ func (p IndexedProgram) Valid() bool {
 		seenTypes := make(map[TypeID]bool)
 		var childEnd uint32
 		for _, argument := range call.Arguments {
+			if !p.validEnumArgument(call.Scope, argument) {
+				return false
+			}
 			if argument.Callback != nil && !p.validCallback(call, argument) {
 				return false
 			}

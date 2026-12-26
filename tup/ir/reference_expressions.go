@@ -9,6 +9,7 @@ import "strings"
 // declaration. Resolution may additionally identify the function or value
 // identity; neither implies a copy or allocation.
 type ReferenceExpr struct {
+	Enum                 EnumReference
 	ID                   ExprID
 	Scope                ScopeID
 	Declaration          DeclID
@@ -42,6 +43,15 @@ type ReferenceExpr struct {
 func (r ReferenceExpr) Valid() bool {
 	if !r.ID.Valid() || !r.Scope.Valid() || !r.Origin.Valid() {
 		return false
+	}
+	if r.Enum != (EnumReference{}) {
+		return r.ResolvedType.Valid() && r.Enum.valid() &&
+			r.Declaration == 0 && r.Function == 0 && r.Value == 0 && r.Name == "" && r.Qualifier == "" &&
+			r.ImportPath == "" && r.ImportPathLiteral == "" && !r.QualifierOrigin.Valid() &&
+			r.ImportBinding == 0 && r.ImportModule == 0 && !r.ImportOrigin.Valid() &&
+			r.Literal == 0 && r.LiteralText == "" && r.LiteralValue == "" && !r.LiteralTemplate &&
+			!r.InsertedDefault && !r.LiteralAmbiguous && !r.LiteralOutOfRange &&
+			r.LiteralApplicability == (IntegerLiteralApplicability{}) && !r.LiteralNegated && r.Constructor == 0 && r.Adaptation == 0
 	}
 	if r.InsertedDefault && !r.Literal.Valid() {
 		return false

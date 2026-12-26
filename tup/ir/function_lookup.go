@@ -214,6 +214,9 @@ candidates:
 			continue
 		}
 		function := p.functionAt(position)
+		if !p.validDeclaredDefaults(function) {
+			continue
+		}
 		var bindings genericArgumentMatch
 		var matched bool
 		if function.Generic && len(function.GenericParameters) != 0 {

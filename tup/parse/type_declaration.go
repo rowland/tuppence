@@ -35,7 +35,7 @@ func (ctx *parserContext) TypeDeclaration(tokens []tok.Token) (*ast.TypeDeclarat
 func (ctx *parserContext) newParsedTypeDeclaration(lhs *ast.TypeDeclarationLHS, rhs ast.TypeDeclarationRHS, tokens, remainder []tok.Token) *ast.TypeDeclaration {
 	declaration := ast.NewTypeDeclaration(lhs, rhs)
 	switch rhs.(type) {
-	case *ast.TypeTuple, *ast.ErrorTuple, *ast.GenericType, *ast.InlineImportTypeReference, *ast.TypeReference:
+	case *ast.TypeTuple, *ast.ErrorTuple, *ast.GenericType, *ast.InlineImportTypeReference, *ast.TypeReference, *ast.EnumDeclaration:
 		ctx.setTypeSpan(declaration, tokens, remainder)
 	}
 	return declaration
