@@ -1289,16 +1289,29 @@ functions must return a value satisfying their result type on every normal exit.
 Omission is distinct from `_`, which asks for result inference.
 
 The primary module's entry point is a non-generic `main` with no parameters.
-It may have no result or return `Int`. Normal completion without a result
-exits successfully. An `Int` result supplies the process exit code. The same
-result restriction applies when the result is inferred. `main` may be a pure
-`fn` when returning `Int`; the ordinary restrictions on effects still apply.
+It may omit its result or return `Int`, `Nil`, `!Int` or `!Nil`. An explicit
+union is also permitted if it has exactly one non-error alternative, `Int`
+or `Nil`. The same rule applies after result inference. Ordinary return,
+`try` and effect rules apply, including to a pure `fn` entry point.
+
+The runtime calls `main` once. Normal completion without a result or with
+`Nil` gives exit status zero. An `Int` supplies the exit code unchanged.
+For a fallible result the runtime matches the success alternative by type,
+not truth: `Nil` is a success even though it is false. The `else` case,
+covering every returned error, gives exit status `1` without a diagnostic.
+An application can handle errors itself to report them or choose a different
+status. Discarding a result does not implicitly propagate an error.
 
     main = fx() { debug(42) }
 
 Alternatively, a program can compute its exit code without performing I/O:
 
     main = fn() Int { 7 }
+
+For example, this program exits with status `1` without printing anything:
+
+    Problem = error ()
+    main = fn() !Int { Problem() }
 
 The program's result is separate from failure of the runtime itself. A
 runtime failure takes precedence over the returned exit code. The host may

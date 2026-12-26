@@ -41,6 +41,8 @@ functions:
   1 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
   2 declaration=6 parameters=[{"v" 1929379840 storage=0 default=0}] result=1929379841 result_pending=false effect=1 generic=true generated_constructor=false overload_selectors=[] generic_parameters=[t] any=false cast=false storage=0
   3 declaration=7 parameters=[{"w" 2 storage=0 default=0}] result=0 result_pending=false effect=2 generic=false generated_constructor=false overload_selectors=[] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=4 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 219 220} return="w" definition=0 parameter=1 result=2 effect=1
   4 declaration=8 parameters=[{"w" 2 storage=0 default=0}] result=1929379842 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[1929379842 2] generic_parameters=[] any=false cast=false storage=0
   5 declaration=9 parameters=[{"value" 1929379842 storage=0 default=0}] result=1962934272 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[1962934272 1929379842] generic_parameters=[] any=false cast=false storage=0
   6 declaration=10 parameters=[{"value" 2 storage=0 default=0}] result=1962934273 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[1962934273 2] generic_parameters=[] any=false cast=false storage=0

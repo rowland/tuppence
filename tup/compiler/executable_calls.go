@@ -67,7 +67,7 @@ func (b *executableBlock) fixedParameters(fn ir.Function, bytes ir.TypeID) bool 
 // A previous callee may constrain the String identity, never establish that
 // another wrapper with the same representation is eligible.
 func (l *executableLowerer) signature(b *executableBlock, fn ir.Function) bool {
-	scalar := fn.Result == b.integer || statusOnly(fn) || fn.Result.Valid() && fn.Result == l.program.Bool
+	scalar := l.projected(fn.Result) || fn.Result == b.integer || statusOnly(fn) || fn.Result.Valid() && fn.Result == l.program.Bool
 	if scalar && b.integerParameters(fn) {
 		return true
 	}
@@ -137,9 +137,15 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 			return result.ID, nil
 		}
 	}
+	if target.GeneratedConstructor && l.projected(target.Result) && b.integerParameters(target) {
+		// The adapter observes only the member, but its arguments still execute.
+		_, err := l.arguments(b, target, op)
+		return 0, err
+	}
 	ins := ir.SSAInstruction{Origin: op.Origin}
 	if _, ok := outputFunction(l.p, op); ok {
-		if op.Name != "" {
+		// A forwarded Nil needs only its checked identity, not a data slot.
+		if op.Name != "" && (!op.Result.Valid() || op.Result != prologNil(l.p)) {
 			return fail("output has no executable data result")
 		}
 		ins.Op = ir.SSAPrintI64Line
@@ -158,7 +164,14 @@ func (l *executableLowerer) call(b *executableBlock, op ir.BodyOperation) (ir.SS
 	}
 	ins.Args = args
 	if ins.Op == ir.SSACall && !statusOnly(target) {
-		ins.Result = b.value(target.Result, op.Origin)
+		result := target.Result
+		if l.projected(result) {
+			if !l.members[target.ID].Valid() {
+				return fail("expected a static result member")
+			}
+			result = b.integer
+		}
+		ins.Result = b.value(result, op.Origin)
 	}
 	b.Instructions = append(b.Instructions, ins)
 	if op.InvertsEquality() {

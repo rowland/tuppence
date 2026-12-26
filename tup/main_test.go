@@ -528,6 +528,38 @@ func TestDefaultPrologSelection(t *testing.T) {
 		}
 	}
 }
+
+// A normal Nil-returning helper is executable, but its name grants no I/O.
+func TestEntrySameSpellingWithoutIntrinsic(t *testing.T) {
+	d := t.TempDir()
+	app, provider, exe := filepath.Join(d, "app"), filepath.Join(d, "provider"), filepath.Join(d, "program")
+	for path, text := range map[string]string{app: `main = fx() _ { debug(-17) }`, provider: `Int: type(internal.I64)
+Nil: type()
+nil: Nil()
+debug: fx(value: Int) Nil { nil }`} {
+		if err := os.WriteFile(path+".tup", []byte(text+"\n"), 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out bytes.Buffer
+	if code := run([]string{"-c", "-prolog", provider, app}, &out); code != 0 {
+		t.Fatal(out.String())
+	}
+	src, err := os.ReadFile(stagedC(app))
+	if err != nil || strings.Contains(string(src), "tu_print_i64_line(-INT64_C(17))") {
+		t.Fatalf("unexpected intrinsic: %s %v", src, err)
+	}
+	if _, err := exec.LookPath("cc"); err != nil {
+		t.Skip(err)
+	}
+	if code := run([]string{"-o", exe, "-prolog", provider, app}, &out); code != 0 {
+		t.Fatal(out.String())
+	}
+	if got, err := exec.Command(exe).CombinedOutput(); err != nil || len(got) != 0 {
+		t.Fatalf("expected silent success, got %q %v", got, err)
+	}
+}
+
 func TestEntryUsesIntrinsicOwner(t *testing.T) {
 	const core = "Word: type(internal.I64)\nDone: type()\ndone: Done()\n"
 	for _, tc := range []struct {
@@ -541,7 +573,7 @@ say[Done, Word]: fx(n: Word) Done { internal.print_i64_line(n.0) }`, true},
 		{"selected overload is a stub", "say", core + `Byte: type(internal.U8)
 say[Done, Byte]: fx(n: Byte) Done { done }
 say[Done, Word]: fx(n: Word) Done { done }`, false},
-		{"same spelling without intrinsic", "debug", "Int: type(internal.I64)\nNil: type()\nnil: Nil()\ndebug: fx(value: Int) Nil { nil }", false},
+
 		{"different owner", "debug", core + "say: fx(n: Word) Done { internal.print_i64_line(n.0) }\ndebug: fx(n: Word) Done { done }", false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {

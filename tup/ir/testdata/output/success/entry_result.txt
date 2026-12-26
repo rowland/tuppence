@@ -1,0 +1,12 @@
+Int = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+fail = fn() !Int { Problem() }
+# => result: Int | Problem
+# => Problem() -> Problem
+main = fn() !Int {
+    # => result: Int | Problem
+    try fail()
+    # => fail() -> Int | Problem
+    7
+}

@@ -32,6 +32,8 @@ bindings:
 functions:
   1 declaration=5 parameters=[] result=4 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[4] generic_parameters=[] any=false cast=false storage=0
   2 declaration=6 parameters=[...pack=1929379840{"xs" 2 storage=0 default=0} {"transform" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2 2 3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=1 result=1 unsupported={0 0 0}
+    1 at={1 146 153} call=1 function=1 result=4 effect=1 defaults=[] rest=<nil>
   3 declaration=7 parameters=[{"x" 2 storage=0 default=0}] result=4 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[4 2] generic_parameters=[] any=false cast=false storage=0
   4 declaration=8 parameters=[] result=2 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[2] generic_parameters=[] any=false cast=false storage=0
 aliases:

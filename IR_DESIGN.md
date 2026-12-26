@@ -1297,6 +1297,24 @@ produce diagnostics before SSA lowering rather than become opaque runtime calls.
 
 ## 8. Typed SSA
 
+### Process entry
+
+Check the closed result of `main` against the prolog success identities before
+lowering. Do not infer permission from the one alternative a particular body
+produces. The runtime is the caller: preserve an integer, map `Nil` or no
+result to zero, and use a silent `else` returning one for errors. The C
+emitter receives a process status, not a list of application error types.
+
+For a straight-line producer with a statically known alternative, keep the
+member identity during lowering and use an integer SSA carrier for its payload
+(zero when erased). Never test that carrier as a tag. Evaluate constructor
+arguments and calls normally. A statement `try` on an error ends that path;
+check the remaining operations without emitting them into the returning block.
+This optimization only covers results observed for propagation, status or
+discard. Runtime-dependent alternatives and consumers of error payloads need
+general tagged-union lowering; reject unsupported bodies rather than guessing.
+
+
 Proposed convention: use block parameters instead of separate phi instructions.
 Every incoming edge supplies arguments for the destination block's parameters.
 This makes joins, loop-carried values, and ownership transfers visible on edges.

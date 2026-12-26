@@ -31,6 +31,9 @@ main = fx() Int {
  emit(42)
  7
 }`, "42\n", 7},
+		{"nil-helper", `emit = fx(n: Int) Nil { debug(n) }
+main = fx() Int { emit(7)
+ 7 }`, "7\n", 7},
 		{"pure", `main = fn() Int { 9 }`, "", 9},
 		{"return", `main = fn() Int { return add(6, 7) }`, "", 13},
 		{"return-infix", `id = fn(x: Int) Int { x }
@@ -71,6 +74,9 @@ main = fx() Code { 11 }`, "", 11},
 
 func TestRejectExitCode(t *testing.T) {
 	for _, tc := range []struct{ name, src, diagnostic string }{
+		{"mixed-success", `main = fn() (Int | Nil) { 7 }`, "CGEN_UNSUPPORTED: main result"},
+		{"bad-success", `main = fn() !Int32 { Int32(7) }`, "CGEN_UNSUPPORTED: main result"},
+		{"wrong-effect", `main = fn() !Nil { debug(7) }`, "BODY_EFFECT"},
 		{"wrong-type", `main = fn() Int32 { 7 }`, "CGEN_UNSUPPORTED: main result"},
 		{"shadow", `Int = type(internal.I64)
 main = fn() Int { 7 }`, "CGEN_UNSUPPORTED: main result"},
@@ -92,9 +98,6 @@ main = fx() Int { emit(7) }`, "CGEN_UNSUPPORTED"},
 main = fx() { debug(emit(7)) }`, "CGEN_UNSUPPORTED"},
 		{"pure-helper-call", `emit = fx(n: Int) { debug(n) }
 main = fn() Int { emit(7) }`, "BODY_EFFECT"},
-		{"nil-helper", `emit = fx(n: Int) Nil { debug(n) }
-main = fx() Int { emit(7)
- 7 }`, "CGEN_UNSUPPORTED"},
 		{"inferred-helper", `emit = fx(n: Int) _ { debug(n) }
 main = fx() { emit(7) }`, "CGEN_UNSUPPORTED"},
 		{"helper-data-tail", `emit = fx(n: Int) { add(n, 1) }

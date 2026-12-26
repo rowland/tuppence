@@ -46,10 +46,16 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 			if !integer.Valid() {
 				return ir.SSAProgram{}, unsupported(main, "expected an I64-backed Int")
 			}
-		} else if body.BareReturn || (!main.Type.InferredReturn && main.Type.ReturnType == nil) || !entryInteger(p, last.Result) {
-			return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "main result must be Int or omitted")
+		} else if body.BareReturn || main.Type.ReturnType == nil && (!main.Type.InferredReturn || !entryResult(p, last.Result)) {
+			return ir.SSAProgram{}, unsupportedAt(main, last.Origin, "main result must be Int, Nil, a fallible form of either, or omitted")
 		} else {
-			integer, fn.Result = last.Result, last.Result
+			integer = prologInteger(p)
+			if main.Type.InferredReturn {
+				fn.Result = last.Result
+			}
+			if !integer.Valid() {
+				return ir.SSAProgram{}, unsupported(main, "expected an I64-backed Int")
+			}
 		}
 	}
 	l := executableLowerer{
@@ -57,6 +63,7 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 		active:  make(map[ir.FunctionID]bool),
 		done:    make(map[ir.FunctionID]bool),
 		emitted: make(map[*ast.FunctionDeclaration]bool),
+		members: make(map[ir.FunctionID]ir.TypeID),
 		program: ir.SSAProgram{Entry: body.Owner, I64: integer},
 	}
 	if err := l.function(fn, main); err != nil {
@@ -71,18 +78,20 @@ func lowerExecutable(p ir.IndexedProgram, g *Graph, fresh bool) (ir.SSAProgram, 
 	return l.program, nil
 }
 
-// An exit code uses the actual prolog Int identity. Equal storage is not
-// enough, and a local declaration named Int must not redefine the ABI.
-func entryInteger(p ir.IndexedProgram, result ir.TypeID) bool {
-	return result.Valid() && result == prologInteger(p)
+// Check the closed signature, not just the alternative produced by this body.
+// Only the prolog identities establish the process ABI.
+func entryResult(p ir.IndexedProgram, result ir.TypeID) bool {
+	_, ok := p.EntryResult(result)
+	return ok
+}
+
+func prologNil(p ir.IndexedProgram) ir.TypeID {
+	_, id := p.EntryTypes()
+	return id
 }
 
 func prologInteger(p ir.IndexedProgram) ir.TypeID {
-	scope, _ := p.Scopes.Find(ir.ScopeID(p.PrimaryModule))
-	integer, ok := p.ResolveTypeName(scope.Parent, "Int")
-	if !ok || p.IntrinsicStorage(integer) != ir.StorageI64 {
-		return 0
-	}
+	integer, _ := p.EntryTypes()
 	return integer
 }
 
@@ -111,6 +120,7 @@ type executableLowerer struct {
 	graph        *Graph
 	active, done map[ir.FunctionID]bool
 	emitted      map[*ast.FunctionDeclaration]bool
+	members      map[ir.FunctionID]ir.TypeID // statically known active return alternative
 	program      ir.SSAProgram
 }
 
@@ -119,6 +129,7 @@ type executableBlock struct {
 	source      *ast.FunctionDeclaration
 	integer     ir.TypeID
 	next        ir.SSAValueID
+	escaped     ir.TypeID
 	definitions []ir.SSAValueID
 	formals     []ir.SSAValue // entry parameters also dominate successor blocks
 }
@@ -243,6 +254,21 @@ func (l *executableLowerer) operations(b *executableBlock, ops []ir.BodyOperatio
 			return err
 		}
 		b.definitions = append(b.definitions, value)
+		if op.Propagates() {
+			member := l.activeMember(op)
+			typ, _ := l.p.Types.Find(member)
+			if typ.Kind == ir.TypeUnion || !member.Valid() {
+				return unsupportedAt(b.source, op.Origin, "expected a known try result member")
+			}
+			if typ.IsError && !b.escaped.Valid() {
+				b.escaped = member
+				// Check the entire suffix and emit its callees for coverage,
+				// but never attach its instructions to the returning block.
+				suffix := *b
+				b = &suffix
+				blocks = nil
+			}
+		}
 	}
 	return nil
 }
@@ -276,7 +302,12 @@ func (l *executableLowerer) function(fn ir.Function, node *ast.FunctionDeclarati
 	}
 	// Bare return has no operand span; use the enclosing function.
 	b.Return = ir.SSAReturn{Origin: b.Origin}
-	if !body.BareReturn {
+	// A statement try can exit an inferred entry before its normal Int result.
+	if b.escaped.Valid() || l.projected(fn.Result) {
+		if err := l.projectReturn(&fn, b); err != nil {
+			return err
+		}
+	} else if !body.BareReturn {
 		b.Return = ir.SSAReturn{Value: b.definitions[body.Result], Origin: body.Operations[body.Result-1].Origin}
 		if !fn.Result.Valid() && b.Return.Value != 0 {
 			return unsupportedAt(node, b.Return.Origin, "a no-result function cannot return a value")

@@ -65,7 +65,7 @@ func (l *executableLowerer) coversPrimary(module *ast.Module) bool {
 				continue
 			}
 		}
-		// A direct type alias (e.g. Code = Int) has no initialization to emit.
+		// These type declarations have no initialization to emit.
 		alias, _ := item.(*ast.TypeDeclaration)
 		if exp, ok := item.(*ast.ExportTypeDeclaration); ok {
 			alias = &exp.Type
@@ -74,7 +74,8 @@ func (l *executableLowerer) coversPrimary(module *ast.Module) bool {
 			if alias.LHS != nil && alias.LHS.Name != nil && contracts[alias.LHS.Name.Name] {
 				continue
 			}
-			if _, ok := alias.RHS.(*ast.TypeReference); ok {
+			switch alias.RHS.(type) {
+			case *ast.ErrorTuple, *ast.TypeReference, *ast.UnionType:
 				continue
 			}
 		}

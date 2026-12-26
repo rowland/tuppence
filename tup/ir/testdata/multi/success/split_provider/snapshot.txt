@@ -31,6 +31,8 @@ bindings:
 functions:
   1 declaration=4 parameters=[{"item" 3 storage=0 default=0}] result=2 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[2 3] generic_parameters=[] any=false cast=false storage=0
   2 declaration=5 parameters=[] result=3 result_pending=false effect=1 generic=false generated_constructor=true overload_selectors=[3] generic_parameters=[] any=false cast=false storage=0
+  checked_body owner=3 scope=2 result=1 unsupported={0 0 0}
+    1 at={3 122 137} call=1 function=2 result=3 effect=1 defaults=[] rest=<nil>
   3 declaration=6 parameters=[{"seed" 3 storage=0 default=0} {"row" 2 storage=0 default=0}] result=3 result_pending=false effect=1 generic=false generated_constructor=false overload_selectors=[3 3 2] generic_parameters=[] any=false cast=false storage=0
 aliases:
   declaration=2 target=2

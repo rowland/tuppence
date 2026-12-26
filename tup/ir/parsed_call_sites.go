@@ -271,7 +271,8 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 	block := declaration.Body.Body
 	resultExpr := exitExpression(block.Expression)
 	syntax := transferSyntax{p, callScope}
-	typedResult := exits != nil && !genericBody && !entry && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
+	unionResult := p.unionResult(irFn.Result)
+	typedResult := exits != nil && !genericBody && (!entry || unionResult && p.hasSuccess(irFn.Result)) && !irFn.Any && !irFn.ResultPending && p.typedCallValue(irFn.Result)
 	statements := block.Statements
 	var branches *branchExits
 	if typedResult && !outer.partial && !irFn.DeclaredArrayUnion && declaration.Type.ReturnType != nil {
@@ -288,7 +289,14 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	plan, result, _ := syntax.planTransfers(statements, resultExpr)
-	terminalTransfer := typedResult && len(result.operands) > 0
+	// An inferred entry has no declared destination for its escaping errors.
+	// Collect the same straight-line tries, keeping the signature pending.
+	inferredEntry := pending.isEntry() && irFn.ResultPending && declaration.Type.InferredReturn
+	sequential := false
+	if inferredEntry || unionResult && branches == nil && len(result.operands) == 0 {
+		result, sequential = syntax.sequentialExit(statements, resultExpr)
+	}
+	terminalTransfer := (typedResult || inferredEntry) && len(result.operands) > 0
 	transfers := typedResult && (len(plan) > 0 || branches != nil)
 	flow := probe
 	if flow == nil {
@@ -324,7 +332,7 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 				site.indexPayload = last.Result
 			}
 		}
-		site.transferValue = transfers || terminalTransfer
+		site.transferValue = transfers || terminalTransfer || unionResult && site.expr == current
 		site.prefix = prefix
 		site.shadows = outer.bindings
 		site.arrayScope = arrayScope
@@ -395,6 +403,28 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 					stmt = call
 				}
 			}
+		}
+		if tr, ok := stmt.(*ast.TryExpression); ok && (typedResult || inferredEntry) && sequential && !transfers {
+			prefix = statements[:index]
+			current = tr.Expression
+			deps := reads()
+			deps.flow = flow
+			exit := deps.bindTransfer([]ast.Expression{tr.Expression}, true, visit)
+			if inferredEntry {
+				// The call operation retains both paths; only success reaches the suffix.
+				if step, ok := deps.transferOperandStep(exit, ""); !ok || len(step.normal) == 0 || !exit.call.Valid() {
+					return nil
+				}
+			} else if !deps.continuingType(exit, valueUse{}).Valid() || !exit.call.Valid() {
+				return nil
+			}
+			if pending != nil && !pending.Unsupported.Valid() {
+				pending.observe(p, irFn, tr.Expression, exit.call, false, templates)
+				if !pending.Unsupported.Valid() {
+					pending.Operations[len(pending.Operations)-1].propagate = true
+				}
+			}
+			continue
 		}
 		write := locals.planWrite(stmt, irFn)
 		write.arrayScope = arrayScope
@@ -528,8 +558,8 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if tail == nil && pending.allowsBareReturn(irFn) {
 			pending.BareReturn = true
 		}
-		// Only main observes a terminal return's operand as its result.
-		if pending.isEntry() {
+		// Observe the operand, not the return wrapper, for executable union exits.
+		if pending.isEntry() || unionResult {
 			current = tail
 		}
 	}
@@ -552,8 +582,8 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	}
 	// The semantic return operand is the same with or without `return`.
-	// Keep the executable observer's entry-only rule separate.
-	checkTail := typedResult && (transfers || !slices.ContainsFunc(prefix, controlPrefix))
+	// Executable eligibility remains separate.
+	checkTail := inferredEntry && terminalTransfer || typedResult && (transfers || sequential || !slices.ContainsFunc(prefix, controlPrefix))
 	checkReturn := checkTail && !flow.stopped
 	if branch, ok := tail.(*ast.IfExpression); ok && checkReturn && branch != nil && branch.HasElse {
 		// With a prefix or explicit return, diagnose the result arms without
@@ -564,7 +594,14 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		if terminalTransfer {
 			exit := reads().bindTransfer(result.operands, result.propagate, visit)
 			if checkReturn && (transfers || !failedPrefix) && len(p.Diagnostics) == beforeTail {
-				*exits = []terminalExit{exit}
+				if typedResult {
+					*exits = []terminalExit{exit}
+				}
+				// A terminal try returns both alternatives to this same caller.
+				if probe == nil && !failedPrefix && (unionResult || inferredEntry) && result.propagate && len(result.operands) == 1 && pending != nil && exit.call.Valid() {
+					pending.observe(p, irFn, result.operands[0], exit.call, true, templates)
+					return pending
+				}
 				if probe == nil && !failedPrefix && !result.propagate && exit.at.Valid() && pending != nil && p.checkedScalar(irFn.Result) {
 					return reads().observeFallback(result.operands, exit)
 				}
@@ -587,7 +624,11 @@ func (p *IndexedProgram) collectBodyCalls(body parsedCallBody, returns *[]pendin
 		}
 	})
 	if checkReturn && !flow.stopped && tail != nil && len(p.Diagnostics) == beforeTail {
-		*exits = []terminalExit{{returnValue: reads().returnOperand(tail, root)}}
+		value := reads().returnOperand(tail, root)
+		if unionResult && !value.typ.Valid() && !root.Valid() {
+			value.typ = reads().sequentialValue(tail)
+		}
+		*exits = []terminalExit{{returnValue: value}}
 	}
 	var parameter string
 	if len(p.Functions[body.index].ArrayGuards) > 0 && !irFn.DeclaredArrayUnion {

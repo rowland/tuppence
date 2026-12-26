@@ -1,0 +1,7 @@
+Int = type(internal.I64)
+Problem = error ()
+fail = fn() !Int { Problem() }
+main = fn() !Int {
+    try fail()
+    7
+}

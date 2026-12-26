@@ -55,6 +55,7 @@ type BodyOperation struct {
 	Integer    *CallArgument
 	Choice     *CheckedChoice
 	Call       ExprID
+	propagate  bool
 	receiver   ExprID // checked producer of a written call-result receiver, not an infix operand
 	inverted   ExprID // != only: the lexical equality call whose Bool result is inverted
 	Uses       []BodyUse
@@ -62,6 +63,9 @@ type BodyOperation struct {
 	Result     TypeID
 	Effect     EffectKind
 }
+
+// Propagates reports a statement try whose error exits the current function.
+func (op BodyOperation) Propagates() bool { return op.propagate }
 
 // InvertsEquality belongs to the written comparison, not its selected function.
 func (op BodyOperation) InvertsEquality() bool { return op.inverted != 0 }
@@ -175,12 +179,24 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 		op = computed
 	} else if _, written := node.(*ast.FunctionCall); !written && !call {
 		// Inferred reads acquire their type after producer plans are selected.
-		scalar := terminal && (p.checkedScalar(fn.Result) || fn.ResultPending && b.isEntry() ||
-			!fn.ResultPending && p.checkedIdentity(fn, b.Scope, len(b.Operations), parsedCallArgumentValueName(expr)))
-		if scalar {
-			op.Result, op.Effect = fn.Result, EffectPure
+		name := parsedCallArgumentValueName(expr)
+		result := fn.Result
+		if terminal && p.unionResult(result) {
+			u, _ := p.findType(result)
+			result = p.FalliblePayload(u)
+			if read := p.typedRead(fn, env, name); read.computed.Valid() {
+				result = read.computed
+			}
 		}
-		if name := parsedCallArgumentValueName(expr); scalar && name != "" {
+		scalar := terminal && (p.checkedScalar(result) || fn.ResultPending && b.isEntry() ||
+			!fn.ResultPending && p.checkedIdentity(fn, b, len(b.Operations), name, result))
+		if scalar {
+			op.Result, op.Effect = result, EffectPure
+		}
+		if empty := p.emptyReadType(b.Scope, fn, env, name); terminal && empty.Valid() {
+			op.Result, op.Effect = empty, EffectPure
+			op.Uses = []BodyUse{{Name: name, Origin: span}}
+		} else if scalar && name != "" {
 			use, ok := b.reference(fn, name, span)
 			if !ok {
 				b.Unsupported = span
@@ -278,15 +294,30 @@ func (b *CheckedBody) observeExpression(p *IndexedProgram, fn Function, node ast
 // A concrete String formal can be returned directly, including the constructed
 // value exposed as a parameter in a loop exit frame. Truth predicates still
 // require a single identity operation with no prefix.
-func (p IndexedProgram) checkedIdentity(fn Function, scope ScopeID, before int, name string) bool {
+func (p IndexedProgram) checkedIdentity(fn Function, b *CheckedBody, before int, name string, actual TypeID) bool {
 	if before == 0 && fn.loop == nil && p.truthIdentity(fn, name) {
 		return true
 	}
 	if fn.Generic {
 		return false
 	}
+	// A forwarded call retains its own union or concrete member identity.
+	if i := b.definition(name); i != 0 && i <= before {
+		def := b.Operations[i-1]
+		if !def.Call.Valid() || def.Result != actual || !p.forwardableResult(actual) {
+			return false
+		}
+		if fn.ResultPending {
+			return b.isEntry()
+		}
+		return p.acceptsResult(fn.Result, actual) && (!p.unionResult(fn.Result) || p.hasSuccess(fn.Result))
+	}
 	i := namedParameterIndex(fn.Parameters, name)
-	return name != "" && i >= 0 && fn.Parameters[i].Type == fn.Result && p.checkedString(scope, fn.Result)
+	return name != "" && i >= 0 && fn.Parameters[i].Type == fn.Result && p.checkedString(b.Scope, fn.Result)
+}
+
+func (p IndexedProgram) checkedResultRead(fn Function, b *CheckedBody, before int, op BodyOperation) bool {
+	return p.checkedScalar(op.Result) || op.Integer == nil && len(op.Uses) == 1 && p.checkedIdentity(fn, b, before, op.Uses[0].Name, op.Result)
 }
 
 // A nested call can supply a string without extending integer expressions
@@ -541,7 +572,7 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 			if ok && indexed {
 				ok = indexConsumerPlan(f, plan, b.Operations[j-1].Result)
 			}
-			if ok && len(b.fallback) == 0 && j+1 == b.Result && fn.Result.Valid() && fn.Result != f.Result {
+			if ok && len(b.fallback) == 0 && j+1 == b.Result && fn.Result.Valid() && !p.acceptsResult(fn.Result, f.Result) {
 				// Keep non-scalar conversions on their existing analysis path.
 				if p.checkedScalar(fn.Result) && (p.checkedScalar(f.Result) || indexed) {
 					p.Diagnostics = append(p.Diagnostics, parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_RESULT_MISMATCH", "returned call does not match the declared result type"))
@@ -558,9 +589,9 @@ func (p *IndexedProgram) publishCheckedBodies(pending []pendingCallBody, selecte
 		}
 		if !b.Unsupported.Valid() && b.Result != 0 && fn.ResultPending {
 			op := &b.Operations[b.Result-1]
-			if !op.Call.Valid() {
+			if !op.Call.Valid() && !op.emptyRead() {
 				op.Result = p.inferredBodyResult(*fn, b, *op)
-				if !p.checkedScalar(op.Result) {
+				if !p.checkedResultRead(*fn, b, b.Result-1, *op) {
 					b.Unsupported = op.Origin
 				}
 			}
@@ -772,7 +803,7 @@ func (b *CheckedBody) unusedError(consumers ...BodyOperation) *Diagnostic {
 			d := parsedCallDiagnostic(Origin{Primary: op.Definition}, "BODY_UNUSED_BINDING", fmt.Sprintf("unused local binding %q", op.Name))
 			return &d
 		}
-		if op.Name == "" && !used[i+1] && !b.resultOperand(i) && op.Effect == EffectPure {
+		if op.Name == "" && !used[i+1] && !b.resultOperand(i) && !op.propagate && op.Effect == EffectPure {
 			d := parsedCallDiagnostic(Origin{Primary: op.Origin}, "BODY_UNUSED_PURE_CALL", "unused result of a pure call")
 			return &d
 		}
@@ -806,6 +837,9 @@ func dumpBodyOperations(out *strings.Builder, ops []BodyOperation) {
 
 func dumpBodyOperation(out *strings.Builder, op BodyOperation) {
 	fmt.Fprintf(out, " at=%v", op.Origin)
+	if op.propagate {
+		out.WriteString(" try=true")
+	}
 	if op.receiver.Valid() {
 		fmt.Fprintf(out, " receiver=call%d", op.receiver)
 	}

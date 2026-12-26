@@ -108,8 +108,8 @@ func checkedMain(p ir.IndexedProgram, module *ast.Module, standalone bool) (*ast
 	}
 	// The legacy output-only API still requires inferred fx. The executable
 	// path can also return a process status, including from a pure function.
-	if !standalone && mainAST.Type.ReturnType != nil && !entryInteger(p, mainFunction.Result) {
-		return nil, nil, unsupported(mainAST, "main result must be Int or omitted")
+	if !standalone && mainAST.Type.ReturnType != nil && !entryResult(p, mainFunction.Result) {
+		return nil, nil, unsupported(mainAST, "main result must be Int, Nil, a fallible form of either, or omitted")
 	}
 	if exported != mainDeclaration.Exported || mainAST.LHS.ParameterTypes != nil || mainAST.LHS.BoundedTypeParameter != nil ||
 		mainAST.Type.HasSideEffects != (mainFunction.Effect == ir.Effectful) || len(mainAST.Type.Parameters) != 0 ||

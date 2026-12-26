@@ -99,7 +99,8 @@ func (p *IndexedProgram) recordConcreteConstructor(scope ScopeID, site parsedCal
 		return true
 	}
 	handled := p.recordConstructorCall(call, enclosing, site)
-	if site.recorded != nil && (p.checkedScalar(target.ID) || site.transferValue) && len(p.Calls) > 0 && p.Calls[len(p.Calls)-1].ID == call.ID {
+	empty := target.DefaultConstructor.Valid() && len(target.Elements) == 0 && len(call.Arguments) == 0
+	if site.recorded != nil && (p.checkedScalar(target.ID) || empty || target.IsError || site.transferValue) && len(p.Calls) > 0 && p.Calls[len(p.Calls)-1].ID == call.ID {
 		*site.recorded = call.ID
 	}
 	return handled

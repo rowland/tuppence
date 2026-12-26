@@ -1,0 +1,5 @@
+Int = type(internal.I64)
+Other = type(internal.I64)
+read = fn() Other { 7 }
+main = fn() !Int { read() }
+# => main.tup:4:20: error[BODY_RESULT_MISMATCH]: returned value does not match the declared result type

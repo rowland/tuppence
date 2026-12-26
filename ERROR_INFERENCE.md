@@ -352,6 +352,18 @@ operators, `it`, partial application or executable conditional arguments.
 See `TestConditionalArgument`, `TestConditionalArgumentBoundary`,
 `TestConditionalArgumentParity` and the `conditional_argument` fixtures.
 
+### Sequential exits and program entry
+
+The primary entry can use the same exit analysis as helpers. For a sequence
+of calls, a standalone `try` contributes only escaping errors; a discarded
+call contributes none. The tail may supply a selected call result, signed
+integer literal or visible empty construction. A terminal `try` after those
+calls returns both success and error to the same caller. A single immutable
+call binding returned directly forwards its producer's result without another
+call. Keep the operation's actual type
+when checking inclusion in the declared union. See the [entry adapter](IR_DESIGN.md#process-entry)
+for the narrower executable subset.
+
 ## Implementation order and stops
 
 1. **Direct exits first.** Start with `w` and `e` above, then an error-valued

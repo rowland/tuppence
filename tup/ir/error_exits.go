@@ -112,7 +112,11 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) {
 		block := decl.Body.Body
 		tail := exitExpression(block.Expression)
 		syntax := transferSyntax{p, b.callScope}
-		if _, _, forward := syntax.planTransfers(block.Statements, tail); forward || syntax.branchExits(block.Statements, tail) != nil {
+		_, _, forward := syntax.planTransfers(block.Statements, tail)
+		if !forward {
+			_, forward = syntax.sequentialExit(block.Statements, tail)
+		}
+		if forward || syntax.branchExits(block.Statements, tail) != nil {
 			forwards = append(forwards, b)
 		}
 	}

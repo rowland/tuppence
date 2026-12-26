@@ -135,6 +135,21 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		if op.Reserve != nil || op.Shift != nil { // Only carried loop regions own these operations.
 			return false
 		}
+		if op.propagate {
+			inferredEntry := fn.ResultPending && b.isEntry()
+			if region || !op.Call.Valid() || op.Name != "" || i+1 == b.Result || !inferredEntry && !p.unionResult(fn.Result) {
+				return false
+			}
+			step, ok := p.transferStep(op.Result, false, true)
+			if !ok || inferredEntry && len(step.normal) == 0 {
+				return false
+			}
+			for _, id := range step.escaping {
+				if !inferredEntry && !p.acceptsResult(fn.Result, id) {
+					return false
+				}
+			}
+		}
 		if op.receiver.Valid() && (!op.Call.Valid() || op.Sizeof != 0 || op.Choice != nil) {
 			return false
 		}
@@ -217,10 +232,17 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 				}
 				continue
 			}
-			if !b.resultOperand(i) || fn.ResultPending && !b.isEntry() || !fn.ResultPending && fn.Result != op.Result || op.Effect != EffectPure {
+			if !b.resultOperand(i) || fn.ResultPending && !b.isEntry() || !fn.ResultPending && !p.acceptsResult(fn.Result, op.Result) || op.Effect != EffectPure {
 				return false
 			}
-			if !p.checkedScalar(op.Result) && !(op.Integer == nil && len(op.Uses) == 1 && p.checkedIdentity(fn, b.Scope, i, op.Uses[0].Name)) {
+			if op.emptyRead() {
+				u := op.Uses[0]
+				if region || i+1 != b.Result || op.Integer != nil || u.Origin != op.Origin || u.Origin.End-u.Origin.Start != uint32(len(u.Name)) || !op.Result.Valid() || p.emptyValue(b.Scope, u.Name) != op.Result || b.definition(u.Name) != 0 || namedParameterIndex(fn.Parameters, u.Name) >= 0 {
+					return false
+				}
+				continue
+			}
+			if !p.checkedResultRead(fn, b, i, op) {
 				return false
 			}
 			if arg := op.Integer; arg != nil {
@@ -245,7 +267,7 @@ func (p IndexedProgram) validOperationSequence(fn Function, b *CheckedBody, owne
 		if op.Integer != nil || !ok || call.Scope != b.Scope || call.Origin.Primary != op.Origin || call.Callee != 0 || call.Curry || call.Indirect != nil || call.Indexed != nil || call.DeferredOwner.Valid() || len(call.Arguments) != len(op.Uses) {
 			return false
 		}
-		if b.shadowsCall(&p, fn, i, call) || i+1 == b.Result && fn.Result.Valid() && fn.Result != op.Result {
+		if b.shadowsCall(&p, fn, i, call) || i+1 == b.Result && fn.Result.Valid() && !p.acceptsResult(fn.Result, op.Result) {
 			return false
 		}
 		prev := op.Origin.Start

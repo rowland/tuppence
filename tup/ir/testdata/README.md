@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Fallible entry](output/success/entry_result.txt) shows the error escaping a
+statement `try`; the [negative case](output/error/entry_result.txt) rejects
+a different nominal success type. Native status tests live in `compiler/entry_result_test.go`.
+
 [Constant expressions](output/success/constant_expression.txt) cover enum
 aliases, folded fields, generic and nested defaults. The [cycle](output/error/constant_expression.txt)
 must not publish a partially resolved signature.
