@@ -94,6 +94,12 @@ The compiler recognizes the storage descriptor behind an ordinary constructor's
 resolved signature, not a library type name such as `Int8`. `Int8`, `Int`, and
 other standard numeric types remain ordinary library declarations.
 
+An internal storage descriptor receives no automatically generated Tuppence
+functions, including constructors. Only operations explicitly provided for
+that storage are intrinsic. Knowing its representation does not establish
+equality, display or ownership semantics. This does not prohibit physical
+storage operations in generated code.
+
 ## Core Elements
 
 Tuppence is comprised of functions, tuple types and arrays.
@@ -275,6 +281,22 @@ or using the `error` keyword:
     HttpError = error (code: Int, message: String)
 
 Structurally, the two are the same, but they have different defaults and semantics.
+
+A tuple's immediate fields must either all be internal storage descriptors
+or all be ordinary Tuppence types. This applies to named, positional and
+error tuples. Resolve aliases before classifying fields. Check again after
+substitution if a field's category depends on a type parameter. This rule
+does not make an internal descriptor a legal generic argument. Empty tuples
+satisfy the rule. A declared wrapper counts as an ordinary type regardless
+of its own fields.
+
+    PackedColor = type(internal.U32)
+    Pixel = type(x: Int32, color: PackedColor)  # ordinary fields
+    Mixed = type(x: Int32, color: internal.U32) # invalid: mixed fields
+
+The wrapper receives the usual field-mirroring constructor. Its internal
+fields do not confer memberwise semantic operations on it. In particular,
+their storage does not determine how to display them.
 
 For a named tuple type, source declaration order defines logical field order:
 zero-based ordinal selection, ordinal destructuring, and tuple iteration use that
@@ -1041,6 +1063,16 @@ An interpolated string is really an expression allowing substrings to be concate
 
 There must be a `string` function matched to the type of each interpolated value.
 
+`string` is for human-readable display. Its result need not be unique,
+lossless, stable across versions or accepted by `from_string`. The two
+functions need not be inverses. This rule does not introduce a fallback
+overload or change function lookup or contract satisfaction.
+
+Serialization is a separate operation. Compiler derivation for a format
+requires explicit opt-in by annotation for that type and format. Opting in
+an enclosing type does not authorize derivation for its field types. This
+policy defines no format, annotation spelling or automatic codec.
+
 ##### Multi-line Strings
 
 A multi-line string combines features from raw strings and interpolated strings, allowing newlines,
@@ -1456,6 +1488,10 @@ requiring just one concrete member, even if that is its only member. The
 same rule applies to assignment and return. An `Int` can occupy a singleton
 union of `Int`; going the other way requires narrowing. A union result carries
 the actual member's type tag and value, never a tag for the union itself.
+Widening preserves the concrete member and its value, even if the destination
+uses a different physical representation. Repacking is not a semantic cast.
+Narrowing requires evidence that the remaining possibilities fit the narrower
+type; it never reinterprets a value based on its storage alone.
 
 Fallibility is not a separate property of a callable. Different resolved
 result unions give different signatures. Widening a returned value to a
@@ -1786,7 +1822,7 @@ Declaring type-qualified values outside of the scope where the type is defined i
 
 ## Type Constructors
 
-When a type is declared in Tuppence, a default constructor is automatically provided.
+When a tuple type is declared in Tuppence, a default constructor is automatically provided.
 `Type(...)` desugars to `Type.new(...)` and resolves ordinary `Type.new`
 overloads; both explicit constructions and compiler-inserted literal defaults use
 this same resolution path. Any ordinary function may also construct and return a
@@ -1831,7 +1867,7 @@ Overload disambiguation on constructors uses the **function** call form on `new`
 not brackets on the type alone: `Type.new[Selector](args)` is a `FunctionCall`,
 while `Type[Arg](args)` is type argument application on a type constructor call.
 
-When defining a new type, a default constructor is automatically created with 
+When defining a new tuple type, a default constructor is automatically created with
 parameters matching the fields of the type, including default values:
 
     Complex = type(a: Float, b: Float(0))
@@ -2341,7 +2377,10 @@ Tuppence provides `try` for propagating error-like return values:
     value = try read_value()
 
 `try expression` evaluates the expression and returns early from the current function when the result is
-an `error` member. Otherwise it yields the non-error value.
+an `error` member. Propagation preserves that member's identity and value
+when the enclosing result admits additional alternatives. On the non-error
+path, `try` yields the non-error value. The test is membership, not truth:
+a successful `Nil` continues.
 If every possible result of the operand is an error, `try` cannot initialize
 a binding or supply an argument: it has no non-error value to yield. It may
 still propagate the error directly from the function. An arm that only
