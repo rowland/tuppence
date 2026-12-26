@@ -157,8 +157,9 @@ not execution claims or evidence of cross-module product reuse.
 | `fetch(w,e,b)` | open marker, valid snapshot, no diagnostic | three `fetch` calls, neither outer call recorded |
 
 **Direct cycle diagnostic implemented:** `TestResultCycleRestart` covers
-the unseeded last row; the table records the prior baseline. Next,
-exercise the seeded and handled cases below through full component closure.
+the unseeded last row; the table records the prior baseline.
+[Selected terminal groups](ERROR_INFERENCE.md#recursive-terminal-returns)
+now have seeded and handled controls, not general recursive inference.
 Require one indeterminate-signature diagnostic with dependency
 sites and an annotation location, no dependent product or false no-match,
 and intact independent diagnostics. Contrast an explicitly closed result,

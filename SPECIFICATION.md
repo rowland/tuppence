@@ -1481,6 +1481,16 @@ Supply a complete result type on a function in the cycle to break that
 dependency. Recursion itself is permitted; a caller's expected type does
 not determine the producer's errors.
 
+When recursive functions have independently established exits, infer the
+smallest error sets consistent with all reachable returns. A direct return
+or terminal `try` forwards the callee's escaping errors. A tested operand
+of `||` does not forward its errors: they reach the fallback instead.
+The fallback can itself return an error. For example, if `left` can return
+`Problem` or the result of `right`, and `right` can return `Other` or the
+result of `left`, both admit both errors. Replacing the forwarding return
+in `left` by `right() || w` for an ordinary success value `w` leaves only
+`Problem` escaping `left`; `right` still admits both.
+
 For example, given `fetch = fn() !Int { 42 }` and `consume = fn(n: Int) Int { n }`,
 `consume(fetch())` is invalid. `consume(fetch() || 0)` is valid even when the
 fallback is currently unnecessary. A switch covering just `Int` is exhaustive

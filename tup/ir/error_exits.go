@@ -76,9 +76,13 @@ func (p IndexedProgram) closedErrorResult(u Type, marker int, exits ...TypeID) T
 	return u
 }
 
+func (p IndexedProgram) publishableResult(result Type) bool {
+	return result.Valid() && !slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok })
+}
+
 // Infer complete exits before their consumers, but leave publication
 // of calls, diagnostics and specializations to the source-order body pass.
-func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) map[TypeID]Diagnostic {
+func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) map[TypeID][]Diagnostic {
 	var forwards []parsedCallBody
 	copied := false
 	publish := func(u Type) {
@@ -129,14 +133,8 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) map[TypeID]D
 	var returns []pendingArrayReturn
 	prefixes := make(map[*ast.FunctionDeclaration]templatePrefix)
 	computed := make(map[ExprID]bool)
-	type edge struct {
-		target   Type
-		marker   int
-		exits    []terminalExit
-		admitted []TypeID
-	}
-	var ready []edge
-	waiting := map[TypeID][]edge{}
+	var ready []resultEdge
+	waiting := map[TypeID][]resultEdge{}
 	// Selection needs closed arguments; a binding likewise needs a closed
 	// initializer before its continuation can be typed. Neither has a
 	// selected terminal edge to resume yet.
@@ -155,47 +153,13 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) map[TypeID]D
 			return
 		}
 		u, _ := p.findType(fn.Result)
-		ready = append(ready, edge{target: u, marker: p.errorMarker(u), exits: exits, admitted: flow.escaped})
+		ready = append(ready, resultEdge{target: u, marker: p.errorMarker(u), exits: exits, admitted: flow.escaped})
 	}
 	for _, b := range forwards {
 		bind(b)
 	}
-	// Suspend on the first reachable open operand. Resume at that operand,
-	// retaining prior admitted alternatives, never re-running earlier calls.
-	for i := 0; i < len(ready); i++ {
-		e := ready[i]
-		for {
-			if len(e.exits) > 0 {
-				exit := e.exits[0]
-				view := p
-				id := exit.typ
-				if _, ok := p.findType(id); !ok {
-					view = &probe
-				}
-				src, _ := view.findType(id)
-				if view.errorMarker(src) >= 0 {
-					waiting[id] = append(waiting[id], e)
-					break
-				}
-				values, more, d := view.checkExitOperand(e.target.ID, exit, nil)
-				if d != nil || !more && len(values) == 0 {
-					break
-				}
-				if view == &probe {
-					values = view.valueMembers(values)
-				}
-				e.admitted = append(e.admitted, values...)
-				if more {
-					e.exits[0] = exit.next()
-					continue
-				}
-				e.exits = e.exits[1:]
-				continue
-			}
-			result := p.closedErrorResult(e.target, e.marker, e.admitted...)
-			if !result.Valid() || slices.ContainsFunc(result.Elements, func(id TypeID) bool { _, ok := p.findType(id); return !ok }) {
-				break
-			}
+	seal := func(results []Type) {
+		for _, result := range results {
 			publish(result)
 			// Reborrow the sealed prefix after copy-on-write. If the probe
 			// appended private products, its clipped table is already detached.
@@ -204,27 +168,76 @@ func (p *IndexedProgram) resolveErrorExits(bodies []parsedCallBody) map[TypeID]D
 			} else {
 				probe.Types[p.index.types[result.ID]] = result
 			}
+		}
+		// Resume consumers only after every signature in the component is closed.
+		for _, result := range results {
 			for _, b := range arguments[result.ID] {
 				bind(b)
 			}
 			delete(arguments, result.ID)
-			ready = append(ready, waiting[result.ID]...)
+			for _, pending := range waiting[result.ID] {
+				if t, _ := p.findType(pending.target.ID); p.errorMarker(t) >= 0 {
+					ready = append(ready, pending)
+				}
+			}
 			delete(waiting, result.ID)
-			break
 		}
 	}
-	// Only a single unconditional remaining transfer with no other evidence
-	// can prove an unseeded forwarding dependency. In particular a suspended
-	// argument, a tested fallback or an unvisited exit is not such proof.
-	links := make(map[TypeID]resultLink)
-	for source, edges := range waiting {
-		for _, e := range edges {
-			if len(e.admitted) == 0 && len(e.exits) == 1 && len(e.exits[0].rest) == 0 {
-				links[e.target.ID] = resultLink{source, e.exits[0].at.Primary}
+	cursor := 0
+	for {
+		// Suspend on the first reachable open operand. Resume at that operand,
+		// retaining prior admitted alternatives, never re-running earlier calls.
+		for cursor < len(ready) {
+			e := ready[cursor]
+			cursor++
+			for {
+				if len(e.exits) > 0 {
+					exit := e.exits[0]
+					view := p
+					id := exit.typ
+					if _, ok := p.findType(id); !ok {
+						view = &probe
+					}
+					src, _ := view.findType(id)
+					if view.errorMarker(src) >= 0 {
+						waiting[id] = append(waiting[id], e)
+						break
+					}
+					values, more, d := view.checkExitOperand(e.target.ID, exit, nil)
+					if d != nil || !more && len(values) == 0 {
+						break
+					}
+					if view == &probe {
+						values = view.valueMembers(values)
+					}
+					e.admitted = append(e.admitted, values...)
+					if more {
+						e.exits[0] = exit.next()
+						continue
+					}
+					e.exits = e.exits[1:]
+					continue
+				}
+				result := p.closedErrorResult(e.target, e.marker, e.admitted...)
+				if !p.publishableResult(result) {
+					break
+				}
+				seal([]Type{result})
+				break
 			}
 		}
+		links := make(map[TypeID]resultEdge)
+		for _, edges := range waiting {
+			for _, e := range edges {
+				links[e.target.ID] = e
+			}
+		}
+		results, reports := probe.resultCycles(*p, forwards, links)
+		if len(results) == 0 {
+			return reports
+		}
+		seal(results)
 	}
-	return p.resultCycles(forwards, links)
 }
 
 // Discard private call IDs before scheduling. Reads already carry the

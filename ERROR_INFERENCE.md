@@ -100,20 +100,33 @@ an explicitly result-less `fx` may omit a value. Never use a missing type ID,
   normal exit must satisfy the result. An invalid exit keeps its own diagnostic;
   do not follow it with a derivative empty-result or dependent-call error.
 
-## Direct forwarding cycles
+## Recursive terminal returns
 
-After draining the existing producer queue, retain a link only for a
-selected terminal dependency with no admitted value, no remaining fallback
-and no other exit to visit. The residual graph has at most one successor
-per result. Walk each path once; remove any incoming prefix before choosing
-the first declaration in the cycle. Publish `RESULT_INFERENCE_CYCLE` at its
-forwarding operand, naming the chain and where to annotate. Keep the marker
-open and withhold dependent products. Do not use the first unfinished
-operand of a conditional, fallback or argument as proof of a cycle.
+Drain the producer queue first. For each waiting result, include the current
+operand of **each** remaining reachable exit, not just the operand that
+suspended the queue. Group mutually dependent results by strongly connected
+component. A group with only single unconditional forwarding edges, no
+admitted values and no remaining fallback still gets one `RESULT_INFERENCE_CYCLE`
+at its first declaration's forwarding site. Exclude incoming relays.
 
-`TestResultCycle` and `TestResultCycleControls` exercise this boundary.
-Seeded multi-exit components, dependencies suspended before selection,
-handled transfers and general resumption still need separate proofs.
+For a seeded group, use private alternatives, initially absent. An absent
+draft contributes nothing, not even a singleton success. Feed admitted
+exits and actual members through ordinary return and truth checks. Newly
+established alternatives can enable, not disable, a fallback. Iterate until
+no set grows. A complete group must have valid results for every member and
+no references to probe-only types. Publish all signatures before resuming
+argument selection or waiting callers. Never run a second source traversal
+or invoke a callee to discover a set. Membership, not list order, defines
+convergence. Group discovery is linear in the remaining graph; fixed-point
+rounds revisit bound operands, not the full source inventory.
+
+`TestRecursiveResults` and related tests cover direct and terminal `try`
+forwarding, tested `||`, multiple return edges, singleton seeds, resuming
+callers and withholding a blocked group. `TestResultCycle` covers unseeded
+forwarding. This is not general recursion: discovery does not add conditional
+fallback suffixes as unconditional dependencies. Cycles requiring those
+edges, pre-selection arguments, unresolved local bindings or generic recipes
+still require a richer dependency graph. Do not guess missing results.
 
 ## Ordering, recursion and rollback
 

@@ -1,0 +1,17 @@
+Word = type(internal.I64)
+Problem = error ()
+# => Problem: always false
+Other = error ()
+# => Other: always false
+left = fn(b: (Word | Problem), e: Problem, o: Other) !Word {
+    # => result: Word | Problem | Other
+    if b { return e }
+    right(b,e,o)
+    # => right(Word | Problem, Problem, Other) -> Word | Other | Problem
+}
+right = fn(b: (Word | Problem), e: Problem, o: Other) !Word {
+    # => result: Word | Other | Problem
+    if b { return o }
+    left(b,e,o)
+    # => left(Word | Problem, Problem, Other) -> Word | Problem | Other
+}

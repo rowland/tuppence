@@ -1,5 +1,9 @@
 # Reviewing semantic changes
 
+[Seeded mutual returns](output/success/recursive_result.txt) share both
+errors; the [negative control](output/error/recursive_result.txt) cannot
+return the union as a plain payload.
+
 [Unseeded recursive forwarding](output/error/result_cycle.txt) needs an
 [explicit result](output/success/result_cycle.txt) to break the dependency.
 
